@@ -628,7 +628,7 @@ Example: `[L, U, P] = lu([1 2; 3 4])`
 
 `A', A.' or transpose(A)`
 
-Transpose of a matrix. A' is the conjugate transpose (complex entries are conjugated, as in MATLAB); A.' and transpose(A) only swap rows and columns. For a derivative use d(y, t).
+Transpose of a matrix. A' is the conjugate transpose (complex entries are conjugated); A.' and transpose(A) only swap rows and columns. For a derivative use d(y, t).
 
 Example: `[1 2; 3 4]'`
 
