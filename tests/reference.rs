@@ -1,7 +1,8 @@
 //! Keeps the language reference honest. CI runs these, so a change to the language
 //! fails until the reference follows it:
 //!
-//! * every example in docs/language.md runs and shows what the reference says;
+//! * every example in docs/language.md and in the agent skill (skills/galileo) runs and
+//!   shows what the text says;
 //! * the syntax stamp in docs/language.md matches src/parser.rs, so any change to the
 //!   parser needs a look at the reference (then a new stamp);
 //! * docs/builtins.md is generated from the built-in help (src/help.rs);
@@ -87,11 +88,11 @@ fn transcripts(md: &str) -> Vec<(usize, Vec<Step>)> {
     blocks
 }
 
-#[test]
-fn language_examples_show_what_the_reference_says() {
-    let md = read("docs/language.md");
+/// The transcripts of a Markdown file that Galileo does not show as written
+fn wrong_examples(rel: &str, min_blocks: usize) -> Vec<String> {
+    let md = read(rel);
     let blocks = transcripts(&md);
-    assert!(blocks.len() > 10, "docs/language.md has too few examples");
+    assert!(blocks.len() >= min_blocks, "{} has too few examples", rel);
     let mut wrong = vec![];
     for (line, steps) in blocks {
         let mut s = quiet_session();
@@ -99,7 +100,8 @@ fn language_examples_show_what_the_reference_says() {
             let got = shown(&mut s, &input);
             if got != expected {
                 wrong.push(format!(
-                    "docs/language.md:{}: galileo> {}\n  the reference says:\n    {}\n  Galileo shows:\n    {}",
+                    "{}:{}: galileo> {}\n  the text says:\n    {}\n  Galileo shows:\n    {}",
+                    rel,
                     line,
                     input.replace('\n', "\n  ...> "),
                     expected.join("\n    "),
@@ -107,6 +109,35 @@ fn language_examples_show_what_the_reference_says() {
                 ));
             }
         }
+    }
+    wrong
+}
+
+#[test]
+fn language_examples_show_what_the_reference_says() {
+    let wrong = wrong_examples("docs/language.md", 10);
+    assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n\n"));
+}
+
+/// The agent skill in skills/galileo teaches assistants the language: its examples must hold too
+#[test]
+fn skill_examples_show_what_the_skill_says() {
+    let skill = read("skills/galileo/SKILL.md");
+    let head = skill.strip_prefix("---\n").and_then(|r| r.split_once("\n---\n")).map(|(h, _)| h);
+    let head = head.expect("skills/galileo/SKILL.md starts with --- frontmatter ---");
+    assert!(head.lines().any(|l| l == "name: galileo"), "SKILL.md: name: galileo");
+    let desc = head.lines().find_map(|l| l.strip_prefix("description: ")).expect("SKILL.md: description");
+    assert!(
+        desc.len() <= 1024 && !desc.contains('<') && !desc.contains('>'),
+        "SKILL.md: description at most 1024 characters, no < or >"
+    );
+    let mut wrong = vec![];
+    for rel in [
+        "skills/galileo/references/syntax.md",
+        "skills/galileo/references/checks.md",
+        "skills/galileo/references/topics.md",
+    ] {
+        wrong.extend(wrong_examples(rel, 5));
     }
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n\n"));
 }

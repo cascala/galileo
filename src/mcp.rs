@@ -771,7 +771,7 @@ linear algebra, differential equations, number theory, groups, tensors and diffe
 numerics, statistics and plots. Use the execute tool for any calculation whose answer must be exact or \
 checked: it runs Galileo code in a session that keeps its variables between calls. Syntax: \
 x^2, [1 2; 3 4] for matrices, A' is the conjugate transpose and A.' the plain one, \
-f(x) := x^2 defines a function, a statement ending in ; prints nothing, # or // start a comment. \
+f(x) := x^2 defines a function, a statement ending in ; prints nothing, // starts a comment. \
 Input stays as typed until simplified: calc = \"simplify\" (the default) simplifies each result, \
 calc = \"eval\" also gives decimals, and simplify(e) / eval(e) do it for one expression. \
 Derivatives are deriv(f, x) or d(y, t); integrals integrate(f, x) or integrate(f, x, a, b); \

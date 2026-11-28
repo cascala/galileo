@@ -218,6 +218,23 @@ links are not followed):
 claude mcp add galileo -- docker run -i --rm -v "$PWD:/work" cascala/galileo mcp --dir /work
 ```
 
+### The Galileo skill
+
+[`skills/galileo`](skills/galileo/SKILL.md) is an [agent skill](https://agentskills.io): a
+short guide that tells an assistant when to reach for Galileo, how to write its syntax, and
+how to check a result before reporting it (differentiate an antiderivative, substitute roots
+back, tell exact results from numerical evidence). It works with the MCP server above, or
+with the `galileo` command alone. Its examples are run as tests, like the language reference.
+
+With Claude Code, copy the folder into your skills:
+
+```
+git clone --depth 1 https://github.com/cascala/galileo
+cp -r galileo/skills/galileo ~/.claude/skills/
+```
+
+In the Claude apps, zip the `galileo` folder and upload it as a skill in Settings.
+
 ## Galileo in a web page
 
 To put live Galileo examples in your own web page (lesson notes, worksheets, a blog),

@@ -1,0 +1,163 @@
+# Commands by area
+
+The main commands for each area, with a short example. `help(name)` (or the MCP `inspect`
+tool) gives the usage of any of them; the full list is in the command reference. The
+examples run as tests, with `explain = "off"`.
+
+## Algebra
+
+`simplify`, `expand`, `factor`, `subs`, `solve`, `fsolve`, `coeff`, `polydiv`, `partfrac`,
+`trigexpand`, `gcd`, `groebner`, `assume`.
+
+```galileo
+galileo> solve(x^3 - 3*x + 1, x)
+[2*cos(10*pi/9), 2*cos(4*pi/9), 2*cos(2*pi/9)]
+galileo> partfrac(1/(x^2 - 1), x)
+1/(2*(x-1))-1/(2*(x+1))
+galileo> groebner([x^2 + y^2 - 1, x - y], [x y])
+[x-y, y^2-1/2]
+```
+
+## Calculus
+
+`d`, `deriv`, `integrate`, `nintegrate`, `limit`, `taylor`, `sum`, `prod`; several
+variables: `grad`, `div`, `curl`, `jacobian`, `hessian`, `critical`, `minimize`, `lagrange`,
+`lineint`, `flux`.
+
+```galileo
+galileo> integrate(exp(-x^2), x, -inf, inf)
+sqrt(pi)
+galileo> limit(sin(x)/x, x, 0)
+1
+galileo> taylor(exp(x), x, 0, 4)
+x^4/24+x^3/6+x^2/2+x+1
+galileo> sum(1/k^2, k, 1, inf)
+pi^2/6
+galileo> jacobian([x*y, x + y], [x y])
+[y, x;
+ 1, 1]
+```
+
+## Linear algebra
+
+`inv`, `det`, `rank`, `rref`, `null`, `eig`, `eigvec`, `svd`, `qr`, `lu`, `chol`, `jordan`,
+`expm`, `norm`, `trace`, `kron`, `A\b`. Over a finite field: `F = gf(q)`, then `F(A)`.
+
+```galileo
+galileo> A = [1 2 3; 4 5 6; 7 8 9];
+galileo> rank(A)
+2
+galileo> null(A)
+[ 1;
+ -2;
+  1]
+galileo> [1 2; 3 4] \ [5; 6]
+[ -4;
+ 9/2]
+galileo> inv(gf(17, [1 2; 3 4]))
+gf(17, [15, 1;
+        10, 8])
+```
+
+## Differential equations
+
+`dsolve` (exact), `odesolve` and `odeplot` (numeric), `seriessolve`, `laplace`, `ilaplace`;
+partial differential equations: `heat`, `wave`, `poisson`; variations: `eulerlagrange`.
+
+```galileo
+galileo> dsolve(d(y, t) == -k*y, y, t)
+exp(-k*t)*C1
+galileo> ilaplace(1/(s^2 + 1), s, t)
+sin(t)
+galileo> eulerlagrange(d(q, t)^2/2 - q^2/2, q, t)
+d(q, t, 2) == -q
+```
+
+## Number theory
+
+`isprime`, `nextprime`, `primes`, `ifactor`, `divisors`, `mod`, `powmod`, `modinv`, `crt`,
+`multorder`, `gcd`, `lcm`; polynomial roots mod n: `solve(f, x, n)`.
+
+```galileo
+galileo> ifactor(2^64 + 1)
+[        274177, 1;
+ 67280421310721, 1]
+galileo> powmod(3, 10^20, 1000007)
+537680
+galileo> crt([2 3], [3 5])
+8
+galileo> solve(x^2 - 2, x, 7)
+[3, 4]
+```
+
+## Groups, rings and fields
+
+`sym`, `perm`, `group`, `order`, `subgroup`, `cosets`, `isabelian`, `isomorphic`, `gf`,
+`zmod`, `gl`, `numfield`, `galois`, `quat`, `su`, `gellmann`, `cartan`, `rep`.
+
+```galileo
+galileo> order(sym(4))
+24
+galileo> isabelian(sym(3))
+false
+```
+
+## Differential geometry
+
+`metric`, `metric.generate(name)`, `christoffel`, `riemannsecond`, `riccitensor`,
+`einsteintensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`.
+
+```galileo
+galileo> gausscurvature(metric.generate(two-sphere))
+1/r^2
+galileo> kretschmann(metric.generate(schwarzschild))
+12*r_s^2/r^6
+```
+
+## Statistics and random processes
+
+`mean`, `median`, `std`, `var`, `cov`, `tally`, `hist`, `ci`, `normpdf`, `seed`, `rand`,
+`randchain`, `sde`; data from files with `read("data.csv")`; fitting a law to data:
+`discover`, `check`.
+
+```galileo
+galileo> mean([1 2 3 4])
+5/2
+galileo> std([1 2 3 4])
+sqrt(5/3)
+```
+
+## Units and constants
+
+Quantities such as `9.81 m/s^2`, `convert`, `value`, `dimension`, and `const.c`,
+`const.G`, `const.h`, `const.kB` and others.
+
+```galileo
+galileo> convert(2 kg*3 m/s^2, N)
+6 N
+galileo> dimension(const.G)
+"length^3/(mass*time^2)"
+```
+
+## Plots and files
+
+`plot`, `parametric`, `polarplot`, `surface`, `contour`, `implicitplot`, `fieldplot`,
+`scatter`, `hist`; `save(p, "plot.png")` (or `.svg`, `.eps`), `save(x, "data.csv")`,
+`read`, `latex`. Through MCP, a plot comes back as an image.
+
+```galileo
+galileo> latex(x^2/3)
+"\frac{x^{2}}{3}"
+```
+
+## Special functions and signals
+
+`gamma`, `erf`, `zeta`, `polylog`, `besselj`, `legendre`; `fft`, `freqs`, `fourier`,
+`heaviside`.
+
+```galileo
+galileo> gamma(1/2)
+sqrt(pi)
+galileo> fft([1 0 0 0])
+[1.0, 1.0, 1.0, 1.0]
+```
