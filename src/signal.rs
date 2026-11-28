@@ -108,7 +108,7 @@ impl Session {
     }
 
     /// freqs(n, dt): the frequency of each entry of fft for n samples dt apart,
-    /// 0, 1/(n dt), 2/(n dt), ..., then the negative ones (as numpy's fftfreq)
+    /// 0, 1/(n dt), 2/(n dt), ..., then the negative ones
     fn freqs_cmd(&mut self, args: &[Node]) -> R<Expr> {
         let [n, dt] = args else {
             return Err("usage: freqs(n, dt) for n samples taken dt apart".into());

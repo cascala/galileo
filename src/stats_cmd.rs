@@ -380,7 +380,7 @@ impl Session {
             let pn = num(p).or_else(|| evalf(p).num()).ok_or("quantile: p must be a number")?;
             out.push(quantile_of(&d, &pn)?);
         }
-        self.note("Quantile: the value below which a fraction p of the data lie, interpolating linearly between sorted values (the default of R and NumPy).");
+        self.note("Quantile: the value below which a fraction p of the data lie, interpolating linearly between sorted values.");
         Ok(if out.len() == 1 { out.pop().unwrap() } else { row(out) })
     }
 

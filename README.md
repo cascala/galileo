@@ -8,8 +8,8 @@ Galileo is a free computer algebra system, written in Rust.
 
 ![Galileo in the browser playground: a derivative, an integral, a quadratic solved exactly, a symbolic matrix inverse, a factored Mersenne number and a plot](docs/images/playground.png)
 
-Galileo reads much like Octave (`deriv(x^3, x)`, `[a b; c d]`, `[L, U, P] = lu(A)`, ...),
-but everything is symbolic and exact unless you ask for numbers. The engine is built on a few ideas:
+Galileo has a short, plain syntax (`deriv(x^3, x)`, `[a b; c d]`, `[L, U, P] = lu(A)`, ...),
+and everything is symbolic and exact unless you ask for numbers. The engine is built on a few ideas:
 
 * **Exact numbers.** Integers and fractions are exact rationals: `1/3 + 2/6` is `2/3`,
   `sqrt(8)` is `2*sqrt(2)`, and they have no size limit: `2^521 - 1` keeps all 157 digits

@@ -2054,7 +2054,7 @@ Example: `fft([1 0 -1 0])`
 
 `freqs(n, dt)`
 
-The frequencies of the entries of fft for n samples taken dt apart: 0, 1/(n dt), 2/(n dt), ..., then the negative frequencies, as numpy's fftfreq.
+The frequencies of the entries of fft for n samples taken dt apart: 0, 1/(n dt), 2/(n dt), ..., then the negative frequencies.
 
 Example: `freqs(8, 0.5)`
 

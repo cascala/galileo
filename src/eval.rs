@@ -1888,7 +1888,7 @@ pub(crate) fn truthy(e: &Expr) -> R<bool> {
     match e {
         Expr::Bool(b) => Ok(*b),
         Expr::Num(n) => Ok(!n.is_zero()),
-        // a matrix is true when every entry is (as in Octave)
+        // a matrix is true when every entry is
         Expr::Matrix(m) if !m.is_empty() => {
             for x in m.iter().flatten() {
                 if !truthy(x)? {

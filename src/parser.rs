@@ -644,7 +644,7 @@ impl P {
             Some(Tok::Sym(s)) => *s,
             _ => return None,
         };
-        // inside [ ], "a -b" is two elements (as in Octave); "a - b" and "a-b" subtract
+        // inside [ ], "a -b" is two elements; "a - b" and "a-b" subtract
         if self.in_matrix > 0 && (s == "-" || s == "+") && self.space_before() {
             let next_space = self.t.get(self.i + 1).is_some_and(|t| t.space_before);
             if !next_space {

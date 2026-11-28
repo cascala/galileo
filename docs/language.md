@@ -80,7 +80,7 @@ Arithmetic on floats runs as usual.
 `exactdigits` sets a limit on exactness, for speed. It is 38 by default: a result from
 decimals that needs more than 38 digits (written out, or in the numerator or denominator of
 a fraction) becomes a float, so a loop that multiplies decimals thousands of times stays fast. `exactdigits = inf` removes the limit, and `exactdigits = 0` makes every
-decimal a float, as in Octave.
+decimal a float.
 
 ```galileo
 galileo> 0.5 + 1/4
@@ -562,7 +562,6 @@ the same for its files.
 
 ## Changes from the Scala version
 
-* `'` is always the (conjugate) transpose and `.'` the plain transpose, as in Octave and
-  Julia; derivatives are written `d(y, t)`, never `y'`.
-* Inside a matrix, `[a -b]` has two entries (as in Octave); `[a - b]` and `[a-b]` have one.
+* `'` is always the (conjugate) transpose and `.'` the plain transpose; derivatives are written `d(y, t)`, never `y'`.
+* Inside a matrix, `[a -b]` has two entries; `[a - b]` and `[a-b]` have one.
 * `exit` is not available in a notebook.
