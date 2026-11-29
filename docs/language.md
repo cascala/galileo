@@ -413,16 +413,23 @@ galileo> A[0, 1:2]
 ```
 
 Ranges work the same way for strings and lists: with `s = "galileo"`, `s(1:4)` is
-`"gali"`. Comparisons such as `v > 25` work entry by
-entry and give 1 or 0; `find` turns them into positions. A vector of `true`/`false` of the
-full length also picks the true positions.
+`"gali"`, and a field of a record indexes like its value: `s.u(end)`. Comparisons such as
+`v > 25` work entry by entry and give 1 or 0. Such a mask, as long as the vector (1 or 0, or
+`true`/`false`), keeps the entries marked 1; `find` turns it into positions. For a matrix,
+a mask of the same shape picks the marked entries, row by row. A full-length vector of 1s
+is read as a mask too, so it keeps every entry.
 
 ```galileo
 galileo> v = [10 20 30 40 50];
-galileo> v(find(v > 25))
+galileo> v(v > 25)
 [30, 40, 50]
+galileo> find(v > 25)
+[3, 4, 5]
 galileo> v([true false true false false])
 [10, 30]
+galileo> A = [1 2 3; 4 5 6; 7 8 9];
+galileo> A(A > 4)
+[5, 6, 7, 8, 9]
 ```
 
 Assigning to several positions takes one value for all of them, or as many values as there
@@ -441,6 +448,25 @@ galileo> A(2:3, 2:3) = [1 0; 0 1]
 [0, 2, 3;
  0, 1, 0;
  0, 0, 1]
+```
+
+A mask works on the left too, and assigning `[]` removes positions: entries of a vector or
+list, rows with `A(i, :) = []` and columns with `A(:, j) = []`.
+
+```galileo
+galileo> v = [10 20 30 40 50];
+galileo> v(v > 25) = 0
+[10, 20, 0, 0, 0]
+galileo> v(2) = []
+[10, 0, 0, 0]
+galileo> A = [1 2 3; 4 5 6; 7 8 9];
+galileo> A(:, 2) = []
+[1, 3;
+ 4, 6;
+ 7, 9]
+galileo> A(1, :) = []
+[4, 6;
+ 7, 9]
 ```
 
 A command that returns several values hands them out with `[a, b] = ...`:
