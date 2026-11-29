@@ -1,5 +1,7 @@
-//! Special functions: gamma, digamma, polygamma, erf, erfc, erfi, zeta and
-//! the Bessel functions J, Y, I of whole-number order.
+//! Special functions: gamma, digamma, polygamma, erf, erfc, erfi, zeta, the
+//! Bessel functions J, Y, I of whole-number order, the Airy functions, the
+//! elliptic integrals and the Jacobi elliptic functions, the hypergeometric
+//! functions 0F1, 1F1, 2F1 and the Lambert W function.
 //!
 //! They live in the expression tree as `Expr::Apply(name, args)`, like atan2.
 //! [`apply`] builds them and knows the exact values (gamma(5) = 24,
@@ -11,6 +13,7 @@
 use crate::build::*;
 use crate::expr::{Const, Expr};
 use crate::num::Number;
+use crate::specfun;
 use std::f64::consts::PI;
 
 fn int(n: i128) -> Expr {
@@ -34,7 +37,30 @@ pub const NAMES: &[(&str, usize)] = &[
     ("heaviside", 1),
     ("dirac", 1),
     ("sign", 1),
+    ("airyai", 1),
+    ("airybi", 1),
+    ("airyaiprime", 1),
+    ("airybiprime", 1),
+    ("elliptick", 1),
+    ("elliptice", 1),
+    ("elliptice", 2),
+    ("ellipticf", 2),
+    ("ellipticpi", 2),
+    ("ellipticpi", 3),
+    ("sn", 2),
+    ("cn", 2),
+    ("dn", 2),
+    ("hyp0f1", 2),
+    ("hyp1f1", 3),
+    ("hyp2f1", 4),
+    ("lambertw", 1),
+    ("lambertw", 2),
 ];
+
+/// The numbers of arguments f takes, if it is a special function
+pub fn arities(f: &str) -> Vec<usize> {
+    NAMES.iter().filter(|(g, _)| *g == f).map(|(_, k)| *k).collect()
+}
 
 pub fn is_special(f: &str, n: usize) -> bool {
     NAMES.iter().any(|(g, k)| *g == f && *k == n)
@@ -91,8 +117,79 @@ pub fn check(f: &str, args: &[Expr]) -> Result<(), String> {
             }
             Ok(())
         }
+        "elliptick" | "elliptice" | "ellipticpi" => {
+            let m = args.last().unwrap();
+            match m.num().filter(|n| n.is_exact()).map(|n| n.to_f64()) {
+                Some(v) if v == 1.0 && (f == "elliptick" || (f == "ellipticpi" && args.len() == 2)) => pole("m = 1"),
+                Some(v) if v > 1.0 && args.len() == if f == "ellipticpi" { 2 } else { 1 } => Err(format!(
+                    "{}: the parameter m = k^2 must be below 1 for a real value",
+                    f
+                )),
+                _ => match (f, args.len(), exact_f64(&args[0])) {
+                    ("ellipticpi", 2, Some(n)) if n == 1.0 => pole("n = 1"),
+                    ("ellipticpi", 2, Some(n)) if n > 1.0 => {
+                        Err("ellipticpi(n, m): n must be below 1 for a real value".into())
+                    }
+                    _ => Ok(()),
+                },
+            }
+        }
+        "hyp1f1" | "hyp2f1" | "hyp0f1" => {
+            let k = args.len();
+            let c = exact_f64(&args[k - 2]);
+            let tops: Vec<Option<f64>> = args[..k - 2].iter().map(exact_f64).collect();
+            // a polynomial when a top parameter is 0, -1, -2, ...: the series stops at -a
+            let stop = tops.iter().flatten().filter(|a| **a <= 0.0 && a.fract() == 0.0).map(|a| -a).fold(f64::INFINITY, f64::min);
+            if let Some(c) = c.filter(|c| *c <= 0.0 && c.fract() == 0.0) {
+                if -c < stop {
+                    return Err(format!(
+                        "{}: the lower parameter can't be 0, -1, -2, ... (the series divides by zero)",
+                        f
+                    ));
+                }
+            }
+            if f == "hyp2f1" && stop.is_infinite() {
+                if let Some(z) = exact_f64(&args[3]) {
+                    if z > 1.0 {
+                        return Err("hyp2f1(a, b, c, z) is real only for z <= 1".into());
+                    }
+                }
+            }
+            Ok(())
+        }
+        "lambertw" => {
+            let (k, x) = if args.len() == 2 { (Some(&args[0]), &args[1]) } else { (None, &args[0]) };
+            let branch = match k {
+                None => 0,
+                Some(k) => match int_of(k) {
+                    Some(b @ (0 | -1)) => b,
+                    _ => return Err("lambertw(k, x): the branch k is 0 or -1".into()),
+                },
+            };
+            if let Some(v) = exact_f64(x) {
+                if v < -(-1f64).exp() - 1e-15 {
+                    return Err("lambertw(x) is real only for x >= -1/e".into());
+                }
+                if branch == -1 && v >= 0.0 {
+                    return Err("lambertw(-1, x) needs -1/e <= x < 0".into());
+                }
+            }
+            Ok(())
+        }
         _ => Ok(()),
     }
+}
+
+/// The value of an exact number, for range checks
+fn exact_f64(e: &Expr) -> Option<f64> {
+    if !e.symbols().is_empty() {
+        return None;
+    }
+    if e.num().is_some_and(|n| !n.is_exact()) {
+        return None;
+    }
+    let v = crate::numeric::value(e);
+    v.is_finite().then_some(v)
 }
 
 /// Build f(args), using exact values and symmetries where they exist
@@ -167,8 +264,226 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
             }
             app(f, args)
         }
+        "airyai" | "airybi" | "airyaiprime" | "airybiprime" if args[0].is_zero() => airy_at_zero(f),
+        "elliptick" | "elliptice" | "ellipticf" | "ellipticpi" => {
+            elliptic_exact(f, &args).unwrap_or_else(|| app(f, args))
+        }
+        "sn" | "cn" | "dn" => jacobi_exact(f, &args).unwrap_or_else(|| app(f, args)),
+        "hyp0f1" | "hyp1f1" | "hyp2f1" => hyper_exact(f, &args).unwrap_or_else(|| app(f, args)),
+        "lambertw" => {
+            if args.len() == 2 && args[0].is_zero() {
+                return apply("lambertw", vec![args[1].clone()]);
+            }
+            let branch = if args.len() == 2 { int_of(&args[0]).unwrap_or(0) } else { 0 };
+            lambertw_exact(branch, args.last().unwrap()).unwrap_or_else(|| app(f, args))
+        }
         _ => app(f, args),
     }
+}
+
+fn pi() -> Expr {
+    Expr::Const(Const::Pi)
+}
+
+fn is_half_pi(e: &Expr) -> bool {
+    crate::calc::simplify(&sub(e.clone(), div(pi(), int(2)))).is_zero()
+}
+
+/// Ai(0) = 1/(3^(2/3) gamma(2/3)), Ai'(0) = -1/(3^(1/3) gamma(1/3)),
+/// Bi(0) = 1/(3^(1/6) gamma(2/3)), Bi'(0) = 3^(1/6)/gamma(1/3)
+fn airy_at_zero(f: &str) -> Expr {
+    let g = |p: i128| apply("gamma", vec![rat(p, 3)]);
+    let three = |p: i128, q: i128| pow(int(3), rat(p, q));
+    match f {
+        "airyai" => div(Expr::one(), mul2(three(2, 3), g(2))),
+        "airyaiprime" => neg(div(Expr::one(), mul2(three(1, 3), g(1)))),
+        "airybi" => div(Expr::one(), mul2(three(1, 6), g(2))),
+        _ => div(three(1, 6), g(1)),
+    }
+}
+
+/// elliptick(0) = pi/2, elliptick(1/2) = gamma(1/4)^2/(4 sqrt(pi)), F(pi/2, m) = K(m), ...
+fn elliptic_exact(f: &str, a: &[Expr]) -> Option<Expr> {
+    let half = |e: &Expr| e.num().is_some_and(|n| n.is_exact() && n.to_f64() == 0.5);
+    let g4 = || pow(apply("gamma", vec![rat(1, 4)]), int(2));
+    match (f, a.len()) {
+        ("elliptick", 1) => {
+            if a[0].is_zero() {
+                Some(div(pi(), int(2)))
+            } else if half(&a[0]) {
+                Some(div(g4(), mul2(int(4), sqrt(pi()))))
+            } else {
+                None
+            }
+        }
+        ("elliptice", 1) => {
+            if a[0].is_zero() {
+                Some(div(pi(), int(2)))
+            } else if a[0].is_one() {
+                Some(Expr::one())
+            } else if half(&a[0]) {
+                // from Legendre's relation E K' + E' K - K K' = pi/2 at m = 1/2
+                Some(add2(
+                    div(pow(pi(), rat(3, 2)), g4()),
+                    div(g4(), mul2(int(8), sqrt(pi()))),
+                ))
+            } else {
+                None
+            }
+        }
+        ("elliptice" | "ellipticf", 2) => {
+            let (phi, m) = (&a[0], &a[1]);
+            if phi.is_zero() {
+                Some(Expr::zero())
+            } else if m.is_zero() {
+                Some(phi.clone())
+            } else if phi.is_negative_term() {
+                Some(neg(apply(f, vec![neg(phi.clone()), m.clone()])))
+            } else if is_half_pi(phi) {
+                Some(apply(if f == "ellipticf" { "elliptick" } else { "elliptice" }, vec![m.clone()]))
+            } else {
+                None
+            }
+        }
+        ("ellipticpi", 2) => {
+            let (n, m) = (&a[0], &a[1]);
+            if n.is_zero() {
+                Some(apply("elliptick", vec![m.clone()]))
+            } else if m.is_zero() && exact_f64(n).is_some_and(|v| v < 1.0) {
+                // the integral of 1/(1 - n sin^2 t) from 0 to pi/2
+                Some(div(pi(), mul2(int(2), sqrt(sub(Expr::one(), n.clone())))))
+            } else {
+                None
+            }
+        }
+        ("ellipticpi", 3) => {
+            let (n, phi, m) = (&a[0], &a[1], &a[2]);
+            if phi.is_zero() {
+                Some(Expr::zero())
+            } else if n.is_zero() {
+                Some(apply("ellipticf", vec![phi.clone(), m.clone()]))
+            } else if phi.is_negative_term() {
+                Some(neg(apply(f, vec![n.clone(), neg(phi.clone()), m.clone()])))
+            } else if is_half_pi(phi) {
+                Some(apply("ellipticpi", vec![n.clone(), m.clone()]))
+            } else {
+                None
+            }
+        }
+        _ => None,
+    }
+}
+
+/// sn, cn, dn at u = 0, at m = 0 (sin, cos, 1) and m = 1 (tanh, sech, sech);
+/// sn is odd in u, cn and dn are even
+fn jacobi_exact(f: &str, a: &[Expr]) -> Option<Expr> {
+    use crate::expr::Func;
+    let (u, m) = (&a[0], &a[1]);
+    if u.is_zero() {
+        return Some(if f == "sn" { Expr::zero() } else { Expr::one() });
+    }
+    if m.is_zero() {
+        return Some(match f {
+            "sn" => func(Func::Sin, u.clone()),
+            "cn" => func(Func::Cos, u.clone()),
+            _ => Expr::one(),
+        });
+    }
+    if m.is_one() {
+        return Some(match f {
+            "sn" => func(Func::Tanh, u.clone()),
+            _ => div(Expr::one(), func(Func::Cosh, u.clone())),
+        });
+    }
+    if u.is_negative_term() {
+        let pos = apply(f, vec![neg(u.clone()), m.clone()]);
+        return Some(if f == "sn" { neg(pos) } else { pos });
+    }
+    None
+}
+
+/// The hypergeometric functions where they reduce: 1 at z = 0, a polynomial
+/// when a top parameter is 0, -1, -2, ..., (1 - z)^(-a) for 2F1(a, b; b; z),
+/// e^z for 1F1(a; a; z) and Gauss's sum at z = 1
+fn hyper_exact(f: &str, a: &[Expr]) -> Option<Expr> {
+    let k = a.len();
+    let z = &a[k - 1];
+    let tops = &a[..k - 2];
+    let bottom = &a[k - 2];
+    if z.is_zero() {
+        return Some(Expr::one());
+    }
+    // terminating series
+    let stop = tops.iter().filter_map(int_of).filter(|n| *n <= 0).map(|n| -n).min();
+    if let Some(n) = stop.filter(|n| *n <= 200) {
+        let mut terms = vec![Expr::one()];
+        let mut c = Expr::one();
+        for j in 0..n {
+            let mut num: Vec<Expr> = tops.iter().map(|t| add2(t.clone(), int(j))).collect();
+            num.push(z.clone());
+            c = mul2(c, div(mul(num), mul2(add2(bottom.clone(), int(j)), int(j + 1))));
+            c = crate::calc::simplify(&c);
+            terms.push(c.clone());
+        }
+        return Some(crate::calc::simplify(&add(terms)));
+    }
+    let same = |x: &Expr, y: &Expr| crate::calc::simplify(&sub(x.clone(), y.clone())).is_zero();
+    match f {
+        "hyp1f1" if same(&a[0], &a[1]) => Some(exp(z.clone())),
+        "hyp2f1" => {
+            for (i, t) in tops.iter().enumerate() {
+                if same(t, bottom) {
+                    let other = tops[1 - i].clone();
+                    return Some(pow(sub(Expr::one(), z.clone()), neg(other)));
+                }
+            }
+            if z.is_one() {
+                // Gauss: gamma(c) gamma(c - a - b) / (gamma(c - a) gamma(c - b)), for c - a - b > 0
+                let (aa, bb, cc) = (&a[0], &a[1], &a[2]);
+                let d = crate::calc::simplify(&sub(cc.clone(), add2(aa.clone(), bb.clone())));
+                if exact_f64(&d).is_some_and(|v| v > 0.0) {
+                    let g = |x: Expr| apply("gamma", vec![crate::calc::simplify(&x)]);
+                    return Some(crate::calc::simplify(&div(
+                        mul2(g(cc.clone()), g(d)),
+                        mul2(g(sub(cc.clone(), aa.clone())), g(sub(cc.clone(), bb.clone()))),
+                    )));
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// W(0) = 0, W(e) = 1, and W(u e^u) = u for a number u (u >= -1 on the
+/// principal branch, u <= -1 on branch -1)
+fn lambertw_exact(branch: i128, x: &Expr) -> Option<Expr> {
+    if x.is_zero() && branch == 0 {
+        return Some(Expr::zero());
+    }
+    if *x == Expr::Const(Const::E) && branch == 0 {
+        return Some(Expr::one());
+    }
+    // x = u * exp(u)
+    let fs: Vec<Expr> = match x {
+        Expr::Mul(v) => v.clone(),
+        other => vec![other.clone()],
+    };
+    for (i, f) in fs.iter().enumerate() {
+        let u = match f {
+            Expr::Pow(b, p) if **b == Expr::Const(Const::E) => (**p).clone(),
+            Expr::Const(Const::E) => Expr::one(),
+            _ => continue,
+        };
+        let rest = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, g)| g.clone()).collect());
+        if !crate::calc::simplify(&sub(rest, u.clone())).is_zero() {
+            continue;
+        }
+        let v = exact_f64(&u)?;
+        let ok = if branch == 0 { v >= -1.0 } else { v <= -1.0 };
+        return ok.then_some(u);
+    }
+    None
 }
 
 fn gamma_exact(x: &Expr) -> Option<Expr> {
@@ -522,6 +837,46 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             let r = mul(vec![two_over_sqrt_pi(), g, d(&args[0], x)]);
             if f == "erfc" { neg(r) } else { r }
         }
+        "airyai" | "airybi" => mul2(apply(&format!("{}prime", f), args.to_vec()), d(&args[0], x)),
+        "airyaiprime" | "airybiprime" => mul(vec![
+            args[0].clone(),
+            apply(f.trim_end_matches("prime"), args.to_vec()),
+            d(&args[0], x),
+        ]),
+        "elliptick" | "elliptice" | "ellipticf" | "ellipticpi" => return elliptic_deriv(f, args, x),
+        "sn" | "cn" | "dn" => {
+            let (u, m) = (&args[0], &args[1]);
+            if m.contains_sym(x) {
+                return None;
+            }
+            let j = |g: &str| apply(g, args.to_vec());
+            let r = match f {
+                "sn" => mul2(j("cn"), j("dn")),
+                "cn" => neg(mul2(j("sn"), j("dn"))),
+                _ => neg(mul(vec![m.clone(), j("sn"), j("cn")])),
+            };
+            mul2(r, d(u, x))
+        }
+        "hyp0f1" | "hyp1f1" | "hyp2f1" => {
+            let k = args.len();
+            if args[..k - 1].iter().any(|p| p.contains_sym(x)) {
+                return None;
+            }
+            // d/dz pFq(a; b; z) = (prod a)/(prod b) pFq(a + 1; b + 1; z + ...)
+            let up: Vec<Expr> = args[..k - 1].iter().map(|p| add2(p.clone(), Expr::one())).collect();
+            let mut na = up;
+            na.push(args[k - 1].clone());
+            let top = mul(args[..k - 2].to_vec());
+            mul(vec![div(top, args[k - 2].clone()), apply(f, na), d(&args[k - 1], x)])
+        }
+        "lambertw" => {
+            if args.len() == 2 && args[0].contains_sym(x) {
+                return None;
+            }
+            let u = args.last().unwrap();
+            let w = apply(f, args.to_vec());
+            mul2(div(w.clone(), mul2(u.clone(), add2(Expr::one(), w))), d(u, x))
+        }
         "besselj" | "bessely" | "besseli" => {
             let (n, u) = (&args[0], &args[1]);
             if n.contains_sym(x) {
@@ -536,12 +891,75 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
     })
 }
 
+/// Derivatives of the elliptic integrals in the amplitude phi and the parameter m
+fn elliptic_deriv(f: &str, a: &[Expr], x: &str) -> Option<Expr> {
+    use crate::calc::deriv as d;
+    use crate::expr::Func;
+    let m = a.last().unwrap();
+    let dm = d(m, x);
+    let one = Expr::one;
+    let mm1 = || sub(one(), m.clone()); // 1 - m
+    let k = || apply("elliptick", vec![m.clone()]);
+    let e = || apply("elliptice", vec![m.clone()]);
+    let mut out = vec![];
+    match (f, a.len()) {
+        ("elliptick", 1) => {
+            // dK/dm = (E - (1 - m) K) / (2 m (1 - m))
+            out.push(mul2(div(sub(e(), mul2(mm1(), k())), mul(vec![int(2), m.clone(), mm1()])), dm));
+        }
+        ("elliptice", 1) => out.push(mul2(div(sub(e(), k()), mul2(int(2), m.clone())), dm)),
+        ("ellipticf" | "elliptice", 2) => {
+            let phi = &a[0];
+            let s = func(Func::Sin, phi.clone());
+            let c = func(Func::Cos, phi.clone());
+            let delta = sqrt(sub(one(), mul2(m.clone(), pow(s.clone(), int(2)))));
+            let ff = apply("ellipticf", a.to_vec());
+            let ee = apply("elliptice", a.to_vec());
+            if f == "ellipticf" {
+                out.push(mul2(div(one(), delta.clone()), d(phi, x)));
+                if !dm.is_zero() {
+                    // dF/dm = E/(2m(1-m)) - F/(2m) - sin cos / (2 (1-m) delta)
+                    let t = add(vec![
+                        div(ee, mul(vec![int(2), m.clone(), mm1()])),
+                        neg(div(ff, mul2(int(2), m.clone()))),
+                        neg(div(mul2(s, c), mul(vec![int(2), mm1(), delta]))),
+                    ]);
+                    out.push(mul2(t, dm));
+                }
+            } else {
+                out.push(mul2(delta, d(phi, x)));
+                if !dm.is_zero() {
+                    out.push(mul2(div(sub(ee, ff), mul2(int(2), m.clone())), dm));
+                }
+            }
+        }
+        ("ellipticpi", 3) => {
+            let (n, phi) = (&a[0], &a[1]);
+            if n.contains_sym(x) || m.contains_sym(x) {
+                return None;
+            }
+            let s2 = pow(func(Func::Sin, phi.clone()), int(2));
+            let den = mul2(
+                sub(one(), mul2(n.clone(), s2.clone())),
+                sqrt(sub(one(), mul2(m.clone(), s2))),
+            );
+            out.push(mul2(div(one(), den), d(phi, x)));
+        }
+        _ => return None,
+    }
+    Some(add(out))
+}
+
 // ---------- limits at infinity ----------
 
 /// Limit of f(..., u) as u goes to +inf (sign 1) or -inf (sign -1):
 /// Some(Some(value)), Some(None) for +inf, or None when unknown
-pub fn at_infinity(f: &str, sign: i32) -> Option<Option<Expr>> {
+pub fn at_infinity(f: &str, nargs: usize, sign: i32) -> Option<Option<Expr>> {
     Some(match (f, sign) {
+        ("airybi" | "airybiprime", 1) => None,
+        ("airyai" | "airyaiprime", 1) => Some(Expr::zero()),
+        ("airyai" | "airybi", _) => Some(Expr::zero()),
+        ("lambertw", 1) if nargs == 1 => None,
         ("erf", 1) => Some(Expr::one()),
         ("erf", _) => Some(Expr::int(-1)),
         ("erfc", 1) => Some(Expr::zero()),
@@ -595,6 +1013,26 @@ pub fn value(f: &str, a: &[f64]) -> f64 {
                 "bessely" => bessel_y(n, a[1]),
                 _ => bessel_i(n, a[1]),
             }
+        }
+        "airyai" => specfun::airy(a[0])[0],
+        "airyaiprime" => specfun::airy(a[0])[1],
+        "airybi" => specfun::airy(a[0])[2],
+        "airybiprime" => specfun::airy(a[0])[3],
+        "elliptick" => specfun::ellk(a[0]),
+        "elliptice" if a.len() == 1 => specfun::elle(a[0]),
+        "elliptice" => specfun::elle_inc(a[0], a[1]),
+        "ellipticf" => specfun::ellf(a[0], a[1]),
+        "ellipticpi" if a.len() == 2 => specfun::ellpi(a[0], a[1]),
+        "ellipticpi" => specfun::ellpi_inc(a[0], a[1], a[2]),
+        "sn" => specfun::jacobi(a[0], a[1])[0],
+        "cn" => specfun::jacobi(a[0], a[1])[1],
+        "dn" => specfun::jacobi(a[0], a[1])[2],
+        "hyp0f1" => specfun::hyp0f1(a[0], a[1]),
+        "hyp1f1" => specfun::hyp1f1(a[0], a[1], a[2]),
+        "hyp2f1" => specfun::hyp2f1(a[0], a[1], a[2], a[3]),
+        "lambertw" if a.len() == 1 => specfun::lambertw(0, a[0]),
+        "lambertw" => {
+            if a[0].fract() == 0.0 { specfun::lambertw(a[0] as i32, a[1]) } else { f64::NAN }
         }
         _ => f64::NAN,
     }

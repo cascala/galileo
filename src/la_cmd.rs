@@ -83,24 +83,27 @@ impl Session {
                 Expr::Bool(yes)
             }),
             "kron" => {
-                if args.len() != 2 {
-                    return Some(Err("usage: kron(A, B)".into()));
+                if args.len() < 2 {
+                    return Some(Err("usage: kron(A, B) or kron(A, B, C, ...)".into()));
                 }
-                let a = match self.matrix_or_scalar(&args[0]) {
-                    Ok(x) => x,
-                    Err(e) => return Some(Err(e)),
-                };
-                let b = match self.matrix_or_scalar(&args[1]) {
-                    Ok(x) => x,
-                    Err(e) => return Some(Err(e)),
-                };
-                let (p, q) = dims(&a);
-                let (r, s) = dims(&b);
+                let mut ms = vec![];
+                for a in args {
+                    match self.matrix_or_scalar(a) {
+                        Ok(x) => ms.push(x),
+                        Err(e) => return Some(Err(e)),
+                    }
+                }
+                let shapes: Vec<String> = ms.iter().map(|x| { let (p, q) = dims(x); format!("{}×{}", p, q) }).collect();
+                let mut out = ms[0].clone();
+                for x in &ms[1..] {
+                    out = decomp::kron(&out, x);
+                }
+                let (p, q) = dims(&out);
                 self.note(format!(
-                    "The Kronecker product replaces each entry a_ij of A by the block a_ij*B, so a {}×{} and a {}×{} matrix give a {}×{} matrix. It describes linear maps on pairs (tensor products): kron(A, B)*kron(x, y) = kron(A*x, B*y).",
-                    p, q, r, s, p * r, q * s
+                    "The Kronecker product replaces each entry a_ij of A by the block a_ij*B, so {} give a {}×{} matrix. It describes linear maps on pairs (tensor products): kron(A, B)*kron(x, y) = kron(A*x, B*y).",
+                    shapes.join(" and "), p, q
                 ));
-                Ok(m(decomp::kron(&a, &b)))
+                Ok(m(out))
             }
             "diag" => self.one_matrix(f, args).map(|a| {
                 let (r, c) = dims(&a);

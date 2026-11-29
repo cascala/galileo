@@ -1038,7 +1038,7 @@ fn lim(e: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
                         None
                     }
                 }
-                l => match crate::special::at_infinity(f, inf_sign(&l))? {
+                l => match crate::special::at_infinity(f, args.len(), inf_sign(&l))? {
                     Some(v) => Some(L::F(v)),
                     None => Some(L::Inf),
                 },

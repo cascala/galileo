@@ -288,6 +288,19 @@ impl Expr {
         }
     }
 
+    /// Whether the imaginary unit i appears
+    pub fn contains_const_i(&self) -> bool {
+        match self {
+            Const(c) => *c == crate::expr::Const::I,
+            Add(v) | Mul(v) => v.iter().any(|e| e.contains_const_i()),
+            Pow(a, b) => a.contains_const_i() || b.contains_const_i(),
+            Func(_, a) => a.contains_const_i(),
+            Apply(_, v) | Held(_, v) => v.iter().any(|e| e.contains_const_i()),
+            Matrix(rows) => rows.iter().flatten().any(|e| e.contains_const_i()),
+            _ => false,
+        }
+    }
+
     /// Free symbols, sorted and unique
     pub fn symbols(&self) -> Vec<String> {
         fn go(e: &Expr, out: &mut Vec<String>) {

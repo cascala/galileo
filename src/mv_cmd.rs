@@ -61,9 +61,10 @@ impl Session {
             return Some(self.special_fn(f, args));
         }
         let r = match f {
-            "gamma" | "digamma" | "polygamma" | "erf" | "erfc" | "erfi" | "zeta" | "polylog" | "besselj"
-            | "bessely" | "besseli" => Err(format!("{} takes {} argument(s); see help({})", f,
-                special::NAMES.iter().find(|p| p.0 == f).unwrap().1, f)),
+            _ if !special::arities(f).is_empty() => {
+                let n: Vec<String> = special::arities(f).iter().map(|k| k.to_string()).collect();
+                Err(format!("{} takes {} argument(s); see help({})", f, n.join(" or "), f))
+            }
             "beta" => self.beta(args),
             "legendre" | "hermite" | "laguerre" | "chebyshev" | "chebyshevu" => self.orthopoly(f, args),
             "grad" | "gradient" => self.grad(args),
@@ -134,6 +135,9 @@ impl Session {
     }
 
     fn orthopoly(&mut self, f: &str, args: &[Node]) -> R<Expr> {
+        if args.len() == 3 && (f == "legendre" || f == "laguerre") {
+            return self.orthopoly3(f, args);
+        }
         let [n, x] = args else {
             return Err(format!("usage: {}(n, x), the polynomial of degree n in x", f));
         };
@@ -151,6 +155,38 @@ impl Session {
                 m.iter().map(|r| r.iter().map(e).collect()).collect(),
             )),
             x => Ok(e(&x)),
+        }
+    }
+
+    /// legendre(l, m, x), the associated Legendre function, and
+    /// laguerre(n, a, x), the generalized Laguerre polynomial
+    fn orthopoly3(&mut self, f: &str, args: &[Node]) -> R<Expr> {
+        let whole = |e: &Expr| e.num().filter(|v| v.is_exact() && v.is_integer()).and_then(|v| v.as_int());
+        let n = self.eval(&args[0])?;
+        let n = whole(&n)
+            .filter(|v| (0..=200).contains(v))
+            .ok_or_else(|| format!("{}: the degree must be a whole number from 0 to 200", f))? as usize;
+        let p = self.eval(&args[1])?;
+        let x = self.eval(&args[2])?;
+        let one = |x: &Expr| -> R<Expr> {
+            if f == "legendre" {
+                let m = whole(&p).filter(|m| m.unsigned_abs() as usize <= n).ok_or_else(|| {
+                    format!("legendre(l, m, x): m must be a whole number from -{} to {}", n, n)
+                })?;
+                Ok(crate::quantum::assoc_legendre(n, m, x))
+            } else {
+                Ok(crate::quantum::gen_laguerre(n, &p, x))
+            }
+        };
+        match x {
+            Expr::Matrix(rows) => {
+                let mut out = vec![];
+                for r in &rows {
+                    out.push(r.iter().map(&one).collect::<R<Vec<_>>>()?);
+                }
+                Ok(Expr::Matrix(out))
+            }
+            x => one(&x),
         }
     }
 
@@ -1004,6 +1040,12 @@ fn special_teach(f: &str, args: &[Expr], r: &Expr) -> Option<String> {
         "erf" => format!("erf(x) = (2/√π) ∫₀^x e^(−t²) dt, the area under the bell curve from 0 to x, scaled so erf(∞) = 1. e^(−t²) has no antiderivative made of elementary functions, which is why erf is a function of its own. Here erf({}) = {}.", a0, show(r)),
         "zeta" => format!("zeta(s) = 1 + 1/2^s + 1/3^s + ... for s > 1, continued to other s. Euler found zeta(2) = π²/6; every even value is a rational multiple of π^s. Here zeta({}) = {}.", a0, show(r)),
         "polylog" => format!("polylog(s, z) = Li_s(z) = z + z²/2^s + z³/3^s + ... for |z| ≤ 1, continued to the rest of the plane. Li_1(z) = −log(1 − z), Li_s(1) = zeta(s), and for whole s ≤ 0 it is a rational function of z. Here polylog({}, {}) = {}.", a0, show(&args[1]), show(r)),
+        "airyai" | "airybi" => format!("Ai and Bi solve Airy's equation y'' = x y: they oscillate for x < 0 and Ai decays while Bi grows for x > 0. It is the Schrödinger equation near a turning point, where a particle in a uniform field (a linear potential) meets the wall of the potential. Here {}({}) = {}.", f, a0, show(r)),
+        "elliptick" => format!("K(m) = ∫₀^(π/2) dθ/√(1 − m sin²θ), with parameter m = k² (k the modulus). A pendulum released at amplitude θ₀ swings with period 4 √(L/g) K(sin²(θ₀/2)), longer than the small-angle 2π √(L/g). Here elliptick({}) = {}.", a0, show(r)),
+        "elliptice" => format!("E(φ | m) = ∫₀^φ √(1 − m sin²θ) dθ (φ = π/2 for the complete integral E(m)): the arc length of an ellipse of semi-axes 1 and √(1 − m) is 4 E(m). Here elliptice({}) = {}.", args.iter().map(show).collect::<Vec<_>>().join(", "), show(r)),
+        "sn" | "cn" | "dn" => format!("The Jacobi elliptic functions invert the elliptic integral: if u = F(φ | m) then sn(u, m) = sin φ, cn(u, m) = cos φ and dn(u, m) = √(1 − m sin²φ). They are periodic with period 4 K(m) (2 K(m) for dn) and give the exact motion of a pendulum. Here {}({}, {}) = {}.", f, a0, show(&args[1]), show(r)),
+        "hyp2f1" | "hyp1f1" | "hyp0f1" => format!("The hypergeometric series pFq(a; b; z) = Σ (a)_k/(b)_k z^k/k!, with rising factorials (a)_k = a(a + 1)…(a + k − 1) over all top parameters a and bottom parameters b. Many functions are special cases: 2F1(1, 1; 2; z) = −log(1 − z)/z, 1F1(a; a; z) = e^z, and a top parameter 0, −1, −2, … makes it a polynomial. Here {}({}) = {}.", f, args.iter().map(show).collect::<Vec<_>>().join(", "), show(r)),
+        "lambertw" => format!("W(x) is the solution w of w e^w = x, so it solves equations like x e^x = c and a^x = b x. It is real for x ≥ −1/e, where it has two branches: lambertw(x) (w ≥ −1) and lambertw(−1, x) (w ≤ −1, for −1/e ≤ x < 0). Here the result is {}.", show(r)),
         "besselj" => format!("J_n(x) solves Bessel's equation x²y'' + xy' + (x² − n²)y = 0 and stays finite at x = 0: it describes the vibrating drum and waves in a cylinder. Here besselj({}, {}) = {}.", a0, show(&args[1]), show(r)),
         _ => return None,
     })

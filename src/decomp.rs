@@ -445,6 +445,9 @@ pub fn expm_exact(a: &Mat, t: Option<&str>) -> R<Mat> {
         None => Expr::one(),
     };
     let (p, _j, blocks) = jordan(a)?;
+    if a.iter().flatten().any(|x| !re_im(x).1.is_zero() || x.contains_const_i()) {
+        return expm_complex(&p, &blocks, &tv);
+    }
     // real form: complex eigenvalues a ± bi (non-defective) give rotation blocks
     let mut cols: Vec<Vec<Expr>> = vec![];
     let mut e = linalg::filled(n, n, Expr::zero());
@@ -513,6 +516,77 @@ pub fn expm_exact(a: &Mat, t: Option<&str>) -> R<Mat> {
             .min_by_key(|c| crate::print::show(c).len())
             .unwrap()
     }))
+}
+
+/// e^(A t) = P e^(J t) P^-1 for a matrix with complex entries, each
+/// e^((a + b i) t) written e^(a t) (cos(b t) + i sin(b t))
+fn expm_complex(p: &Mat, blocks: &[(Expr, usize)], tv: &Expr) -> R<Mat> {
+    let n = p.len();
+    let mut e = linalg::filled(n, n, Expr::zero());
+    let mut at = 0;
+    for (l, size) in blocks {
+        let (re, im) = re_im(l);
+        let el = if im.is_zero() {
+            exp(mul2(l.clone(), tv.clone()))
+        } else {
+            let bt = mul2(im.clone(), tv.clone());
+            mul2(
+                exp(mul2(re, tv.clone())),
+                add2(cos(bt.clone()), mul2(Expr::Const(crate::expr::Const::I), sin(bt))),
+            )
+        };
+        for i in 0..*size {
+            for jx in i..*size {
+                let k = jx - i;
+                let f = Expr::int((1..=k as i128).product::<i128>().max(1));
+                e[at + i][at + jx] = simplify(&div(mul2(pow(tv.clone(), Expr::int(k as i128)), el.clone()), f));
+            }
+        }
+        at += size;
+    }
+    let pinv = linalg::inverse(p)?;
+    let r = matmul(&matmul(p, &e)?, &pinv)?;
+    Ok(linalg::map(&r, |x| {
+        let e = crate::calc::expand(&cis(&crate::calc::expand(x)));
+        let s = simplify(&e);
+        [s, e].into_iter().min_by_key(|c| crate::print::show(c).len()).unwrap()
+    }))
+}
+
+/// e^(a + b i) written e^a (cos(b) + i sin(b)), for exponents that are i times something real
+fn cis(e: &Expr) -> Expr {
+    use crate::expr::Const;
+    let e = e.map_children(&mut |c| cis(c));
+    let Expr::Pow(b, p) = &e else { return e };
+    if **b != Expr::Const(Const::E) {
+        return e;
+    }
+    let terms: Vec<Expr> = match &**p {
+        Expr::Add(v) => v.clone(),
+        other => vec![other.clone()],
+    };
+    let (mut re, mut im) = (vec![], vec![]);
+    for t in terms {
+        let fs: Vec<Expr> = match &t {
+            Expr::Mul(v) => v.clone(),
+            other => vec![other.clone()],
+        };
+        let n_i = fs.iter().filter(|f| **f == Expr::Const(Const::I)).count();
+        let rest: Vec<Expr> = fs.iter().filter(|f| **f != Expr::Const(Const::I)).cloned().collect();
+        if n_i == 1 && !rest.iter().any(|f| f.contains_const_i()) {
+            im.push(mul(rest));
+        } else if t.contains_const_i() {
+            return e;
+        } else {
+            re.push(t);
+        }
+    }
+    if im.is_empty() {
+        return e;
+    }
+    let b = add(im);
+    let c = add2(cos(b.clone()), mul2(Expr::Const(Const::I), sin(b)));
+    if re.is_empty() { c } else { mul2(exp(add(re)), c) }
 }
 
 fn cos(x: Expr) -> Expr {

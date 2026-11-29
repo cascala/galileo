@@ -4,7 +4,7 @@
 
 Every built-in command, by topic. Inside Galileo, `help` lists them and `help(name)` shows the same text as here. How statements, operators, functions, matrices, strings, lists and blocks are written is described in the [language reference](language.md).
 
-[Basics](#basics) · [Files](#files) · [Functions](#functions) · [Algebra](#algebra) · [Calculus](#calculus) · [Matrices](#matrices) · [Plotting](#plotting) · [Language](#language) · [Complex numbers](#complex-numbers) · [Number theory](#number-theory) · [Factoring lab](#factoring-lab) · [Groups](#groups) · [Rings and fields](#rings-and-fields) · [Statistics](#statistics) · [Complex analysis](#complex-analysis) · [Differential equations](#differential-equations) · [Differential geometry](#differential-geometry) · [Discovery](#discovery) · [Multivariable calculus](#multivariable-calculus) · [Numerical methods](#numerical-methods) · [Special functions](#special-functions) · [Units](#units) · [Signals](#signals) · [Graphs](#graphs) · [Random processes](#random-processes) · [Partial differential equations](#partial-differential-equations) · [Calculus of variations](#calculus-of-variations)
+[Basics](#basics) · [Files](#files) · [Functions](#functions) · [Algebra](#algebra) · [Calculus](#calculus) · [Matrices](#matrices) · [Plotting](#plotting) · [Language](#language) · [Complex numbers](#complex-numbers) · [Number theory](#number-theory) · [Factoring lab](#factoring-lab) · [Groups](#groups) · [Rings and fields](#rings-and-fields) · [Statistics](#statistics) · [Complex analysis](#complex-analysis) · [Differential equations](#differential-equations) · [Differential geometry](#differential-geometry) · [Discovery](#discovery) · [Multivariable calculus](#multivariable-calculus) · [Numerical methods](#numerical-methods) · [Special functions](#special-functions) · [Units](#units) · [Signals](#signals) · [Quantum](#quantum) · [Graphs](#graphs) · [Random processes](#random-processes) · [Partial differential equations](#partial-differential-equations) · [Calculus of variations](#calculus-of-variations)
 
 ## Basics
 
@@ -602,9 +602,9 @@ Example: `expm([0 -1; 1 0], t)`
 
 ### kron
 
-`kron(A, B)`
+`kron(A, B), kron(A, B, C, ...)`
 
-Kronecker (tensor) product: each entry a_ij of A becomes the block a_ij*B.
+Kronecker (tensor) product: each entry a_ij of A becomes the block a_ij*B. With more arguments, the product of all of them in order (kets of several qubits, operators on several particles).
 
 Example: `kron([1 2; 3 4], eye(2))`
 
@@ -2032,13 +2032,69 @@ Also found as `bessely`, `besseli`.
 
 ### legendre
 
-`legendre(n, x), hermite(n, x), laguerre(n, x), chebyshev(n, x), chebyshevu(n, x)`
+`legendre(n, x), hermite(n, x), laguerre(n, x), chebyshev(n, x), chebyshevu(n, x), legendre(l, m, x), laguerre(n, a, x)`
 
-Classical orthogonal polynomials of degree n: Legendre P_n, Hermite H_n (physicists'), Laguerre L_n, Chebyshev T_n and U_n.
+Classical orthogonal polynomials of degree n: Legendre P_n, Hermite H_n (physicists'), Laguerre L_n, Chebyshev T_n and U_n. legendre(l, m, x) is the associated Legendre function P_l^m(x) = (-1)^m (1 - x^2)^(m/2) d^m P_l/dx^m (with the (-1)^m phase; m from -l to l), and laguerre(n, a, x) the generalized Laguerre polynomial L_n^(a)(x), as in the hydrogen atom.
 
 Example: `legendre(3, x)`
 
 Also found as `hermite`, `laguerre`, `chebyshev`, `chebyshevu`.
+
+### airyai
+
+`airyai(x), airybi(x), airyaiprime(x), airybiprime(x)`
+
+The Airy functions Ai and Bi, the solutions of y'' = x y (Ai decays for x > 0, Bi grows), and their derivatives. They describe a quantum particle in a uniform field and the light near a caustic. Exact at 0: airyai(0) = 1/(3^(2/3) gamma(2/3)); numeric for all real x.
+
+Example: `plot(airyai(x), airybi(x), x, -10, 2)`
+
+Also found as `airybi`, `airyaiprime`, `airybiprime`.
+
+### elliptick
+
+`elliptick(m), elliptice(m), ellipticf(phi, m), elliptice(phi, m), ellipticpi(n, m), ellipticpi(n, phi, m)`
+
+Elliptic integrals with parameter m = k^2: F(phi | m) = integral from 0 to phi of dt/sqrt(1 - m sin(t)^2), E(phi | m) = integral of sqrt(1 - m sin(t)^2), Pi(n; phi | m) = integral of dt/((1 - n sin(t)^2) sqrt(1 - m sin(t)^2)); the complete integrals K(m), E(m), Pi(n | m) go up to phi = pi/2. A pendulum of amplitude a swings with period 4 sqrt(L/g) elliptick(sin(a/2)^2); 4 elliptice(m) is the perimeter of an ellipse with semi-axes 1 and sqrt(1 - m). Exact values at m = 0 and m = 1/2, derivatives in phi and m.
+
+Example: `eval(elliptick(1/2))`
+
+Also found as `elliptice`, `ellipticf`, `ellipticpi`.
+
+### sn
+
+`sn(u, m), cn(u, m), dn(u, m)`
+
+Jacobi elliptic functions with parameter m: if u = ellipticf(phi, m) then sn(u, m) = sin(phi), cn(u, m) = cos(phi) and dn(u, m) = sqrt(1 - m sin(phi)^2). sn^2 + cn^2 = 1, d(sn(u, m), u) = cn dn. For m = 0 they are sin, cos and 1; for m = 1, tanh, sech and sech. sn gives the exact swing of a pendulum.
+
+Example: `plot(sn(x, 0.9), cn(x, 0.9), x, 0, 10)`
+
+Also found as `cn`, `dn`.
+
+### hyp2f1
+
+`hyp2f1(a, b, c, z), hyp1f1(a, b, z), hyp0f1(b, z)`
+
+Hypergeometric functions: the sums of (a)_k (b)_k/(c)_k z^k/k! (Gauss, for z <= 1), (a)_k/(b)_k z^k/k! (Kummer's confluent function M) and z^k/((b)_k k!), with rising factorials (a)_k = a(a + 1)...(a + k - 1). A top parameter 0, -1, -2, ... gives a polynomial; hyp2f1(a, b, b, z) = (1 - z)^(-a), hyp1f1(a, a, z) = e^z, and hyp2f1 at z = 1 is Gauss's product of gamma values. Numeric for real arguments.
+
+Example: `hyp2f1(-3, 2, 1, z)`
+
+Also found as `hyp1f1`, `hyp0f1`.
+
+### lambertw
+
+`lambertw(x), lambertw(k, x)`
+
+The Lambert W function: the w with w e^w = x, real for x >= -1/e. lambertw(x) is the principal branch (w >= -1); lambertw(-1, x) the other real branch (w <= -1, for -1/e <= x < 0). It solves x e^x = c (x = lambertw(c)) and a^x = b x. Exact for x = u e^u with a number u: lambertw(2*exp(2)) = 2.
+
+Example: `eval(lambertw(1))`
+
+### ylm
+
+`ylm(l, m, theta, phi)`
+
+The spherical harmonic Y_l^m(theta, phi) = (-1)^m sqrt((2l + 1)/(4 pi) (l - m)!/(l + m)!) P_l^m(cos(theta)) e^(i m phi) for m >= 0, and Y_l^(-m) = (-1)^m conj(Y_l^m); theta is measured from the z axis, phi around it. They are orthonormal on the sphere and are the angular parts of the states with angular momentum l and L_z = m.
+
+Example: `ylm(2, 1, theta, phi)`
 
 ## Units
 
@@ -2099,6 +2155,120 @@ Example: `fft([1 0 -1 0])`
 The frequencies of the entries of fft for n samples taken dt apart: 0, 1/(n dt), 2/(n dt), ..., then the negative frequencies.
 
 Example: `freqs(8, 0.5)`
+
+## Quantum
+
+### ket
+
+`ket(k, d), ket("01+"), bra(k, d), bra("01")`
+
+Basis states as column vectors: ket(k, d) is |k> among d levels (k from 0 to d - 1); ket("0110") is a state of qubits, one character per qubit (0, 1, + or -, where |+> = (|0> + |1>)/sqrt(2)), the kron product of the single kets. bra gives the row psi', the conjugate transpose. States are plain matrices: add them, scale them, multiply them by operators.
+
+Example: `ket("01")`
+
+Also found as `bra`.
+
+### braket
+
+`braket(phi, psi), braket(phi, A, psi)`
+
+The inner product <phi|psi> = phi' * psi as a number, or the matrix element <phi|A|psi> = phi' * A * psi.
+
+Example: `braket(ket("+"), ket("0"))`
+
+### expect
+
+`expect(A, psi), expect(A, rho)`
+
+The expectation value <A> = psi' * A * psi / (psi' * psi) in the state psi, or trace(A * rho) for a density matrix rho: the average of many measurements of A.
+
+Example: `expect(pauli("z"), ket("+"))`
+
+### normalize
+
+`normalize(psi)`
+
+psi divided by its length sqrt(psi' * psi), so the probabilities |amplitude|^2 add up to 1.
+
+Example: `normalize(ket("00") + ket("11"))`
+
+### density
+
+`density(psi)`
+
+The density matrix rho = psi * psi' / (psi' * psi) of a pure state. Mixtures are sums of density matrices with weights that add up to 1; entropy(rho) is the von Neumann entropy.
+
+Example: `density(ket("+"))`
+
+### ptrace
+
+`ptrace(rho, k), ptrace(rho, [k1 k2], [d1 d2 d3])`
+
+Partial trace: the density matrix of a part of a system, summed over the states of subsystem k (counted from 1, left to right as in kron). Without sizes, rho is a register of qubits; give the subsystem sizes as a row for other systems. A ket is turned into its density matrix first.
+
+Example: `ptrace(normalize(ket("00") + ket("11")), 2)`
+
+### comm
+
+`comm(A, B), acomm(A, B)`
+
+The commutator [A, B] = A*B - B*A and the anticommutator {A, B} = A*B + B*A of two matrices.
+
+Example: `comm(pauli("x"), pauli("y"))`
+
+Also found as `acomm`.
+
+### pauli
+
+`pauli("x"), pauli("y"), pauli("z"), pauli(k)`
+
+The Pauli matrices sigma_x, sigma_y, sigma_z (pauli(1), pauli(2), pauli(3); pauli(0) is the identity). The spin-1/2 operators are S = sigma/2 in units of hbar.
+
+Example: `pauli("y")`
+
+### spin
+
+`S = spin(s), then S.x, S.y, S.z, S.plus, S.minus`
+
+The spin matrices for spin s = 1/2, 1, 3/2, ... in units of hbar, on the 2s + 1 states m = s, s - 1, ..., -s (top to bottom), as a record: S.z is diagonal, S.plus and S.minus raise and lower m, and [S.x, S.y] = i S.z. Entries are exact.
+
+Example: `S = spin(1); S.x`
+
+### destroy
+
+`destroy(n), create(n)`
+
+The harmonic-oscillator lowering operator a (a|k> = sqrt(k)|k-1>) and raising operator a' on the lowest n levels. a'*a is the number operator; x = (a + a')/sqrt(2) and p = i (a' - a)/sqrt(2) in natural units.
+
+Example: `a = destroy(4); a' * a`
+
+Also found as `create`.
+
+### gate
+
+`gate(name), gate(name, theta)`
+
+Quantum gates as unitary matrices: one-qubit "h" (Hadamard), "x", "y", "z", "s", "t"; two-qubit "cnot" (first qubit controls), "cz", "swap"; rotations "rx", "ry", "rz" by an angle and "phase". A circuit is a product of matrices; kron(gate("h"), eye(2)) acts on the first of two qubits.
+
+Example: `gate("cnot") * kron(gate("h"), eye(2)) * ket("00")`
+
+### cg
+
+`cg(j1, m1, j2, m2, J, M), threej(j1, j2, j3, m1, m2, m3), sixj(j1, j2, j3, j4, j5, j6)`
+
+Angular momentum coupling, exact: the Clebsch-Gordan coefficient <j1 m1; j2 m2 | J M> (the amplitude of |j1 m1>|j2 m2> in the state |J M>), the Wigner 3j symbol and the Wigner 6j symbol. Arguments are whole or half-whole numbers; the result is 0 when the selection rules (m1 + m2 = M, the triangle rule) fail.
+
+Example: `cg(1/2, 1/2, 1/2, -1/2, 1, 0)`
+
+Also found as `threej`, `sixj`.
+
+### hydrogen
+
+`hydrogen(n, l, m), hydrogen(n, l, m, [r theta phi])`
+
+The hydrogen wave function psi_nlm = R_nl(r) Y_l^m(theta, phi), with r in Bohr radii (n >= 1, 0 <= l < n, -l <= m <= l), normalized so the integral of |psi|^2 r^2 sin(theta) over all space is 1. Its energy is -13.6 eV/n^2.
+
+Example: `hydrogen(2, 1, 0)`
 
 ## Graphs
 
