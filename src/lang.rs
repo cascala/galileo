@@ -1010,7 +1010,7 @@ impl Session {
     /// Language functions: print, strings, lists, records. None when `f` is not one of them.
     pub(crate) fn lang_call(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
         let names = [
-            "print", "disp", "str", "num", "upper", "lower", "split", "join", "replace",
+            "print", "disp", "str", "num", "uppercase", "lowercase", "split", "join", "replace",
             "contains", "trim", "format", "list", "append", "concat", "map", "filter", "fields",
             "has", "reverse", "length", "find",
         ];
@@ -1075,12 +1075,12 @@ impl Session {
                     _ => Err(format!("num(\"{}\"): not a number", s)),
                 }
             }
-            "upper" | "lower" | "trim" => {
+            "uppercase" | "lowercase" | "trim" => {
                 n(1)?;
                 let s = text(&vals[0], f)?;
                 Ok(Expr::Str(match f {
-                    "upper" => s.to_uppercase(),
-                    "lower" => s.to_lowercase(),
+                    "uppercase" => s.to_uppercase(),
+                    "lowercase" => s.to_lowercase(),
                     _ => s.trim().to_string(),
                 }))
             }

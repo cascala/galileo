@@ -514,14 +514,14 @@ Strings are written in double quotes. `+` joins a string with anything.
 ```galileo
 galileo> s = "x = " + 3
 "x = 3"
-galileo> upper("galileo")
+galileo> uppercase("galileo")
 "GALILEO"
 galileo> format("{} + {} = {}", 1, 2, 3)
 "1 + 2 = 3"
 ```
 
 The other string commands are `str`, `num`, `split`, `join`, `replace`, `contains`,
-`lower`, `trim` and `length`; `print(a, b, ...)` shows values as text.
+`lowercase`, `trim` and `length`; `print(a, b, ...)` shows values as text.
 
 ## Lists and records
 
