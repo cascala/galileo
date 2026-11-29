@@ -272,6 +272,7 @@ impl Session {
         Some(match f {
             "fit" => self.fit_cmd(args),
             "anova" => self.anova_cmd(args),
+            "survival" => self.survival_cmd(args),
             _ => return None,
         })
     }
@@ -874,4 +875,166 @@ fn simplify_model(e: Expr) -> Expr {
 /// a factor level as part of a coefficient name: letters, digits and _ only
 fn level_name(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
+}
+
+/// one Kaplan-Meier curve: the distinct event times, the number at risk and
+/// the events there, and the survival estimate just after each, exact for exact times
+struct Curve {
+    t: Vec<Number>,
+    n: Vec<i128>,
+    d: Vec<i128>,
+    s: Vec<Number>,
+    se: Vec<f64>,
+}
+
+fn km_curve(times: &[Number], events: &[bool]) -> Curve {
+    let mut ev: Vec<Number> = times.iter().zip(events).filter(|(_, e)| **e).map(|(t, _)| t.clone()).collect();
+    ev.sort_by(|a, b| a.cmp_value(b));
+    ev.dedup_by(|a, b| a.cmp_value(&*b) == std::cmp::Ordering::Equal);
+    let mut c = Curve { t: vec![], n: vec![], d: vec![], s: vec![], se: vec![] };
+    let mut surv = Number::one();
+    let mut green = 0.0;
+    for tk in ev {
+        let n = times.iter().filter(|t| t.cmp_value(&tk) != std::cmp::Ordering::Less).count() as i128;
+        let d = times.iter().zip(events).filter(|(t, e)| **e && t.cmp_value(&tk) == std::cmp::Ordering::Equal).count() as i128;
+        surv = surv.mul(Number::one().sub(Number::rat(d, n).unwrap()));
+        if n > d {
+            green += d as f64 / (n as f64 * (n - d) as f64);
+        }
+        let sv = surv.to_f64();
+        c.se.push(if n > d { sv * green.sqrt() } else { 0.0 });
+        c.t.push(tk);
+        c.n.push(n);
+        c.d.push(d);
+        c.s.push(surv.clone());
+    }
+    c
+}
+
+fn curve_record(c: &Curve) -> Expr {
+    let rowv = |v: Vec<Expr>| Expr::Matrix(vec![v]);
+    crate::lang::record(vec![
+        ("t".into(), rowv(c.t.iter().cloned().map(Expr::Num).collect())),
+        ("s".into(), rowv(c.s.iter().cloned().map(Expr::Num).collect())),
+        ("n".into(), rowv(c.n.iter().map(|v| Expr::int(*v)).collect())),
+        ("d".into(), rowv(c.d.iter().map(|v| Expr::int(*v)).collect())),
+    ])
+}
+
+fn curve_table(c: &Curve) -> Vec<String> {
+    let mut md = vec!["time | at risk | events | survival | std. error".to_string(), "--- | --- | --- | --- | ---".into()];
+    for k in 0..c.t.len() {
+        md.push(format!("{} | {} | {} | {} | {}", show(&Expr::Num(c.t[k].clone())), c.n[k], c.d[k], show(&Expr::Num(c.s[k].clone())), fmt(c.se[k])));
+    }
+    let half = Number::rat(1, 2).unwrap();
+    let median = c.t.iter().zip(&c.s).find(|(_, s)| s.cmp_value(&half) != std::cmp::Ordering::Greater).map(|(t, _)| show(&Expr::Num(t.clone())));
+    md.push(String::new());
+    md.push(match median {
+        Some(m) => format!("Median survival time {} (the first time the curve is at or below 1/2).", m),
+        None => "The curve stays above 1/2, so the median survival time is not reached.".into(),
+    });
+    md
+}
+
+impl Session {
+    fn survival_cmd(&mut self, args: &[Node]) -> R<Expr> {
+        let usage = "usage: survival(t, event) or survival(t, event, group): t the times, event 1 for an event and 0 for censored";
+        if args.len() < 2 || args.len() > 3 {
+            return Err(usage.into());
+        }
+        let vals: Vec<Expr> = args.iter().map(|a| self.eval(a)).collect::<R<_>>()?;
+        let Some(Col::Num(tv)) = column(&vals[0]) else { return Err(format!("survival: the times must be a vector of numbers; {}", usage)) };
+        let Some(Col::Num(ev)) = column(&vals[1]) else { return Err(format!("survival: the events must be a vector of 0s and 1s; {}", usage)) };
+        if tv.len() != ev.len() {
+            return Err("survival: the times and the events must have the same length".into());
+        }
+        let times: Vec<Number> = tv.iter().map(|t| t.num().ok_or_else(|| "survival: the times must be numbers".to_string())).collect::<R<_>>()?;
+        let events: Vec<bool> = ev
+            .iter()
+            .map(|e| match e.num().and_then(|n| n.as_int()) {
+                Some(0) => Ok(false),
+                Some(1) => Ok(true),
+                _ => Err("survival: each event must be 1 (the event happened) or 0 (censored)".to_string()),
+            })
+            .collect::<R<_>>()?;
+        if args.len() == 2 {
+            let c = km_curve(&times, &events);
+            let mut md = vec!["Kaplan-Meier estimate: at each event time the survival drops by the factor 1 - events/at risk; censored times only leave the risk set.".to_string(), String::new()];
+            md.extend(curve_table(&c));
+            md.push("The standard errors are Greenwood's.".into());
+            let md = md.join("\n");
+            self.note2(crate::teach::plain(&md), md);
+            return Ok(curve_record(&c));
+        }
+        // groups: one curve each, and the log-rank test
+        let groups: Vec<String> = match column(&vals[2]) {
+            Some(Col::Text(v)) => v,
+            Some(Col::Num(v)) => v.iter().map(show).collect(),
+            None => return Err("survival: the groups must be a vector of numbers or of text".into()),
+        };
+        if groups.len() != times.len() {
+            return Err("survival: the groups must have the same length as the times".into());
+        }
+        let mut levels = groups.clone();
+        levels.sort();
+        levels.dedup();
+        if levels.len() < 2 {
+            return Err("survival: give at least two groups to compare".into());
+        }
+        let mut fields = vec![];
+        let mut md = vec![];
+        for lv in &levels {
+            let idx: Vec<usize> = (0..times.len()).filter(|&i| groups[i] == *lv).collect();
+            let c = km_curve(&idx.iter().map(|&i| times[i].clone()).collect::<Vec<_>>(), &idx.iter().map(|&i| events[i]).collect::<Vec<_>>());
+            md.push(format!("Group {}:", lv));
+            md.push(String::new());
+            md.extend(curve_table(&c));
+            md.push(String::new());
+            // a field name: group 1 is g1
+            let nm = level_name(lv);
+            let nm = if nm.starts_with(|c: char| c.is_ascii_alphabetic()) { nm } else { format!("g{}", nm) };
+            fields.push((nm, curve_record(&c)));
+        }
+        // log-rank: observed minus expected events per group, over the pooled event times
+        let k = levels.len();
+        let all = km_curve(&times, &events);
+        let mut o_e = vec![0.0; k];
+        let mut v = vec![vec![0.0; k]; k];
+        for (j, tj) in all.t.iter().enumerate() {
+            let (n, d) = (all.n[j] as f64, all.d[j] as f64);
+            let ng: Vec<f64> = levels.iter().map(|lv| (0..times.len()).filter(|&i| groups[i] == *lv && times[i].cmp_value(tj) != std::cmp::Ordering::Less).count() as f64).collect();
+            let dg: Vec<f64> = levels
+                .iter()
+                .map(|lv| (0..times.len()).filter(|&i| groups[i] == *lv && events[i] && times[i].cmp_value(tj) == std::cmp::Ordering::Equal).count() as f64)
+                .collect();
+            for a in 0..k {
+                o_e[a] += dg[a] - d * ng[a] / n;
+                if n > 1.0 {
+                    for b in 0..k {
+                        let delta = if a == b { 1.0 } else { 0.0 };
+                        v[a][b] += d * (n - d) / (n - 1.0) * ng[a] / n * (delta - ng[b] / n);
+                    }
+                }
+            }
+        }
+        let m = k - 1;
+        let vs: Vec<Vec<f64>> = v[..m].iter().map(|r| r[..m].to_vec()).collect();
+        let vi = inverse(&vs).ok_or("survival: the log-rank variance is singular (too few events)")?;
+        let mut chi = 0.0;
+        for a in 0..m {
+            for b in 0..m {
+                chi += o_e[a] * vi[a][b] * o_e[b];
+            }
+        }
+        let p = 1.0 - stats::chi2_cdf(chi, m as f64);
+        md.push(format!(
+            "Log-rank test: χ² = {} with {} degree{} of freedom, p = {}. p is the chance of curves this far apart if the groups had the same survival.",
+            fmt(chi), m, if m == 1 { "" } else { "s" }, fmt_p(p)
+        ));
+        let md = md.join("\n");
+        self.note2(crate::teach::plain(&md), md);
+        fields.push(("chi2".into(), Expr::float(chi)));
+        fields.push(("p".into(), Expr::float(p)));
+        Ok(crate::lang::record(fields))
+    }
 }

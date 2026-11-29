@@ -65,3 +65,9 @@ fn recurrences() {
     }
     assert_eq!(one("rsolve(a(n+2) == a(n+1) + a(n), a, n)"), "C1*((1-sqrt(5))/2)^n+C2*((sqrt(5)+1)/2)^n");
 }
+
+#[test]
+fn alternating_binomial_sums() {
+    assert_eq!(one("sum((-1)^k*binomial(n, k), k, 0, n)"), "0");
+    assert_eq!(one("sum((-1)^k*k^2*binomial(n, k), k, 0, n)"), "0");
+}

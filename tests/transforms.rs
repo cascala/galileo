@@ -38,6 +38,16 @@ fn fourier_transform() {
         ("fourier(sin(t)/t, t, w)", "pi*(sign(w+1)-sign(w-1))/2"),
         ("fourier(exp(-t^2)*cos(2*t), t, w)", "sqrt(pi)*(exp(-(w+2)^2/4)+exp(-(w-2)^2/4))/2"),
         ("ifourier(1/(1+w^2), w, t)", "exp(-abs(t))/2"),
+        // rational functions: repeated poles, odd parts with sign(w), shifted poles as a phase
+        ("fourier(1/(t^2+1)^2, t, w)", "pi*exp(-abs(w))*(abs(w)+1)/2"),
+        ("fourier(t/(t^2+1)^2, t, w)", "-pi*exp(-abs(w))*i*w/2"),
+        ("fourier(t/(t^2+1), t, w)", "-pi*exp(-abs(w))*i*sign(w)"),
+        ("fourier(1/(t^2+2*t+5), t, w)", "pi*exp(-2*abs(w)+i*w)/2"),
+        ("fourier(t/(t^4+5*t^2+4), t, w)", "pi*exp(-2*abs(w))*i*sign(w)*(1-exp(abs(w)))/3"),
+        ("fourier(sign(t)*exp(-abs(t)), t, w)", "-2*i*w/(w^2+1)"),
+        ("fourier(exp(-abs(t))*cos(t), t, w)", "2*(w^2+2)/(w^4+4)"),
+        ("ifourier(pi*exp(-2*abs(w)+i*w)/2, w, t)", "1/((t+1)^2+4)"),
+        ("ifourier(-pi*exp(-abs(w))*i*sign(w), w, t)", "t/(t^2+1)"),
         ("ifourier(exp(-w^2), w, t)", "exp(-t^2/4)/(2*sqrt(pi))"),
     ]);
     // four arguments: still the Fourier series

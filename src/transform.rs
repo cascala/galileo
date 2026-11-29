@@ -116,6 +116,23 @@ pub fn fourier(f: &Expr, t: &str, w: &str) -> R<Expr> {
     };
     let mut out = vec![];
     for term in terms {
+        if let Some(r) = ft_term(&term, t, w, 0) {
+            out.push(r);
+            continue;
+        }
+        // |t| and sign(t): the two half-lines, heaviside(t) g(t) + heaviside(-t) g(-t) form
+        let tv = Expr::sym(t);
+        let (ab, sg) = (func(Func::Abs, tv.clone()), crate::special::apply("sign", vec![tv.clone()]));
+        if has(&term, &ab) || has(&term, &sg) {
+            let hv = |x: Expr| crate::special::apply("heaviside", vec![x]);
+            let right = replace(&replace(&term, &ab, &tv), &sg, &Expr::one());
+            let left = replace(&replace(&term, &ab, &neg(tv.clone())), &sg, &Expr::int(-1));
+            let halves = [mul2(hv(tv.clone()), simplify(&right)), mul2(hv(neg(tv.clone())), simplify(&left))];
+            if let (Some(a), Some(b)) = (ft_term(&halves[0], t, w, 0), ft_term(&halves[1], t, w, 0)) {
+                out.push(add2(a, b));
+                continue;
+            }
+        }
         out.push(ft_term(&term, t, w, 0).ok_or_else(|| {
             format!(
                 "fourier: no transform found for {} (known: polynomials times Gaussians, e^(-a|t|), heaviside(t) times what laplace knows, dirac, constants, sines and cosines, 1/t^n, rational functions)",
@@ -135,19 +152,95 @@ fn absify(e: &Expr, w: &str) -> Expr {
     let tg = "\u{1d43b}";
     let tm = "\u{1d43c}";
     let r = replace(&replace(e, &hp, &Expr::sym(tg)), &hm, &Expr::sym(tm));
+    if !r.contains_sym(tg) || !r.contains_sym(tm) {
+        return e.clone();
+    }
     let Some(cp) = cas::poly_coeffs(&calc::expand(&r), tg) else { return e.clone() };
     if cp.len() != 2 {
         return e.clone();
     }
     let Some(cm) = cas::poly_coeffs(&calc::expand(&cp[0]), tm) else { return e.clone() };
-    if cm.len() != 2 || !cas::is_zero(&cm[0]) {
+    if cm.len() != 2 || cp[1].contains_sym(tm) {
         return e.clone();
     }
-    let (a, b) = (simplify(&cp[1]), simplify(&cm[1]));
-    if cas::is_zero(&sub(b.clone(), subst(&a, w, &neg(wv.clone())))) {
-        return best(&subst(&a, w, &func(Func::Abs, wv)));
+    // free part P, a(w) for w > 0, b(w) for w < 0
+    let (free, a, b) = (simplify(&cm[0]), simplify(&cp[1]), simplify(&cm[1]));
+    // a common phase e^(i c w): the imaginary part of the w coefficient in a's exponent
+    let mut phase = Expr::zero();
+    let mut exps = vec![];
+    exponents(&a, &mut exps);
+    for ex in exps {
+        if let Some(cs) = cas::poly_coeffs(&calc::expand(&ex), w) {
+            if cs.len() == 2 {
+                if let Some((_, im)) = re_im(&cs[1]) {
+                    phase = simplify(&im);
+                    break;
+                }
+            }
+        }
     }
-    e.clone()
+    let unphase = |x: &Expr| if cas::is_zero(&phase) { x.clone() } else { simplify(&mul2(x.clone(), exp(mul(vec![neg(i()), phase.clone(), wv.clone()])))) };
+    let (a0, b0) = (unphase(&a), unphase(&b));
+    // F = E(|w|) + sign(w) O(|w|), E(u) = (a(u) + b(-u))/2, O(u) = (a(u) - b(-u))/2
+    let ab = func(Func::Abs, wv.clone());
+    let br = subst(&b0, w, &neg(wv.clone()));
+    let even = best(&subst(&simplify(&div(add2(a0.clone(), br.clone()), Expr::int(2))), w, &ab));
+    let odd = best(&subst(&simplify(&div(sub(a0, br), Expr::int(2))), w, &ab));
+    let sg = crate::special::apply("sign", vec![wv.clone()]);
+    let odd_part = if cas::is_zero(&odd) { Expr::zero() } else { sign_abs(&simplify(&mul2(sg, odd)), w) };
+    let mut body = simplify(&add2(even, odd_part));
+    if !cas::is_zero(&phase) {
+        body = mul2(exp(mul(vec![i(), phase.clone(), wv.clone()])), body);
+    }
+    let out = if cas::is_zero(&free) { body } else { add2(free, body) };
+    simplify(&out)
+}
+
+/// sign(w) abs(w) -> w among the factors of a product
+fn sign_abs(e: &Expr, w: &str) -> Expr {
+    let Mul(fs) = e else { return e.clone() };
+    let wv = Expr::sym(w);
+    let sg = crate::special::apply("sign", vec![wv.clone()]);
+    let ab = func(Func::Abs, wv.clone());
+    let (Some(a), Some(b)) = (fs.iter().position(|f| *f == sg), fs.iter().position(|f| *f == ab)) else { return e.clone() };
+    let mut rest: Vec<Expr> = fs.iter().enumerate().filter(|(k, _)| *k != a && *k != b).map(|(_, f)| f.clone()).collect();
+    rest.push(wv);
+    simplify(&mul(rest))
+}
+
+fn exponents(e: &Expr, out: &mut Vec<Expr>) {
+    if let Pow(b, p) = e {
+        if **b == Const(Const::E) {
+            out.push((**p).clone());
+        }
+    }
+    e.map_children(&mut |c| {
+        exponents(c, out);
+        c.clone()
+    });
+}
+
+fn rational_in(e: &Expr, t: &str) -> bool {
+    if !e.contains_sym(t) {
+        return true;
+    }
+    match e {
+        Sym(_) => true,
+        Add(v) | Mul(v) => v.iter().all(|x| rational_in(x, t)),
+        Pow(b, p) => p.num().is_some_and(|n| n.is_integer()) && rational_in(b, t),
+        _ => false,
+    }
+}
+
+fn has(e: &Expr, pat: &Expr) -> bool {
+    let mut found = e == pat;
+    if !found {
+        e.map_children(&mut |c| {
+            found = found || has(c, pat);
+            c.clone()
+        });
+    }
+    found
 }
 
 fn replace(e: &Expr, pat: &Expr, by: &Expr) -> Expr {
@@ -184,6 +277,12 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
         }
     }
     let rest = mul(rest);
+    // a rational function of t: by residues (the t^n rule would differentiate heaviside(w))
+    if cas::is_zero(&ex) && !poly.is_one() && rest.contains_sym(t) && rational_in(&rest, t) {
+        if let Some(r) = rational_ft(&mul(vec![c.clone(), poly.clone(), rest.clone()]), t, w) {
+            return Some(r);
+        }
+    }
     // t^n g <-> i^n d^n/dw^n G
     if !poly.is_one() {
         let n = cas::poly_coeffs(&poly, t)?.len() - 1;
@@ -283,8 +382,19 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
         let tg = "\u{1d44e}";
         let ab = func(Func::Abs, tv.clone());
         let r = replace(&ex, &ab, &Expr::sym(tg));
-        if !r.contains_sym(t) && rest.is_one() {
+        if rest.is_one() && cas::poly_coeffs(&calc::expand(&r), tg).is_some_and(|ac| ac.len() == 2 && !ac[1].contains_sym(t)) {
             let ac = cas::poly_coeffs(&calc::expand(&r), tg)?;
+            if ac.len() == 2 && ac[0].contains_sym(t) {
+                // e^(-a|t| + i b t) <-> G(w - b)
+                let lc = cas::poly_coeffs(&calc::expand(&ac[0]), t)?;
+                let (re1, im1) = re_im(lc.get(1)?)?;
+                if lc.len() != 2 || !cas::is_zero(&re1) {
+                    return None;
+                }
+                let base = add2(lc[0].clone(), mul2(ac[1].clone(), ab.clone()));
+                let g = ft_term(&mul2(c, exp(base)), t, w, depth + 1)?;
+                return Some(subst(&g, w, &sub(wv.clone(), im1)));
+            }
             if ac.len() == 2 {
                 let a = simplify(&neg(ac[1].clone()));
                 return Some(mul(vec![
@@ -321,7 +431,8 @@ fn rational_ft(f: &Expr, t: &str, w: &str) -> Option<Expr> {
             sign(wv),
         ]));
     }
-    if pd.len() < pn.len() + 2 {
+    // the denominator at least one degree higher (Jordan's lemma); ruled out: polynomials
+    if pd.len() < pn.len() + 1 {
         return None;
     }
     // c / (t^2 + a^2) with a symbolic a > 0
@@ -335,26 +446,84 @@ fn rational_ft(f: &Expr, t: &str, w: &str) -> Option<Expr> {
         return None;
     }
     // residues of f(z) e^(-i w z): w > 0 closes below, w < 0 above
-    let roots = cas::poly_roots(&pd).ok()?;
-    if roots.len() != pd.len() - 1 {
-        return None;
+    let roots = roots_with_multiplicity(&pd)?;
+    // all poles on one vertical line Re z = alpha: f(t) = g(t - alpha), F = e^(-i w alpha) G
+    let reals: Vec<Expr> = roots.iter().map(|(r, _)| re_im(r).map(|(re, _)| simplify(&re))).collect::<Option<_>>()?;
+    if !cas::is_zero(&reals[0]) && reals.iter().all(|r| cas::is_zero(&sub(r.clone(), reals[0].clone()))) {
+        let alpha = reals[0].clone();
+        let g = simplify(&calc::together(&subst(f, t, &add2(Expr::sym(t), alpha.clone()))));
+        let gw = rational_ft(&g, t, w)?;
+        return Some(mul2(exp(mul(vec![neg(i()), wv.clone(), alpha])), gw));
     }
-    let dd: Vec<Expr> = pd.iter().enumerate().skip(1).map(|(k, c)| mul2(Expr::int(k as i128), c.clone())).collect();
-    let at = |p: &[Expr], x: &Expr| add(p.iter().enumerate().map(|(k, c)| mul2(c.clone(), pow(x.clone(), Expr::int(k as i128)))).collect());
+    let z = "\u{1d467}";
+    let zv = Expr::sym(z);
+    let poly = |p: &[Expr]| add(p.iter().enumerate().map(|(k, c)| mul2(c.clone(), pow(zv.clone(), Expr::int(k as i128)))).collect());
     let (mut up, mut down) = (vec![], vec![]);
-    for r in &roots {
+    for (r, m) in &roots {
         let (_, im) = re_im(r)?;
         let iv = numeric::value(&im);
         if !iv.is_finite() || iv.abs() < 1e-12 {
             return None;
         }
-        let res = mul2(div(at(&pn, r), at(&dd, r)), exp(mul(vec![neg(i()), wv.clone(), r.clone()])));
+        // (z - r)^m f(z) e^(-i w z): divide the denominator by (z - r) m times
+        let mut q = pd.clone();
+        for _ in 0..*m {
+            q = synthetic(&q, r);
+        }
+        let mut h = div(mul2(poly(&pn), exp(mul(vec![neg(i()), wv.clone(), zv.clone()]))), poly(&q));
+        for _ in 1..*m {
+            h = calc::deriv(&h, z);
+        }
+        let fact = Expr::Num(crate::num::Number::from_bigint(cas::range_product(1, *m as i128 - 1)));
+        let res = simplify(&div(subst(&h, z, r), fact));
         if iv > 0.0 { up.push(res) } else { down.push(res) }
     }
     let two_pi_i = mul(vec![Expr::int(2), pi(), i()]);
     let pos = simplify(&mul2(neg(two_pi_i.clone()), add(down)));
     let negv = simplify(&mul2(two_pi_i, add(up)));
     Some(add2(mul2(best(&pos), hv(wv.clone())), mul2(best(&negv), hv(neg(wv)))))
+}
+
+/// divide a polynomial (coefficients from the constant up) by (z - r), dropping the remainder
+fn synthetic(p: &[Expr], r: &Expr) -> Vec<Expr> {
+    let n = p.len() - 1;
+    let mut q = vec![Expr::zero(); n];
+    let mut carry = Expr::zero();
+    for k in (1..=n).rev() {
+        carry = simplify(&add2(p[k].clone(), mul2(carry, r.clone())));
+        q[k - 1] = carry.clone();
+    }
+    q
+}
+
+/// the roots of a polynomial with their multiplicities: exact over the irreducible
+/// factors when the coefficients are rational, else only when the roots are distinct
+fn roots_with_multiplicity(pd: &[Expr]) -> Option<Vec<(Expr, usize)>> {
+    let nums: Option<Vec<crate::num::Number>> = pd.iter().map(|c| c.num().filter(|n| n.is_exact())).collect();
+    if let Some(nums) = nums {
+        let mut groups: Vec<(Vec<crate::num::Number>, usize)> = vec![];
+        for f in cas::irreducible_factors(&nums) {
+            match groups.iter_mut().find(|(g, _)| *g == f) {
+                Some(g) => g.1 += 1,
+                None => groups.push((f, 1)),
+            }
+        }
+        let mut out = vec![];
+        for (f, m) in groups {
+            let fe: Vec<Expr> = f.into_iter().map(Expr::Num).collect();
+            let rs = cas::poly_roots(&fe).ok()?;
+            if rs.len() != fe.len() - 1 {
+                return None;
+            }
+            out.extend(rs.into_iter().map(|r| (r, m)));
+        }
+        return Some(out);
+    }
+    let roots = cas::poly_roots(pd).ok()?;
+    if roots.len() != pd.len() - 1 {
+        return None;
+    }
+    Some(roots.into_iter().map(|r| (r, 1)).collect())
 }
 
 /// f(t) = (1/2 pi) FT[F](-t)

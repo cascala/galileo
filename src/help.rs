@@ -1178,6 +1178,13 @@ pub const ENTRIES: &[Entry] = &[
         "d = {g: [\"a\" \"a\" \"b\" \"b\"], y: [1 2 4 6]}; anova(y ~ g, d)"
     ),
     e!(
+        "survival",
+        "Statistics",
+        "survival(t, event) or survival(t, event, group)",
+        "The Kaplan-Meier survival curve from times t and events (1 when the event happened, 0 when the time is censored): at each event time the estimate drops by the factor 1 - events/at risk. The answer is the record {t, s, n, d} of the event times, the survival just after each, the number at risk and the number of events; it is exact when the times are exact. The note has the table with Greenwood's standard errors and the median survival time. With a group for each time it gives one curve per group, and the log-rank test of whether the groups have the same survival (chi2 and p in the record).",
+        "survival([3 5 5 8 10 12], [1 1 0 1 0 1])"
+    ),
+    e!(
         "mean",
         "Statistics",
         "mean(x), median(x), mode(x), var(x), std(x), summary(x), quantile(x, p)",

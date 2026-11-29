@@ -73,3 +73,22 @@ fn analysis_of_variance() {
     );
     assert_eq!(one("d = {g: [\"a\" \"a\" \"b\" \"b\" \"c\" \"c\"], y: [1 2 4 5 7.5 9]}; r = anova(y ~ g, d); r.ss"), "[45.75, 2.125]");
 }
+
+#[test]
+fn kaplan_meier() {
+    // the 6-MP leukemia data (Gehan): the textbook survival estimates and log-rank chi-square
+    let mp = "[6 6 6 7 10 13 16 22 23 6 9 10 11 17 19 20 25 32 32 34 35]";
+    let ev = "[1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 0 0 0]";
+    assert_eq!(
+        one(&format!("survival({}, {})", mp, ev)),
+        "{t: [6, 7, 10, 13, 16, 22, 23], s: [6/7, 96/119, 64/85, 176/255, 32/51, 64/119, 160/357], n: [21, 17, 15, 12, 11, 7, 6], d: [3, 1, 1, 1, 1, 1, 1]}"
+    );
+    let placebo = "1 1 2 2 3 4 4 5 5 8 8 8 8 11 11 12 12 15 17 22 23";
+    let chi = num(&format!(
+        "t = [{} {}]; e = [{} ones(1, 21)]; g = [ones(1, 21) 2*ones(1, 21)]; r = survival(t, e, g); r.chi2",
+        &mp[1..mp.len() - 1], placebo, &ev[1..ev.len() - 1]
+    ));
+    assert!((chi - 16.7929).abs() < 1e-3, "{}", chi);
+    assert!(one("survival([1 2 3 4], [1 0 1 1], [1 1 2 2])").starts_with("{g1: {t: [1], s: [1/2]"));
+    assert!(one("survival([1 2 3], [1 2 1])").starts_with("ERROR survival: each event"));
+}
