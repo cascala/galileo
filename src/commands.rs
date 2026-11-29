@@ -128,6 +128,9 @@ impl Session {
         if let Some(r) = self.stats_call(f, args) {
             return r;
         }
+        if let Some(r) = self.nm_call(f, args) {
+            return r;
+        }
         if let Some(r) = self.cx_call(f, args) {
             return r;
         }
@@ -700,6 +703,11 @@ impl Session {
         } else {
             "usage: odesolve([f1 f2], [y1 y2], t, [y1_0 y2_0], t0, t1)"
         };
+        let stiff = matches!(args.last(), Some(Node::Str(s)) if s == "stiff");
+        let args = if stiff { &args[..args.len() - 1] } else { args };
+        if let Some(Node::Str(s)) = args.last() {
+            return Err(format!("{}: unknown option \"{}\"; the option is \"stiff\"", if plot { "odeplot" } else { "odesolve" }, s));
+        }
         let (map, steps) = match (plot, args.len()) {
             (true, 7) => (Some(&args[6]), None),
             (true, 8) => (Some(&args[6]), Some(&args[7])),
@@ -730,6 +738,7 @@ impl Session {
         }
         let t0 = self.number(&args[4], "t0")?;
         let t1 = self.number(&args[5], "t1")?;
+        let steps_given = steps.is_some();
         let steps = match steps {
             Some(s) => self.number(s, "the number of steps")?.max(1.0) as usize,
             None => ode::DEFAULT_STEPS,
@@ -753,7 +762,35 @@ impl Session {
             a.push(tt);
             fs.iter().map(|g| run(g, &a)).collect()
         };
-        let traj = ode::rk4(&f, &y0, t0, t1, steps);
+        if stiff && steps_given {
+            return Err("with \"stiff\" the solver picks its own steps: leave out the number of steps".into());
+        }
+        // stiff: implicit Radau steps with the exact Jacobian d rhs_i / d y_j
+        let jac: Vec<Vec<numeric::Code>> = if stiff {
+            rhs.iter().map(|r| vars.iter().map(|v| compile(&crate::calc::simplify(&crate::calc::deriv(r, v)), &nm)).collect()).collect()
+        } else {
+            vec![]
+        };
+        let jf = |tt: f64, y: &[f64]| -> Vec<Vec<f64>> {
+            let mut a = y.to_vec();
+            a.push(tt);
+            jac.iter().map(|r| r.iter().map(|g| run(g, &a)).collect()).collect()
+        };
+        let solver = crate::stiff::Stiff { f: &f, jac: &jf, rtol: 1e-8, atol: 1e-10 };
+        let solve = |s0: &[f64]| -> R<Vec<(f64, Vec<f64>)>> {
+            if stiff {
+                solver.solve(s0, t0, t1, (t1 - t0).abs() / 400.0).map_err(|e| format!("{}: {}", if plot { "odeplot" } else { "odesolve" }, e))
+            } else {
+                Ok(ode::rk4(&f, s0, t0, t1, steps))
+            }
+        };
+        let traj = solve(&y0)?;
+        if stiff {
+            self.note(format!(
+                "Stiff solver: implicit Radau steps (order 5, stable however fast the quick parts decay), each solved by Newton's method with the exact Jacobian ∂rhs/∂y; the step size adapts to keep the error near 10⁻⁸ relative. {} steps from t = {} to {}.",
+                traj.len() - 1, crate::parser::source(&args[4]), crate::parser::source(&args[5])
+            ));
+        }
         if several {
             let m = map.unwrap();
             let ms = flat(self.eval_hidden(m, &all)?);
@@ -779,9 +816,9 @@ impl Session {
                             .collect::<Vec<_>>()
                             .join(", ")
                     );
-                    (label, ode::rk4(&f, s0, t0, t1, steps))
+                    solve(s0).map(|t| (label, t))
                 })
-                .collect();
+                .collect::<R<Vec<_>>>()?;
             return self.figure(trajs, &all, ms, polar);
         }
         match map {
@@ -789,7 +826,7 @@ impl Session {
                 let last = &traj[traj.len() - 1];
                 if (last.0 - t1).abs() > 1e-9 * t1.abs().max(1.0) {
                     return Err(format!(
-                        "odesolve: the solution breaks down at t = {}",
+                        "odesolve: the solution breaks down at t = {}; if the equations are stiff (parts that change on very different time scales), add \"stiff\" as the last argument",
                         last.0
                     ));
                 }

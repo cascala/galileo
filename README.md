@@ -134,7 +134,11 @@ galileo> kretschmann(S)
   coordinates; `jacobian`, `hessian`, `potential` (a scalar potential, or `[]`).
 * `lineint` (work and arc length), `flux` and `surfint` over parametrized surfaces.
 * `critical`, `classify` (second-derivative test), `minimize`/`maximize` (closed interval,
-  critical points, or BFGS from a start), `lagrange` (one or more constraints).
+  critical points, or BFGS from a start; with a list of constraints such as
+  `[x + y <= 4, x >= 0]`, linear and quadratic programs are solved exactly and other
+  problems numerically), `lagrange` (one or more constraints).
+* Data: `interp` (linear, nearest, cubic spline, shape-preserving), `spline` (the pieces as
+  polynomials), `polyfit` (least squares), `trapz`. Exact data give exact answers.
 * `solve` and `fsolve` handle systems: polynomial systems exactly (substitution, factoring,
   resultants; real solutions, and curves of solutions with a free unknown), others by Newton.
 * `gamma`, `beta`, `digamma`, `polygamma`, `erf`, `erfc`, `erfi`, `zeta`, `besselj`,
@@ -151,7 +155,8 @@ galileo> kretschmann(S)
 
 `plot`, `parametric`, `plot3d`, `surface`, `parametric3d`, `contour`, `implicitplot`,
 `fieldplot`, `odeplot`, `odesolve` and `geodesic`. In the terminal a plot is drawn in text; in a notebook it is an interactive
-Plotly chart with an SVG fallback. `odesolve` uses fixed-step RK4.
+Plotly chart with an SVG fallback. `odesolve` uses fixed-step RK4, or with a last `"stiff"` an adaptive implicit solver
+(Radau, order 5) for stiff systems.
 
 ## VS Code
 

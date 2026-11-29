@@ -254,6 +254,17 @@ galileo> 3 > 2 && 1 == 1
 true
 ```
 
+Comparisons between expressions that are not numbers have no value of their own, but a list
+of them is how constraints are written for `minimize` and `maximize`; a chain such as
+`0 <= x <= 1` stands for both comparisons:
+
+```galileo
+galileo> maximize(3*x + 2*y, [x y], [x + y <= 4, x + 3*y <= 6, x >= 0, y >= 0])
+[4, 0]
+galileo> minimize(x, x, [0 <= x <= 1])
+0
+```
+
 ## Calling and defining functions
 
 A function call is a name followed directly by `(`, with no space: `sin(x)`. The

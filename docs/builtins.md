@@ -4,7 +4,7 @@
 
 Every built-in command, by topic. Inside Galileo, `help` lists them and `help(name)` shows the same text as here. How statements, operators, functions, matrices, strings, lists and blocks are written is described in the [language reference](language.md).
 
-[Basics](#basics) · [Files](#files) · [Functions](#functions) · [Algebra](#algebra) · [Calculus](#calculus) · [Matrices](#matrices) · [Plotting](#plotting) · [Language](#language) · [Complex numbers](#complex-numbers) · [Number theory](#number-theory) · [Factoring lab](#factoring-lab) · [Groups](#groups) · [Rings and fields](#rings-and-fields) · [Statistics](#statistics) · [Complex analysis](#complex-analysis) · [Differential equations](#differential-equations) · [Differential geometry](#differential-geometry) · [Discovery](#discovery) · [Multivariable calculus](#multivariable-calculus) · [Special functions](#special-functions) · [Units](#units) · [Signals](#signals) · [Graphs](#graphs) · [Random processes](#random-processes) · [Partial differential equations](#partial-differential-equations) · [Calculus of variations](#calculus-of-variations)
+[Basics](#basics) · [Files](#files) · [Functions](#functions) · [Algebra](#algebra) · [Calculus](#calculus) · [Matrices](#matrices) · [Plotting](#plotting) · [Language](#language) · [Complex numbers](#complex-numbers) · [Number theory](#number-theory) · [Factoring lab](#factoring-lab) · [Groups](#groups) · [Rings and fields](#rings-and-fields) · [Statistics](#statistics) · [Complex analysis](#complex-analysis) · [Differential equations](#differential-equations) · [Differential geometry](#differential-geometry) · [Discovery](#discovery) · [Multivariable calculus](#multivariable-calculus) · [Numerical methods](#numerical-methods) · [Special functions](#special-functions) · [Units](#units) · [Signals](#signals) · [Graphs](#graphs) · [Random processes](#random-processes) · [Partial differential equations](#partial-differential-equations) · [Calculus of variations](#calculus-of-variations)
 
 ## Basics
 
@@ -458,17 +458,17 @@ Also found as `prod`, `product`.
 
 ### odesolve
 
-`odesolve(rhs, unknowns, t, start, t0, t1 (, steps))`
+`odesolve(rhs, unknowns, t, start, t0, t1 (, steps)) or odesolve(rhs, unknowns, t, start, t0, t1, "stiff")`
 
-Solves the system of first-order equations dy/dt = rhs numerically (Runge-Kutta) from t = t0 to t = t1 and returns the unknowns at t1: a number for one unknown, a row otherwise. The arguments are the same as the first six of odeplot; see help(odeplot).
+Solves the system of first-order equations dy/dt = rhs numerically (Runge-Kutta) from t = t0 to t = t1 and returns the unknowns at t1: a number for one unknown, a row otherwise. The arguments are the same as the first six of odeplot; see help(odeplot). Add "stiff" for stiff equations, where some parts change much faster than others (chemical kinetics, circuits, d(y, t) = -1000*(y - cos(t))): fixed Runge-Kutta steps then need to be tiny, while the stiff solver takes implicit Radau steps (order 5) with Newton's method on the exact Jacobian and chooses step sizes to keep the error near 10^-8 relative.
 
 Example: `odesolve([v, -x], [x v], t, [1 0], 0, pi)`
 
 ### odeplot
 
-`odeplot(rhs, unknowns, t, start, t0, t1, [X Y] (, steps))`
+`odeplot(rhs, unknowns, t, start, t0, t1, [X Y] (, steps)), a last "stiff" for stiff equations`
 
-Solves dy/dt = rhs numerically and plots the solution. The arguments: (1) rhs, a row with the right-hand side of each equation, dy1/dt, dy2/dt, ...; (2) unknowns, the names y1, y2, ... in the same order; (3) t, the name of the independent variable; (4) start, the values of y1, y2, ... at t0; (5, 6) t0 and t1, where the solution starts and stops; (7) [X Y], what to draw: two expressions in t and the unknowns for the horizontal and vertical axes ([t y1] plots y1 against t, [y1 y2] is a phase portrait, [r*cos(phi) r*sin(phi)] turns polar coordinates into a picture), or three for a 3D curve; (8) optionally the number of Runge-Kutta steps (default 20000). The equations must be first order: write d(y, t, 2) = f as two equations, d(y, t) = w and d(w, t) = f, with unknowns [y w].
+Solves dy/dt = rhs numerically and plots the solution. The arguments: (1) rhs, a row with the right-hand side of each equation, dy1/dt, dy2/dt, ...; (2) unknowns, the names y1, y2, ... in the same order; (3) t, the name of the independent variable; (4) start, the values of y1, y2, ... at t0; (5, 6) t0 and t1, where the solution starts and stops; (7) [X Y], what to draw: two expressions in t and the unknowns for the horizontal and vertical axes ([t y1] plots y1 against t, [y1 y2] is a phase portrait, [r*cos(phi) r*sin(phi)] turns polar coordinates into a picture), or three for a 3D curve; (8) optionally the number of Runge-Kutta steps (default 20000), or "stiff" for the stiff solver (see help(odesolve)). The equations must be first order: write d(y, t, 2) = f as two equations, d(y, t) = w and d(w, t) = f, with unknowns [y w].
 
 Example: `odeplot([v, -x], [x v], t, [1 0], 0, 2*pi, [t x])`
 
@@ -1932,9 +1932,9 @@ Example: `classify(x^2 - y^2, [x y], [0 0])`
 
 ### minimize
 
-`minimize(f, x, a, b), minimize(f, [x y]), minimize(f, [x y], [x0 y0]); maximize the same`
+`minimize(f, x, a, b), minimize(f, [x y]), minimize(f, [x y], [x0 y0]), minimize(f, [x y], [constraints]), minimize(f, [x y], [constraints], [x0 y0]); maximize the same`
 
-Where f is smallest: on an interval by the closed interval method (exact); in several variables the best local minimum among the critical points; or numerically (BFGS) from a starting point. maximize works the same way.
+Where f is smallest: on an interval by the closed interval method (exact); in several variables the best local minimum among the critical points; or numerically (BFGS) from a starting point. With constraints, a list of relations such as [x + y <= 4, x >= 0, x == 2*y] (chains like 0 <= x <= 1 work too): a linear f with linear constraints is a linear program, solved exactly by the simplex method; a quadratic f with linear constraints is a quadratic program, solved exactly from the optimality (KKT) conditions, and its answer is the global minimum when f is convex or the region is bounded; anything else is searched numerically (augmented Lagrangian) from the given start, or from a spread of starts. [] means no solution: the constraints contradict each other, or f has no minimum on the region. maximize works the same way.
 
 Example: `minimize(x^3 - 3*x, x, -3, 2)`
 
@@ -1947,6 +1947,40 @@ Also found as `maximize`.
 Lagrange multipliers: the points where grad f = lambda grad g on the constraint g = 0 (an equation g1 == g2 works too), one per row. The explanation gives lambda and f at each point.
 
 Example: `lagrange(x*y, x^2 + y^2 == 2, [x y])`
+
+## Numerical methods
+
+### interp
+
+`interp(xs, ys, t) or interp(xs, ys, t, method), method "linear" (default), "nearest", "spline" or "monotone"`
+
+Interpolates the data points (xs, ys) at t, a number or a matrix of numbers (the result has its shape). "linear" joins neighbouring points by straight lines, "nearest" takes the y of the closest data x, "spline" uses the natural cubic spline and "monotone" a shape-preserving cubic that never overshoots the data. The xs need not be sorted but must differ; t must lie between the smallest and largest x. Exact data give exact values.
+
+Example: `interp([0 1 2], [0 1 4], 3/2)`
+
+### spline
+
+`spline(xs, ys), spline(xs, ys, var), spline(xs, ys, t); a last "natural" (default), "notaknot" or "monotone" picks the kind`
+
+The cubic spline through the data points: one cubic between each pair of neighbouring x values, joined so that value, slope and curvature match. Without t it returns one row per piece, [from, to, p(x)], with p a polynomial in x (or in var); with t, the values there. "natural" has curvature 0 at both ends; "notaknot" makes the first two and the last two pieces one cubic each, so data from a cubic come back exactly; "monotone" keeps the shape of the data (no overshoot) at the cost of continuous curvature. Exact data give exact pieces.
+
+Example: `spline([0 1 2], [0 1 0])`
+
+### polyfit
+
+`polyfit(xs, ys, n) or polyfit(xs, ys, n, var)`
+
+The least-squares polynomial of degree n in x (or var): of all polynomials of that degree, the one with the smallest sum of squared vertical distances to the data points. With n + 1 points it passes through all of them. Exact data give exact coefficients; decimals give decimals. The note gives the residual sum of squares and r².
+
+Example: `polyfit([0 1 2 3], [1 3 7 13], 2)`
+
+### trapz
+
+`trapz(ys) or trapz(xs, ys)`
+
+The trapezoid rule on data: the area under the straight lines joining the points (xs, ys), with xs = 0, 1, 2, ... when only ys are given. For a formula, integrate or nintegrate is more accurate.
+
+Example: `trapz([0 1 2], [0 1 4])`
 
 ## Special functions
 

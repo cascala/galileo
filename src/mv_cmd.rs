@@ -524,6 +524,9 @@ impl Session {
     fn optimize(&mut self, max: bool, args: &[Node]) -> R<Expr> {
         let cmd = if max { "maximize" } else { "minimize" };
         let word = if max { "maximum" } else { "minimum" };
+        if args.len() >= 3 && crate::nm_cmd::is_constraints(&args[2]) {
+            return self.constrained(max, args);
+        }
         match args {
             [f, x, a, b] => {
                 let x = ident(x, &format!("{}: x", cmd))?;

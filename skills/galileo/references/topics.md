@@ -61,7 +61,7 @@ gf(17, [15, 1;
 
 ## Differential equations
 
-`dsolve` (exact), `odesolve` and `odeplot` (numeric), `seriessolve`, `laplace`, `ilaplace`;
+`dsolve` (exact), `odesolve` and `odeplot` (numeric; a last `"stiff"` for stiff systems), `seriessolve`, `laplace`, `ilaplace`;
 partial differential equations: `heat`, `wave`, `poisson`; variations: `eulerlagrange`.
 
 ```galileo
@@ -125,6 +125,21 @@ galileo> mean([1 2 3 4])
 5/2
 galileo> std([1 2 3 4])
 sqrt(5/3)
+```
+
+## Numerical methods
+
+Data: `interp` (linear, nearest, spline, monotone), `spline` (pieces as polynomials),
+`polyfit` (least squares), `trapz`. Optimization with constraints: `minimize` and `maximize`
+with a list of relations; linear and quadratic programs are solved exactly.
+
+```galileo
+galileo> spline([0 1 2], [0 1 0], 1/2)
+11/16
+galileo> polyfit([0 1 2 3], [1 3 7 13], 2)
+x^2+x+1
+galileo> maximize(3*x + 2*y, [x y], [x + y <= 4, x + 3*y <= 6, x >= 0, y >= 0])
+[4, 0]
 ```
 
 ## Units and constants
