@@ -126,7 +126,7 @@ fn print_and_strings() {
         vec!["k = 1", "k = 2"]
     );
     assert_eq!(last("\"x = \" + 3"), "\"x = 3\"");
-    assert_eq!(last("upper(\"abc\") + lower(\"DEF\")"), "\"ABCdef\"");
+    assert_eq!(last("uppercase(\"abc\") + lowercase(\"DEF\")"), "\"ABCdef\"");
     assert_eq!(last("split(\"a,b,c\", \",\")"), "{\"a\", \"b\", \"c\"}");
     assert_eq!(last("split(\"to be or\")"), "{\"to\", \"be\", \"or\"}");
     assert_eq!(last("join({\"a\", \"b\"}, \"-\")"), "\"a-b\"");

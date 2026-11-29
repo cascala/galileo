@@ -697,8 +697,8 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "strings",
         "Language",
-        "\"text\", s + t, str(x), num(s), length(s), s(k), upper, lower, trim, split, join, replace, contains, format",
-        "Text in double quotes. + joins text with anything (\"x = \" + 3 is \"x = 3\"). str(x) is x as text, num(s) reads a number from text. s(k) is the k-th character (from 1), s[k] counts from 0. upper(s), lower(s), trim(s) (spaces at the ends removed); split(s) at spaces or split(s, sep), giving a list; join(list, sep); replace(s, old, new); contains(s, part); format(\"{} + {} = {}\", 1, 2, 3) puts values in place of each {}.",
+        "\"text\", s + t, str(x), num(s), length(s), s(k), uppercase, lowercase, trim, split, join, replace, contains, format",
+        "Text in double quotes. + joins text with anything (\"x = \" + 3 is \"x = 3\"). str(x) is x as text, num(s) reads a number from text. s(k) is the k-th character (from 1), s[k] counts from 0. uppercase(s), lowercase(s), trim(s) (spaces at the ends removed); split(s) at spaces or split(s, sep), giving a list; join(list, sep); replace(s, old, new); contains(s, part); format(\"{} + {} = {}\", 1, 2, 3) puts values in place of each {}.",
         "split(\"a,b,c\", \",\")"
     ),
     e!(
@@ -2131,8 +2131,8 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("disp", "print"),
     ("str", "strings"),
     ("num", "strings"),
-    ("upper", "strings"),
-    ("lower", "strings"),
+    ("uppercase", "strings"),
+    ("lowercase", "strings"),
     ("trim", "strings"),
     ("split", "strings"),
     ("join", "strings"),

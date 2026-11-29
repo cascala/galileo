@@ -15,7 +15,7 @@ use crate::ratfun::tidy;
 use std::rc::Rc;
 
 /// commands that only tensors answer to
-const OWN: [&str; 6] = ["tensor", "raise", "contract", "outer", "covd", "antisym"];
+const OWN: [&str; 7] = ["tensor", "raise", "lower", "contract", "outer", "covd", "antisym"];
 /// commands that give a tensor, so their result can be told from the call alone
 const GIVES_TENSOR: &[&str] = &[
     "tensor",
@@ -396,8 +396,6 @@ impl Session {
         match n {
             Node::Ident(v) => self.vars.get(v).is_some_and(|e| as_tensor(e).is_some()),
             Node::Call(f, _) if self.funcs.contains_key(f) || self.procs.contains_key(f) => false,
-            // lower("ABC") is text, lower(t, 0) a tensor
-            Node::Call(f, a) if f == "lower" => a.len() == 2,
             Node::Call(f, a) if matches!(f.as_str(), "simplify" | "expand" | "sym") => {
                 a.first().is_some_and(|x| self.tensor_node(x))
             }
@@ -453,7 +451,6 @@ impl Session {
         let with_metric = args.len() == 2 && self.metric_node(&args[1]);
         let mine = match f {
             "sym" => args.len() == 3 || about_tensor,
-            "lower" => args.len() == 2,
             "div" | "simplify" | "expand" => about_tensor,
             "grad" | "laplacian" => with_metric,
             _ => OWN.contains(&f),
