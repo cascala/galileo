@@ -1227,6 +1227,23 @@ impl Session {
         if self.funcs.contains_key(f) {
             return self.call_user(f, args);
         }
+        // a field of a record indexes like its value: s.u(end), s.u(2:3)
+        if let Some((base, _)) = f.split_once('.') {
+            let is_record = self
+                .vars
+                .get(base)
+                .filter(|_| !self.hidden.iter().any(|h| h == base))
+                .is_some_and(|v| crate::lang::as_record(v).is_some());
+            if is_record && !args.is_empty() {
+                let v = self.eval(&Node::Ident(f.to_string()))?;
+                if matches!(v, Expr::Matrix(_) | Expr::Str(_)) || crate::lang::as_list(&v).is_some() {
+                    if args.len() > 2 {
+                        return Err(format!("{}(...) takes one or two positions", f));
+                    }
+                    return self.index_value(&v, args, false, f);
+                }
+            }
+        }
         // a variable kept as typed is worked out before it is indexed: w = A*v; w(1)
         let var = match self.vars.get(f).filter(|_| !self.hidden.iter().any(|h| h == f)).cloned() {
             Some(v) if has_held(&v) => Some(self.lower(&v)?),
