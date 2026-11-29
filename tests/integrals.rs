@@ -80,3 +80,15 @@ fn still_refused() {
     assert!(one("integrate(exp(-x^2)/x, x)").starts_with("ERROR"));
     assert!(one("integrate(atan(x)^2, x)").starts_with("ERROR"));
 }
+
+#[test]
+fn quartics_split_over_the_reals() {
+    // irreducible quartics whose resolvent cubic has no rational root: checked by differentiating
+    for (f, at) in [("1/(x^4+x+1)", "0.7"), ("x^2/(x^4+x+1)", "-1.3"), ("1/(x^4+4*x^3+x+1)", "0.4"), ("(x^3+2)/(x^4-2*x-1)", "3")] {
+        let code = format!("f = {}; F = integrate(f, x); eval(subs(diff(F, x) - f, x, {}))", f, at);
+        let r: f64 = one(&code).parse().unwrap_or_else(|_| panic!("{}", code));
+        assert!(r.abs() < 1e-12, "{}: {}", f, r);
+    }
+    // about half the size of the formula from the four roots
+    assert!(one("integrate(1/(x^4+x+1), x)").len() < 1600);
+}

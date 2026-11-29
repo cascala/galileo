@@ -854,7 +854,47 @@ impl Session {
         if !product && (is_inf(&b) == 1 || !b.symbols().is_empty()) {
             // closed forms: sum(k^2, k, 1, n), sum(1/2^k, k, 0, inf)
             let fk = self.eval_hidden(f, std::slice::from_ref(&k))?;
-            return crate::extra_cmd::symbolic_sum(&fk, &k, &a, &b, is_inf(&b) == 1);
+            let r = crate::extra_cmd::symbolic_sum(&fk, &k, &a, &b, is_inf(&b) == 1)?;
+            // 0^(n - j) from (1 + z)^(n - j) at z = -1: 0 for n large enough, said in the note
+            let mut zeros = vec![];
+            let r2 = zero_powers(&r, &mut zeros);
+            if zeros.is_empty() {
+                return Ok(r);
+            }
+            // each exponent n - j: valid from n = j + 1 on; at n = j the power is 0^0 = 1
+            let mut name = None;
+            let mut small: Vec<(Number, Expr)> = vec![];
+            for z in &zeros {
+                let syms = z.symbols();
+                let c = (syms.len() == 1).then(|| cas::poly_coeffs(&calc::expand(z), &syms[0])).flatten();
+                let Some(c) = c.filter(|c| c.len() == 2 && c[1].is_one() && c[0].num().is_some()) else {
+                    name = None;
+                    small.clear();
+                    break;
+                };
+                if name.as_ref().is_some_and(|n: &String| *n != syms[0]) {
+                    name = None;
+                    small.clear();
+                    break;
+                }
+                name = Some(syms[0].clone());
+                let j = c[0].num().unwrap().neg();
+                small.push((j.clone(), simplify(&calc::subst(&r, &syms[0], &Expr::Num(j)))));
+            }
+            let md = match name {
+                Some(n) => {
+                    small.sort_by(|x, y| x.0.to_f64().total_cmp(&y.0.to_f64()));
+                    let top = small.last().unwrap().0.add(Number::one());
+                    let at: Vec<String> = small.iter().map(|(j, v)| format!("{} = {} it is {}", n, show(&Expr::Num(j.clone())), show(v))).collect();
+                    format!("This is the sum for {} ≥ {}. For smaller {} a power 0^0 = 1 is left: at {}.", n, show(&Expr::Num(top)), n, at.join(", at "))
+                }
+                None => format!(
+                    "This holds when {} are at least 1, so that each 0^(...) is 0.",
+                    zeros.iter().map(show).collect::<Vec<_>>().join(", ")
+                ),
+            };
+            self.note2(crate::teach::plain(&md), md);
+            return Ok(simplify(&r2));
         }
         let (a, b) = (integer(&a, fname)?, integer(&b, fname)?);
         if b - a > 100_000 {
@@ -1837,4 +1877,17 @@ fn poly_terms(
         out.push((c, ex));
     }
     Some(out)
+}
+
+/// 0^e with a symbolic e replaced by 0; the exponents are collected
+fn zero_powers(e: &Expr, out: &mut Vec<Expr>) -> Expr {
+    if let Expr::Pow(b, p) = e {
+        if b.is_zero() && !p.symbols().is_empty() {
+            if !out.contains(p) {
+                out.push((**p).clone());
+            }
+            return Expr::zero();
+        }
+    }
+    e.map_children(&mut |c| zero_powers(c, out))
 }

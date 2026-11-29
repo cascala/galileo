@@ -265,7 +265,8 @@ fn irreducible_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
             &Num(f[0].clone()),
             x,
         )),
-        3 | 4 => roots_piece(n, f, x),
+        4 => quartic_piece(n, f, x).or_else(|| roots_piece(n, f, x)),
+        3 => roots_piece(n, f, x),
         _ => None,
     }
 }
@@ -303,6 +304,143 @@ fn quadratic_piece(b: &Expr, c: &Expr, p: &Expr, q: &Expr, x: &Expr) -> Expr {
 }
 
 /// n/f summed over the roots r of f: residue s(r) with s = n / f' mod f
+/// An irreducible quartic whose resolvent cubic has no rational root: split it
+/// over the reals as (y^2 + a y + b)(y^2 - a y + c) in the depressed variable
+/// y = x + c3/4, where u = a^2 is the positive root of the resolvent cubic, and
+/// do all the algebra in Q(a) (polynomials in a modulo the minimal relation),
+/// so that the answer is written in u and a = sqrt(u) only.
+fn quartic_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
+    if deg(f) != 4 {
+        return None;
+    }
+    let lead = f[4].clone();
+    let f = monic(f);
+    let n: Poly = n.iter().map(|c| c.div(&lead).unwrap()).collect();
+    // depress: x = y - c3/4
+    let shift = f[3].div(&Number::int(4)).unwrap();
+    let back = |p: &[Number]| -> Poly {
+        // p(y - shift) by Horner
+        let mut out: Poly = vec![Number::zero()];
+        for c in p.iter().rev() {
+            out = padd(&pmul(&out, &[shift.neg(), Number::one()]), &[c.clone()]);
+        }
+        trim(out)
+    };
+    let fy = back(&f);
+    let ny = back(&n);
+    let (pp, qq, rr) = (fy[2].clone(), fy[1].clone(), fy[0].clone());
+    if qq.is_zero() {
+        return None;
+    }
+    // resolvent: u^3 + 2p u^2 + (p^2 - 4r) u - q^2
+    let two = Number::int(2);
+    let cubic = vec![qq.mul(&qq).neg(), pp.mul(&pp).sub(Number::int(4).mul(&rr)), two.mul(&pp), Number::one()];
+    let (rr0, _) = cas::rational_roots(&cubic);
+    if !rr0.is_empty() {
+        return None;
+    }
+    // u: the largest real root, as radicals
+    let roots = cas::poly_roots(&cubic.iter().cloned().map(Num).collect::<Vec<_>>()).ok()?;
+    let mut best: Option<(f64, Expr)> = None;
+    for r in roots {
+        let (_, im) = re_im(&r)?;
+        if crate::numeric::value(&im).abs() > 1e-9 {
+            continue;
+        }
+        let v = crate::numeric::value(&r);
+        if v.is_finite() && best.as_ref().is_none_or(|(b, _)| v > *b) {
+            best = Some((v, r));
+        }
+    }
+    let (uv, uexpr) = best?;
+    if uv <= 0.0 {
+        return None;
+    }
+    // Q(a): polynomials in a modulo M(a) = cubic(a^2)
+    let mut m: Poly = vec![Number::zero(); 7];
+    for (k, c) in cubic.iter().enumerate() {
+        m[2 * k] = c.clone();
+    }
+    let km = |a: &[Number], b: &[Number]| pdivmod(&pmul(a, b), &m).1;
+    let av: Poly = vec![Number::zero(), Number::one()];
+    let inv_a = pinv_mod(&av, &m)?;
+    let u: Poly = km(&av, &av);
+    let half = Number::rat(1, 2).unwrap();
+    // b = (p + u - q/a)/2, c = (p + u + q/a)/2
+    let pu = padd(&[pp.clone()], &u);
+    let qa = pscale(&inv_a, &qq);
+    let bq = pscale(&psub(&pu, &qa), &half);
+    let cq = pscale(&padd(&pu, &qa), &half);
+    let s = pdivmod(&pmul(&ny, &pinv_mod(&pderiv(&fy), &fy)?), &fy).1;
+    let aval = uv.sqrt();
+    let kval = |e: &[Number]| e.iter().enumerate().map(|(k, c)| c.to_f64() * aval.powi(k as i32)).sum::<f64>();
+    // an element of Q(a) as f0(u) + a f1(u)
+    let (us, as_) = (Expr::sym("\u{1d462}"), Expr::sym("\u{1d44e}"));
+    let kexpr = |e: &[Number]| -> Expr {
+        let mut even = vec![];
+        let mut odd = vec![];
+        for (k, c) in e.iter().enumerate() {
+            if c.is_zero() {
+                continue;
+            }
+            let t = mul2(Num(c.clone()), pow(us.clone(), Expr::int((k / 2) as i128)));
+            if k % 2 == 0 { even.push(t) } else { odd.push(t) }
+        }
+        add2(add(even), mul2(as_.clone(), add(odd)))
+    };
+    let y = Expr::sym("\u{1d466}");
+    let mut out = vec![];
+    for (pq, cq) in [(av.clone(), bq), (pscale(&av, &Number::int(-1)), cq)] {
+        // s mod y^2 + P y + C: coefficients in Q(a), from the top down
+        let mut co: Vec<Poly> = s.iter().map(|c| vec![c.clone()]).collect();
+        while co.len() > 2 {
+            let top = co.pop().unwrap();
+            let k = co.len();
+            co[k - 1] = psub(&co[k - 1], &km(&top, &pq));
+            co[k - 2] = psub(&co[k - 2], &km(&top, &cq));
+        }
+        while co.len() < 2 {
+            co.push(vec![Number::zero()]);
+        }
+        let (beta, alpha) = (co[0].clone(), co[1].clone());
+        let mm = pscale(&pq, &Number::rat(-1, 2).unwrap());
+        let logc = padd(&beta, &km(&alpha, &mm));
+        let g2 = psub(&cq, &pscale(&km(&pq, &pq), &Number::rat(1, 4).unwrap()));
+        let quad = add(vec![pow(y.clone(), Expr::int(2)), mul2(kexpr(&pq), y.clone()), kexpr(&cq)]);
+        if !is_zero_poly(&logc) {
+            out.push(mul2(kexpr(&logc), func(Func::Log, quad.clone())));
+        }
+        if is_zero_poly(&alpha) {
+            continue;
+        }
+        let gv = kval(&g2);
+        let ym = sub(y.clone(), kexpr(&mm));
+        if gv > 0.0 {
+            let g = sqrt(kexpr(&g2));
+            out.push(mul(vec![Expr::int(-2), kexpr(&alpha), g.clone(), func(Func::Atan, div(ym, g))]));
+        } else if gv < 0.0 {
+            let d = sqrt(kexpr(&pscale(&g2, &Number::int(-1))));
+            out.push(mul(vec![kexpr(&alpha), d.clone(), func(Func::Log, div(sub(ym.clone(), d.clone()), add2(ym, d)))]));
+        } else {
+            return None;
+        }
+    }
+    // simplify with u and a as names, then put their values in without simplifying again
+    let r = simplify(&add(out));
+    let r = if shift.is_zero() { r } else { calc::subst(&r, "\u{1d466}", &add2(x.clone(), Num(shift))) };
+    let r = put(&r, "\u{1d466}", x);
+    let r = put(&r, "\u{1d44e}", &sqrt(uexpr.clone()));
+    Some(put(&r, "\u{1d462}", &uexpr))
+}
+
+/// replace a name by a value, leaving the rest as it is
+fn put(e: &Expr, name: &str, by: &Expr) -> Expr {
+    match e {
+        Sym(s) if s == name => by.clone(),
+        _ => e.map_children(&mut |c| put(c, name, by)),
+    }
+}
+
 fn roots_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
     let coeffs: Vec<Expr> = f.iter().cloned().map(Num).collect();
     let roots = cas::poly_roots(&coeffs).ok()?;
