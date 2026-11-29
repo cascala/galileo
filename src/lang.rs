@@ -115,8 +115,123 @@ fn dims_of(v: &Expr) -> (usize, usize) {
     }
 }
 
+/// the positions one index argument picks (from 0), and whether it was a single number
+struct Pick {
+    ks: Vec<i128>,
+    one: bool,
+}
+
 fn element_ok(v: &Expr) -> bool {
     v.is_scalar() || matches!(v, Expr::Bool(_) | Expr::Str(_))
+}
+
+/// the entries of a row or column vector (or a list), None for anything else
+fn vector_items(v: &Expr) -> Option<Vec<Expr>> {
+    match v {
+        Expr::Matrix(m) if m.len() <= 1 || m.iter().all(|r| r.len() == 1) => {
+            Some(m.iter().flatten().cloned().collect())
+        }
+        _ => as_list(v).cloned(),
+    }
+}
+
+/// x(2:4) = v, A(:, 2) = v, A(1, :) = v: v is one value for every position,
+/// or as many values as positions (a vector for a row or column of positions,
+/// a matrix of the same shape otherwise). Missing positions grow with zeros.
+fn set_slice(cur: Expr, ps: &[Pick], v: Expr, name: &str, what: &str) -> R<Expr> {
+    let us = |p: &Pick| -> Vec<usize> { p.ks.iter().map(|&k| k as usize).collect() };
+    if let Some(l) = as_list(&cur) {
+        let [p] = ps else {
+            return Err(format!("{}: a list takes one position", what));
+        };
+        let ks = us(p);
+        let vals = if element_ok(&v) {
+            vec![v; ks.len()]
+        } else {
+            match vector_items(&v) {
+                Some(xs) if xs.len() == ks.len() => xs,
+                _ => {
+                    return Err(format!(
+                        "{}: {} positions need {} values",
+                        what,
+                        ks.len(),
+                        ks.len()
+                    ))
+                }
+            }
+        };
+        let mut l = l.clone();
+        for (k, x) in ks.into_iter().zip(vals) {
+            while l.len() <= k {
+                l.push(Expr::zero());
+            }
+            l[k] = x;
+        }
+        return Ok(list(l));
+    }
+    let mut m = match cur {
+        Expr::Matrix(m) => m,
+        other if other.is_scalar() => vec![vec![other]],
+        other => {
+            return Err(format!(
+                "{} can't be changed by position ({})",
+                name,
+                show(&other)
+            ))
+        }
+    };
+    m.retain(|r| !r.is_empty());
+    let (r, c) = (m.len(), m.first().map_or(0, |x| x.len()));
+    let (rows, cols) = match ps {
+        [p] if r <= 1 => (vec![0], us(p)),
+        [p] if c == 1 => (us(p), vec![0]),
+        [p] => (us(p), (0..c).collect()),
+        [p, q] => (us(p), us(q)),
+        _ => return Err(format!("{}: use one or two positions", what)),
+    };
+    let (nr, nc) = (rows.len(), cols.len());
+    let vals: Vec<Expr> = if element_ok(&v) {
+        vec![v; nr * nc]
+    } else {
+        let shape = match &v {
+            Expr::Matrix(x) => (x.len(), x.first().map_or(0, |y| y.len())),
+            _ => (0, 0),
+        };
+        match (&v, vector_items(&v)) {
+            (_, Some(xs)) if (nr == 1 || nc == 1) && xs.len() == nr * nc => xs,
+            (Expr::Matrix(x), _) if shape == (nr, nc) => x.iter().flatten().cloned().collect(),
+            _ => {
+                return Err(format!(
+                    "{}: the positions form {}x{}, the value is {}",
+                    what,
+                    nr,
+                    nc,
+                    match shape {
+                        (0, 0) => "not a matrix".to_string(),
+                        (a, b) => format!("{}x{}", a, b),
+                    }
+                ))
+            }
+        }
+    };
+    if nr * nc == 0 {
+        return Ok(Expr::Matrix(if m.is_empty() { vec![vec![]] } else { m }));
+    }
+    let need_r = r.max(rows.iter().max().unwrap() + 1);
+    let need_c = c.max(cols.iter().max().unwrap() + 1);
+    for row in m.iter_mut() {
+        row.resize(need_c, Expr::zero());
+    }
+    while m.len() < need_r {
+        m.push(vec![Expr::zero(); need_c]);
+    }
+    let mut it = vals.into_iter();
+    for &i in &rows {
+        for &j in &cols {
+            m[i][j] = it.next().unwrap();
+        }
+    }
+    Ok(Expr::Matrix(m))
 }
 
 impl Session {
@@ -375,17 +490,59 @@ impl Session {
     }
 
     /// Evaluate index arguments where `end` stands for the last position
-    /// (`dims` per position; counting from 0 when `zero`)
-    fn positions(&mut self, args: &[Node], dims: &[usize], zero: bool, what: &str) -> R<Vec<i128>> {
+    /// (`dims` per position; counting from 0 when `zero`). A position is one
+    /// number, a vector of numbers (a range such as 2:4), a vector of
+    /// true/false of the same length, or `:` for all of them.
+    fn positions(&mut self, args: &[Node], dims: &[usize], zero: bool, what: &str) -> R<Vec<Pick>> {
         let saved = self.vars.get("end").cloned();
         let mut out = vec![];
         let mut err = None;
         for (k, a) in args.iter().enumerate() {
-            let n = *dims.get(k).unwrap_or(&0) as i128;
+            let n = *dims.get(k).unwrap_or(&0);
+            if matches!(a, Node::Ident(c) if c == ":") {
+                out.push(Pick { ks: (0..n as i128).collect(), one: false });
+                continue;
+            }
             self.vars
-                .insert("end".into(), Expr::int(if zero { n - 1 } else { n }));
-            match self.eval(a).and_then(|v| whole(&v, what)) {
-                Ok(p) => out.push(if zero { p } else { p - 1 }),
+                .insert("end".into(), Expr::int(if zero { n as i128 - 1 } else { n as i128 }));
+            let shift = |p: i128| if zero { p } else { p - 1 };
+            let r = self.eval(a).and_then(|v| {
+                let items: Option<Vec<Expr>> = match &v {
+                    Expr::Matrix(m) if m.len() <= 1 || m.iter().all(|r| r.len() == 1) => {
+                        Some(m.iter().flatten().cloned().collect())
+                    }
+                    Expr::Matrix(_) => {
+                        return Err(format!("{}: a position is a number or a vector", what))
+                    }
+                    _ => as_list(&v).cloned(),
+                };
+                match items {
+                    None => Ok(Pick { ks: vec![shift(whole(&v, what)?)], one: true }),
+                    Some(xs) if !xs.is_empty() && xs.iter().all(|x| matches!(x, Expr::Bool(_))) => {
+                        if xs.len() != n {
+                            return Err(format!(
+                                "{}: {} true/false values for {} positions",
+                                what,
+                                xs.len(),
+                                n
+                            ));
+                        }
+                        let ks = (0..n as i128)
+                            .filter(|&i| matches!(xs[i as usize], Expr::Bool(true)))
+                            .collect();
+                        Ok(Pick { ks, one: false })
+                    }
+                    Some(xs) => {
+                        let ks = xs
+                            .iter()
+                            .map(|x| whole(x, what).map(shift))
+                            .collect::<R<Vec<_>>>()?;
+                        Ok(Pick { ks, one: false })
+                    }
+                }
+            });
+            match r {
+                Ok(p) => out.push(p),
                 Err(e) => {
                     err = Some(e);
                     break;
@@ -412,8 +569,8 @@ impl Session {
         }
     }
 
-    /// x(k), x[k] for lists and strings (and `end` in matrix positions);
-    /// None when the value is not one this handles
+    /// x(k), x[k] for matrices, lists and strings, with ranges, vectors of
+    /// positions, true/false masks and `:` as positions
     pub(crate) fn index_value(
         &mut self,
         v: &Expr,
@@ -422,14 +579,14 @@ impl Session {
         what: &str,
     ) -> R<Expr> {
         let dims = Self::end_dims(v, args.len());
-        let ks = self.positions(args, &dims, zero, what)?;
+        let ps = self.positions(args, &dims, zero, what)?;
         let first = if zero { 0 } else { 1 };
         let bad = |k: i128, n: usize| -> R<usize> {
             if k < 0 || k >= n as i128 {
                 Err(format!(
                     "{}: position {} is outside {}..{}",
                     what,
-                    k + 1 - first,
+                    k + first,
                     first,
                     n as i128 - 1 + first
                 ))
@@ -437,27 +594,69 @@ impl Session {
                 Ok(k as usize)
             }
         };
+        let all = |p: &Pick, n: usize| -> R<Vec<usize>> { p.ks.iter().map(|&k| bad(k, n)).collect() };
         match v {
             Expr::Str(s) => {
                 let c: Vec<char> = s.chars().collect();
-                match ks[..] {
-                    [k] => Ok(Expr::Str(c[bad(k, c.len())?].to_string())),
+                match &ps[..] {
+                    [p] => Ok(Expr::Str(all(p, c.len())?.into_iter().map(|k| c[k]).collect())),
                     _ => Err(format!("{}: a string takes one position", what)),
                 }
             }
             Expr::Matrix(m) => {
                 let (r, c) = dims_of(v);
-                match ks[..] {
-                    [k] if r == 1 => Ok(m[0][bad(k, c)?].clone()),
-                    [k] if c == 1 => Ok(m[bad(k, r)?][0].clone()),
-                    [k] => Ok(Expr::Matrix(vec![m[bad(k, r)?].clone()])),
-                    [i, j] => Ok(m[bad(i, r)?][bad(j, c)?].clone()),
+                let sub = |rows: &[usize], cols: &[usize]| -> Expr {
+                    if rows.is_empty() {
+                        return Expr::Matrix(vec![vec![]]);
+                    }
+                    Expr::Matrix(
+                        rows.iter()
+                            .map(|&i| cols.iter().map(|&j| m[i][j].clone()).collect())
+                            .collect(),
+                    )
+                };
+                match &ps[..] {
+                    [p] if r == 1 => {
+                        let ks = all(p, c)?;
+                        if p.one {
+                            Ok(m[0][ks[0]].clone())
+                        } else {
+                            Ok(sub(&[0], &ks))
+                        }
+                    }
+                    [p] if c == 1 => {
+                        let ks = all(p, r)?;
+                        if p.one {
+                            Ok(m[ks[0]][0].clone())
+                        } else if ks.is_empty() {
+                            Ok(Expr::Matrix(vec![vec![]]))
+                        } else {
+                            Ok(sub(&ks, &[0]))
+                        }
+                    }
+                    // one position of a matrix picks rows
+                    [p] => Ok(sub(&all(p, r)?, &(0..c).collect::<Vec<_>>())),
+                    [p, q] => {
+                        let (rows, cols) = (all(p, r)?, all(q, c)?);
+                        if p.one && q.one {
+                            Ok(m[rows[0]][cols[0]].clone())
+                        } else {
+                            Ok(sub(&rows, &cols))
+                        }
+                    }
                     _ => Err(format!("{}: use one or two positions", what)),
                 }
             }
             _ => match as_list(v) {
-                Some(l) => match ks[..] {
-                    [k] => Ok(l[bad(k, l.len())?].clone()),
+                Some(l) => match &ps[..] {
+                    [p] => {
+                        let ks = all(p, l.len())?;
+                        if p.one {
+                            Ok(l[ks[0]].clone())
+                        } else {
+                            Ok(list(ks.into_iter().map(|k| l[k].clone()).collect()))
+                        }
+                    }
                     _ => Err(format!("{}: a list takes one position", what)),
                 },
                 None => Err(format!("{} can't be indexed", show(v))),
@@ -487,7 +686,23 @@ impl Session {
         };
         let cur = cur.unwrap_or(Expr::Matrix(vec![]));
         let dims = Self::end_dims(&cur, idx.len());
-        let ks = self.positions(idx, &dims, zero, &what)?;
+        let ps = self.positions(idx, &dims, zero, &what)?;
+        if ps.iter().any(|p| p.ks.iter().any(|&k| k < 0)) {
+            return Err(format!(
+                "{}: positions start at {}",
+                what,
+                if zero { 0 } else { 1 }
+            ));
+        }
+        if ps.iter().any(|p| p.ks.iter().any(|&k| k > 10_000_000)) {
+            return Err(format!("{}: position too large", what));
+        }
+        if ps.iter().any(|p| !p.one) {
+            let new = set_slice(cur, &ps, v, name, &what)?;
+            self.set(name, new.clone());
+            return Ok(Output::Value(new));
+        }
+        let ks: Vec<i128> = ps.iter().map(|p| p.ks[0]).collect();
         if ks.iter().any(|&k| k < 0) {
             return Err(format!(
                 "{}: positions start at {}",
@@ -676,7 +891,7 @@ impl Session {
         let names = [
             "print", "disp", "str", "num", "upper", "lower", "split", "join", "replace",
             "contains", "trim", "format", "list", "append", "concat", "map", "filter", "fields",
-            "has", "reverse", "length",
+            "has", "reverse", "length", "find",
         ];
         if !names.contains(&f) {
             return None;
@@ -853,6 +1068,20 @@ impl Session {
                     l.extend(self.items_of(v, f)?);
                 }
                 Ok(list(l))
+            }
+            "find" => {
+                n(1)?;
+                // positions (from 1) of the entries that are true or not zero
+                let items = vector_items(&vals[0]).ok_or_else(|| {
+                    format!("find takes a vector or a list, got {}", show(&vals[0]))
+                })?;
+                let mut ks = vec![];
+                for (k, x) in items.iter().enumerate() {
+                    if crate::eval::truthy(x)? {
+                        ks.push(Expr::int(k as i128 + 1));
+                    }
+                }
+                Ok(Expr::Matrix(vec![ks]))
             }
             "reverse" => {
                 n(1)?;

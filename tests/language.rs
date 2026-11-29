@@ -377,3 +377,57 @@ fn calc_modes() {
     // off: kept as typed until simplify or eval, also after clear
     assert_eq!(run("calc = \"off\"; 1/3 + 2/6\nsimplify(ans)\nclear\n1/2 + 1/2"), "\"off\"\n1/3+2/6\n2/3\n1/2+1/2");
 }
+
+#[test]
+fn slicing() {
+    let v = "v = [10 20 30 40 50]; ";
+    assert_eq!(last(&format!("{v}v(2:4)")), "[20, 30, 40]");
+    assert_eq!(last(&format!("{v}v(end-1:end)")), "[40, 50]");
+    assert_eq!(last(&format!("{v}v([1 3 5])")), "[10, 30, 50]");
+    assert_eq!(last(&format!("{v}v(:)")), "[10, 20, 30, 40, 50]");
+    assert_eq!(last(&format!("{v}v[1:2]")), "[20, 30]");
+    assert_eq!(last(&format!("{v}v(4:2)")), "[]");
+    assert_eq!(last(&format!("{v}v(find(v > 25))")), "[30, 40, 50]");
+    assert_eq!(last(&format!("{v}v([true false true false false])")), "[10, 30]");
+    assert_eq!(last(&format!("{v}v(1:9)")), "ERROR v: position 6 is outside 1..5");
+    assert_eq!(last(&format!("{v}v(7)")), "ERROR v: position 7 is outside 1..5");
+    assert_eq!(last("c = [1; 2; 3; 4]; c(2:3)"), "[2;\n 3]");
+    let m = "A = [1 2 3; 4 5 6; 7 8 9]; ";
+    assert_eq!(last(&format!("{m}A(1:2, 2:3)")), "[2, 3;\n 5, 6]");
+    assert_eq!(last(&format!("{m}A(:, 2)")), "[2;\n 5;\n 8]");
+    assert_eq!(last(&format!("{m}A(2, :)")), "[4, 5, 6]");
+    assert_eq!(last(&format!("{m}A(2:3)")), "[4, 5, 6;\n 7, 8, 9]");
+    assert_eq!(last(&format!("{m}A(end, end)")), "9");
+    assert_eq!(last(&format!("{m}A[0, :]")), "[1, 2, 3]");
+    assert_eq!(last(&format!("{m}A[1:2, 0]")), "[4;\n 7]");
+    assert_eq!(last("s = \"galileo\"; s(1:4)"), "\"gali\"");
+    assert_eq!(last("L = {1, \"a\", 3}; L(2:3)"), "{\"a\", 3}");
+    assert!(last("sin(:)").starts_with("ERROR"));
+}
+
+#[test]
+fn slice_assignment() {
+    let v = "v = [10 20 30 40 50]; ";
+    assert_eq!(last(&format!("{v}v(2:3) = 0; v")), "[10, 0, 0, 40, 50]");
+    assert_eq!(last(&format!("{v}v(1:2) = [7 8]; v")), "[7, 8, 30, 40, 50]");
+    assert_eq!(last(&format!("{v}v(6:7) = [1; 2]; v")), "[10, 20, 30, 40, 50, 1, 2]");
+    assert_eq!(last("x = []; x(1:3) = 5; x"), "[5, 5, 5]");
+    let m = "A = [1 2 3; 4 5 6; 7 8 9]; ";
+    assert_eq!(
+        last(&format!("{m}A(:, 1) = [0; 0; 0]; A")),
+        "[0, 2, 3;\n 0, 5, 6;\n 0, 8, 9]"
+    );
+    assert_eq!(
+        last(&format!("{m}A(1, :) = [9 9 9]; A")),
+        "[9, 9, 9;\n 4, 5, 6;\n 7, 8, 9]"
+    );
+    assert_eq!(
+        last(&format!("{m}A[1:2, 1:2] = [1 0; 0 1]; A")),
+        "[1, 2, 3;\n 4, 1, 0;\n 7, 0, 1]"
+    );
+    assert_eq!(
+        last(&format!("{m}A(1:2, 1:3) = [1 2]")),
+        "ERROR A(...): the positions form 2x3, the value is 1x2"
+    );
+    assert_eq!(last("L = {1, 2, 3}; L(1:2) = {\"a\", \"b\"}; L"), "{\"a\", \"b\", 3}");
+}

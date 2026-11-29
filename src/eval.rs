@@ -1012,6 +1012,9 @@ impl Session {
                     None => self.lookup(name),
                 }
             }
+            Node::Ident(name) if name == ":" => {
+                return Err("a lone : (every position) only goes inside x(...) or x[...]".into());
+            }
             Node::Ident(name) => {
                 let v = self.lookup(name);
                 if has_held(&v) {
@@ -1242,8 +1245,8 @@ impl Session {
                 return r.from_expr(&x).map(crate::qring::value);
             }
             if let crate::expr::Obj::Report(r) = &*o {
-                if let Some(Expr::Matrix(m)) = r.shown_value() {
-                    return self.index(f, &m, args);
+                if let Some(m @ Expr::Matrix(_)) = r.shown_value() {
+                    return self.index_value(&m, args, false, f);
                 }
             }
         }
@@ -1609,37 +1612,6 @@ impl Session {
         let r = self.run_user(f.to_string(), vals);
         self.depth -= 1;
         r
-    }
-
-    /// A(k): entry k of a vector, or row k of a matrix; A(i, j): one entry. Counting from 1.
-    fn index(&mut self, f: &str, m: &[Vec<Expr>], args: &[Node]) -> R<Expr> {
-        let mut ks = vec![];
-        for a in args {
-            let v = self.eval(a)?;
-            let k = v
-                .num()
-                .filter(|n| n.is_exact())
-                .and_then(|n| n.as_int())
-                .ok_or_else(|| {
-                    format!("{}(...): positions are whole numbers, got {}", f, show(&v))
-                })?;
-            ks.push(k);
-        }
-        let (rows, cols) = (m.len() as i128, m.first().map_or(0, |r| r.len()) as i128);
-        let bad = |k: i128, n: i128| -> R<usize> {
-            if k < 1 || k > n {
-                Err(format!("{}: position {} is outside 1..{}", f, k, n))
-            } else {
-                Ok(k as usize - 1)
-            }
-        };
-        match ks[..] {
-            [k] if rows == 1 => Ok(m[0][bad(k, cols)?].clone()),
-            [k] if cols == 1 => Ok(m[bad(k, rows)?][0].clone()),
-            [k] => Ok(Expr::Matrix(vec![m[bad(k, rows)?].clone()])),
-            [i, j] => Ok(m[bad(i, rows)?][bad(j, cols)?].clone()),
-            _ => Err(format!("{}(...) takes one or two positions", f)),
-        }
     }
 
     /// Runs a user function. A call in tail position (the whole body, or a

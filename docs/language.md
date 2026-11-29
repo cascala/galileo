@@ -1,4 +1,4 @@
-<!-- syntax stamp: 800c3cb2e537f0fa -->
+<!-- syntax stamp: cfee35fa5a732172 -->
 
 # The Galileo language
 
@@ -348,6 +348,63 @@ galileo> v[1]
 20
 galileo> v(end + 1) = 40
 [10, 20, 30, 40]
+```
+
+A position can also be a range or a vector of positions, which picks several at once. A lone
+`:` stands for every position, so `A(:, j)` is column `j` and `A(i, :)` is row `i`. One
+position of a matrix picks rows.
+
+```galileo
+galileo> v = [10 20 30 40 50];
+galileo> v(2:4)
+[20, 30, 40]
+galileo> v(end-1:end)
+[40, 50]
+galileo> v([1 3 5])
+[10, 30, 50]
+galileo> A = [1 2 3; 4 5 6; 7 8 9];
+galileo> A(:, 2)
+[2;
+ 5;
+ 8]
+galileo> A(2, :)
+[4, 5, 6]
+galileo> A(1:2, 2:3)
+[2, 3;
+ 5, 6]
+galileo> A[0, 1:2]
+[2, 3]
+```
+
+Ranges work the same way for strings and lists: with `s = "galileo"`, `s(1:4)` is
+`"gali"`. Comparisons such as `v > 25` work entry by
+entry and give 1 or 0; `find` turns them into positions. A vector of `true`/`false` of the
+full length also picks the true positions.
+
+```galileo
+galileo> v = [10 20 30 40 50];
+galileo> v(find(v > 25))
+[30, 40, 50]
+galileo> v([true false true false false])
+[10, 30]
+```
+
+Assigning to several positions takes one value for all of them, or as many values as there
+are positions (a matrix of the same shape for a block):
+
+```galileo
+galileo> v = [10 20 30 40 50];
+galileo> v(2:3) = 0
+[10, 0, 0, 40, 50]
+galileo> A = [1 2 3; 4 5 6; 7 8 9];
+galileo> A(:, 1) = [0; 0; 0]
+[0, 2, 3;
+ 0, 5, 6;
+ 0, 8, 9]
+galileo> A(2:3, 2:3) = [1 0; 0 1]
+[0, 2, 3;
+ 0, 1, 0;
+ 0, 0, 1]
 ```
 
 A command that returns several values hands them out with `[a, b] = ...`:

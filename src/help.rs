@@ -508,8 +508,8 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "index",
         "Matrices",
-        "A[i], A[i, j], g[a, b], christoffel(g)[a, b, c]",
-        "Indexing starts at 0. Works on matrices, metrics and tensor components.",
+        "A[i], A[i, j], A[0:2, :], g[a, b], christoffel(g)[a, b, c]",
+        "Indexing starts at 0. Works on matrices, metrics and tensor components. A position can also be a range or a vector of positions, and a lone : takes them all, as with A(i, j) (see indexing).",
         "christoffel(metric.generate(polar))[1, 0, 1]"
     ),
     e!(
@@ -653,6 +653,13 @@ pub const ENTRIES: &[Entry] = &[
         "split(\"a,b,c\", \",\")"
     ),
     e!(
+        "find",
+        "Language",
+        "find(v)",
+        "The positions (from 1) of the entries of a vector that are not zero or false, as a row vector. Comparisons work entry by entry, so v(find(v > 2)) keeps the entries above 2.",
+        "v = [5 1 7 2]; v(find(v > 2))"
+    ),
+    e!(
         "list",
         "Language",
         "{a, b, c}, list(v), L(k), L[k], append(L, x), concat(L1, L2), map(f, L), filter(f, L), reverse(L), length(L)",
@@ -669,8 +676,8 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "assignment",
         "Language",
-        "x(k) = value, A(i, j) = value, A[i, j] = value, x(end + 1) = value",
-        "Changes one entry of a vector, matrix or list: x(k) counts from 1, x[k] from 0. A vector grows when k is past its end (missing entries become 0), so x = []; for k = 1:5, x(k) = k^2; end builds a vector. In positions, end is the last one: x(end), x[end], x(end + 1) = v appends. A(k) = row replaces row k of a matrix.",
+        "x(k) = value, A(i, j) = value, A[i, j] = value, x(end + 1) = value, x(2:4) = value, A(:, j) = column",
+        "Changes one entry of a vector, matrix or list: x(k) counts from 1, x[k] from 0. A vector grows when k is past its end (missing entries become 0), so x = []; for k = 1:5, x(k) = k^2; end builds a vector. In positions, end is the last one: x(end), x[end], x(end + 1) = v appends. A(k) = row replaces row k of a matrix. With ranges or : as positions, the value is one number for all of them or as many values as positions: x(2:4) = 0, A(:, 1) = [1; 2], A(1:2, 1:2) = [1 0; 0 1].",
         "x = []; for k = 1:5, x(k) = k^2; end; x"
     ),
     e!(
@@ -1376,9 +1383,9 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "indexing",
         "Matrices",
-        "A(k), A(i, j)",
-        "Picks from a stored table or list, counting from 1: A(k) is entry k of a list (row or column) or row k of a table, A(i, j) the entry in row i, column j.",
-        "v = [3 5 7]; v(2)"
+        "A(k), A(i, j), v(2:4), A(:, j), A(i, :), A(1:2, 2:3), v(end-1:end), v([1 3])",
+        "Picks from a vector, matrix, list or string, counting from 1: A(k) is entry k of a vector (row or column) or row k of a matrix, A(i, j) the entry in row i, column j. A position can be a range or a vector of positions, which picks several: v(2:4) is a part of v, A(:, j) column j (a lone : takes every position), A(i, :) row i, A(1:2, 2:3) a block. end is the last position. A vector of true/false values of full length keeps the true positions; find(v > 2) turns an entry-by-entry comparison into positions.",
+        "v = [3 5 7 9]; v(2:end)"
     ),
     e!(
         "rows",

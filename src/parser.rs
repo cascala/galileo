@@ -5,6 +5,7 @@
 //! expr      := range ; precedence from low to high:
 //!              a:b:c   ||   &&   + -   * / \   unary -   ^ (right assoc)
 //!              postfix: f(args)  A[i,j]  A'
+//! positions:  A(2:4)  A(:, 2)  A[0, :]   (a lone `:` means every position)
 //! matrix    := [a b c; d e f]   (elements separated by spaces or commas)
 //! ```
 //! Statements are separated by `;` or newlines; `//` starts a comment.
@@ -553,9 +554,9 @@ impl P {
         let mut idx = vec![];
         let ok = (|| -> R<bool> {
             if !self.is(open) {
-                idx.push(self.expr()?);
+                idx.push(self.position(open)?);
                 while self.eat(",") {
-                    idx.push(self.expr()?);
+                    idx.push(self.position(open)?);
                 }
             }
             Ok(self.eat(open) && self.eat("="))
@@ -622,6 +623,19 @@ impl P {
             }
             return None;
         }
+    }
+
+    /// an argument inside f(...) or A[...]: an expression, or a lone `:`
+    /// (all positions, as in A(:, 2)), kept as the name ":"
+    fn position(&mut self, close: &str) -> R<Node> {
+        if self.is(":") {
+            let next = self.t.get(self.i + 1).map(|t| &t.tok);
+            if matches!(next, Some(Tok::Sym(s)) if *s == "," || *s == close) {
+                self.i += 1;
+                return Ok(Node::Ident(":".into()));
+            }
+        }
+        self.expr()
     }
 
     fn expr(&mut self) -> R<Node> {
@@ -733,9 +747,9 @@ impl P {
                 self.i += 1;
                 let save = self.in_matrix;
                 self.in_matrix = 0;
-                let mut idx = vec![self.expr()?];
+                let mut idx = vec![self.position("]")?];
                 while self.eat(",") {
-                    idx.push(self.expr()?);
+                    idx.push(self.position("]")?);
                 }
                 self.in_matrix = save;
                 self.expect("]")?;
@@ -861,7 +875,7 @@ impl P {
                     self.in_matrix = 0;
                     let mut args = vec![];
                     if !self.is(")") {
-                        args.push(self.expr()?);
+                        args.push(self.position(")")?);
                         while self.eat(",") {
                             // convert(q, km/h), value(q, km/h): the target is read as units
                             if (name == "convert" || name == "value") && args.len() == 1 {
@@ -870,7 +884,7 @@ impl P {
                                     continue;
                                 }
                             }
-                            args.push(self.expr()?);
+                            args.push(self.position(")")?);
                         }
                     }
                     self.in_matrix = save;

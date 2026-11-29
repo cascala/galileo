@@ -57,6 +57,7 @@ f(x) := x^2 + 1                  define a function; f(3) calls it (no space befo
 [1 2; 3 4]                       matrix; [a -b] has two entries, [a - b] one
 A'  A.'  A\b  A.*B  A.^2         conjugate transpose, transpose, solve A*x = b, elementwise
 v(1)  v[0]  v(end)               positions count from 1 with ( ), from 0 with [ ]
+v(2:4)  A(:, 2)  A(1, :)         ranges and a lone : pick several positions (also on the left of =)
 d(y, t)  d(y, t, 2)              derivative of an unknown function y(t); never y'
 deriv(f, x)  integrate(f, x)  integrate(f, x, a, b)  limit(f, x, a)  taylor(f, x, a, n)
 solve(x^2 == 2, x)  solve([x + y == 3, x - y == 1], [x, y])  fsolve(cos(x) - x, x, 1)
