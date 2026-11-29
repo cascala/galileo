@@ -21,6 +21,7 @@ const ONLY: &[&str] = &[
     "edges",
     "neighbors",
     "adjacency",
+    "graphlaplacian",
     "complement",
     "isconnected",
     "components",
@@ -48,7 +49,7 @@ const ONLY: &[&str] = &[
 ];
 
 /// Commands of other kinds that also take a graph first
-const SHARED: &[&str] = &["order", "size", "degree", "laplacian", "subgraph"];
+const SHARED: &[&str] = &["order", "size", "degree", "subgraph"];
 
 pub fn gval(g: Graph) -> Expr {
     Expr::Obj(Rc::new(Obj::Graph(g)))
@@ -533,7 +534,7 @@ impl Session {
                 ));
                 Ok(labels(g, &nb))
             }
-            "adjacency" | "laplacian" => {
+            "adjacency" | "graphlaplacian" => {
                 let mut a = vec![vec![Expr::int(0); n]; n];
                 for e in &g.edges {
                     let w = if g.weighted { Expr::Num(e.w.clone()) } else { Expr::int(1) };

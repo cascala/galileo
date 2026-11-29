@@ -154,9 +154,9 @@ fn centrality_and_matrices() {
         ("centrality(star(4), \"degree\")", "[4, 1, 1, 1, 1]"),
         ("mean(pagerank(cycle(4)))", "0.25"),
         ("adjacency(path(3))", "[0, 1, 0; 1, 0, 1; 0, 1, 0]"),
-        ("laplacian(path(3))", "[ 1, -1, 0; -1, 2, -1; 0, -1, 1]"),
+        ("graphlaplacian(path(3))", "[ 1, -1, 0; -1, 2, -1; 0, -1, 1]"),
         // Kirchhoff: a cofactor of the Laplacian counts spanning trees (K4 has 16)
-        ("L = laplacian(complete(4)); det([L(2,2) L(2,3) L(2,4); L(3,2) L(3,3) L(3,4); L(4,2) L(4,3) L(4,4)])", "16"),
+        ("L = graphlaplacian(complete(4)); det([L(2,2) L(2,3) L(2,4); L(3,2) L(3,3) L(3,4); L(4,2) L(4,3) L(4,4)])", "16"),
     ] {
         assert_eq!(one(code).replace('\n', "").replace("  ", " "), want, "{}", code);
     }

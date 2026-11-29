@@ -15,7 +15,8 @@ use crate::ratfun::tidy;
 use std::rc::Rc;
 
 /// commands that only tensors answer to
-const OWN: [&str; 7] = ["tensor", "raise", "lower", "contract", "outer", "covd", "antisym"];
+const OWN: [&str; 8] =
+    ["tensor", "raise", "lower", "contract", "outer", "covd", "symmetrize", "antisymmetrize"];
 /// commands that give a tensor, so their result can be told from the call alone
 const GIVES_TENSOR: &[&str] = &[
     "tensor",
@@ -24,7 +25,8 @@ const GIVES_TENSOR: &[&str] = &[
     "contract",
     "outer",
     "covd",
-    "antisym",
+    "symmetrize",
+    "antisymmetrize",
     "riemann",
     "riemannfirst",
     "riemannsecond",
@@ -241,7 +243,7 @@ impl Components {
 
     /// The symmetric (sign 1) or antisymmetric (sign -1) part in slots i and j
     pub fn symmetrized(&self, i: usize, j: usize, sign: i128) -> R<Components> {
-        let what = if sign > 0 { "sym" } else { "antisym" };
+        let what = if sign > 0 { "symmetrize" } else { "antisymmetrize" };
         self.need_tensor(what)?;
         self.slot(i, what)?;
         self.slot(j, what)?;
@@ -396,7 +398,7 @@ impl Session {
         match n {
             Node::Ident(v) => self.vars.get(v).is_some_and(|e| as_tensor(e).is_some()),
             Node::Call(f, _) if self.funcs.contains_key(f) || self.procs.contains_key(f) => false,
-            Node::Call(f, a) if matches!(f.as_str(), "simplify" | "expand" | "sym") => {
+            Node::Call(f, a) if matches!(f.as_str(), "simplify" | "expand") => {
                 a.first().is_some_and(|x| self.tensor_node(x))
             }
             Node::Call(f, a) if f == "grad" => a.len() == 2 && self.metric_node(&a[1]),
@@ -444,13 +446,12 @@ impl Session {
             .ok_or_else(|| format!("{}: an index slot is a whole number, counting from 0", what))
     }
 
-    /// The tensor commands. None when the call is not about a tensor (sym(4), div of
+    /// The tensor commands. None when the call is not about a tensor (div of
     /// a flat vector field, simplify of an expression), so its other meaning applies.
     pub(crate) fn tensor_cmd(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
         let about_tensor = args.first().is_some_and(|a| self.tensor_node(a));
         let with_metric = args.len() == 2 && self.metric_node(&args[1]);
         let mine = match f {
-            "sym" => args.len() == 3 || about_tensor,
             "div" | "simplify" | "expand" => about_tensor,
             "grad" | "laplacian" => with_metric,
             _ => OWN.contains(&f),
@@ -501,12 +502,12 @@ impl Session {
                 Ok(wrap(a.outer(&b)?))
             }
             ("outer", _) => Err("usage: outer(t, u)".into()),
-            ("sym" | "antisym", [t, i, j]) => {
+            ("symmetrize" | "antisymmetrize", [t, i, j]) => {
                 let t = self.tensor_arg(t, f)?;
                 let (i, j) = (self.slot_arg(i, f)?, self.slot_arg(j, f)?);
-                Ok(wrap(t.symmetrized(i, j, if f == "sym" { 1 } else { -1 })?))
+                Ok(wrap(t.symmetrized(i, j, if f == "symmetrize" { 1 } else { -1 })?))
             }
-            ("sym" | "antisym", _) => Err(format!("usage: {}(t, i, j), with i and j two index slots", f)),
+            ("symmetrize" | "antisymmetrize", _) => Err(format!("usage: {}(t, i, j), with i and j two index slots", f)),
             ("covd", [t]) => {
                 let t = self.tensor_arg(t, f)?;
                 Ok(wrap(t.covd()?))

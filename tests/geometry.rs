@@ -131,8 +131,8 @@ fn tensor_algebra() {
     );
     assert_eq!(run(&format!("{}contract(raise(riccitensor(S), 0), 0, 1)", s)), "2/r^2");
     let f = "F = tensor(metric.polar, \"dd\", [0 r; -r 0]);\n";
-    assert_eq!(run(&format!("{}nonzero(sym(F, 0, 1))", f)), "[]");
-    assert_eq!(run(&format!("{}nonzero(antisym(F, 0, 1) - F)", f)), "[]");
+    assert_eq!(run(&format!("{}nonzero(symmetrize(F, 0, 1))", f)), "[]");
+    assert_eq!(run(&format!("{}nonzero(antisymmetrize(F, 0, 1) - F)", f)), "[]");
     // errors that say what to do
     assert!(run(&format!("{}v*v", p)).contains("outer"));
     assert!(run(&format!("{}contract(F, 0, 1)", f)).contains("raise"));

@@ -168,6 +168,7 @@ impl Session {
             "sl",
             "bracket",
             "coords",
+            "coeffs",
             "adjoint",
             "killing",
             "gellmann",
@@ -243,7 +244,7 @@ impl Session {
         }
         if matches!(
             f,
-            "su" | "so" | "sl" | "bracket" | "coords" | "adjoint" | "killing"
+            "su" | "so" | "sl" | "bracket" | "coords" | "coeffs" | "adjoint" | "killing"
         ) {
             return Some(self.lie_cmd(f, &v));
         }
@@ -687,7 +688,8 @@ impl Session {
                 let crate::expr::Obj::Metric(m) = o.as_ref() else { unreachable!() };
                 Ok(Expr::Matrix(vec![m.coords.iter().map(|c| Expr::sym(c)).collect()]))
             }
-            ("coords", [x, b]) => Ok(Expr::Matrix(vec![lie::coords(&mat(x)?, &basis(b)?)?])),
+            ("coords", _) => Err("usage: coords(g), with g a metric; coeffs(X, basis) gives the coefficients of a matrix in a basis".into()),
+            ("coeffs", [x, b]) => Ok(Expr::Matrix(vec![lie::coords(&mat(x)?, &basis(b)?)?])),
             ("adjoint", [x, b]) => {
                 self.note("The matrix of ad(X) = [X, .] in the basis: column j holds the coordinates of [X, e_j].");
                 Ok(Expr::Matrix(lie::adjoint(&mat(x)?, &basis(b)?)?))

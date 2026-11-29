@@ -1540,9 +1540,9 @@ Example: `rotate(quat(pi/2, [0, 0, 1]), [1, 0, 0])`
 
 ### su
 
-`su(n), so(n), sl(n), bracket(A, B), coords(X, basis), adjoint(X, basis), killing(basis)`
+`su(n), so(n), sl(n), bracket(A, B), coeffs(X, basis), adjoint(X, basis), killing(basis)`
 
-Bases of the Lie algebras su(n), so(n) and sl(n) (n up to 6) as lists of matrices; the bracket A B - B A (also for quaternions); the coordinates of a matrix in a basis; the matrix of ad(X) = [X, .]; and the Killing form trace(ad x ad y), nondegenerate exactly for semisimple algebras.
+Bases of the Lie algebras su(n), so(n) and sl(n) (n up to 6) as lists of matrices; the bracket A B - B A (also for quaternions); the coefficients of a matrix in a basis; the matrix of ad(X) = [X, .]; and the Killing form trace(ad x ad y), nondegenerate exactly for semisimple algebras.
 
 Example: `B = su(2); bracket(B(1), B(2)) == B(3)`
 
@@ -1850,13 +1850,13 @@ The tensor product of two tensors of the same metric: the indices of t, then tho
 
 Example: `outer(tensor(metric.polar, "u", [1, 0]), tensor(metric.polar, "d", [0, r]))`
 
-### antisym
+### symmetrize
 
-`antisym(t, i, j), sym(t, i, j)`
+`symmetrize(t, i, j), antisymmetrize(t, i, j)`
 
-The antisymmetric or symmetric part of a tensor in index slots i and j (both up or both down).
+The symmetric or antisymmetric part of a tensor in index slots i and j (both up or both down).
 
-Example: `antisym(tensor(metric.polar, "dd", [0 r; 0 0]), 0, 1)`
+Example: `antisymmetrize(tensor(metric.polar, "dd", [0 r; 0 0]), 0, 1)`
 
 ### covd
 
@@ -2434,13 +2434,13 @@ Also found as `cycle`, `path`, `star`, `wheel`, `grid`, `hypercube`, `petersen`,
 
 ### vertices
 
-`vertices(G), edges(G), degree(G), degree(G, v), neighbors(G, v), adjacency(G), laplacian(G), subgraph(G, {vs}), complement(G)`
+`vertices(G), edges(G), degree(G), degree(G, v), neighbors(G, v), adjacency(G), graphlaplacian(G), subgraph(G, {vs}), complement(G)`
 
 Looking at a graph: the vertex list, the edge rows (with weights), the degree of every vertex (as a row) or of one, the neighbours of v, the adjacency matrix A (A^k counts walks of length k), the Laplacian L = D - A (its zero eigenvalues count components; a cofactor counts spanning trees), the graph on some vertices with the edges between them, and the graph of the missing edges.
 
-Example: `laplacian(cycle(4))`
+Example: `graphlaplacian(cycle(4))`
 
-Also found as `edges`, `neighbors`, `adjacency`, `complement`.
+Also found as `edges`, `neighbors`, `adjacency`, `graphlaplacian`, `complement`.
 
 ### components
 

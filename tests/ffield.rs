@@ -284,7 +284,7 @@ fn lie_algebras() {
             "S = sl(2); adjoint(S(1), S)",
             "[0, 0, 0; 0, 2, 0; 0, 0, -2]",
         ),
-        ("coords([1, 2; 3, -1], sl(2))", "[1, 2, 3]"),
+        ("coeffs([1, 2; 3, -1], sl(2))", "[1, 2, 3]"),
         ("det(killing(so(4))) == 0", "false"),
         (
             "bracket(quat(0, 1, 0, 0), quat(0, 0, 1, 0))",

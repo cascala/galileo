@@ -1117,8 +1117,8 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "su",
         "Rings and fields",
-        "su(n), so(n), sl(n), bracket(A, B), coords(X, basis), adjoint(X, basis), killing(basis)",
-        "Bases of the Lie algebras su(n), so(n) and sl(n) (n up to 6) as lists of matrices; the bracket A B - B A (also for quaternions); the coordinates of a matrix in a basis; the matrix of ad(X) = [X, .]; and the Killing form trace(ad x ad y), nondegenerate exactly for semisimple algebras.",
+        "su(n), so(n), sl(n), bracket(A, B), coeffs(X, basis), adjoint(X, basis), killing(basis)",
+        "Bases of the Lie algebras su(n), so(n) and sl(n) (n up to 6) as lists of matrices; the bracket A B - B A (also for quaternions); the coefficients of a matrix in a basis; the matrix of ad(X) = [X, .]; and the Killing form trace(ad x ad y), nondegenerate exactly for semisimple algebras.",
         "B = su(2); bracket(B(1), B(2)) == B(3)"
     ),
     e!(
@@ -1381,11 +1381,11 @@ pub const ENTRIES: &[Entry] = &[
         "outer(tensor(metric.polar, \"u\", [1, 0]), tensor(metric.polar, \"d\", [0, r]))"
     ),
     e!(
-        "antisym",
+        "symmetrize",
         "Differential geometry",
-        "antisym(t, i, j), sym(t, i, j)",
-        "The antisymmetric or symmetric part of a tensor in index slots i and j (both up or both down).",
-        "antisym(tensor(metric.polar, \"dd\", [0 r; 0 0]), 0, 1)"
+        "symmetrize(t, i, j), antisymmetrize(t, i, j)",
+        "The symmetric or antisymmetric part of a tensor in index slots i and j (both up or both down).",
+        "antisymmetrize(tensor(metric.polar, \"dd\", [0 r; 0 0]), 0, 1)"
     ),
     e!(
         "covd",
@@ -1922,9 +1922,9 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "vertices",
         "Graphs",
-        "vertices(G), edges(G), degree(G), degree(G, v), neighbors(G, v), adjacency(G), laplacian(G), subgraph(G, {vs}), complement(G)",
+        "vertices(G), edges(G), degree(G), degree(G, v), neighbors(G, v), adjacency(G), graphlaplacian(G), subgraph(G, {vs}), complement(G)",
         "Looking at a graph: the vertex list, the edge rows (with weights), the degree of every vertex (as a row) or of one, the neighbours of v, the adjacency matrix A (A^k counts walks of length k), the Laplacian L = D - A (its zero eigenvalues count components; a cofactor counts spanning trees), the graph on some vertices with the edges between them, and the graph of the missing edges.",
-        "laplacian(cycle(4))"
+        "graphlaplacian(cycle(4))"
     ),
     e!(
         "components",
@@ -2278,6 +2278,7 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("edges", "vertices"),
     ("neighbors", "vertices"),
     ("adjacency", "vertices"),
+    ("graphlaplacian", "vertices"),
     ("complement", "vertices"),
     ("isconnected", "components"),
     ("isbipartite", "components"),
