@@ -1348,7 +1348,9 @@ impl Session {
                     _ => return Err("deriv(y, x): x must be a variable name".into()),
                 };
                 let y = self.eval_hidden(&args[0], std::slice::from_ref(&x))?;
-                Ok(calc::deriv(&y, &x))
+                let r = calc::deriv(&y, &x);
+                self.teach_diff(&y, &x, &r);
+                Ok(r)
             }
             "simplify" | "expand" | "factor" | "eval" | "complexity" | "info" => {
                 if args.is_empty() || args.len() > 2 {
@@ -1727,11 +1729,24 @@ impl Session {
             Node::Ident(n) => n.clone(),
             _ => return Err("d(expr, x): x must be a variable name".into()),
         };
-        let mut e = self.eval_hidden(&args[0], std::slice::from_ref(&x))?;
+        let e0 = self.eval_hidden(&args[0], std::slice::from_ref(&x))?;
+        let mut e = e0.clone();
         for _ in 0..k {
             e = calc::deriv(&e, &x);
         }
+        if k == 1 {
+            self.teach_diff(&e0, &x, &e);
+        }
         Ok(e)
+    }
+
+    /// explain = "teach": the derivative rule by rule
+    fn teach_diff(&mut self, y: &Expr, x: &str, r: &Expr) {
+        if self.teaching() && self.calls <= 1 && !matches!(y, Expr::Matrix(_)) {
+            let shown = calc::simplify(r);
+            let md = crate::calculus::diff_teach(y, x, &shown);
+            self.note2(crate::teach::plain(&md), md);
+        }
     }
 
     /// Value of a variable; stored expressions pick up values assigned later

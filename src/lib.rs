@@ -17,6 +17,8 @@ pub mod algfactor;
 pub mod auri_families;
 pub mod build;
 pub mod calc;
+pub mod calculus;
+pub mod calculus_cmd;
 pub mod cas;
 pub mod cas_cmd;
 pub mod commands;

@@ -222,7 +222,7 @@ pub const ENTRIES: &[Entry] = &[
         "solve",
         "Algebra",
         "solve(f, x), solve(f, x, N), solve([f1 f2], [x y]) or solve([f1 f2], [x y], F)",
-        "Solves f = 0 (or an equation lhs == rhs) for x and returns all solutions in a row. An equation in one of sin(x), cos(x), tan(x) gives the solutions with 0 <= x < 2*pi. Polynomials are solved exactly up to degree 4: rational roots first, then the quadratic formula, Cardano's formula for cubics (written with cos when all three roots are real) and Ferrari's method for quartics, also with symbolic coefficients. Higher degrees are factored over the rationals and the pieces of degree 4 or less are solved exactly; numeric (complex) roots otherwise. explain = \"teach\" walks through the formula with the numbers of the equation. Rational functions work too. solve(f, x, N) gives the roots of a polynomial in Z/N (integers mod N): roots mod each prime with gcd(f, x^p - x), lifted to prime powers (Hensel) and combined (Chinese remainder theorem). With a list of equations and unknowns, solves a linear system, or a polynomial system (by substitution, factoring and resultants), giving the real solutions one per row. With a finite field F = gf(q) (or zmod(n), or a prime p) as last argument, the equations are solved in F: linear systems by elimination (free unknowns stay as symbols), one polynomial by its roots in F, other systems by trying every point. For other equations use fsolve.",
+        "Solves f = 0 (or an equation lhs == rhs) for x and returns all solutions in a row. An equation in one of sin(x), cos(x), tan(x) gives the solutions with 0 <= x < 2*pi. Polynomials are solved exactly up to degree 4: rational roots first, then the quadratic formula, Cardano's formula for cubics (written with cos when all three roots are real) and Ferrari's method for quartics, also with symbolic coefficients. Higher degrees are factored over the rationals and the pieces of degree 4 or less are solved exactly; numeric (complex) roots otherwise. explain = \"teach\" walks through the formula with the numbers of the equation. Rational functions work too. An inequality, solve(x^2 - 4 > 0, x) with <, >, <= or >=, gives the set where it holds for a polynomial or a quotient of polynomials, as rows [from, to] of intervals (-inf and inf for unbounded ones; [] when no number works); the note says which ends are included, and explain = \"teach\" shows the sign table. solve(f, x, N) gives the roots of a polynomial in Z/N (integers mod N): roots mod each prime with gcd(f, x^p - x), lifted to prime powers (Hensel) and combined (Chinese remainder theorem). With a list of equations and unknowns, solves a linear system, or a polynomial system (by substitution, factoring and resultants), giving the real solutions one per row. With a finite field F = gf(q) (or zmod(n), or a prime p) as last argument, the equations are solved in F: linear systems by elimination (free unknowns stay as symbols), one polynomial by its roots in F, other systems by trying every point. For other equations use fsolve.",
         "solve(x^3 - 3*x + 1, x)"
     ),
     e!(
@@ -292,15 +292,36 @@ pub const ENTRIES: &[Entry] = &[
         "deriv",
         "Calculus",
         "deriv(expr, x)",
-        "Derivative of expr with respect to the variable given (other letters count as constants: a partial derivative).",
+        "Derivative of expr with respect to the variable given (other letters count as constants: a partial derivative). explain = \"teach\" (here and for d) goes through the rules one by one, outside in: sum, constant factor, product, quotient, power, chain rule, with this expression's pieces.",
         "deriv(x^3 - 2*x, x)"
     ),
     e!(
         "integrate",
         "Calculus",
         "integrate(f, x) or integrate(f, x, a, b)",
-        "Antiderivative of f with respect to x (without the constant; log(x) stands for log|x|), or the definite integral from a to b. a and b can be inf or -inf; over the whole line it also does a polynomial times e^(quadratic) and, by residues, a rational function times cos(kx) or sin(kx). If no formula is found, a definite integral with numeric limits is computed numerically. int is the same.",
+        "Antiderivative of f with respect to x (without the constant; log(x) stands for log|x|), or the definite integral from a to b. explain = \"teach\" names the method a person would use (term by term, the table, substitution, by parts, partial fractions, trig identities), carries it out with this integrand, checks the answer by differentiating it and, for a definite integral, applies the fundamental theorem of calculus. a and b can be inf or -inf; over the whole line it also does a polynomial times e^(quadratic) and, by residues, a rational function times cos(kx) or sin(kx). If no formula is found, a definite integral with numeric limits is computed numerically. int is the same.",
         "integrate(x*exp(x), x)"
+    ),
+    e!(
+        "converges",
+        "Calculus",
+        "converges(a, n)",
+        "Whether the series of the terms a, for n = 1, 2, 3, ..., converges: true or false, and the note names the test that decides it. The tests, in order: the divergence test (terms that do not go to 0), the alternating series test (signs that alternate, sizes that shrink to 0: absolute or conditional convergence), the ratio test, comparison with 1/n^p (converges when p > 1), and the integral test. An error says when none of them decides.",
+        "converges((-1)^n/n, n)"
+    ),
+    e!(
+        "riemannsum",
+        "Calculus",
+        "riemannsum(f, x, a, b, n) or riemannsum(f, x, a, b, n, rule)",
+        "Approximates the integral of f from a to b with n pieces of width (b - a)/n. The rule is \"left\", \"right\", \"mid\" (the default; rectangles with the height of f at the left end, right end or middle of each piece), \"trap\" (trapezoids) or \"simpson\" (parabolas through pairs of pieces; n even). The result is exact for a polynomial or rational f with exact ends, a decimal otherwise; the note compares it with the integral. riemannplot draws the shapes.",
+        "riemannsum(x^2, x, 0, 1, 4, \"left\")"
+    ),
+    e!(
+        "riemannplot",
+        "Calculus",
+        "riemannplot(f, x, a, b, n) or riemannplot(f, x, a, b, n, rule)",
+        "Draws f from a to b with the rectangles, trapezoids or parabolas of a Riemann sum (rules as in riemannsum); the note gives the sum and the integral.",
+        "riemannplot(sin(x), x, 0, pi, 6, \"trap\")"
     ),
     e!(
         "nintegrate",
@@ -313,7 +334,7 @@ pub const ENTRIES: &[Entry] = &[
         "limit",
         "Calculus",
         "limit(f, x, a) or limit(f, x, a, left), limit(f, x, a, right)",
-        "Limit of f as x approaches a, from both sides or one side. a can be inf or -inf. Uses l'Hopital's rule for 0/0 and inf/inf.",
+        "Limit of f as x approaches a, from both sides or one side. a can be inf or -inf. Uses l'Hopital's rule for 0/0 and inf/inf. explain = \"teach\" says how a person would find it: plugging in, factoring and cancelling, comparing the highest powers, or l'Hopital's rule.",
         "limit(sin(x)/x, x, 0)"
     ),
     e!(

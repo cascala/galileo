@@ -265,6 +265,15 @@ galileo> minimize(x, x, [0 <= x <= 1])
 0
 ```
 
+`solve` also takes one comparison and gives the set where it holds, as intervals
+`[from, to]`, one per row:
+
+```galileo
+galileo> solve(x^2 - 4 > 0, x)
+[-inf,  -2;
+    2, inf]
+```
+
 ## Calling and defining functions
 
 A function call is a name followed directly by `(`, with no space: `sin(x)`. The
@@ -575,6 +584,13 @@ add a short explanation, shown apart from the result (as `//` comments at the pr
 default) gives the short ones, `explain = "teach"` makes them longer for learning, and
 `explain = "off"` turns them off. Any other value is an error. The environment variable
 `GALILEO_EXPLAIN` sets the starting level, with the same names: `off`, `brief` or `teach`.
+
+With `explain = "teach"`, the calculus commands show the steps a person would take, with the
+numbers of the problem: `d` and `deriv` go through the rules (sum, product, quotient, power,
+chain rule) one at a time, `integrate` names its method (substitution, by parts, partial
+fractions, ...) and checks the answer by differentiating, `limit` says whether it plugs in,
+cancels a common factor or uses l'Hôpital's rule, and `solve` shows the formula or, for an
+inequality, the sign table.
 
 ```galileo
 galileo> explain = true

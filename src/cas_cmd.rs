@@ -9,7 +9,7 @@ use crate::expr::{Expr, Obj};
 use crate::linalg;
 use crate::num::Number;
 use crate::numeric;
-use crate::parser::Node;
+use crate::parser::{Node, Op};
 use crate::print::show;
 use num_bigint::BigInt;
 use num_traits::{Signed, Zero};
@@ -394,12 +394,25 @@ impl Session {
 
     fn integrate_one(&mut self, fx: &Expr, x: &str, args: &[Node]) -> R<Expr> {
         if args.len() == 2 {
-            return cas::antiderivative(fx, x)
-                .ok_or_else(|| format!("integrate: can't find an antiderivative of {}; for a number use integrate(f, {}, a, b)", show(fx), x));
+            let r = cas::antiderivative(fx, x)
+                .ok_or_else(|| format!("integrate: can't find an antiderivative of {}; for a number use integrate(f, {}, a, b)", show(fx), x))?;
+            if self.teaching() {
+                let md = crate::calculus::integrate_teach(fx, x, &r, None);
+                self.note2(crate::teach::plain(&md), md);
+            }
+            return Ok(r);
         }
         let a = self.eval(&args[2])?;
         let b = self.eval(&args[3])?;
         let r = definite(fx, x, &a, &b, 0);
+        if let Ok(v) = &r {
+            if self.teaching() && is_inf(&a) == 0 && is_inf(&b) == 0 {
+                if let Some(big) = cas::antiderivative(fx, x) {
+                    let md = crate::calculus::integrate_teach(fx, x, &big, Some((&a, &b, v)));
+                    self.note2(crate::teach::plain(&md), md);
+                }
+            }
+        }
         // a complex integrand over a real interval: integrate the real and imaginary parts
         if r.is_err() && crate::extra_cmd::has_i(fx) && !crate::extra_cmd::has_i(&a) && !crate::extra_cmd::has_i(&b) {
             if let Ok((re, im)) = crate::extra_cmd::parts(fx) {
@@ -446,7 +459,13 @@ impl Session {
             Some(Node::Ident(s) | Node::Str(s)) if s == "right" || s == "+" => Side::Right,
             Some(_) => return Err("limit: the fourth argument is left or right".into()),
         };
-        cas::limit(&fx, &x, &point(&a, side))
+        let p = point(&a, side);
+        let r = cas::limit(&fx, &x, &p)?;
+        if self.teaching() {
+            let md = crate::calculus::limit_teach(&fx, &x, &a, &p, &r);
+            self.note2(crate::teach::plain(&md), md);
+        }
+        Ok(r)
     }
 
     fn taylor(&mut self, args: &[Node]) -> R<Expr> {
@@ -473,6 +492,21 @@ impl Session {
     fn solve(&mut self, args: &[Node]) -> R<Expr> {
         if let [f, x, n] = args {
             return self.solve_mod(f, x, n);
+        }
+        if let [Node::Bin(op @ (Op::Lt | Op::Le | Op::Gt | Op::Ge), l, r), x] = args {
+            let x = name(x, "solve(inequality, x): x")?;
+            let lv = self.eval_hidden(l, std::slice::from_ref(&x))?;
+            let rv = self.eval_hidden(r, std::slice::from_ref(&x))?;
+            let rel = match op {
+                Op::Lt => crate::calculus::Rel::Lt,
+                Op::Le => crate::calculus::Rel::Le,
+                Op::Gt => crate::calculus::Rel::Gt,
+                _ => crate::calculus::Rel::Ge,
+            };
+            let typed = crate::parser::source(&args[0]);
+            let (set, md) = crate::calculus::inequality(&sub(lv, rv), &x, rel, self.teaching(), &typed)?;
+            self.note2(crate::teach::plain(&md), md);
+            return Ok(set);
         }
         let [f, x] = args else {
             return Err("usage: solve(f, x) solves f = 0; solve([f1 f2], [x y]) solves a linear system; A \\ b solves A*x = b".into());

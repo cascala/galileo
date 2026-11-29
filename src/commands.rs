@@ -113,6 +113,9 @@ impl Session {
         if let Some(r) = self.stoch_call(f, args) {
             return r;
         }
+        if let Some(r) = self.calculus_call(f, args) {
+            return r;
+        }
         if let Some(r) = self.cas_call(f, args) {
             return r;
         }

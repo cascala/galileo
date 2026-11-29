@@ -1597,6 +1597,43 @@ fn substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     None
 }
 
+/// The substitution a person would make for e dx: (u, the integrand in u, its
+/// antiderivative in u), with u written as the symbol `u`
+pub(crate) fn find_substitution(e: &Expr, x: &str) -> Option<(Expr, Expr, Expr)> {
+    let mut cands = vec![];
+    inner_candidates(e, x, &mut cands);
+    let mut seen: Vec<Expr> = vec![];
+    for u in cands {
+        if is_x(&u, x) || !u.contains_sym(x) || seen.contains(&u) || linear(&u, x).is_some() {
+            continue;
+        }
+        seen.push(u.clone());
+        let du = deriv(&u, x);
+        if du.is_zero() {
+            continue;
+        }
+        let ratio = simplify(&div(e.clone(), du));
+        let tv = Expr::sym(T);
+        let mut g = replace(&ratio, &u, &tv);
+        if g.contains_sym(x) {
+            g = replace(&simplify(&calc::expand(&ratio)), &u, &tv);
+        }
+        if g.contains_sym(x) || g.contains_sym("u") {
+            continue;
+        }
+        if let Some(r) = integ(&g, T, 1) {
+            let uu = Expr::sym("u");
+            return Some((u, simplify(&subst(&g, T, &uu)), tidy(&subst(&r, T, &uu))));
+        }
+    }
+    None
+}
+
+/// Whether u is a*x + b
+pub(crate) fn is_linear(u: &Expr, x: &str) -> bool {
+    linear(u, x).is_some()
+}
+
 fn is_poly(e: &Expr, x: &str) -> bool {
     poly_coeffs(e, x).is_some()
 }
@@ -1612,7 +1649,9 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
             return Some(r);
         }
     }
-    let (polys, others): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| is_poly(f, x));
+    // x^c (c not -1) next to a logarithm also goes by parts: log(x)/x^2
+    let power = |f: &Expr| matches!(f, Pow(b, c) if is_x(b, x) && c.num().is_some_and(|k| !k.is_minus_one()));
+    let (polys, others): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| is_poly(f, x) || power(f));
     if polys.is_empty() || others.len() != 1 {
         return None;
     }
@@ -1625,6 +1664,9 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
             _
         )
     );
+    if !log_like && !is_poly(&p, x) {
+        return None;
+    }
     if log_like {
         let pi = integ(&p, x, depth + 1)?;
         let rest = simplify(&mul2(pi.clone(), deriv(g, x)));
