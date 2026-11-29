@@ -420,6 +420,34 @@ Example: `integrate(x*exp(x), x)`
 
 Also found as `int`.
 
+### ifourier
+
+`fourier(f, t, w), ifourier(F, w, t)`
+
+The Fourier transform F(w) = ∫ f(t) e^(−i w t) dt over the whole line (w the angular frequency) and its inverse f(t) = (1/2π) ∫ F(w) e^(i w t) dw. Found with the rules of a course: linearity, t^n f ↦ i^n times the nth derivative of F, e^(i b t) f ↦ F(w − b) (sines and cosines are written as exponentials), Gaussians e^(−a t^2) times polynomials, heaviside(t) f(t) through the Laplace transform at s = i w, e^(−a|t|), dirac(t − a), constants (2π dirac(w)), 1/t^n (with sign(w)) and rational functions by residues. A parameter such as a is taken positive where the integral needs it. fourier with four or five arguments is the Fourier series.
+
+Example: `fourier(exp(-t^2), t, w)`
+
+### ztrans
+
+`ztrans(f, n, z), iztrans(F, z, n)`
+
+The one-sided z-transform F(z) = Σ f(n) z^(−n) over n = 0, 1, 2, ... and its inverse. ztrans knows polynomials times powers b^n, sines and cosines of n (and their powers), and b^n/factorial(n); iztrans takes a rational F(z) and sums the residues of F(z) z^(n−1) (a complex pair of poles gives powers times cos and sin). When the formula does not give f(0), the note says what f(0) is.
+
+Example: `ztrans(2^n, n, z)`
+
+Also found as `iztrans`.
+
+### conv
+
+`conv(a, b), conv(f, g, t), deconv(c, b)`
+
+conv(a, b) is the convolution of two vectors, the coefficients of the product of the polynomials they hold: conv([1, 2], [1, 3]) is [1, 5, 6]. conv(f, g, t) is the convolution ∫ f(u) g(t − u) du from 0 to t of two signals that start at t = 0 (its Laplace transform is F(s) G(s)). deconv(c, b) divides: it gives the list {q, r} with c = conv(b, q) + r.
+
+Example: `conv([1, 2, 3], [1, 1])`
+
+Also found as `deconv`.
+
 ### rsolve
 
 `rsolve(eq, a, n), rsolve(eq, a, n, [a(0), a(1), ...]) or rsolve(eq, a, n, n0, [a(n0), a(n0+1), ...])`
@@ -1706,7 +1734,7 @@ Also found as `apart`.
 
 `fourier(f, x, L, N) or fourier(f, x, L, N, "sine") or fourier(f, x, L, N, "cosine")`
 
-Fourier series of f on [-L, L] up to the N-th harmonic: a0/2 + Σ a_n cos(nπx/L) + b_n sin(nπx/L). With "sine" or "cosine", the half-range series on [0, L]. f may be piecewise with heaviside, sign and abs; the note gives the general a_n and b_n.
+Fourier series of f on [-L, L] up to the N-th harmonic: a0/2 + Σ a_n cos(nπx/L) + b_n sin(nπx/L). With "sine" or "cosine", the half-range series on [0, L]. f may be piecewise with heaviside, sign and abs; the note gives the general a_n and b_n. With three arguments, fourier(f, t, w) is the Fourier transform (see ifourier).
 
 Example: `fourier(sign(x), x, pi, 5)`
 
