@@ -22,6 +22,8 @@ pub struct Metric {
     /// components g_ab (or g^ab when `upper`)
     pub g: Mat,
     pub upper: bool,
+    /// the name of a built-in metric (metric.polar), which it prints as
+    pub name: Option<String>,
 }
 
 fn is_diagonal(m: &Mat) -> bool {
@@ -64,7 +66,69 @@ impl Metric {
             coords,
             g: g.iter().map(|r| r.iter().map(tidy).collect()).collect(),
             upper: false,
+            name: None,
         })
+    }
+
+    /// A metric from its line element ds^2, a quadratic form in the differentials
+    /// d<coordinate> (dr, dphi): g_ab is half the second derivative by da and db
+    pub fn from_ds2(coords: Vec<String>, q: &Expr) -> Result<Metric, String> {
+        let ds: Vec<String> = coords.iter().map(|c| format!("d{}", c)).collect();
+        let n = coords.len();
+        let mut g = linalg::filled(n, n, Expr::zero());
+        for a in 0..n {
+            for b in 0..n {
+                g[a][b] = crate::calc::simplify(&mul2(rat(1, 2), deriv(&deriv(q, &ds[a]), &ds[b])));
+                if ds.iter().any(|d| g[a][b].contains_sym(d)) {
+                    return Err("ds^2 must be a quadratic form in the differentials (each term has two of them)".into());
+                }
+            }
+        }
+        let mut rest = q.clone();
+        for a in 0..n {
+            for b in 0..n {
+                rest = sub(rest, mul(vec![g[a][b].clone(), sym(&ds[a]), sym(&ds[b])]));
+            }
+        }
+        if !crate::calc::simplify(&rest).is_zero() {
+            return Err(format!(
+                "ds^2 must be a quadratic form in {} (each term has two differentials)",
+                ds.join(", ")
+            ));
+        }
+        Metric::new(coords, g)
+    }
+
+    /// The line element as an expression in the differentials d<coordinate>
+    pub fn ds2(&self) -> Expr {
+        let g = self.lower().unwrap_or_else(|_| self.g.clone());
+        let n = self.dim();
+        let d = |i: usize| sym(&format!("d{}", self.coords[i]));
+        let mut ts = vec![];
+        for a in 0..n {
+            for b in 0..n {
+                // terms in coordinate order, each written g_ab*da*db (2*g_ab*da*db off the diagonal)
+                if b >= a && !g[a][b].is_zero() {
+                    let c = if a == b { g[a][b].clone() } else { tidy(&mul2(Expr::int(2), g[a][b].clone())) };
+                    let mut fs = match c {
+                        Expr::Mul(v) => v,
+                        c if c.is_one() => vec![],
+                        c => vec![c],
+                    };
+                    if a == b {
+                        fs.push(pow(d(a), Expr::int(2)));
+                    } else {
+                        fs.extend([d(a), d(b)]);
+                    }
+                    ts.push(if fs.len() == 1 { fs.remove(0) } else { Expr::Mul(fs) });
+                }
+            }
+        }
+        match ts.len() {
+            0 => Expr::zero(),
+            1 => ts.remove(0),
+            _ => Expr::Add(ts),
+        }
     }
 
     pub fn dim(&self) -> usize {
@@ -92,6 +156,7 @@ impl Metric {
             coords: self.coords.clone(),
             g: inverse(&self.g)?,
             upper: !self.upper,
+            name: None,
         })
     }
 
@@ -114,19 +179,8 @@ impl Metric {
         out
     }
 
-    pub fn text(&self) -> String {
-        if self.upper {
-            let rows: Vec<String> = self
-                .g
-                .iter()
-                .map(|r| format!("[{}]", r.iter().map(show).collect::<Vec<_>>().join(", ")))
-                .collect();
-            return format!(
-                "Inverse metric g^ab (coordinates {}): [{}]",
-                self.coords.join(", "),
-                rows.join(", ")
-            );
-        }
+    /// The line element written out, terms in coordinate order: dr^2 + r^2*dphi^2
+    pub fn ds2_text(&self) -> String {
         let ts: Vec<String> = self
             .terms()
             .iter()
@@ -135,7 +189,7 @@ impl Metric {
                 let d = if a == b {
                     format!("d{}^2", self.coords[*a])
                 } else {
-                    format!("d{} d{}", self.coords[*a], self.coords[*b])
+                    format!("d{}*d{}", self.coords[*a], self.coords[*b])
                 };
                 let (negative, c) = if c.is_negative_term() {
                     (true, neg(c.clone()))
@@ -155,14 +209,16 @@ impl Metric {
                 }
             })
             .collect();
-        format!(
-            "ds^2 = {}",
-            if ts.is_empty() {
-                "0".into()
-            } else {
-                ts.concat()
-            }
-        )
+        if ts.is_empty() { "0".into() } else { ts.concat() }
+    }
+
+    /// As Galileo prints it, which reads back as the same metric:
+    /// metric.polar, or metric([r, phi], dr^2 + r^2*dphi^2)
+    pub fn text(&self) -> String {
+        if let Some(n) = &self.name {
+            return format!("metric.{}", n);
+        }
+        format!("metric([{}], {})", self.coords.join(", "), self.ds2_text())
     }
 
     pub fn latex(&self) -> String {
@@ -231,6 +287,7 @@ fn diag(coords: &[&str], d: Vec<Expr>) -> Metric {
         coords: coords.iter().map(|s| s.to_string()).collect(),
         g,
         upper: false,
+        name: None,
     }
 }
 
@@ -239,15 +296,21 @@ pub const TEMPLATES: [&str; 9] = [
     "polar",
     "euclidean",
     "spherical",
-    "two-sphere",
-    "three-sphere",
+    "sphere2",
+    "sphere3",
     "schwarzschild",
     "torus",
     "hyperbolic",
 ];
 
-/// Ready-made metrics: metric.generate(name)
+/// Ready-made metrics: metric.polar, metric.schwarzschild, ...
 pub fn template(name: &str) -> Option<Metric> {
+    let mut m = template_parts(name)?;
+    m.name = Some(name.trim().to_string());
+    Some(m)
+}
+
+fn template_parts(name: &str) -> Option<Metric> {
     let sin = |x: &str| func(Func::Sin, sym(x));
     let cos = |x: &str| func(Func::Cos, sym(x));
     let r = || sym("r");
@@ -265,11 +328,11 @@ pub fn template(name: &str) -> Option<Metric> {
             &["r", "theta", "phi"],
             vec![Expr::one(), sq(r()), mul2(sq(r()), sq(sin("theta")))],
         ),
-        "two-sphere" => diag(
+        "sphere2" => diag(
             &["theta", "phi"],
             vec![sq(r()), mul2(sq(r()), sq(sin("theta")))],
         ),
-        "three-sphere" => diag(
+        "sphere3" => diag(
             &["psi", "theta", "phi"],
             vec![
                 sq(r()),
@@ -328,6 +391,7 @@ pub fn induced(embedding: &[Expr], coords: &[String]) -> Metric {
         coords: coords.to_vec(),
         g,
         upper: false,
+        name: None,
     }
 }
 
@@ -923,39 +987,6 @@ impl Components {
     }
 }
 
-/// A list of equations lhs = rhs
-#[derive(Clone, Debug, PartialEq)]
-pub struct Equations {
-    pub title: String,
-    pub eqs: Vec<(Expr, Expr)>,
-}
-
-impl Equations {
-    pub fn text(&self) -> String {
-        let mut lines = vec![self.title.clone()];
-        lines.extend(
-            self.eqs
-                .iter()
-                .map(|(l, r)| format!("  {} = {}", show(l), show(r))),
-        );
-        lines.join("\n")
-    }
-    pub fn latex(&self) -> String {
-        let body: Vec<String> = self
-            .eqs
-            .iter()
-            .map(|(l, r)| format!("{} &= {}", latex::latex(l), latex::latex(r)))
-            .collect();
-        format!(
-            "$$\\begin{{aligned}}\n{}\n\\end{{aligned}}$$",
-            body.join(" \\\\\n")
-        )
-    }
-    pub fn markdown(&self) -> String {
-        format!("**{}**\n\n{}", self.title, self.latex())
-    }
-}
-
 /// The curvature commands that return components or scalars
 pub fn named(kind: &str, m: &Metric) -> Result<Expr, String> {
     use crate::expr::Obj;
@@ -1043,21 +1074,72 @@ pub fn named(kind: &str, m: &Metric) -> Result<Expr, String> {
         "einsteinscalar" => tidy(&mul2(rat(2 - n as i128, 2), cv.ricci_scalar().clone())),
         "gausscurvature" => cv.gaussian()?,
         "kretschmann" => cv.kretschmann().clone(),
-        "geodesics" => {
-            let rhs = cv.geodesic_rhs();
-            Expr::Obj(Rc::new(Obj::Equations(Equations {
-                title: "Geodesic equations (' = d/ds along the curve)".into(),
-                eqs: m
-                    .coords
-                    .iter()
-                    .zip(rhs)
-                    .map(|(x, r)| (ddot(x), r))
-                    .collect(),
-            })))
-        }
-        "inverse" => Expr::Obj(Rc::new(Obj::Metric(m.inverse()?))),
+        "geodesics" => geodesics(m, "s")?,
+        "inverse" => comps(
+            "Inverse metric",
+            "g",
+            "g",
+            vec![u, u],
+            m.raised()?.into_iter().flatten().collect(),
+            Symmetry::Pair,
+        ),
         _ => return Err(format!("unknown function {}", kind)),
     })
+}
+
+/// The geodesic equations with curve parameter s, as a row of equations
+/// d(x, s, 2) == -Gamma^x_bc d(b, s) d(c, s), which read back and go to the ODE solvers
+pub fn geodesics(m: &Metric, s: &str) -> Result<Expr, String> {
+    let cv = curvature(m)?;
+    let rhs = cv.geodesic_rhs();
+    let speed = |x: &str| Expr::Apply(format!("{}'", x), vec![Expr::sym(s)]);
+    let accel = |x: &str| Expr::Apply(format!("{}''", x), vec![Expr::sym(s)]);
+    let eqs = m
+        .coords
+        .iter()
+        .zip(rhs)
+        .map(|(x, r)| {
+            let mut r = r;
+            for y in &m.coords {
+                r = crate::calc::subst_expr(&r, &dot(y), &speed(y));
+            }
+            Expr::Apply("==".into(), vec![accel(x), tidy(&r)])
+        })
+        .collect();
+    Ok(Expr::Matrix(vec![eqs]))
+}
+
+/// The non-zero components of a tensor as rows [index names..., value]; with
+/// `independent`, only those that its symmetries do not repeat
+pub fn nonzero_rows(c: &Components, independent: bool) -> Expr {
+    let rows: Vec<Vec<Expr>> = c
+        .values
+        .iter()
+        .enumerate()
+        .map(|(a, v)| (c.location(a), v))
+        .filter(|(ix, v)| !v.is_zero() && (!independent || c.symmetry.keep(ix)))
+        .map(|(ix, v)| {
+            let mut row: Vec<Expr> = ix.iter().map(|i| Expr::sym(&c.coords[*i])).collect();
+            row.push(v.clone());
+            row
+        })
+        .collect();
+    Expr::Matrix(rows)
+}
+
+/// The same for a metric: rows [a, b, g_ab]
+pub fn metric_rows(m: &Metric, independent: bool) -> Result<Expr, String> {
+    let g = m.lower()?;
+    let n = m.dim();
+    let mut rows = vec![];
+    for a in 0..n {
+        for b in 0..n {
+            if !g[a][b].is_zero() && (!independent || a <= b) {
+                rows.push(vec![Expr::sym(&m.coords[a]), Expr::sym(&m.coords[b]), g[a][b].clone()]);
+            }
+        }
+    }
+    Ok(Expr::Matrix(rows))
 }
 
 pub const NAMED: [&str; 16] = [

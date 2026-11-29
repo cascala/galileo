@@ -137,7 +137,6 @@ pub enum Obj {
     Figure3D(crate::plot::Figure3D),
     Metric(crate::geometry::Metric),
     Components(crate::geometry::Components),
-    Equations(crate::geometry::Equations),
     Report(crate::discover::Report),
     Group(crate::fgroup::Group),
     /// {a, b, c}
@@ -159,7 +158,6 @@ impl Obj {
             Obj::Figure3D(_) => "Figure3D",
             Obj::Metric(_) => "Metric",
             Obj::Components(_) => "Components",
-            Obj::Equations(_) => "Equations",
             Obj::Report(r) => r.kind,
             Obj::Group(_) => "Group",
             Obj::List(_) => "List",
@@ -179,7 +177,6 @@ impl Obj {
             Obj::Figure3D(f) => f.text(),
             Obj::Metric(m) => m.text(),
             Obj::Components(c) => c.text(),
-            Obj::Equations(e) => e.text(),
             Obj::Group(g) => g.name.clone(),
             Obj::List(v) => crate::lang::list_text(v),
             Obj::Record(v) => crate::lang::record_text(v),

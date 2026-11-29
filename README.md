@@ -112,7 +112,7 @@ plot(v(r), \
 ## Differential geometry
 
 ```
-galileo> S = metric.generate(schwarzschild)
+galileo> S = metric.schwarzschild
 ds^2 = -(r-r_s)/r*dt^2 + r/(r-r_s)*dr^2 + r^2*dtheta^2 + r^2*sin(theta)^2*dphi^2
 galileo> christoffel(S)[1,0,0]
 r_s*(r-r_s)/(2*r^3)
@@ -120,8 +120,9 @@ galileo> kretschmann(S)
 12*r_s^2/r^6
 ```
 
-* `metric(coords, g)`, `metric.generate(name)` (minkowski, polar, euclidean, spherical,
-  two-sphere, three-sphere, schwarzschild, torus, hyperbolic), `inducedmetric(embedding, coords)`
+* `metric(coords, ds2)` (as in `metric([r phi], dr^2 + r^2*dphi^2)`) or `metric(coords, g)`,
+  `metric.name` (minkowski, polar, euclidean, spherical, sphere2, sphere3, schwarzschild,
+  torus, hyperbolic), `inducedmetric(embedding, coords)`, `ds2`, `coords`, `nonzero`
 * `christoffel` (`christoffelfirst`, `christoffelsecond`), `riemann` (`riemannfirst`,
   `riemannsecond`), `riccitensor`, `ricciscalar`, `einsteintensor`, `einsteinscalar`,
   `schoutentensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `inverse`

@@ -1006,6 +1006,20 @@ impl Session {
                     )
                 })?
             }
+            Node::Ident(name)
+                if name.split_once('.').is_some_and(|(b, _)| b == "metric") && !self.vars.contains_key("metric") =>
+            {
+                let key = name.split_once('.').map(|(_, k)| k).unwrap_or_default();
+                let m = crate::geometry::template(key).ok_or_else(|| {
+                    format!(
+                        "{} is not a built-in metric; they are {}",
+                        name,
+                        crate::geometry::TEMPLATES.iter().map(|t| format!("metric.{}", t)).collect::<Vec<_>>().join(", ")
+                    )
+                })?;
+                self.note2(format!("ds^2 = {}", m.ds2_text()), m.latex());
+                Expr::Obj(std::rc::Rc::new(crate::expr::Obj::Metric(m)))
+            }
             Node::Ident(name) if name.contains('.') && !self.vars.contains_key(name) => {
                 match self.get_field(name) {
                     Some(r) => r?,

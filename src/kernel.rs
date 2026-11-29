@@ -104,7 +104,7 @@ pub fn complete(s: &Session, code: &str, cursor: usize) -> String {
     let (start, _) = word(&chars, end);
     let prefix: String = chars[start..end].iter().collect();
     let mut names: Vec<String> = help::names().iter().map(|s| s.to_string()).collect();
-    names.extend(crate::geometry::TEMPLATES.iter().map(|s| s.to_string()));
+    names.extend(crate::geometry::TEMPLATES.iter().map(|s| format!("metric.{}", s)));
     names.extend(s.variable_names());
     names.sort();
     names.dedup();

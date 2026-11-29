@@ -27,14 +27,6 @@ pub fn index_obj(o: &Obj, ix: &[usize]) -> R<Expr> {
             }
             _ => Err("a metric needs two indices, e.g. g[0,0]".into()),
         },
-        Obj::Equations(e) => match ix {
-            [i] => e
-                .eqs
-                .get(*i)
-                .map(|x| x.1.clone())
-                .ok_or_else(|| "index out of bounds".into()),
-            _ => Err("use one index to pick an equation".into()),
-        },
         Obj::Report(r) => match ix {
             [i] => r.formulas.get(*i).cloned().ok_or_else(|| {
                 if r.formulas.is_empty() {
@@ -167,20 +159,35 @@ impl Session {
             "parametric3d" => self.parametric3d(args),
             "show" => self.show(args),
             "metric" => self.metric(args),
-            "metric.generate" => {
-                let name = match args {
-                    [Node::Str(s)] | [Node::Ident(s)] => s.clone(),
-                    _ => return Err("usage: metric.generate(name)".into()),
+            "ds2" => {
+                let [g] = args else {
+                    return Err("usage: ds2(g), with g a metric".into());
                 };
-                geometry::template(&name)
-                    .map(|m| obj(Obj::Metric(m)))
-                    .ok_or_else(|| {
-                        format!(
-                            "unknown metric {}; known: {}",
-                            name,
-                            geometry::TEMPLATES.join(", ")
-                        )
-                    })
+                Ok(self.metric_arg(g, f)?.ds2())
+            }
+            "geodesics" => {
+                let (g, s) = match args {
+                    [g] => (g, "s".to_string()),
+                    [g, Node::Ident(s)] => (g, s.clone()),
+                    _ => return Err("usage: geodesics(g) or geodesics(g, s), with s the curve parameter".into()),
+                };
+                let m = self.metric_arg(g, f)?;
+                geometry::geodesics(&m, &s).map_err(|e| format!("geodesics: {}", e))
+            }
+            "nonzero" => {
+                let independent = match args {
+                    [_] => false,
+                    [_, Node::Ident(w)] if w == "independent" => true,
+                    _ => return Err("usage: nonzero(t) or nonzero(t, independent)".into()),
+                };
+                match self.eval(&args[0])? {
+                    Expr::Obj(o) => match o.as_ref() {
+                        Obj::Components(c) => Ok(geometry::nonzero_rows(c, independent)),
+                        Obj::Metric(m) => geometry::metric_rows(m, independent),
+                        other => Err(format!("nonzero needs a tensor or a metric, got a {}", other.kind())),
+                    },
+                    other => Err(format!("nonzero needs a tensor or a metric, got {}", show(&other))),
+                }
             }
             "inducedmetric" => {
                 if args.len() != 2 {
@@ -191,7 +198,9 @@ impl Session {
                 if emb.iter().any(|e| !e.is_scalar()) {
                     return Err("inducedmetric: the embedding must be a row of expressions".into());
                 }
-                Ok(obj(Obj::Metric(geometry::induced(&emb, &coords))))
+                let m = geometry::induced(&emb, &coords);
+                self.note_metric(&m);
+                Ok(obj(Obj::Metric(m)))
             }
             "odeplot" | "odesolve" => self.ode(f == "odeplot", args),
             "geodesic" => self.geodesic(args),
@@ -618,18 +627,47 @@ impl Session {
 
     fn metric(&mut self, args: &[Node]) -> R<Expr> {
         let [c, m] = args else {
-            return Err("usage: metric([x1 x2 ...], [g11 g12 ...; g21 g22 ...])".into());
+            return Err("usage: metric([x1 x2 ...], ds2) or metric([x1 x2 ...], [g11 g12 ...; g21 g22 ...])".into());
         };
-        let coords = names(c, "metric: the first argument")?;
-        let g = match self.eval_hidden(m, &coords)? {
+        let coords = match c {
+            Node::Matrix(_) | Node::Ident(_) => names(c, "metric: the first argument")?,
+            // computed coordinates, such as coords(g)
+            other => match self.eval(other)? {
+                Expr::Matrix(m) => m
+                    .into_iter()
+                    .flatten()
+                    .map(|x| match x {
+                        Expr::Sym(s) => Ok(s),
+                        _ => Err("metric: the coordinates must be names such as [r phi]".to_string()),
+                    })
+                    .collect::<R<Vec<String>>>()?,
+                _ => return Err("metric: the first argument must be a list of names such as [r phi]".into()),
+            },
+        };
+        // the differentials dr, dphi of the coordinates stay symbols too
+        let mut keep = coords.clone();
+        keep.extend(coords.iter().map(|x| format!("d{}", x)));
+        let g = match self.eval_hidden(m, &keep)? {
             Expr::Matrix(g) => g,
+            q if q.is_scalar() && coords.iter().any(|x| q.contains_sym(&format!("d{}", x))) => {
+                let m = Metric::from_ds2(coords, &q).map_err(|e| format!("metric: {}", e))?;
+                self.note_metric(&m);
+                return Ok(obj(Obj::Metric(m)));
+            }
             v if coords.len() == 1 && v.is_scalar() => vec![vec![v]],
             _ => return Err(
-                "metric: the second argument must be a square matrix with one row per coordinate"
+                "metric: the second argument must be the line element (dr^2 + r^2*dphi^2) or a square matrix with one row per coordinate"
                     .into(),
             ),
         };
-        Ok(obj(Obj::Metric(Metric::new(coords, g)?)))
+        let m = Metric::new(coords, g)?;
+        self.note_metric(&m);
+        Ok(obj(Obj::Metric(m)))
+    }
+
+    /// The line element of a metric as its explanation
+    pub(crate) fn note_metric(&mut self, m: &Metric) {
+        self.note2(format!("ds^2 = {}", m.ds2_text()), m.latex());
     }
 
     /// Substitute session values into e, leaving the given names alone

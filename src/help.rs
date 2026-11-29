@@ -531,7 +531,7 @@ pub const ENTRIES: &[Entry] = &[
         "Matrices",
         "A[i], A[i, j], A[0:2, :], g[a, b], christoffel(g)[a, b, c]",
         "Indexing starts at 0. Works on matrices, metrics and tensor components. A position can also be a range or a vector of positions, and a lone : takes them all, as with A(i, j) (see indexing).",
-        "christoffel(metric.generate(polar))[1, 0, 1]"
+        "christoffel(metric.polar)[1, 0, 1]"
     ),
     e!(
         "odesolve",
@@ -1278,9 +1278,23 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "metric",
         "Differential geometry",
-        "metric([x1 x2 ...], [g11 g12 ...; ...]) or metric.generate(name)",
-        "A metric with the given coordinates and components g_ab. Coordinates stay symbolic even if a variable of that name has a value. metric.generate gives a ready-made one: minkowski, euclidean, polar, spherical, two-sphere, three-sphere, torus, hyperbolic, schwarzschild.",
-        "g = metric([r phi], [1 0; 0 r^2])"
+        "metric([x1 x2 ...], ds2), metric([x1 x2 ...], [g11 g12 ...; ...]) or metric.name",
+        "A metric with the given coordinates, from its line element ds^2 written with the differentials d<coordinate> (dr^2 + r^2*dphi^2; a cross term 2*h*dt*dx gives g_tx = g_xt = h) or from the matrix of its components g_ab. Coordinates and their differentials stay symbolic even if a variable of that name has a value. It prints as metric([r, phi], dr^2 + r^2*dphi^2), which reads back as the same metric, and the explanation shows ds^2. g[a, b] is one component (counting from 0), ds2(g) the line element, coords(g) the coordinates and nonzero(g) the non-zero components. Ready-made metrics: metric.minkowski, metric.euclidean, metric.polar, metric.spherical, metric.sphere2, metric.sphere3, metric.torus, metric.hyperbolic, metric.schwarzschild.",
+        "g = metric([r phi], dr^2 + r^2*dphi^2)"
+    ),
+    e!(
+        "ds2",
+        "Differential geometry",
+        "ds2(g), coords(g)",
+        "The line element ds^2 of a metric, as an expression in the differentials d<coordinate>, and its coordinates as a row.",
+        "ds2(metric.sphere2)"
+    ),
+    e!(
+        "nonzero",
+        "Differential geometry",
+        "nonzero(t) or nonzero(t, independent)",
+        "The non-zero components of a tensor (christoffel, riemann, riccitensor, ...) or a metric, one per row: the index names, then the value. [r, phi, phi, -r] is Gamma^r_phi,phi = -r. With independent, only those that the tensor's symmetries do not repeat. [] when every component is zero.",
+        "nonzero(christoffel(metric.polar))"
     ),
     e!(
         "inducedmetric",
@@ -1294,70 +1308,70 @@ pub const ENTRIES: &[Entry] = &[
         "Differential geometry",
         "inverse(g)",
         "Inverse metric g^ab.",
-        "inverse(metric.generate(polar))"
+        "inverse(metric.polar)"
     ),
     e!(
         "christoffel",
         "Differential geometry",
         "christoffel(g), christoffelfirst(g)",
         "Christoffel symbols of the second kind Gamma^a_bc (christoffelsecond is the same), or of the first kind Gamma_abc. The result is a list of matrices: item a is the matrix of Gamma^a_bc in b and c. christoffel(g)[a, b, c] picks one component (counting from 0), and the explanation lists the non-zero ones by name.",
-        "christoffel(metric.generate(two-sphere))"
+        "christoffel(metric.sphere2)"
     ),
     e!(
         "riemannsecond",
         "Differential geometry",
         "riemannsecond(g), riemannfirst(g)",
         "Riemann curvature tensor R^a_bcd (second) or R_abcd (first): a list of lists of matrices, item a, b being the matrix of R^a_bcd in c and d. riemann(g)[a, b, c, d] picks one component, and the explanation lists the non-zero ones.",
-        "riemannsecond(metric.generate(two-sphere))"
+        "riemannsecond(metric.sphere2)"
     ),
     e!(
         "riccitensor",
         "Differential geometry",
         "riccitensor(g), ricciscalar(g)",
         "Ricci tensor R_ab, as a matrix (riccitensor(g)[a, b] picks one component; the explanation lists the non-zero ones), and Ricci scalar R.",
-        "ricciscalar(metric.generate(two-sphere))"
+        "ricciscalar(metric.sphere2)"
     ),
     e!(
         "einsteintensor",
         "Differential geometry",
         "einsteintensor(g), einsteinscalar(g)",
         "Einstein tensor G_ab = R_ab - R g_ab / 2, as a matrix, and its trace.",
-        "einsteintensor(metric.generate(schwarzschild))"
+        "einsteintensor(metric.schwarzschild)"
     ),
     e!(
         "weyltensor",
         "Differential geometry",
         "weyltensor(g), schoutentensor(g)",
         "Weyl conformal tensor C_abcd and Schouten tensor P_ab (3 or more dimensions).",
-        "weyltensor(metric.generate(three-sphere))"
+        "weyltensor(metric.sphere3)"
     ),
     e!(
         "gausscurvature",
         "Differential geometry",
         "gausscurvature(g)",
         "Gaussian curvature of a 2D metric.",
-        "gausscurvature(metric.generate(two-sphere))"
+        "gausscurvature(metric.sphere2)"
     ),
     e!(
         "kretschmann",
         "Differential geometry",
         "kretschmann(g)",
         "Kretschmann scalar R_abcd R^abcd.",
-        "kretschmann(metric.generate(schwarzschild))"
+        "kretschmann(metric.schwarzschild)"
     ),
     e!(
         "geodesics",
         "Differential geometry",
-        "geodesics(g)",
-        "The geodesic equations of a metric, with ' for d/ds.",
-        "geodesics(metric.generate(two-sphere))"
+        "geodesics(g) or geodesics(g, s)",
+        "The geodesic equations of a metric as a row of equations d(x, s, 2) == ..., one per coordinate, with s the curve parameter (s unless another name is given). geodesics(g)[a] is the equation of coordinate a (counting from 0).",
+        "geodesics(metric.sphere2)"
     ),
     e!(
         "geodesic",
         "Differential geometry",
         "geodesic(g, x0, v0, s1 (, [X Y (Z)] (, steps)))",
         "Integrates geodesics from position x0 with velocity v0 (one row per geodesic) up to parameter s1 and plots them, mapped through X, Y (, Z), expressions in the coordinates. Other variables in the metric need values first.",
-        "geodesic(metric.generate(two-sphere), [pi/2 0], [1 1], 6, [sin(theta)*cos(phi) sin(theta)*sin(phi) cos(theta)])"
+        "geodesic(metric.sphere2, [pi/2 0], [1 1], 6, [sin(theta)*cos(phi) sin(theta)*sin(phi) cos(theta)])"
     ),
     e!(
         "discover",
@@ -2139,7 +2153,6 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("ricciscalar", "riccitensor"),
     ("einsteinscalar", "einsteintensor"),
     ("schoutentensor", "weyltensor"),
-    ("metric.generate", "metric"),
     (":=", "define"),
     ("==", "equations"),
     ("imag", "real"),

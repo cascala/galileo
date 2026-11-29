@@ -115,7 +115,7 @@ const SYMS: [&str; 32] = [
 ];
 
 /// Commands whose argument is taken as raw text
-const RAW: [&str; 5] = ["load", "cd", "help", "metric.generate", "rm"];
+const RAW: [&str; 4] = ["load", "cd", "help", "rm"];
 
 fn lex(src: &str) -> Result<Vec<Token>, String> {
     let c: Vec<char> = src.chars().collect();

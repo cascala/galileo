@@ -104,13 +104,22 @@ false
 
 ## Differential geometry
 
-`metric`, `metric.generate(name)`, `christoffel`, `riemannsecond`, `riccitensor`,
-`einsteintensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`.
+`metric(coords, ds2)`, the built-in metrics `metric.polar`, `metric.sphere2`,
+`metric.schwarzschild` and others, `ds2`, `coords`, `christoffel`, `riemann`, `riccitensor`,
+`einsteintensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `nonzero`.
+Tensors come back as matrices or lists of matrices; `nonzero(t)` lists the non-zero
+components as rows of index names and value.
 
 ```galileo
-galileo> gausscurvature(metric.generate(two-sphere))
+galileo> g = metric([r phi], dr^2 + r^2*dphi^2)
+metric([r, phi], dr^2 + r^2*dphi^2)
+galileo> nonzero(christoffel(g))
+[  r, phi, phi,  -r;
+ phi,   r, phi, 1/r;
+ phi, phi,   r, 1/r]
+galileo> gausscurvature(metric.sphere2)
 1/r^2
-galileo> kretschmann(metric.generate(schwarzschild))
+galileo> kretschmann(metric.schwarzschild)
 12*r_s^2/r^6
 ```
 

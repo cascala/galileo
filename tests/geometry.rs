@@ -25,7 +25,7 @@ fn run(code: &str) -> String {
 #[test]
 fn schwarzschild() {
     let out = run(
-        "S = metric.generate(schwarzschild);\nchristoffel(S)[1,0,0]\nriccitensor(S)\nkretschmann(S)",
+        "S = metric.schwarzschild;\nchristoffel(S)[1,0,0]\nriccitensor(S)\nkretschmann(S)",
     );
     assert!(out.contains("r_s*(r-r_s)/(2*r^3)"), "{}", out);
     assert!(out.contains("[0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0]"), "{}", out);
@@ -34,7 +34,7 @@ fn schwarzschild() {
 
 #[test]
 fn sphere_and_torus() {
-    assert_eq!(run("gausscurvature(metric.generate(two-sphere))"), "1/r^2");
+    assert_eq!(run("gausscurvature(metric.sphere2)"), "1/r^2");
     let out = run("T = inducedmetric([(R+a*cos(u))*cos(v) (R+a*cos(u))*sin(v) a*sin(u)], [u v])");
     assert!(out.contains("(R+a*cos(u))^2*dv^2"), "{}", out);
 }
@@ -67,10 +67,44 @@ fn tensors_are_values() {
     assert_eq!(run(&format!("{}C = christoffel(g);\nC[1,0,1]", g)), "1/r");
     assert_eq!(run(&format!("{}C = {{[0,  0; 0, -r], [  0, 1/r; 1/r,   0]}};\nC[1][0,1]", g)), "1/r");
     assert_eq!(
-        run("riccitensor(metric.generate(two-sphere))"),
+        run("riccitensor(metric.sphere2)"),
         "[1,            0;\n 0, sin(theta)^2]"
     );
-    assert_eq!(run("R = riemann(metric.generate(two-sphere));\nR[1,0,0,1]"), "-1");
+    assert_eq!(run("R = riemann(metric.sphere2);\nR[1,0,0,1]"), "-1");
+}
+
+/// A metric prints as the call that builds it, from its line element, and reads back
+#[test]
+fn metrics_read_back() {
+    assert_eq!(run("metric([r phi], dr^2 + r^2*dphi^2)"), "metric([r, phi], dr^2 + r^2*dphi^2)");
+    assert_eq!(run("metric([r phi], [1 0; 0 r^2])"), "metric([r, phi], dr^2 + r^2*dphi^2)");
+    assert_eq!(run("metric.schwarzschild"), "metric.schwarzschild");
+    assert_eq!(run("h = metric([t x], -dt^2 + 2*q*dt*dx + dx^2);\nh[0,1]"), "q");
+    assert_eq!(run("h = metric([t x], -dt^2 + 2*q*dt*dx + dx^2)"), "metric([t, x], -dt^2 + 2*q*dt*dx + dx^2)");
+    assert!(run("metric([t x], dt^2 + dx)").starts_with("ERROR"));
+    assert_eq!(run("r = 5; dr = 2;\nmetric([r phi], dr^2 + r^2*dphi^2)"), "metric([r, phi], dr^2 + r^2*dphi^2)");
+    assert_eq!(run("ds2(metric.polar)"), "dr^2+r^2*dphi^2");
+    assert_eq!(run("coords(metric.sphere2)"), "[theta, phi]");
+    assert_eq!(run("g = metric.polar;\nmetric(coords(g), ds2(g)) == metric([r phi], dr^2 + r^2*dphi^2)"), "true");
+}
+
+#[test]
+fn geodesics_and_nonzero() {
+    assert_eq!(
+        run("geodesics(metric.polar)"),
+        "[d(r, s, 2) == r*d(phi, s)^2, d(phi, s, 2) == -2*d(phi, s)*d(r, s)/r]"
+    );
+    assert_eq!(run("geodesics(metric.polar, tau)[1]"), "d(phi, tau, 2) == -2*d(phi, tau)*d(r, tau)/r");
+    assert_eq!(
+        run("nonzero(christoffel(metric.polar))"),
+        "[  r, phi, phi,  -r;\n phi,   r, phi, 1/r;\n phi, phi,   r, 1/r]"
+    );
+    assert_eq!(
+        run("nonzero(riemann(metric.sphere2), independent)"),
+        "[theta,   phi, theta, phi, sin(theta)^2;\n   phi, theta, theta, phi,           -1]"
+    );
+    assert_eq!(run("nonzero(riemann(metric.polar))"), "[]");
+    assert_eq!(run("nonzero(metric.polar)"), "[  r,   r,   1;\n phi, phi, r^2]");
 }
 
 #[test]

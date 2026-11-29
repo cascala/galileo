@@ -683,6 +683,10 @@ impl Session {
                 }
                 Ok(Expr::Matrix(lie::bracket(&mat(a)?, &mat(b)?)?))
             }
+            ("coords", [Expr::Obj(o)]) if matches!(o.as_ref(), crate::expr::Obj::Metric(_)) => {
+                let crate::expr::Obj::Metric(m) = o.as_ref() else { unreachable!() };
+                Ok(Expr::Matrix(vec![m.coords.iter().map(|c| Expr::sym(c)).collect()]))
+            }
             ("coords", [x, b]) => Ok(Expr::Matrix(vec![lie::coords(&mat(x)?, &basis(b)?)?])),
             ("adjoint", [x, b]) => {
                 self.note("The matrix of ad(X) = [X, .] in the basis: column j holds the coordinates of [X, e_j].");

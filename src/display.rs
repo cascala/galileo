@@ -36,21 +36,13 @@ pub fn bundle(e: &Expr) -> Option<Bundle> {
                 ("image/svg+xml", f.svg()),
                 ("application/vnd.plotly.v1+json", f.plotly()),
             ],
-            Obj::Metric(m) => vec![
-                ("text/plain", m.text()),
-                ("text/latex", m.latex()),
-                ("text/markdown", m.latex()),
-            ],
+            // a metric shows how it is built; its line element ds^2 is the explanation
+            Obj::Metric(m) => vec![("text/plain", m.text())],
             // the listing of the components is its explanation (a note); it shows its value
             Obj::Components(c) => {
                 let v = c.value();
                 return bundle(&v).or_else(|| Some(vec![("text/plain", show_value(&v))]));
             }
-            Obj::Equations(q) => vec![
-                ("text/plain", q.text()),
-                ("text/latex", q.latex()),
-                ("text/markdown", q.markdown()),
-            ],
             Obj::Group(g) => vec![("text/plain", g.name.clone())],
             Obj::Graph(g) => vec![("text/plain", g.name.clone()), ("image/svg+xml", g.svg())],
             Obj::List(_) | Obj::Record(_) => vec![("text/plain", o.text())],

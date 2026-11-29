@@ -583,7 +583,7 @@ fn worker_execute(sess: &mut Session, code: &str, plot_data: bool) -> Json {
 
 fn worker_complete(sess: &Session, prefix: &str) -> Json {
     let mut names: Vec<String> = help::names().iter().map(|n| n.to_string()).collect();
-    names.extend(crate::geometry::TEMPLATES.iter().map(|n| n.to_string()));
+    names.extend(crate::geometry::TEMPLATES.iter().map(|n| format!("metric.{}", n)));
     names.extend(sess.variable_names());
     names.sort();
     names.dedup();

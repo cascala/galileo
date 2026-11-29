@@ -1,4 +1,4 @@
-<!-- syntax stamp: cfee35fa5a732172 -->
+<!-- syntax stamp: b983accc0b355378 -->
 
 # The Galileo language
 
@@ -279,8 +279,24 @@ galileo> solve(x^2 - 4 > 0, x)
 A function call is a name followed directly by `(`, with no space: `sin(x)`. The
 [command reference](builtins.md) lists all built-in functions. A few commands also work
 without parentheses: `help`, `help name`, `who`, `whos`, `clear`, `ls`, `pwd`, `cd folder`
-and `exit` (or `quit`). The arguments of `load(...)`, `help(...)`, `cd(...)` and
-`metric.generate(...)` are taken as text, so they need no quotes.
+and `exit` (or `quit`). The arguments of `load(...)`, `help(...)` and `cd(...)` are
+taken as text, so they need no quotes.
+
+A dotted name such as `const.c` or `metric.polar` is a built-in value: a physical
+constant (see [Units](#units)) or a ready-made metric. A metric prints as the call that
+builds it, so its output reads back as the same metric. It is built from its coordinates
+and its line element, written with the differentials `d` + coordinate name:
+
+```galileo
+galileo> metric.polar
+metric.polar
+galileo> g = metric([r phi], dr^2 + r^2*dphi^2)
+metric([r, phi], dr^2 + r^2*dphi^2)
+galileo> christoffel(g)[1, 0, 1]
+1/r
+galileo> geodesics(g)
+[d(r, s, 2) == r*d(phi, s)^2, d(phi, s, 2) == -2*d(phi, s)*d(r, s)/r]
+```
 
 `f(x) := expression` (or `f(x) = expression`) defines a function in one line.
 
