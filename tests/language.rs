@@ -431,3 +431,28 @@ fn slice_assignment() {
     );
     assert_eq!(last("L = {1, 2, 3}; L(1:2) = {\"a\", \"b\"}; L"), "{\"a\", \"b\", 3}");
 }
+
+#[test]
+fn masks_and_removal() {
+    let v = "v = [10 20 30 40 50]; ";
+    assert_eq!(last(&format!("{v}v(v > 25)")), "[30, 40, 50]");
+    assert_eq!(last(&format!("{v}v(v > 5)")), "[10, 20, 30, 40, 50]");
+    assert_eq!(last(&format!("{v}v(v > 99)")), "[]");
+    assert_eq!(last(&format!("{v}v(v > 25) = 0; v")), "[10, 20, 0, 0, 0]");
+    assert_eq!(last(&format!("{v}v(v > 25) = [1 2 3]; v")), "[10, 20, 1, 2, 3]");
+    assert_eq!(last(&format!("{v}v(2) = []; v")), "[10, 30, 40, 50]");
+    assert_eq!(last(&format!("{v}v([1 3]) = []; v")), "[20, 40, 50]");
+    assert_eq!(last(&format!("{v}v(9) = []")), "ERROR v(...): there is no position 9 to remove");
+    assert_eq!(last("c = [1; 2; 3]; c(2) = []; c"), "[1;\n 3]");
+    assert_eq!(last("L = {1, 2, 3}; L(1) = []; L"), "{2, 3}");
+    let m = "A = [1 2 3; 4 5 6; 7 8 9]; ";
+    assert_eq!(last(&format!("{m}A(A > 4)")), "[5, 6, 7, 8, 9]");
+    assert_eq!(last(&format!("{m}A(A > 4) = 0; A")), "[1, 2, 3;\n 4, 0, 0;\n 0, 0, 0]");
+    assert_eq!(last(&format!("{m}A([1 0; 0 1])")), "ERROR A: the mask is 2x2, the matrix 3x3");
+    assert_eq!(last(&format!("{m}A(:, 2) = []; A")), "[1, 3;\n 4, 6;\n 7, 9]");
+    assert_eq!(last(&format!("{m}A(2, :) = []; A")), "[1, 2, 3;\n 7, 8, 9]");
+    assert_eq!(last(&format!("{m}A(2) = []; A")), "[1, 2, 3;\n 7, 8, 9]");
+    assert!(last(&format!("{m}A(1, 2) = []")).starts_with("ERROR A(...): remove whole rows"));
+    assert_eq!(last("s = {u: [1, 2, 3]}; s.u(end)"), "3");
+    assert_eq!(last("s = {u: [1, 2, 3]}; s.u(2:3)"), "[2, 3]");
+}

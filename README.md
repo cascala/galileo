@@ -123,6 +123,8 @@ galileo> kretschmann(S)
 * `metric(coords, ds2)` (as in `metric([r phi], dr^2 + r^2*dphi^2)`) or `metric(coords, g)`,
   `metric.name` (minkowski, polar, euclidean, spherical, sphere2, sphere3, schwarzschild,
   torus, hyperbolic), `inducedmetric(embedding, coords)`, `ds2`, `coords`, `nonzero`
+* tensors as values: `tensor(g, "ud", components)`, `raise`, `lower`, `contract`, `outer`,
+  `sym`, `antisym`, `covd`, `div`, `grad(f, g)`, `laplacian(f, g)`
 * `christoffel` (`christoffelfirst`, `christoffelsecond`), `riemann` (`riemannfirst`,
   `riemannsecond`), `riccitensor`, `ricciscalar`, `einsteintensor`, `einsteinscalar`,
   `schoutentensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `inverse`

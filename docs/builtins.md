@@ -1764,6 +1764,56 @@ Inverse metric g^ab.
 
 Example: `inverse(metric.polar)`
 
+### tensor
+
+`tensor(g, "ud", components) or tensor(g)`
+
+A tensor of the metric g. The letters give one position per index, u for up and d for down: "u" is a vector, "d" a covector, "dd" a two-index tensor. The components are a row for one index, a matrix for two, a list of matrices for three (item a holds the components [a, b, c]), and so on; coordinates stay symbolic. tensor(g) is the metric tensor itself. The curvature commands (riemann, riccitensor, einsteintensor, weyltensor, ...) give tensors too. A tensor prints as this call, which reads back as the same tensor, and the explanation lists its non-zero components. t[a, b] is one component (counting from 0) and nonzero(t) the non-zero ones. Tensors with the same index positions add and subtract, and a number or expression multiplies one; see raise, contract, outer and covd for the rest.
+
+Example: `v = tensor(metric.polar, "u", [1, 1/r])`
+
+### raise
+
+`raise(t, k), lower(t, k)`
+
+The tensor t with index slot k moved up or down, using the metric (slots count from 0).
+
+Example: `lower(tensor(metric.polar, "u", [1, 1/r]), 0)`
+
+Also found as `lower`.
+
+### contract
+
+`contract(t, i, j)`
+
+The sum over index slots i and j of a tensor, one up and one down (slots count from 0). A tensor with two indices fewer, or an expression when none are left. Contracting the Riemann tensor on slots 0 and 2 gives the Ricci tensor.
+
+Example: `contract(riemann(metric.sphere2), 0, 2)`
+
+### outer
+
+`outer(t, u)`
+
+The tensor product of two tensors of the same metric: the indices of t, then those of u.
+
+Example: `outer(tensor(metric.polar, "u", [1, 0]), tensor(metric.polar, "d", [0, r]))`
+
+### antisym
+
+`antisym(t, i, j), sym(t, i, j)`
+
+The antisymmetric or symmetric part of a tensor in index slots i and j (both up or both down).
+
+Example: `antisym(tensor(metric.polar, "dd", [0 r; 0 0]), 0, 1)`
+
+### covd
+
+`covd(t), div(t), grad(f, g), laplacian(f, g)`
+
+The covariant derivative of a tensor: a tensor with one more lower index, in the last slot. div(t) contracts that new index with slot 0, which must be up. For a function f, grad(f, g) is its gradient as a vector in the metric g, and laplacian(f, g) the Laplace-Beltrami operator. The covariant derivative of the metric is zero, and so is the divergence of the Einstein tensor.
+
+Example: `covd(tensor(metric.polar, "u", [1, 1/r]))`
+
 ### christoffel
 
 `christoffel(g), christoffelfirst(g)`

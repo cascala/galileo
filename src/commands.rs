@@ -245,7 +245,7 @@ impl Session {
         }
     }
 
-    fn metric_arg(&mut self, n: &Node, f: &str) -> R<Metric> {
+    pub(crate) fn metric_arg(&mut self, n: &Node, f: &str) -> R<Metric> {
         match self.eval(n)? {
             Expr::Obj(o) => match &*o {
                 Obj::Metric(m) => Ok(m.clone()),

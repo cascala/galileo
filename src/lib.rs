@@ -35,6 +35,7 @@ pub mod matgroup;
 pub mod liealg;
 pub mod fgroup;
 pub mod geometry;
+pub mod tensor;
 pub mod gnfs;
 pub mod galois;
 pub mod graph;

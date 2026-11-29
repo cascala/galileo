@@ -119,6 +119,26 @@ fn dims_of(v: &Expr) -> (usize, usize) {
 struct Pick {
     ks: Vec<i128>,
     one: bool,
+    /// a mask the shape of a whole matrix (rows, columns): ks then count the
+    /// entries row by row
+    grid: Option<(usize, usize)>,
+}
+
+/// 0/1 (or true/false) entries of a mask: None when some entry is neither
+fn mask_bits(xs: &[Expr]) -> Option<Vec<bool>> {
+    xs.iter()
+        .map(|x| match x {
+            Expr::Bool(b) => Some(*b),
+            _ if x.is_zero() => Some(false),
+            _ if *x == Expr::one() => Some(true),
+            _ => None,
+        })
+        .collect()
+}
+
+/// [] as a value: removes positions when assigned
+fn is_empty_matrix(v: &Expr) -> bool {
+    matches!(v, Expr::Matrix(m) if m.iter().all(|r| r.is_empty()))
 }
 
 fn element_ok(v: &Expr) -> bool {
@@ -182,6 +202,25 @@ fn set_slice(cur: Expr, ps: &[Pick], v: Expr, name: &str, what: &str) -> R<Expr>
     };
     m.retain(|r| !r.is_empty());
     let (r, c) = (m.len(), m.first().map_or(0, |x| x.len()));
+    if let [Pick { grid: Some(g), ks, .. }] = ps {
+        if *g != (r, c) {
+            return Err(format!("{}: the mask is {}x{}, the matrix {}x{}", what, g.0, g.1, r, c));
+        }
+        let vals = if element_ok(&v) {
+            vec![v; ks.len()]
+        } else {
+            match vector_items(&v) {
+                Some(xs) if xs.len() == ks.len() => xs,
+                _ => {
+                    return Err(format!("{}: {} positions need {} values", what, ks.len(), ks.len()))
+                }
+            }
+        };
+        for (&k, x) in ks.iter().zip(vals) {
+            m[k as usize / c][k as usize % c] = x;
+        }
+        return Ok(Expr::Matrix(m));
+    }
     let (rows, cols) = match ps {
         [p] if r <= 1 => (vec![0], us(p)),
         [p] if c == 1 => (us(p), vec![0]),
@@ -232,6 +271,60 @@ fn set_slice(cur: Expr, ps: &[Pick], v: Expr, name: &str, what: &str) -> R<Expr>
         }
     }
     Ok(Expr::Matrix(m))
+}
+
+/// x(k) = []: removes entries of a vector or list, rows of a matrix
+/// (A(i, :) = [] or A(i) = []) or columns (A(:, j) = [])
+fn remove_positions(cur: Expr, ps: &[Pick], what: &str) -> R<Expr> {
+    let gone = |p: &Pick, n: usize| -> R<Vec<bool>> {
+        let mut out = vec![false; n];
+        for &k in &p.ks {
+            if k < 0 || k >= n as i128 {
+                return Err(format!("{}: there is no position {} to remove", what, k + 1));
+            }
+            out[k as usize] = true;
+        }
+        Ok(out)
+    };
+    let keep = |xs: Vec<Expr>, g: &[bool]| -> Vec<Expr> {
+        xs.into_iter().zip(g).filter(|(_, d)| !**d).map(|(x, _)| x).collect()
+    };
+    if let Some(l) = as_list(&cur) {
+        let [p] = ps else {
+            return Err(format!("{}: a list takes one position", what));
+        };
+        let g = gone(p, l.len())?;
+        return Ok(list(keep(l.clone(), &g)));
+    }
+    let Expr::Matrix(m) = cur else {
+        return Err(format!("{}: only vectors, matrices and lists lose positions", what));
+    };
+    let (r, c) = (m.len(), m.first().map_or(0, |x| x.len()));
+    let all = |p: &Pick, n: usize| p.ks.len() == n && p.ks.iter().enumerate().all(|(i, &k)| k == i as i128);
+    let rows_out = |g: &[bool]| -> Expr {
+        let m: Vec<Vec<Expr>> = keep_rows(m.clone(), g);
+        Expr::Matrix(if m.is_empty() { vec![vec![]] } else { m })
+    };
+    fn keep_rows(m: Vec<Vec<Expr>>, g: &[bool]) -> Vec<Vec<Expr>> {
+        m.into_iter().zip(g).filter(|(_, d)| !**d).map(|(x, _)| x).collect()
+    }
+    match ps {
+        [p] if p.grid.is_some() => Err(format!("{}: a mask can't remove entries from a matrix", what)),
+        [p] if r == 1 => {
+            let g = gone(p, c)?;
+            Ok(Expr::Matrix(vec![keep(m[0].clone(), &g)]))
+        }
+        [p] if c == 1 => Ok(rows_out(&gone(p, r)?)),
+        [p] => Ok(rows_out(&gone(p, r)?)),
+        [p, q] if all(q, c) => Ok(rows_out(&gone(p, r)?)),
+        [p, q] if all(p, r) => {
+            let g = gone(q, c)?;
+            let m: Vec<Vec<Expr>> = m.into_iter().map(|row| keep(row, &g)).collect();
+            Ok(Expr::Matrix(if m.iter().all(|x| x.is_empty()) { vec![vec![]] } else { m }))
+        }
+        [_, _] => Err(format!("{}: remove whole rows A(i, :) = [] or whole columns A(:, j) = []", what)),
+        _ => Err(format!("{}: use one or two positions", what)),
+    }
 }
 
 impl Session {
@@ -500,7 +593,7 @@ impl Session {
         for (k, a) in args.iter().enumerate() {
             let n = *dims.get(k).unwrap_or(&0);
             if matches!(a, Node::Ident(c) if c == ":") {
-                out.push(Pick { ks: (0..n as i128).collect(), one: false });
+                out.push(Pick { ks: (0..n as i128).collect(), one: false, grid: None });
                 continue;
             }
             self.vars
@@ -511,13 +604,20 @@ impl Session {
                     Expr::Matrix(m) if m.len() <= 1 || m.iter().all(|r| r.len() == 1) => {
                         Some(m.iter().flatten().cloned().collect())
                     }
+                    // a whole-matrix mask such as A > 4: the entries it marks, row by row
+                    Expr::Matrix(m) if args.len() == 1 => {
+                        let bits = mask_bits(&m.iter().flatten().cloned().collect::<Vec<_>>())
+                            .ok_or_else(|| format!("{}: a position is a number or a vector", what))?;
+                        let ks = (0..bits.len() as i128).filter(|&i| bits[i as usize]).collect();
+                        return Ok(Pick { ks, one: false, grid: Some((m.len(), m[0].len())) });
+                    }
                     Expr::Matrix(_) => {
                         return Err(format!("{}: a position is a number or a vector", what))
                     }
                     _ => as_list(&v).cloned(),
                 };
                 match items {
-                    None => Ok(Pick { ks: vec![shift(whole(&v, what)?)], one: true }),
+                    None => Ok(Pick { ks: vec![shift(whole(&v, what)?)], one: true, grid: None }),
                     Some(xs) if !xs.is_empty() && xs.iter().all(|x| matches!(x, Expr::Bool(_))) => {
                         if xs.len() != n {
                             return Err(format!(
@@ -530,14 +630,20 @@ impl Session {
                         let ks = (0..n as i128)
                             .filter(|&i| matches!(xs[i as usize], Expr::Bool(true)))
                             .collect();
-                        Ok(Pick { ks, one: false })
+                        Ok(Pick { ks, one: false, grid: None })
+                    }
+                    // a vector of 0s and 1s as long as the positions, such as v > 0, is a mask
+                    Some(xs) if n > 0 && xs.len() == n && mask_bits(&xs).is_some() => {
+                        let bits = mask_bits(&xs).unwrap();
+                        let ks = (0..n as i128).filter(|&i| bits[i as usize]).collect();
+                        Ok(Pick { ks, one: false, grid: None })
                     }
                     Some(xs) => {
                         let ks = xs
                             .iter()
                             .map(|x| whole(x, what).map(shift))
                             .collect::<R<Vec<_>>>()?;
-                        Ok(Pick { ks, one: false })
+                        Ok(Pick { ks, one: false, grid: None })
                     }
                 }
             });
@@ -616,6 +722,16 @@ impl Session {
                     )
                 };
                 match &ps[..] {
+                    [Pick { grid: Some(g), ks, .. }] => {
+                        if *g != (r, c) {
+                            return Err(format!(
+                                "{}: the mask is {}x{}, the matrix {}x{}",
+                                what, g.0, g.1, r, c
+                            ));
+                        }
+                        let flat: Vec<Expr> = m.iter().flatten().cloned().collect();
+                        Ok(Expr::Matrix(vec![ks.iter().map(|&k| flat[k as usize].clone()).collect()]))
+                    }
                     [p] if r == 1 => {
                         let ks = all(p, c)?;
                         if p.one {
@@ -696,6 +812,11 @@ impl Session {
         }
         if ps.iter().any(|p| p.ks.iter().any(|&k| k > 10_000_000)) {
             return Err(format!("{}: position too large", what));
+        }
+        if is_empty_matrix(&v) && !is_empty_matrix(&cur) {
+            let new = remove_positions(cur, &ps, &what)?;
+            self.set(name, new.clone());
+            return Ok(Output::Value(new));
         }
         if ps.iter().any(|p| !p.one) {
             let new = set_slice(cur, &ps, v, name, &what)?;

@@ -107,8 +107,10 @@ false
 `metric(coords, ds2)`, the built-in metrics `metric.polar`, `metric.sphere2`,
 `metric.schwarzschild` and others, `ds2`, `coords`, `christoffel`, `riemann`, `riccitensor`,
 `einsteintensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `nonzero`.
-Tensors come back as matrices or lists of matrices; `nonzero(t)` lists the non-zero
-components as rows of index names and value.
+A tensor is a value that knows its metric and index positions: `tensor(g, "ud", components)`,
+`raise`, `lower`, `contract`, `outer`, `covd`, `div`, `grad(f, g)`, `laplacian(f, g)`.
+`nonzero(t)` lists the non-zero components as rows of index names and value, so
+`nonzero(a - b)` giving `[]` shows two tensors are equal.
 
 ```galileo
 galileo> g = metric([r phi], dr^2 + r^2*dphi^2)
@@ -117,6 +119,13 @@ galileo> nonzero(christoffel(g))
 [  r, phi, phi,  -r;
  phi,   r, phi, 1/r;
  phi, phi,   r, 1/r]
+galileo> v = tensor(g, "u", [1, 1/r])
+tensor(metric([r, phi], dr^2 + r^2*dphi^2), "u", [1, 1/r])
+galileo> div(v)
+1/r
+galileo> S = metric.sphere2;
+galileo> nonzero(contract(riemann(S), 0, 2) - riccitensor(S))
+[]
 galileo> gausscurvature(metric.sphere2)
 1/r^2
 galileo> kretschmann(metric.schwarzschild)

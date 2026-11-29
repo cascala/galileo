@@ -825,7 +825,7 @@ impl Session {
             Node::Neg(a) => {
                 let x = self.eval_held(a)?;
                 // a negative number is a number: [1 -1] is data, not held
-                if float_data(&x) || matches!(x, Expr::Num(_)) {
+                if float_data(&x) || matches!(x, Expr::Num(_)) || crate::tensor::as_tensor(&x).is_some() {
                     return arith(Op::Mul, Expr::int(-1), x);
                 }
                 Ok(Expr::Held(Hop::Neg, vec![x]))
@@ -838,6 +838,9 @@ impl Session {
                     || (float_data(&y) && numeric_data(&x))
                     || matches!(x, Expr::Str(_))
                     || matches!(y, Expr::Str(_))
+                    // tensors are values, not typed expressions: their arithmetic runs
+                    || crate::tensor::as_tensor(&x).is_some()
+                    || crate::tensor::as_tensor(&y).is_some()
                 {
                     return arith(*op, x, y);
                 }
@@ -1224,6 +1227,23 @@ impl Session {
         if self.funcs.contains_key(f) {
             return self.call_user(f, args);
         }
+        // a field of a record indexes like its value: s.u(end), s.u(2:3)
+        if let Some((base, _)) = f.split_once('.') {
+            let is_record = self
+                .vars
+                .get(base)
+                .filter(|_| !self.hidden.iter().any(|h| h == base))
+                .is_some_and(|v| crate::lang::as_record(v).is_some());
+            if is_record && !args.is_empty() {
+                let v = self.eval(&Node::Ident(f.to_string()))?;
+                if matches!(v, Expr::Matrix(_) | Expr::Str(_)) || crate::lang::as_list(&v).is_some() {
+                    if args.len() > 2 {
+                        return Err(format!("{}(...) takes one or two positions", f));
+                    }
+                    return self.index_value(&v, args, false, f);
+                }
+            }
+        }
         // a variable kept as typed is worked out before it is indexed: w = A*v; w(1)
         let var = match self.vars.get(f).filter(|_| !self.hidden.iter().any(|h| h == f)).cloned() {
             Some(v) if has_held(&v) => Some(self.lower(&v)?),
@@ -1263,6 +1283,9 @@ impl Session {
                     return self.index_value(&m, args, false, f);
                 }
             }
+        }
+        if let Some(r) = self.tensor_cmd(f, args) {
+            return r;
         }
         if f == "if" {
             if args.len() != 3 {
@@ -1925,6 +1948,9 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
             crate::print::show(&a),
             crate::print::show(&b)
         )));
+    }
+    if crate::tensor::as_tensor(&a).is_some() || crate::tensor::as_tensor(&b).is_some() {
+        return crate::tensor::arith(op, &a, &b);
     }
     // matrices over a finite ring: exact arithmetic in the ring
     if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Solve | Op::Pow)
