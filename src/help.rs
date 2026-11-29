@@ -1164,6 +1164,20 @@ pub const ENTRIES: &[Entry] = &[
         "dsolve(d(y, x) == y*(1 - y/10), y, x, 0, 1)"
     ),
     e!(
+        "fit",
+        "Statistics",
+        "fit(y ~ x1 + x2, d), fit(y ~ x, d, \"logistic\") or fit(y ~ a*exp(b*x), d, {a: 1, b: 0.1})",
+        "Fits a model written as a formula: the response on the left of ~, a sum of terms on the right. d is the data, a record of columns as read(\"file.csv\") gives; without it the columns are vectors in the session. A term is a column or any expression in the columns (x^2, log(x), x1*x2); there is an intercept unless the formula ends in - 1 or + 0. Least squares gives the fitted model as an expression, exact when the data are exact; the note has the table of estimates, standard errors, t and p, with R², adjusted R² and the F test. A column of text is a factor, coded as one 0/1 column per level after the first; the answer is then the record of coefficients. \"logistic\" fits P(y = 1) = 1/(1 + e^(−η)) by maximum likelihood for a 0/1 response, with z tests, deviance and AIC. Names on the right that are neither columns nor variables are parameters: the fit is then nonlinear least squares (Levenberg-Marquardt with the exact Jacobian), from 1 for each parameter or from the start values in a record.",
+        "x = [1 2 3 4]; y = [3 5 7 9]; fit(y ~ x)"
+    ),
+    e!(
+        "anova",
+        "Statistics",
+        "anova(y ~ group, d) or anova(y ~ a + b, d)",
+        "Analysis of variance for a linear model written as in fit: one row per term, with its degrees of freedom, sum of squares, mean square, F and p, and a row for the residuals. The sums of squares are sequential (each term after the ones before it), and exact when the data are exact. The answer is a record {term, df, ss, ms, f, p}; the note has the table.",
+        "d = {g: [\"a\" \"a\" \"b\" \"b\"], y: [1 2 4 6]}; anova(y ~ g, d)"
+    ),
+    e!(
         "mean",
         "Statistics",
         "mean(x), median(x), mode(x), var(x), std(x), summary(x), quantile(x, p)",

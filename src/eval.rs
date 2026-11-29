@@ -1062,6 +1062,7 @@ impl Session {
                 let a = self.eval(a)?;
                 arith(Op::Mul, Expr::int(-1), a)?
             }
+            Node::Bin(Op::Tilde, _, _) => return Err("y ~ x is a model formula; use it inside fit(...) or anova(...)".into()),
             Node::Bin(op, a, b) => {
                 let a = self.eval(a)?;
                 // short-circuit boolean operators
@@ -2075,6 +2076,7 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
         }
     }
     Ok(match (op, a, b) {
+        (Op::Tilde, _, _) => return Err("y ~ x is a model formula; use it inside fit(...) or anova(...)".into()),
         (Op::Add, M(x), M(y)) => M(linalg::zip(&x, &y, "sum", |p, q| {
             add2(p.clone(), q.clone())
         })?),
