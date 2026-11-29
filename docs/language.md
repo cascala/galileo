@@ -1,4 +1,4 @@
-<!-- syntax stamp: b983accc0b355378 -->
+<!-- syntax stamp: 10f1f8efae5fbb7b -->
 
 # The Galileo language
 
@@ -232,6 +232,7 @@ From loosest to tightest binding:
 | Operators | Meaning |
 |---|---|
 | `a:b`, `a:step:b` | range |
+| `y ~ x1 + x2` | model formula, for `fit` and `anova` |
 | `\|\|` | or |
 | `&&` | and |
 | `==` `~=` `!=` `<` `>` `<=` `>=` | comparison; `==` between expressions is an equation |
@@ -263,6 +264,15 @@ galileo> maximize(3*x + 2*y, [x y], [x + y <= 4, x + 3*y <= 6, x >= 0, y >= 0])
 [4, 0]
 galileo> minimize(x, x, [0 <= x <= 1])
 0
+```
+
+A formula `y ~ x1 + x2` names a model: the response on the left, the terms on the right.
+It has no value of its own; `fit` and `anova` take it, with the data as a record of columns:
+
+```galileo
+galileo> d = {x: [1 2 3 4], y: [3 5 7 9]};
+galileo> fit(y ~ x, d)
+2*x+1
 ```
 
 `solve` also takes one comparison and gives the set where it holds, as intervals

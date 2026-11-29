@@ -59,6 +59,8 @@ pub enum Op {
     Gt,
     Le,
     Ge,
+    /// y ~ x1 + x2: a model formula, for fit and anova
+    Tilde,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -109,9 +111,9 @@ struct Token {
     space_before: bool,
 }
 
-const SYMS: [&str; 32] = [
+const SYMS: [&str; 33] = [
     ".'", "&&", "||", "==", "~=", "!=", "<=", ">=", ":=", ".*", "./", ".^", "<", ">", "+", "-", "*", "/",
-    "^", "\\", "'", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "!",
+    "^", "\\", "'", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "!", "~",
 ];
 
 /// Commands whose argument is taken as raw text
@@ -666,6 +668,7 @@ impl P {
             }
         }
         Some(match s {
+            "~" => (Op::Tilde, 0, false),
             "||" => (Op::Or, 1, false),
             "&&" => (Op::And, 2, false),
             "==" => (Op::Eq, 3, false),
@@ -1199,6 +1202,7 @@ fn src_prec(n: &Node) -> (String, u8) {
         Node::Neg(a) => (format!("-{}", wrap(src_prec(a), 7)), 6),
         Node::Bin(op, a, b) => {
             let (sym, p, right) = match op {
+                Op::Tilde => (" ~ ", 0, false),
                 Op::Or => ("||", 1, false),
                 Op::And => ("&&", 2, false),
                 Op::Eq => (" == ", 3, false),
