@@ -376,6 +376,18 @@ fn method(t: &Expr, x: &str) -> Option<String> {
             show(t), code(&calc::simplify(&reduced)), r
         ));
     }
+    // a power of a logarithm (times a power of x): parts, once per power
+    let logpow = |g: &Expr| matches!(g, Expr::Pow(b, n) if matches!(&**b, Expr::Func(Func::Log | Func::Atan | Func::Asin, _)) && n.num().is_some_and(|k| k.is_integer() && !k.is_negative()));
+    let has_logpow = logpow(t) || matches!(t, Expr::Mul(f) if f.iter().any(|g| logpow(g)));
+    if has_logpow {
+        return Some(format!(
+            "integration by parts with u = the power of the logarithm and dv = the rest: du lowers the power by one, so parts is used once per power until no logarithm is left. The result is {}.",
+            r
+        ));
+    }
+    if let Some(m) = crate::intsub::explain(t, x) {
+        return Some(format!("{} The result is {}.", m, r));
+    }
     None
 }
 

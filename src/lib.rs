@@ -72,6 +72,8 @@ pub mod qring;
 pub mod quat;
 pub mod radicals;
 pub mod ratfun;
+pub mod ratint;
+pub mod intsub;
 pub mod rsa_data;
 pub mod special;
 pub mod vcalc;

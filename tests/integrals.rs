@@ -1,0 +1,82 @@
+//! Antiderivatives a calculus course asks for: complete rational functions,
+//! powers of logarithms, trigonometric, hyperbolic and exponential
+//! substitutions. Each is also checked by the engine itself (its derivative
+//! must match the integrand), so these pin down the form of the answer.
+
+use galileo_rs::Output;
+use galileo_rs::eval::Session;
+use galileo_rs::print::show;
+
+fn one(code: &str) -> String {
+    let mut s = Session::tidy();
+    let mut last = String::new();
+    for r in s.run(code) {
+        last = match r {
+            Ok(Output::Value(v)) => show(&v),
+            Ok(o) => format!("{:?}", o),
+            Err(e) => format!("ERROR {}", e),
+        };
+    }
+    last.replace('\n', "")
+}
+
+#[test]
+fn rational_functions() {
+    for (code, want) in [
+        ("integrate(1/(x^2+1)^2, x)", "x/(2*(x^2+1))+atan(x)/2"),
+        ("integrate(1/((x^2+1)*(x^2+4)), x)", "atan(x)/3-atan(x/2)/6"),
+        ("integrate(1/(x^3+1), x)", "atan((2*x-1)/sqrt(3))/sqrt(3)+log(x+1)/3-log(x^2-x+1)/6"),
+        ("integrate((x^3+1)/(x^2-1)^2, x)", "log(x-1)/4+3*log(x+1)/4+1/(2*(1-x))"),
+        (
+            "integrate(1/(1+x^4), x)",
+            "sqrt(2)*(2*atan(sqrt(2)*x-1)-log(x^2-sqrt(2)*x+1)+2*atan(sqrt(2)*x+1)+log(sqrt(2)*x+x^2+1))/8",
+        ),
+    ] {
+        assert_eq!(one(code), want, "{}", code);
+    }
+    // an irreducible cubic: its real root in radicals
+    assert!(one("integrate(1/(x^3+2), x)").contains("log(2^(1/3)+x)"));
+}
+
+#[test]
+fn logarithms_by_parts() {
+    assert_eq!(one("integrate(log(x)^2, x)"), "x*(log(x)^2-2*log(x)+2)");
+    assert_eq!(one("integrate(x*log(x)^2, x)"), "x^2*(2*log(x)^2-2*log(x)+1)/4");
+    assert_eq!(one("integrate(log(x)^3/x^2, x)"), "-(log(x)^3+3*log(x)^2+6*log(x)+6)/x");
+}
+
+#[test]
+fn trigonometric_substitution() {
+    for (code, want) in [
+        ("integrate(sqrt(1-x^2), x)", "(x*sqrt(1-x^2)+asin(x))/2"),
+        ("integrate(sqrt(4-x^2), x)", "(x*sqrt(4-x^2)+4*asin(x/2))/2"),
+        ("integrate(sqrt(x^2+1), x)", "(x*sqrt(x^2+1)+asinh(x))/2"),
+        ("integrate(1/(x^2*sqrt(1-x^2)), x)", "-sqrt(1-x^2)/x"),
+        ("integrate(1/(1+x^2)^(3/2), x)", "x/sqrt(x^2+1)"),
+        ("integrate(sqrt(2*x-x^2), x)", "asin(x-1)/2+(x-1)*sqrt(2*x-x^2)/2"),
+        ("integrate(sqrt(1-x^2), x, 0, 1)", "pi/4"),
+    ] {
+        assert_eq!(one(code), want, "{}", code);
+    }
+}
+
+#[test]
+fn trigonometric_and_exponential_rational() {
+    for (code, want) in [
+        ("integrate(sec(x)^3, x)", "sin(x)/(2*cos(x)^2)+log(sin(x)+1)/4-log(1-sin(x))/4"),
+        ("integrate(tan(x)^3, x)", "1/(2*cos(x)^2)+log(cos(x))"),
+        ("integrate(1/(2+cos(x)), x)", "2*atan(tan(x/2)/sqrt(3))/sqrt(3)"),
+        ("integrate(cos(x)/(1+sin(x)^2), x)", "atan(sin(x))"),
+        ("integrate(1/(1+exp(x)), x)", "x-log(exp(x)+1)"),
+        ("integrate(1/cosh(x), x)", "2*atan(exp(x))"),
+    ] {
+        assert_eq!(one(code), want, "{}", code);
+    }
+}
+
+#[test]
+fn still_refused() {
+    // no elementary antiderivative: an honest refusal, not a wrong answer
+    assert!(one("integrate(exp(-x^2)/x, x)").starts_with("ERROR"));
+    assert!(one("integrate(atan(x)^2, x)").starts_with("ERROR"));
+}

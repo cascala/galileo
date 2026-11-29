@@ -514,6 +514,28 @@ fn rational_factors(p: &[Number]) -> Vec<Poly> {
     if out.len() <= 1 { whole } else { out }
 }
 
+/// The monic irreducible factors over the rationals of a monic polynomial,
+/// each as often as it divides
+pub(crate) fn irreducible_factors(p: &[Number]) -> Vec<Poly> {
+    let (roots, rest) = rational_roots(p);
+    let mut out = vec![];
+    for (r, m) in roots {
+        for _ in 0..m {
+            out.push(vec![r.neg(), Number::one()]);
+        }
+    }
+    if rest.len() > 1 {
+        let l = rest.last().unwrap().clone();
+        let rest: Poly = rest.iter().map(|c| c.div(&l).unwrap()).collect();
+        if rest.len() > 4 {
+            out.extend(rational_factors(&rest));
+        } else {
+            out.push(rest);
+        }
+    }
+    out
+}
+
 /// Factor a polynomial in one variable with rational coefficients into
 /// linear factors over the rationals (and what is left)
 pub fn factor_poly(e: &Expr) -> Option<Expr> {
@@ -1642,6 +1664,7 @@ fn is_poly(e: &Expr, x: &str) -> bool {
 fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     let fs = match e {
         Mul(f) => f.clone(),
+        Pow(..) => vec![e.clone()],
         _ => return None,
     };
     if fs.len() == 2 {
@@ -1652,18 +1675,26 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     // x^c (c not -1) next to a logarithm also goes by parts: log(x)/x^2
     let power = |f: &Expr| matches!(f, Pow(b, c) if is_x(b, x) && c.num().is_some_and(|k| !k.is_minus_one()));
     let (polys, others): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| is_poly(f, x) || power(f));
-    if polys.is_empty() || others.len() != 1 {
+    if others.len() != 1 {
         return None;
     }
-    let p = mul(polys);
     let g = &others[0];
-    let log_like = matches!(
-        g,
-        Func(
-            Func::Log | Func::Atan | Func::Asin | Func::Acos | Func::Asinh,
-            _
+    let inverse_fn = |f: &Expr| {
+        matches!(
+            f,
+            Func(
+                Func::Log | Func::Atan | Func::Asin | Func::Acos | Func::Asinh | Func::Acosh | Func::Atanh,
+                _
+            )
         )
-    );
+    };
+    // log(x)^n and atan(x)^n with a whole n > 0 go by parts too: d/dx lowers the power
+    let log_like = inverse_fn(g)
+        || matches!(g, Pow(b, n) if inverse_fn(b) && n.num().is_some_and(|k| k.is_integer() && !k.is_negative()));
+    if polys.is_empty() && !log_like {
+        return None;
+    }
+    let p = if polys.is_empty() { Expr::one() } else { mul(polys) };
     if !log_like && !is_poly(&p, x) {
         return None;
     }
@@ -1743,6 +1774,9 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         return Some(r);
     }
     if let Some(r) = gaussian(e, x) {
+        return Some(r);
+    }
+    if let Some(r) = crate::ratint::integrate_rational(e, x) {
         return Some(r);
     }
     if let Some(r) = rational(e, x) {
@@ -1869,10 +1903,23 @@ pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
         None => {
             // products and powers of sines and cosines: reduce to sums first
             let g = crate::extra_cmd::trig_reduce(f);
-            if g == *f {
-                return None;
+            let reduced = if g == *f { None } else { integ(&calc::expand(&g), x, 0) };
+            match reduced {
+                Some(r) => r,
+                None => {
+                    // the substitutions that make the integrand rational:
+                    // u = sin, cos or tan, and x = s sin t, s sinh t, s cosh t
+                    let inner = |g: &Expr, v: &str| {
+                        integ(g, v, 1).or_else(|| {
+                            let h = crate::extra_cmd::trig_reduce(g);
+                            if h == *g { None } else { integ(&calc::expand(&h), v, 1) }
+                        })
+                    };
+                    crate::intsub::trig_rational(f, x, &inner)
+                        .or_else(|| crate::intsub::exp_rational(f, x, &inner))
+                        .or_else(|| crate::intsub::root_quadratic_sub(f, x, &inner))?
+                }
             }
-            integ(&calc::expand(&g), x, 0)?
         }
     };
     if !verify(f, &r, x) {
