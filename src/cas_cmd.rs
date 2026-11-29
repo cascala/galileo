@@ -1146,7 +1146,16 @@ impl Session {
         }
         let (va, vb) = (self.eval(a)?, self.eval(b)?);
         match f {
-            "binomial" => Ok(cas::binomial(integer(&va, f)?, integer(&vb, f)?)),
+            "binomial" if exact_int(&va).is_some() && exact_int(&vb).is_some() => {
+                Ok(cas::binomial(integer(&va, f)?, integer(&vb, f)?))
+            }
+            "binomial" => {
+                let num_ok = |v: &Expr| v.num().is_none_or(|n| n.is_integer());
+                if !num_ok(&va) || !num_ok(&vb) || matches!(va, Expr::Matrix(_)) || matches!(vb, Expr::Matrix(_)) {
+                    return Err(format!("binomial needs whole numbers or symbols, got {} and {}", show(&va), show(&vb)));
+                }
+                Ok(crate::special::apply("binomial", vec![va, vb]))
+            }
             "gcd" | "lcm" => {
                 if f == "gcd" && !(va.num().is_some_and(|n| n.is_integer()) && vb.num().is_some_and(|n| n.is_integer())) {
                     return self.poly_gcd(&va, &vb, None);

@@ -198,7 +198,7 @@ fn gcd(a: i128, b: i128) -> i128 {
 }
 
 /// Rational roots with multiplicities, and the cofactor left over
-fn rational_roots(p: &[Number]) -> (Vec<(Number, usize)>, Poly) {
+pub(crate) fn rational_roots(p: &[Number]) -> (Vec<(Number, usize)>, Poly) {
     let mut p = ptrim(p.to_vec());
     let mut roots: Vec<(Number, usize)> = vec![];
     // x = 0

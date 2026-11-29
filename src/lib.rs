@@ -75,6 +75,8 @@ pub mod radicals;
 pub mod ratfun;
 pub mod ratint;
 pub mod intsub;
+pub mod summation;
+pub mod recur;
 pub mod rsa_data;
 pub mod special;
 pub mod vcalc;

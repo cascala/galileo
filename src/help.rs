@@ -250,7 +250,7 @@ pub const ENTRIES: &[Entry] = &[
         "factorial",
         "Functions",
         "factorial(n), binomial(n, k)",
-        "n! and the binomial coefficient n choose k, exact. For a symbol, factorial(n) stays as it is, and simplify cancels ratios: factorial(n + 2)/factorial(n) becomes n^2 + 3*n + 2, the same for gamma.",
+        "n! and the binomial coefficient n choose k, exact. For a symbol, factorial(n) stays as it is, and simplify cancels ratios: factorial(n + 2)/factorial(n) becomes n^2 + 3*n + 2, the same for gamma. binomial(n, k) with a whole k and a symbol n is the polynomial n (n - 1) ... (n - k + 1)/k!, so binomial(n, 2) is n*(n - 1)/2; with a symbolic k it stays binomial(n, k) and works out once n and k are numbers.",
         "simplify(factorial(n + 2)/factorial(n))"
     ),
     e!(
@@ -303,6 +303,13 @@ pub const ENTRIES: &[Entry] = &[
         "integrate(x*exp(x), x)"
     ),
     e!(
+        "rsolve",
+        "Calculus",
+        "rsolve(eq, a, n), rsolve(eq, a, n, [a(0), a(1), ...]) or rsolve(eq, a, n, n0, [a(n0), a(n0+1), ...])",
+        "Solves a recurrence for a(n), written with a(n), a(n+1), a(n-1), ...: linear with constant coefficients of any order (the roots of the characteristic polynomial; a repeated root r gives n^j r^n, a complex pair gives powers times cos and sin), with a right-hand side made of polynomials times powers such as 2^n (undetermined coefficients), and first-order a(n+1) = r(n) a(n) with a rational r(n), written with factorials. Without start values the answer has constants C1, C2, ...; the answer is checked against the recurrence.",
+        "rsolve(a(n+2) == a(n+1) + a(n), a, n, [0, 1])"
+    ),
+    e!(
         "converges",
         "Calculus",
         "converges(a, n)",
@@ -348,7 +355,7 @@ pub const ENTRIES: &[Entry] = &[
         "sum",
         "Calculus",
         "sum(f, k, a, b), prod(f, k, a, b), sum(A)",
-        "Sum or product of f for k = a, a+1, ..., b; sum(A) adds the entries of a matrix. With a symbolic or infinite upper limit, sum finds closed forms for polynomials (sum(k^2, k, 1, n)), geometric series and 1/k^2, 1/k^4, 1/k^6.",
+        "Sum or product of f for k = a, a+1, ..., b; sum(A) adds the entries of a matrix. With a symbolic or infinite upper limit, sum finds closed forms for polynomials (sum(k^2, k, 1, n)), geometric series, 1/k^2, 1/k^4, 1/k^6 and e^x as a series, and, by Gosper's algorithm, every sum of a hypergeometric term (products and quotients of polynomials, powers c^k, factorials and binomials) that has a closed form of that kind: sum(1/(k*(k+1)), k, 1, n) = n/(n + 1), sum(k*2^k, k, 0, n), sum(k*factorial(k), k, 1, n). When Gosper finds none, there is none of that kind (1 + 1/2 + ... + 1/n is the classic case), and the error says so. The binomial theorem gives the sums over k from 0 to n of binomial(n, k) times a polynomial in k and a power z^k, and of binomial(n, k)^2.",
         "sum(1/k^2, k, 1, 10)"
     ),
     e!(

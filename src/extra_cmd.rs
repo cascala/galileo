@@ -937,7 +937,20 @@ pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Exp
             }
         }
     }
-    Err("sum: no closed form found for this sum (polynomials, geometric series, k^p x^k and x^k/k^p, and 1/k^2, 1/k^4, 1/k^6 are known)".into())
+    if !b_inf {
+        if let Some(r) = crate::summation::binomial_theorem(f, k, a, b) {
+            return Ok(r);
+        }
+    }
+    if b_inf {
+        if let Some(r) = crate::summation::exp_series(f, k, a) {
+            return Ok(r);
+        }
+    }
+    if let Some(r) = crate::summation::gosper_sum(f, k, a, b, b_inf)? {
+        return Ok(r);
+    }
+    Err("sum: no closed form found: by Gosper's algorithm this sum has none built from powers, factorials, binomials and rational functions of the bounds (as with the harmonic numbers 1 + 1/2 + ... + 1/n); for a number, give numeric bounds".into())
 }
 
 /// sum over k >= a0 of c k^p r^k (p a whole number, r and c free of k)

@@ -23,6 +23,7 @@ fn int(n: i128) -> Expr {
 /// (name, number of arguments)
 pub const NAMES: &[(&str, usize)] = &[
     ("factorial", 1),
+    ("binomial", 2),
     ("gamma", 1),
     ("digamma", 1),
     ("polygamma", 2),
@@ -209,6 +210,20 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
         "gamma" => gamma_exact(&args[0]).unwrap_or_else(|| app(f, args)),
         "factorial" => match int_of(&args[0]) {
             Some(n) if (0..=100_000).contains(&n) => crate::cas::factorial(n).unwrap(),
+            _ => app(f, args),
+        },
+        // binomial(n, 2) = n (n - 1)/2 for a symbol n; binomial(n, k) stays
+        "binomial" => match (int_of(&args[0]), int_of(&args[1])) {
+            (Some(n), Some(k)) => crate::cas::binomial(n, k),
+            (_, Some(k)) if k < 0 => Expr::zero(),
+            (_, Some(k)) if k <= 64 => {
+                let mut f = vec![];
+                for j in 0..k {
+                    f.push(sub(args[0].clone(), int(j)));
+                }
+                f.push(Expr::Num(Number::from_bigint(crate::cas::range_product(0, k)).recip().unwrap()));
+                mul(f)
+            }
             _ => app(f, args),
         },
         "polygamma" if args[0].is_zero() => apply("digamma", vec![args[1].clone()]),
@@ -981,6 +996,16 @@ pub fn at_infinity(f: &str, nargs: usize, sign: i32) -> Option<Option<Expr>> {
 pub fn value(f: &str, a: &[f64]) -> f64 {
     match f {
         "factorial" => gamma(a[0] + 1.0),
+        "binomial" => {
+            let (n, k) = (a[0], a[1]);
+            if k.fract() == 0.0 && k < 0.0 {
+                0.0
+            } else if n.fract() == 0.0 && k.fract() == 0.0 && n >= 0.0 && k > n {
+                0.0
+            } else {
+                gamma(n + 1.0) / (gamma(k + 1.0) * gamma(n - k + 1.0))
+            }
+        }
         "gamma" => gamma(a[0]),
         "digamma" => digamma(a[0]),
         "polygamma" => {

@@ -18,8 +18,39 @@ impl Session {
         Some(match f {
             "converges" => self.converges_cmd(args),
             "riemannsum" | "riemannplot" => self.riemann_cmd(f, args),
+            "rsolve" => self.rsolve_cmd(args),
             _ => return None,
         })
+    }
+
+    fn rsolve_cmd(&mut self, args: &[Node]) -> R<crate::expr::Expr> {
+        let usage = "usage: rsolve(eq, a, n), rsolve(eq, a, n, [a(0), a(1), ...]) or rsolve(eq, a, n, n0, [a(n0), a(n0+1), ...]), with eq such as a(n+2) == a(n+1) + a(n)";
+        if args.len() < 3 || args.len() > 5 {
+            return Err(usage.into());
+        }
+        let a = name(&args[1], "rsolve(eq, a, n): a")?;
+        let n = name(&args[2], "rsolve(eq, a, n): n")?;
+        let eq = self.eval_hidden(&args[0], &[a.clone(), n.clone()])?;
+        let eq = crate::eval::equation_lhs(&eq);
+        let list = |v: crate::expr::Expr| -> R<Vec<crate::expr::Expr>> {
+            match v {
+                crate::expr::Expr::Matrix(m) if m.len() == 1 => Ok(m[0].clone()),
+                crate::expr::Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => Ok(m.into_iter().map(|r| r[0].clone()).collect()),
+                other => Ok(vec![other]),
+            }
+        };
+        let starts = match args.len() {
+            3 => None,
+            4 => Some((0, list(self.eval(&args[3])?)?)),
+            _ => {
+                let n0 = self.eval(&args[3])?.num().and_then(|v| v.as_int()).ok_or("rsolve: n0 must be a whole number")?;
+                Some((n0, list(self.eval(&args[4])?)?))
+            }
+        };
+        let y = crate::recur::rsolve(&eq, &a, &n, starts.clone())?;
+        let what = if starts.is_some() { "the start values fix the constants" } else { "C1, C2, ... are constants, fixed by start values" };
+        self.note(format!("The solution {a}({n}) of the recurrence: the roots of its characteristic polynomial give the terms (n^j r^n for a root r, r^n cos and sin for a complex pair), a particular solution covers the right-hand side, and {what}. It was checked by putting it back into the recurrence."));
+        Ok(y)
     }
 
     fn converges_cmd(&mut self, args: &[Node]) -> R<crate::expr::Expr> {
