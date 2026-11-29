@@ -41,11 +41,11 @@ pub fn bundle(e: &Expr) -> Option<Bundle> {
                 ("text/latex", m.latex()),
                 ("text/markdown", m.latex()),
             ],
-            Obj::Components(c) => vec![
-                ("text/plain", c.text()),
-                ("text/latex", c.latex()),
-                ("text/markdown", c.markdown()),
-            ],
+            // the listing of the components is its explanation (a note); it shows its value
+            Obj::Components(c) => {
+                let v = c.value();
+                return bundle(&v).or_else(|| Some(vec![("text/plain", show_value(&v))]));
+            }
             Obj::Equations(q) => vec![
                 ("text/plain", q.text()),
                 ("text/latex", q.latex()),

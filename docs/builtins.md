@@ -1730,7 +1730,7 @@ Example: `inverse(metric.generate(polar))`
 
 `christoffel(g), christoffelfirst(g)`
 
-Christoffel symbols of the second kind Gamma^a_bc (christoffelsecond is the same), or of the first kind Gamma_abc. Pick one with christoffel(g)[a, b, c].
+Christoffel symbols of the second kind Gamma^a_bc (christoffelsecond is the same), or of the first kind Gamma_abc. The result is a list of matrices: item a is the matrix of Gamma^a_bc in b and c. christoffel(g)[a, b, c] picks one component (counting from 0), and the explanation lists the non-zero ones by name.
 
 Example: `christoffel(metric.generate(two-sphere))`
 
@@ -1740,7 +1740,7 @@ Also found as `christoffelfirst`, `christoffelsecond`.
 
 `riemannsecond(g), riemannfirst(g)`
 
-Riemann curvature tensor R^a_bcd (second) or R_abcd (first).
+Riemann curvature tensor R^a_bcd (second) or R_abcd (first): a list of lists of matrices, item a, b being the matrix of R^a_bcd in c and d. riemann(g)[a, b, c, d] picks one component, and the explanation lists the non-zero ones.
 
 Example: `riemannsecond(metric.generate(two-sphere))`
 
@@ -1750,7 +1750,7 @@ Also found as `riemannfirst`, `riemann`.
 
 `riccitensor(g), ricciscalar(g)`
 
-Ricci tensor R_ab and Ricci scalar R.
+Ricci tensor R_ab, as a matrix (riccitensor(g)[a, b] picks one component; the explanation lists the non-zero ones), and Ricci scalar R.
 
 Example: `ricciscalar(metric.generate(two-sphere))`
 
@@ -1760,7 +1760,7 @@ Also found as `ricciscalar`.
 
 `einsteintensor(g), einsteinscalar(g)`
 
-Einstein tensor G_ab = R_ab - R g_ab / 2, and its trace.
+Einstein tensor G_ab = R_ab - R g_ab / 2, as a matrix, and its trace.
 
 Example: `einsteintensor(metric.generate(schwarzschild))`
 

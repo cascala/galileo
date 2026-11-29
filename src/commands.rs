@@ -210,7 +210,13 @@ impl Session {
                     return Err(format!("{} takes a metric", f));
                 }
                 let m = self.metric_arg(&args[0], f)?;
-                geometry::named(f, &m).map_err(|e| format!("{}: {}", f, e))
+                let v = geometry::named(f, &m).map_err(|e| format!("{}: {}", f, e))?;
+                if let Expr::Obj(o) = &v {
+                    if let Obj::Components(c) = o.as_ref() {
+                        self.note2(c.listing(), c.markdown());
+                    }
+                }
+                Ok(v)
             }
             _ if function_name(f) && !self.vars.contains_key(f) => {
                 let mut vals = vec![];

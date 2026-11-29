@@ -816,7 +816,49 @@ impl Components {
         s
     }
 
+    /// The components as a Galileo value: a matrix for two indices, a list of
+    /// matrices for three (item a holds the components [a, b, c]), a list of lists of
+    /// matrices for four. Printed, it reads back as the same numbers.
+    pub fn value(&self) -> Expr {
+        let n = self.coords.len();
+        fn build(c: &Components, prefix: &mut Vec<usize>, n: usize) -> Expr {
+            if c.rank() - prefix.len() == 2 {
+                let rows = (0..n)
+                    .map(|i| {
+                        (0..n)
+                            .map(|j| {
+                                let mut ix = prefix.clone();
+                                ix.extend([i, j]);
+                                c.values[ix.iter().fold(0, |acc, k| acc * n + k)].clone()
+                            })
+                            .collect()
+                    })
+                    .collect();
+                return Expr::Matrix(rows);
+            }
+            let items = (0..n)
+                .map(|a| {
+                    prefix.push(a);
+                    let v = build(c, prefix, n);
+                    prefix.pop();
+                    v
+                })
+                .collect();
+            Expr::Obj(Rc::new(crate::expr::Obj::List(items)))
+        }
+        if self.rank() < 2 {
+            return Expr::Matrix(vec![self.values.clone()]);
+        }
+        build(self, &mut vec![], n)
+    }
+
+    /// The result as Galileo prints it: the value of the components
     pub fn text(&self) -> String {
+        crate::print::show_value(&self.value())
+    }
+
+    /// The non-zero components one per line, with the tensor's name (an explanation)
+    pub fn listing(&self) -> String {
         let head = format!(
             "{} ({}, coordinates {})",
             self.title,
@@ -865,6 +907,7 @@ impl Components {
         format!("$$\\begin{{aligned}}\n{}\n\\end{{aligned}}$$", body)
     }
 
+    /// The listing in Markdown, with the components typeset
     pub fn markdown(&self) -> String {
         let names: Vec<String> = self
             .coords

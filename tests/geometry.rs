@@ -28,7 +28,7 @@ fn schwarzschild() {
         "S = metric.generate(schwarzschild);\nchristoffel(S)[1,0,0]\nriccitensor(S)\nkretschmann(S)",
     );
     assert!(out.contains("r_s*(r-r_s)/(2*r^3)"), "{}", out);
-    assert!(out.contains("all components are zero"), "{}", out);
+    assert!(out.contains("[0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0]"), "{}", out);
     assert!(out.contains("12*r_s^2/r^6"), "{}", out);
 }
 
@@ -55,7 +55,22 @@ fn kerr_is_vacuum() {
         "-2*M*a*r*sin(theta)^2/S 0 0 (r^2+a^2+2*M*a^2*r*sin(theta)^2/S)*sin(theta)^2]);\n",
         "riccitensor(K)"
     ));
-    assert!(out.contains("all components are zero"), "{}", out);
+    assert!(out.ends_with("[0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0]"), "{}", out);
+}
+
+/// Tensors print as Galileo values (a matrix, or a list of matrices) that read back as
+/// the same components; the listing of the non-zero components is a note
+#[test]
+fn tensors_are_values() {
+    let g = "g = metric([r phi], [1 0; 0 r^2]);\n";
+    assert_eq!(run(&format!("{}christoffel(g)", g)), "{[0,  0;\n  0, -r],\n [  0, 1/r;\n  1/r,   0]}");
+    assert_eq!(run(&format!("{}C = christoffel(g);\nC[1,0,1]", g)), "1/r");
+    assert_eq!(run(&format!("{}C = {{[0,  0; 0, -r], [  0, 1/r; 1/r,   0]}};\nC[1][0,1]", g)), "1/r");
+    assert_eq!(
+        run("riccitensor(metric.generate(two-sphere))"),
+        "[1,            0;\n 0, sin(theta)^2]"
+    );
+    assert_eq!(run("R = riemann(metric.generate(two-sphere));\nR[1,0,0,1]"), "-1");
 }
 
 #[test]
