@@ -28,7 +28,7 @@ fn schwarzschild() {
         "S = metric.schwarzschild;\nchristoffel(S)[1,0,0]\nriccitensor(S)\nkretschmann(S)",
     );
     assert!(out.contains("r_s*(r-r_s)/(2*r^3)"), "{}", out);
-    assert!(out.contains("[0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0]"), "{}", out);
+    assert!(out.contains("tensor(metric.schwarzschild, \"dd\", [0, 0, 0, 0;"), "{}", out);
     assert!(out.contains("12*r_s^2/r^6"), "{}", out);
 }
 
@@ -53,9 +53,9 @@ fn kerr_is_vacuum() {
         "S = r^2 + a^2*cos(theta)^2;\nD = r^2 - 2*M*r + a^2;\n",
         "K = metric([t r theta phi], [-(1-2*M*r/S) 0 0 -2*M*a*r*sin(theta)^2/S; 0 S/D 0 0; 0 0 S 0; ",
         "-2*M*a*r*sin(theta)^2/S 0 0 (r^2+a^2+2*M*a^2*r*sin(theta)^2/S)*sin(theta)^2]);\n",
-        "riccitensor(K)"
+        "nonzero(riccitensor(K))"
     ));
-    assert!(out.ends_with("[0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0;\n 0, 0, 0, 0]"), "{}", out);
+    assert_eq!(out, "[]");
 }
 
 /// Tensors print as Galileo values (a matrix, or a list of matrices) that read back as
@@ -68,7 +68,7 @@ fn tensors_are_values() {
     assert_eq!(run(&format!("{}C = {{[0,  0; 0, -r], [  0, 1/r; 1/r,   0]}};\nC[1][0,1]", g)), "1/r");
     assert_eq!(
         run("riccitensor(metric.sphere2)"),
-        "[1,            0;\n 0, sin(theta)^2]"
+        "tensor(metric.sphere2, \"dd\", [1,            0;\n                              0, sin(theta)^2])"
     );
     assert_eq!(run("R = riemann(metric.sphere2);\nR[1,0,0,1]"), "-1");
 }
@@ -105,6 +105,60 @@ fn geodesics_and_nonzero() {
     );
     assert_eq!(run("nonzero(riemann(metric.polar))"), "[]");
     assert_eq!(run("nonzero(metric.polar)"), "[  r,   r,   1;\n phi, phi, r^2]");
+}
+
+/// Tensors carry their metric and index positions; the classic identities hold
+#[test]
+fn tensor_algebra() {
+    let p = "g = metric.polar;\nv = tensor(g, \"u\", [1, 1/r]);\n";
+    assert_eq!(run(&format!("{}v", p)), "tensor(metric.polar, \"u\", [1, 1/r])");
+    assert_eq!(run(&format!("{}lower(v, 0)", p)), "tensor(metric.polar, \"d\", [1, r])");
+    assert_eq!(run(&format!("{}contract(outer(v, lower(v, 0)), 0, 1)", p)), "2");
+    assert_eq!(run(&format!("{}2*v - v", p)), "tensor(metric.polar, \"u\", [1, 1/r])");
+    assert_eq!(run(&format!("{}nonzero(raise(lower(v, 0), 0) - v)", p)), "[]");
+    // what it prints reads back as the same tensor
+    assert_eq!(
+        run("T = tensor(metric.polar, \"udd\", {[0, 0; 0, -r], [0, 1/r; 1/r, 0]});\nT[1,0,1]"),
+        "1/r"
+    );
+    assert_eq!(run("r = 3;\ntensor(metric.polar, \"u\", [r, 0])"), "tensor(metric.polar, \"u\", [r, 0])");
+    // the Ricci tensor is a contraction of the Riemann tensor, the Einstein tensor a combination
+    let s = "S = metric.sphere2;\n";
+    assert_eq!(run(&format!("{}nonzero(contract(riemann(S), 0, 2) - riccitensor(S))", s)), "[]");
+    assert_eq!(
+        run(&format!("{}nonzero(riccitensor(S) - ricciscalar(S)/2*tensor(S) - einsteintensor(S))", s)),
+        "[]"
+    );
+    assert_eq!(run(&format!("{}contract(raise(riccitensor(S), 0), 0, 1)", s)), "2/r^2");
+    let f = "F = tensor(metric.polar, \"dd\", [0 r; -r 0]);\n";
+    assert_eq!(run(&format!("{}nonzero(sym(F, 0, 1))", f)), "[]");
+    assert_eq!(run(&format!("{}nonzero(antisym(F, 0, 1) - F)", f)), "[]");
+    // errors that say what to do
+    assert!(run(&format!("{}v*v", p)).contains("outer"));
+    assert!(run(&format!("{}contract(F, 0, 1)", f)).contains("raise"));
+    assert!(run("covd(christoffel(metric.polar))").contains("not a tensor"));
+    // the other meanings of the shared names are untouched
+    assert_eq!(run("order(sym(4))"), "24");
+    assert_eq!(run("div([x*y, y], [x y])"), "y+1");
+}
+
+#[test]
+fn covariant_derivative() {
+    let p = "g = metric.polar;\nv = tensor(g, \"u\", [1, 1/r]);\n";
+    assert_eq!(
+        run(&format!("{}covd(v)", p)),
+        "tensor(metric.polar, \"ud\", [0,  -1;\n                            0, 1/r])"
+    );
+    assert_eq!(run(&format!("{}div(v)", p)), "1/r");
+    // the metric is covariantly constant, and the Einstein tensor has no divergence (Bianchi)
+    assert_eq!(run("nonzero(covd(tensor(metric.schwarzschild)))"), "[]");
+    assert_eq!(run("K = metric([t x], -dt^2 + a(t)^2*dx^2);\nnonzero(div(raise(einsteintensor(K), 0)))"), "[]");
+    assert_eq!(run("S = metric.sphere3;\nnonzero(div(raise(einsteintensor(S), 0)))"), "[]");
+    assert_eq!(run("laplacian(f(r), metric.spherical)"), "2*d(f, r)/r+d(f, r, 2)");
+    assert_eq!(run("laplacian(x^2 + y^2 + z^2, metric.euclidean)"), "6");
+    assert_eq!(run("grad(x^2 + y^2, metric.euclidean)"), "tensor(metric.euclidean, \"u\", [2*x, 2*y, 0])");
+    // expansion of comoving observers in an expanding universe
+    assert_eq!(run("K = metric([t x], -dt^2 + a(t)^2*dx^2);\ndiv(tensor(K, \"u\", [1 0]))"), "d(a, t)/a(t)");
 }
 
 #[test]

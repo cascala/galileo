@@ -800,7 +800,7 @@ pub enum Symmetry {
 }
 
 impl Symmetry {
-    fn keep(self, ix: &[usize]) -> bool {
+    pub(crate) fn keep(self, ix: &[usize]) -> bool {
         let k = ix.len();
         match self {
             Symmetry::None => true,
@@ -828,6 +828,10 @@ pub struct Components {
     pub coords: Vec<String>,
     pub values: Vec<Expr>,
     pub symmetry: Symmetry,
+    /// the metric it belongs to: raises and lowers its indices, and differentiates it
+    pub metric: Metric,
+    /// false for Christoffel symbols, which are components but not a tensor
+    pub tensorial: bool,
 }
 
 impl Components {
@@ -835,7 +839,7 @@ impl Components {
         self.upper.len()
     }
 
-    fn location(&self, mut address: usize) -> Vec<usize> {
+    pub(crate) fn location(&self, mut address: usize) -> Vec<usize> {
         let n = self.coords.len();
         let mut ix = vec![0; self.rank()];
         for k in (0..self.rank()).rev() {
@@ -916,9 +920,22 @@ impl Components {
         build(self, &mut vec![], n)
     }
 
-    /// The result as Galileo prints it: the value of the components
+    /// "udd": one letter per index, u for an upper one and d for a lower one
+    pub fn letters(&self) -> String {
+        self.upper.iter().map(|&u| if u { 'u' } else { 'd' }).collect()
+    }
+
+    /// As Galileo prints it. A tensor prints as the call that builds it,
+    /// tensor(metric.polar, "dd", [1, 0; 0, r^2]), which reads back as the same tensor;
+    /// Christoffel symbols, which are not a tensor, print their components
     pub fn text(&self) -> String {
-        crate::print::show_value(&self.value())
+        let v = crate::print::show_value(&self.value());
+        if !self.tensorial {
+            return v;
+        }
+        let head = format!("tensor({}, \"{}\", ", self.metric.text(), self.letters());
+        let pad = " ".repeat(head.chars().count());
+        format!("{}{})", head, v.replace('\n', &format!("\n{}", pad)))
     }
 
     /// The non-zero components one per line, with the tensor's name (an explanation)
@@ -1002,6 +1019,8 @@ pub fn named(kind: &str, m: &Metric) -> Result<Expr, String> {
                 coords: m.coords.clone(),
                 values,
                 symmetry: s,
+                metric: m.clone(),
+                tensorial: !title.starts_with("Christoffel"),
             })))
         };
     let (u, l) = (true, false);
