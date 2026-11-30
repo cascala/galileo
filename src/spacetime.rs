@@ -756,105 +756,146 @@ pub fn invariants(m: &Metric) -> R<Expr> {
     Ok(crate::lang::record(out))
 }
 
-/// The Petrov type of a four-dimensional spacetime, from the electric and magnetic
-/// parts of its Weyl tensor in an orthonormal frame: Q = E + i B is a traceless
-/// symmetric 3x3 matrix, and its eigenvalue pattern is the type.
+/// a + j b, where j = i sqrt(|det g|) is never written out: j^2 = det g for a spacetime,
+/// so sums and products stay free of roots and of i
+type Pair = (Expr, Expr);
+
+/// The Petrov type of a four-dimensional spacetime. The Weyl tensor and its dual,
+/// contracted twice with a vector t that is not null, give a linear map
+/// Q^a_b = (C^a_cbd + i *C^a_cbd) t^c t^d / (t.t) whose eigenvalue pattern is the type.
+/// With one index up no frame is needed, and the only root, sqrt(|det g|) in the dual,
+/// is carried as a symbol with a known square.
 pub fn petrov(m: &Metric) -> R<(String, String)> {
     if m.dim() != 4 {
         return Err("petrov: the classification is for four dimensions".into());
     }
-    let (e, eta) = tetrad(m)?;
-    let minus: Vec<usize> = (0..4).filter(|a| eta[*a] < 0).collect();
-    let plus: Vec<usize> = (0..4).filter(|a| eta[*a] > 0).collect();
-    let (time, space) = match (minus.len(), plus.len()) {
-        (1, 3) => (minus[0], plus),
-        (3, 1) => (plus[0], minus),
-        _ => return Err("petrov: the metric needs one time direction and three of space".into()),
-    };
-    let big = linalg::inverse(&e).map_err(|x| x.to_string())?;
-    let big: Mat = big.iter().map(|r| r.iter().map(tidy).collect()).collect();
-    let cv = curvature(m)?;
-    // the Weyl tensor in the frame, one index at a time
-    let mut w = cv.weyl()?;
-    let weight: usize = w.iter().map(|x| x.size()).sum::<usize>() + big.iter().flatten().map(|x| x.size()).sum::<usize>();
-    if weight > 4000 {
-        return Err("petrov: the curvature of this metric is too large to classify in reasonable time; invariants(g) still gives its curvature scalars".into());
+    let n = 4;
+    let g = m.lower()?;
+    let gu = m.raised()?;
+    let det = tidy(&linalg::det(&g).map_err(|e| e.to_string())?);
+    if sign(&det, &m.coords) > 0 {
+        return Err("petrov: the metric needs one time direction and three of space".into());
     }
-    for k in 0..4 {
-        let prev = w.clone();
-        for ix in tuples(4, 4) {
-            let mut ts = vec![];
-            for mu in 0..4 {
-                if big[mu][ix[k]].is_zero() {
-                    continue;
+    let Some(c0) = (0..n).find(|c| !zero(&g[*c][*c])) else {
+        return Err("petrov: every coordinate direction is null; change one coordinate with recoord".into());
+    };
+    let cv = curvature(m)?;
+    let w = cv.weyl()?;
+    let at = |a: usize, b: usize, c: usize, d: usize| &w[address(&[a, b, c, d], n)];
+    let norm = g[c0][c0].clone();
+    // C^{mn}_{b c0}: the first pair of indices up
+    let mut up2 = vec![Expr::zero(); n * n * n];
+    for mm in 0..n {
+        for nn in 0..n {
+            for b in 0..n {
+                let mut ts = vec![];
+                for f in 0..n {
+                    for h in 0..n {
+                        let v = at(f, h, b, c0);
+                        if !v.is_zero() && !gu[mm][f].is_zero() && !gu[nn][h].is_zero() {
+                            ts.push(mul(vec![gu[mm][f].clone(), gu[nn][h].clone(), v.clone()]));
+                        }
+                    }
                 }
-                let mut from = ix.clone();
-                from[k] = mu;
-                let v = &prev[address(&from, 4)];
-                if !v.is_zero() {
-                    ts.push(mul2(big[mu][ix[k]].clone(), v.clone()));
-                }
+                up2[address(&[mm, nn, b], n)] = tidy(&add(ts));
             }
-            w[address(&ix, 4)] = tidy(&add(ts));
         }
     }
-    let i = from_gauss(crate::num::Number::zero(), crate::num::Number::one());
-    let mut q = linalg::filled(3, 3, Expr::zero());
-    for a in 0..3 {
-        for b in 0..3 {
-            let electric = w[address(&[space[a], time, space[b], time], 4)].clone();
-            let mut ts = vec![];
-            for k in 0..3 {
-                for l in 0..3 {
-                    let s = parity(&[a, k, l]);
-                    if s != 0 {
-                        ts.push(mul(vec![rat(s, 2), w[address(&[space[k], space[l], space[b], time], 4)].clone()]));
+    let mut q: Vec<Vec<Pair>> = vec![vec![(Expr::zero(), Expr::zero()); n]; n];
+    for a in 0..n {
+        for b in 0..n {
+            let mut electric = vec![];
+            let mut magnetic = vec![];
+            for e in 0..n {
+                if gu[a][e].is_zero() {
+                    continue;
+                }
+                electric.push(mul2(gu[a][e].clone(), at(e, c0, b, c0).clone()));
+                for mm in 0..n {
+                    for nn in 0..n {
+                        let s = parity(&[e, c0, mm, nn]);
+                        let v = &up2[address(&[mm, nn, b], n)];
+                        if s != 0 && !v.is_zero() {
+                            magnetic.push(mul(vec![rat(s, 2), gu[a][e].clone(), v.clone()]));
+                        }
                     }
                 }
             }
-            q[a][b] = tidy(&add2(electric, mul2(i.clone(), add(ts))));
+            q[a][b] = (tidy(&div(add(electric), norm.clone())), tidy(&div(add(magnetic), norm.clone())));
         }
     }
-    let times = |x: &Mat, y: &Mat| -> Mat {
-        (0..3)
+    let times = |x: &Pair, y: &Pair| -> Pair {
+        (
+            add2(mul2(x.0.clone(), y.0.clone()), mul(vec![det.clone(), x.1.clone(), y.1.clone()])),
+            add2(mul2(x.0.clone(), y.1.clone()), mul2(x.1.clone(), y.0.clone())),
+        )
+    };
+    let plus = |x: &Pair, y: &Pair| -> Pair { (add2(x.0.clone(), y.0.clone()), add2(x.1.clone(), y.1.clone())) };
+    let settle = |x: Pair| -> Pair { (tidy(&x.0), tidy(&x.1)) };
+    let nil = |x: &Pair| zero(&x.0) && zero(&x.1);
+    let product = |x: &Vec<Vec<Pair>>, y: &Vec<Vec<Pair>>| -> Vec<Vec<Pair>> {
+        (0..n)
             .map(|a| {
-                (0..3)
-                    .map(|b| tidy(&add((0..3).map(|c| mul2(x[a][c].clone(), y[c][b].clone())).collect())))
+                (0..n)
+                    .map(|b| {
+                        let mut acc = (Expr::zero(), Expr::zero());
+                        for c in 0..n {
+                            if nil(&x[a][c]) || nil(&y[c][b]) {
+                                continue;
+                            }
+                            acc = plus(&acc, &times(&x[a][c], &y[c][b]));
+                        }
+                        settle(acc)
+                    })
                     .collect()
             })
             .collect()
     };
-    let trace = |x: &Mat| tidy(&add((0..3).map(|a| x[a][a].clone()).collect()));
-    let none = |x: &Mat| x.iter().flatten().all(zero);
+    let trace = |x: &Vec<Vec<Pair>>| settle((0..n).fold((Expr::zero(), Expr::zero()), |acc, a| plus(&acc, &x[a][a])));
+    let none = |x: &Vec<Vec<Pair>>| x.iter().flatten().all(nil);
     if none(&q) {
         return Ok(("O".into(), "the Weyl tensor is zero: the spacetime is conformally flat".into()));
     }
-    let q2 = times(&q, &q);
-    let q3 = times(&q2, &q);
+    let q2 = product(&q, &q);
+    let q3 = product(&q2, &q);
     let (a, b) = (trace(&q2), trace(&q3));
-    if zero(&a) && zero(&b) {
+    if nil(&a) && nil(&b) {
         return Ok(if none(&q2) {
-            ("N".into(), "Q = E + i B is not zero but Q^2 is: four principal null directions coincide (pure radiation)".into())
+            ("N".into(), "Q is not zero but Q^2 is: four principal null directions coincide (pure radiation)".into())
         } else {
-            ("III".into(), "every eigenvalue of Q = E + i B is zero and Q^2 is not: three principal null directions coincide".into())
+            ("III".into(), "every eigenvalue of Q is zero and Q^2 is not: three principal null directions coincide".into())
         });
     }
-    let special = sub(pow(a.clone(), Expr::int(3)), mul2(Expr::int(6), pow(b.clone(), Expr::int(2))));
-    if !zero(&special) {
-        return Ok(("I".into(), "Q = E + i B has three different eigenvalues: the general type, four distinct principal null directions".into()));
+    let a2 = settle(times(&a, &a));
+    let a3 = settle(times(&a2, &a));
+    let b2 = settle(times(&b, &b));
+    let special = settle((sub(a3.0, mul2(Expr::int(6), b2.0)), sub(a3.1, mul2(Expr::int(6), b2.1))));
+    if !nil(&special) {
+        return Ok(("I".into(), "Q has three different eigenvalues: the general type, four distinct principal null directions".into()));
     }
-    // eigenvalues la, la, -2 la with la = -trace(Q^3)/trace(Q^2)
-    let la = div(neg(b), a);
-    let shifted = |x: Expr| -> Mat {
-        (0..3)
-            .map(|r| (0..3).map(|c| if r == c { add2(q[r][c].clone(), x.clone()) } else { q[r][c].clone() }).collect())
+    // a double eigenvalue la = -b/a, the third is -2 la. Q can be made diagonal exactly
+    // when Q (Q - la) (Q + 2 la) = 0, tested without dividing: Q (a Q + b) (a Q - 2 b) = 0
+    let shifted = |k: i128| -> Vec<Vec<Pair>> {
+        (0..n)
+            .map(|r| {
+                (0..n)
+                    .map(|c| {
+                        let aq = times(&a, &q[r][c]);
+                        if r == c {
+                            settle(plus(&aq, &(mul2(Expr::int(k), b.0.clone()), mul2(Expr::int(k), b.1.clone()))))
+                        } else {
+                            settle(aq)
+                        }
+                    })
+                    .collect()
+            })
             .collect()
     };
-    let product = times(&shifted(neg(la.clone())), &shifted(mul2(Expr::int(2), la)));
-    Ok(if none(&product) {
-        ("D".into(), "Q = E + i B has a double eigenvalue and can be made diagonal: two double principal null directions, as for an isolated mass or black hole".into())
+    let minimal = product(&product(&q, &shifted(1)), &shifted(-2));
+    Ok(if none(&minimal) {
+        ("D".into(), "Q has a double eigenvalue and can be made diagonal: two double principal null directions, as for an isolated mass or black hole".into())
     } else {
-        ("II".into(), "Q = E + i B has a double eigenvalue and cannot be made diagonal: one double principal null direction".into())
+        ("II".into(), "Q has a double eigenvalue and cannot be made diagonal: one double principal null direction".into())
     })
 }
 

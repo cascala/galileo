@@ -200,8 +200,11 @@ galileo> f
 
 `who` lists the variables you defined, and `clear` removes them all.
 
-A one-letter name, or a letter followed by digits or `_` and more, used as a function
-(`y(t)`, `f2(x)`) is an undefined function. Any other unknown function name is an error.
+A name that is not a command, used as a function of variables (`y(t)`, `rho(t)`,
+`mass(r)`), is an undefined function. A one-letter name, or a letter followed by digits or
+`_` and more (`f2`, `v_r`), is one with any arguments, as in `f(0)`. A longer name with
+only numbers as arguments is an error, and so is a command name with one letter added or
+dropped, such as `sinx`, since both are usually slips.
 
 ## Derivatives
 
@@ -218,8 +221,12 @@ galileo> deriv(y(t)^2, t)
 galileo> T = d(y, t)^2/2;
 galileo> eulerlagrange(T - y^2/2, y, t)
 d(y, t, 2) == -y
+galileo> d(rho(t)*t, t)
+t*d(rho, t)+rho(t)
 galileo> sinx(1)
-Error: unknown function sinx
+Error: unknown function sinx (did you mean sin?)
+galileo> foo(1)
+Error: unknown function foo
 ```
 
 An unknown function of several variables is written with its arguments, `h(x, y)`, and

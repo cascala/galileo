@@ -49,6 +49,27 @@ fn function_name(f: &str) -> bool {
     first && (rest.is_empty() || rest.starts_with('_') || rest.chars().all(|x| x.is_ascii_digit()))
 }
 
+/// a plain name: a letter, then letters, digits or _
+fn word(f: &str) -> bool {
+    f.chars().next().is_some_and(|c| c.is_alphabetic()) && f.chars().all(|c| c.is_alphanumeric() || c == '_')
+}
+
+/// the command whose name is f with one letter added or dropped, if any: f is then taken for a slip
+fn near_command(f: &str) -> Option<&'static str> {
+    fn one_edit(a: &str, b: &str) -> bool {
+        let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+        let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+        if long.len() - short.len() > 1 {
+            return false;
+        }
+        let k = short.iter().zip(long.iter()).take_while(|(x, y)| x == y).count();
+        // one letter too many or too few (sinx, sqr); a changed letter is not a slip,
+        // or rho would be taken for who
+        short.len() != long.len() && short[k..] == long[k + 1..]
+    }
+    crate::help::names().into_iter().find(|n| n.len() >= 3 && *n != f && one_edit(f, n))
+}
+
 pub(crate) fn ident(n: &Node, what: &str) -> R<String> {
     match n {
         Node::Ident(s) => Ok(s.clone()),
@@ -255,6 +276,24 @@ impl Session {
                         return Err(format!("{}: arguments must be expressions", f));
                     }
                     vals.push(v);
+                }
+                Ok(Expr::Apply(f.to_string(), vals))
+            }
+            // a longer name, as in rho(t) or mass(r): an unknown function when it is applied
+            // to variables and is not a slip of a command name (sinx(1), sine(x))
+            _ if word(f) && !self.vars.contains_key(f) && !args.is_empty() => {
+                if let Some(near) = near_command(f) {
+                    return Err(format!("unknown function {} (did you mean {}?)", f, near));
+                }
+                let mut vals = vec![];
+                for a in args {
+                    match self.eval(a) {
+                        Ok(v) if v.is_scalar() => vals.push(v),
+                        _ => return Err(format!("unknown function {}", f)),
+                    }
+                }
+                if vals.iter().all(|v| v.symbols().is_empty()) {
+                    return Err(format!("unknown function {}", f));
                 }
                 Ok(Expr::Apply(f.to_string(), vals))
             }

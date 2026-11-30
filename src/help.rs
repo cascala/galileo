@@ -179,8 +179,8 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "functions",
         "Functions",
-        "a(t), A(r), f(x, y)",
-        "A call to an unknown one-letter name (optionally with digits or a subscript, like a_1) is an undefined function. deriv uses the chain rule: deriv(a(t)^2, t) is 2*a(t)*d(a, t), where d(a, t) is the derivative of a at t. Partial derivatives of functions of several variables are written d(f(x, y), x).",
+        "a(t), rho(t), f(x, y)",
+        "A call to a name that is not a command, with variables as arguments, is an undefined function: a(t), rho(t), mass(r). A one-letter name (optionally with digits or a subscript, like a_1) is one with any arguments, as in f(0); a longer name with only numbers, or a command name with one letter added or dropped (sinx), is an error. deriv uses the chain rule: deriv(a(t)^2, t) is 2*a(t)*d(a, t), where d(a, t) is the derivative of a at t. Partial derivatives of functions of several variables are written d(f(x, y), x).",
         "deriv(a(t)^2, t)"
     ),
     e!(
@@ -1434,7 +1434,7 @@ pub const ENTRIES: &[Entry] = &[
         "Differential geometry",
         "fieldeqs(g), fieldeqs(g, T) or fieldeqs(g, T, Lambda)",
         "Einstein's field equations for the metric g with source T and cosmological constant Lambda, G^a_b + Lambda delta^a_b == 8 pi T^a_b (one index up, units with G = c = 1), as a row of the equations that do not already hold. [] means the metric solves them; unknown functions in the metric, such as a(t), give differential equations for them. Use 0 for T when there is no matter.",
-        "fieldeqs(metric.frw, fluid(metric.frw, q(t), p(t)))"
+        "fieldeqs(metric.frw, fluid(metric.frw, rho(t), p(t)))"
     ),
     e!(
         "secondform",
@@ -1489,7 +1489,7 @@ pub const ENTRIES: &[Entry] = &[
         "petrov",
         "Differential geometry",
         "petrov(g)",
-        "The Petrov type of a four-dimensional spacetime, \"O\", \"N\", \"III\", \"D\", \"II\" or \"I\", from its Weyl tensor in the frame of tetrad(g). O is conformally flat, D is the type of the Schwarzschild solution, N of a plane gravitational wave, and I is the general case. A type other than I is found by showing that certain expressions are zero, so the answer is I when the engine cannot simplify them to zero.",
+        "The Petrov type of a four-dimensional spacetime, \"O\", \"N\", \"III\", \"D\", \"II\" or \"I\", from its Weyl tensor. O is conformally flat, D is the type of the Schwarzschild and Kerr black holes, N of a plane gravitational wave, and I is the general case. A type other than I is found by showing that certain expressions are zero, so the answer is I when the engine cannot simplify them to zero.",
         "petrov(metric.schwarzschild)"
     ),
     e!(

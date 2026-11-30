@@ -23,7 +23,7 @@ and everything is symbolic and exact unless you ask for numbers. The engine is b
   The printer turns these back into `-`, `/` and `exp`, and its output can be pasted back in.
 * **Values, not statements.** The parser produces a syntax tree; functions are looked up by
   name at evaluation time, so `sinx` is just a variable and adding a function is one match arm.
-  Unknown names are errors, except one-letter names like `a(t)` or `f2(x)`, which are
+  Unknown names are errors, except names applied to variables, like `a(t)` or `rho(t)`, which are
   undefined functions: `deriv(a(t)^2, t)` is `2*a(t)*d(a, t)`.
 * **Rational-function simplification.** `simplify` puts expressions over a common
   denominator, cancels polynomial factors exactly, and rewrites `sin^2` as `1-cos^2` where
@@ -130,7 +130,7 @@ galileo> kretschmann(S)
   `riemannsecond`), `riccitensor`, `ricciscalar`, `einsteintensor`, `einsteinscalar`,
   `schoutentensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `inverse`
 * symmetries: `lie(v, t)`, `killingeqs`, `conserved`; matter and gravity: `fluid`, `emtensor`,
-  `fieldeqs` (the Friedmann equations are `fieldeqs(metric.frw, fluid(metric.frw, q(t), p(t)))`)
+  `fieldeqs` (the Friedmann equations are `fieldeqs(metric.frw, fluid(metric.frw, rho(t), p(t)))`)
 * surfaces: `secondform`, `meancurvature`, `principal`, `extrinsic`; differential forms:
   `wedge`, `ext`, `hodge`; frames and invariants: `tetrad`, `spinconnection`, `invariants`, `petrov`
 * Components are indexed from 0: `g[0,0]`, `riemann(g)[1,0,1,0]`.

@@ -313,7 +313,26 @@ fn forms_and_frames() {
     assert_eq!(run("petrov(metric.schwarzschild)\npetrov(metric.rn)\npetrov(metric.frw)\npetrov(metric.minkowski)"), "\"D\"\n\"D\"\n\"O\"\n\"O\"");
     assert_eq!(run("petrov(metric([u v x y], H(u, x, y)*du^2 + 2*du*dv + dx^2 + dy^2))"), "\"N\"");
     assert_eq!(run("petrov(metric([t x y z], -dt^2 + t^(2*p)*dx^2 + t^(2*q)*dy^2 + t^(2*s)*dz^2))"), "\"I\"");
-    assert!(run("petrov(metric.kerr)").contains("too large"));
+    assert_eq!(run("petrov(metric.kerr)"), "\"D\"");
+    // no coordinate is along time here: the type does not need one
+    assert_eq!(run("petrov(recoord(metric.schwarzschild, [v r theta phi], [v - r - r_s*log(r/r_s - 1), r, theta, phi]))"), "\"D\"");
     // user functions keep their names
     assert_eq!(run("ext(x) := x + 1;\next(2)"), "3");
+}
+
+/// Unknown functions may have longer names when they are applied to variables
+#[test]
+fn longer_function_names() {
+    assert_eq!(run("d(rho(t)*t, t)"), "t*d(rho, t)+rho(t)");
+    assert_eq!(run("d(d(Phi(x, y), x), y) - d(d(Phi(x, y), y), x)"), "0");
+    assert_eq!(run("dsolve(d(pos(t), t) == -k*pos(t), pos, t)"), "exp(-k*t)*C1");
+    assert_eq!(
+        run("g = metric.frw;\nfieldeqs(g, fluid(g, rho(t), pres(t)))"),
+        "[-3*(k+d(a, t)^2)/a(t)^2 == -8*pi*rho(t), -(k+2*a(t)*d(a, t, 2)+d(a, t)^2)/a(t)^2 == 8*pi*pres(t)]"
+    );
+    assert_eq!(run("foo(1)"), "ERROR unknown function foo");
+    assert_eq!(run("x = 3;\nrho(x)"), "ERROR unknown function rho");
+    assert_eq!(run("sinx(x)"), "ERROR unknown function sinx (did you mean sin?)");
+    assert_eq!(run("sqr(x)"), "ERROR unknown function sqr (did you mean sqrt?)");
+    assert_eq!(run("rho(t) := t^2;\nrho(3)"), "9");
 }
