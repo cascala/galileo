@@ -261,6 +261,19 @@ fn field_equations() {
     let m = "M = metric.minkowski;\nF = ext(tensor(M, \"d\", [-E*x, 0, 0, 0]));\n";
     assert_eq!(run(&format!("{}emtensor(F)[0,0]", m)), "E^2/2");
     assert!(run("fluid(metric.minkowski, 1, 0, tensor(metric.minkowski, \"u\", [2 0 0 0]))").contains("unit vector"));
+    // equations that differ only by a parameter are separate equations, not repeats
+    let godel = "g = metric([t x y z], -(dt + exp(x)*dy)^2 + dx^2 + exp(2*x)*dy^2/2 + dz^2);\n";
+    assert_eq!(
+        run(&format!("{}solve(fieldeqs(g, fluid(g, rho, 0, tensor(g, \"u\", [1 0 0 0])), Lambda), [rho, Lambda])", godel)),
+        "[1/(8*pi), -1/2]"
+    );
+    let einstein = "g = metric([t c th ph], -dt^2 + A^2*(dc^2 + sin(c)^2*dth^2 + sin(c)^2*sin(th)^2*dph^2));\n";
+    assert_eq!(
+        run(&format!("{}solve(fieldeqs(g, fluid(g, rho, 0), Lambda), [rho, Lambda])", einstein)),
+        "[1/(4*pi*A^2), 1/A^2]"
+    );
+    let kasner = "g = metric([t x y z], -dt^2 + t^(2*p1)*dx^2 + t^(2*p2)*dy^2 + t^(2*p3)*dz^2);\n";
+    assert_eq!(run(&format!("{}size(fieldeqs(g))", kasner)), "[1, 4]");
 }
 
 /// Surfaces in space and hypersurfaces

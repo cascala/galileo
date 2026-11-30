@@ -434,10 +434,11 @@ pub fn field_equations(m: &Metric, t: Option<&Components>, lambda: &Expr) -> R<E
             if zero(&gap) {
                 continue;
             }
-            // the same equation again, or a multiple of it by something that holds no unknown function
+            // the same equation again, or a multiple of it by a function of the coordinates alone;
+            // a factor holding a parameter (rho, Lambda, p1) can vanish, so it makes a new equation
             let repeat = gaps.iter().any(|g| {
                 let ratio = tidy(&div(gap.clone(), g.clone()));
-                !has_unknown(&ratio)
+                !has_unknown(&ratio) && ratio.symbols().iter().all(|v| m.coords.contains(v))
             });
             if !repeat {
                 gaps.push(gap);
