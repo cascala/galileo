@@ -580,7 +580,16 @@ pub fn factor_poly(e: &Expr) -> Option<Expr> {
 /// Solve f = 0 for x
 pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
     let t = calc::together(f);
-    let (n, d) = calc::num_den(&t);
+    let (mut n, mut d) = calc::num_den(&t);
+    if poly_coeffs(&n, x).is_none() {
+        // fractions inside sums, such as x - (1 + 1/x): bring it all over one
+        // denominator first
+        let (n2, d2) = calc::num_den(&calc::simplify(f));
+        if poly_coeffs(&n2, x).is_some() {
+            (n, d) = (n2, d2);
+        }
+    }
+    let cleared = d.contains_sym(x);
     let c = poly_coeffs(&n, x).ok_or_else(|| {
         format!(
             "solve: {} is not a polynomial in {}; try fsolve(f, {}, guess) for a numeric root",
@@ -589,10 +598,15 @@ pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
             x
         )
     })?;
+    let mark = radicals::mark();
     let roots = poly_roots(&c)?;
     let mut out = vec![];
+    let mut dropped: Vec<Expr> = vec![];
     for r in roots {
-        if d.contains_sym(x) && is_zero(&subst(&d, x, &r)) {
+        if cleared && is_zero(&subst(&d, x, &r)) {
+            if !dropped.contains(&r) {
+                dropped.push(r);
+            }
             continue;
         }
         // large formulas (Cardano, Ferrari) are compared as written: simplifying
@@ -604,8 +618,23 @@ pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
             out.push(r);
         }
     }
+    if cleared {
+        radicals::record_at(
+            mark,
+            radicals::Trace::Cleared { num: n.clone(), den: d.clone(), dropped: dropped.clone(), kept: out.len() },
+        );
+    }
     if out.is_empty() {
-        return Err("no solution".into());
+        return Err(if dropped.is_empty() {
+            "no solution".into()
+        } else {
+            format!(
+                "no solution: {} would make the denominator {} zero, so {} not allowed",
+                dropped.iter().map(crate::print::show).collect::<Vec<_>>().join(", "),
+                crate::print::show(&d),
+                if dropped.len() == 1 { "it is" } else { "they are" }
+            )
+        });
     }
     Ok(out)
 }

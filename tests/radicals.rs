@@ -67,6 +67,7 @@ fn roots(code: &str) -> (Vec<Expr>, String) {
     }
     match last {
         Some(Expr::Matrix(m)) => (m.into_iter().flatten().collect(), notes),
+        Some(v @ Expr::Num(_)) => (vec![v], notes),
         other => panic!("{}: {:?}", code, other),
     }
 }
@@ -257,4 +258,24 @@ fn low_degree_notes() {
         .map(|n| n.plain.clone())
         .collect();
     assert!(n.join(" ").contains("x = −b/a = -7/3"), "{:?}", n);
+}
+
+#[test]
+fn equations_with_fractions() {
+    // x = 1 + 1/x: clear the denominator x, solve the quadratic
+    let (r, brief) = roots("solve(x == 1 + 1/x, x)");
+    assert_eq!(r.iter().map(show).collect::<Vec<_>>(), ["(1-sqrt(5))/2", "(sqrt(5)+1)/2"]);
+    assert!(brief.contains("Cleared the denominator x"), "{}", brief);
+    let (_, teach) = roots("explain = \"teach\"; solve(x == 1 + 1/x, x)");
+    for part in ["Clear the fractions", "x^2-x-1 = 0", "completing the square", "Check the roots"] {
+        assert!(teach.contains(part), "missing {}: {}", part, teach);
+    }
+    assert!(teach.find("completing the square") < teach.find("Check the roots"));
+    // a root of the cleared polynomial that makes a denominator zero is dropped
+    let (r, teach) = roots("explain = \"teach\"; solve(x^2/(x - 1) == 1/(x - 1), x)");
+    assert_eq!(r.iter().map(show).collect::<Vec<_>>(), ["-1"]);
+    assert!(teach.contains("extraneous"), "{}", teach);
+    let mut s = Session::tidy();
+    let out = s.run("solve(1/(x - 1) + 1/(x + 1) == 2/(x^2 - 1), x)");
+    assert!(format!("{:?}", out).contains("not allowed"), "{:?}", out);
 }

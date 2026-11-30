@@ -104,6 +104,14 @@ pub enum Trace {
         roots: Vec<(Expr, usize)>,
         rest: Vec<Expr>,
     },
+    /// an equation with x in a denominator: num/den = 0 becomes num = 0, and the
+    /// roots of num that make den zero are dropped
+    Cleared {
+        num: Expr,
+        den: Expr,
+        dropped: Vec<Expr>,
+        kept: usize,
+    },
 }
 
 thread_local! {
@@ -127,6 +135,21 @@ pub fn take() -> Vec<Trace> {
 pub(crate) fn record(t: Trace) {
     if RECORDING.with(|r| r.get()) && QUIET.with(|q| q.get()) == 0 {
         TRACES.with(|v| v.borrow_mut().push(t));
+    }
+}
+
+/// Where the next trace will go, so a step can be filed in front of the ones after it
+pub(crate) fn mark() -> usize {
+    TRACES.with(|v| v.borrow().len())
+}
+
+pub(crate) fn record_at(at: usize, t: Trace) {
+    if RECORDING.with(|r| r.get()) && QUIET.with(|q| q.get()) == 0 {
+        TRACES.with(|v| {
+            let mut v = v.borrow_mut();
+            let at = at.min(v.len());
+            v.insert(at, t)
+        });
     }
 }
 
@@ -710,6 +733,7 @@ fn quartic_note(t: &Quartic, x: &str, teach: bool) -> String {
 /// The notes for what solve did (Markdown), or None when it used no formula
 pub fn notes(traces: &[Trace], x: &str, teach: bool) -> Option<String> {
     let mut parts = vec![];
+    let mut tail = None;
     for t in traces {
         parts.push(match t {
             Trace::Cubic(c) => cubic_note(c, x, teach),
@@ -719,6 +743,11 @@ pub fn notes(traces: &[Trace], x: &str, teach: bool) -> Option<String> {
                 rational_note(poly, roots, rest, x, teach)
             }
             Trace::Quartic(q) => quartic_note(q, x, teach),
+            Trace::Cleared { num, den, dropped, kept } => {
+                let (head, check) = split_check(cleared_note(num, den, dropped, *kept, x, teach));
+                tail = check;
+                head
+            }
             Trace::Factored { poly, factors } => format!(
                 "{} = 0 has no rational roots, but it splits over the rationals as {}, so each factor is solved on its own{}.",
                 poly_text(poly, x),
@@ -733,6 +762,7 @@ pub fn notes(traces: &[Trace], x: &str, teach: bool) -> Option<String> {
             ),
         });
     }
+    parts.extend(tail);
     if parts.is_empty() {
         None
     } else {
@@ -772,6 +802,39 @@ fn factor_text(factors: &[Vec<Expr>], x: &str) -> String {
 }
 
 // ---------- degree 1 and 2, and rational roots ----------
+
+fn cleared_note(num: &Expr, den: &Expr, dropped: &[Expr], kept: usize, x: &str, teach: bool) -> String {
+    let (n, d) = (crate::print::show(num), crate::print::show(den));
+    let gone = dropped.iter().map(crate::print::show).collect::<Vec<_>>().join(", ");
+    if !teach {
+        let mut s = format!("Cleared the denominator {d}: solved {n} = 0.");
+        if !dropped.is_empty() {
+            s.push_str(&format!(" Dropped {gone}: it makes {d} zero."));
+        }
+        return s;
+    }
+    let mut md = vec![
+        format!("**Clear the fractions.** {x} appears in a denominator. Bring everything over one denominator, so the equation reads ({n})/{} = 0.", if den.size() > 1 { format!("({d})") } else { d.clone() }),
+        format!("A fraction is zero exactly when its top is zero and its bottom is not. So multiply both sides by {d} and solve the polynomial equation {n} = 0, remembering that {d} must not be zero."),
+    ];
+    if dropped.is_empty() {
+        md.push(format!("**Check the roots.** None of them makes {d} zero, so {} kept.", if kept == 1 { "the root is" } else { "all of them are" }));
+    } else {
+        md.push(format!(
+            "**Check the roots.** {gone} would make {d} zero: there the original equation divides by zero, so {} not a solution. Multiplying by an expression that can be zero can add such false roots; they are called extraneous.",
+            if dropped.len() == 1 { "it is" } else { "they are" }
+        ));
+    }
+    md.join("\n\n")
+}
+
+/// The check of a cleared equation's roots goes last, after the steps that found them
+fn split_check(note: String) -> (String, Option<String>) {
+    match note.find("\n\n**Check the roots.**") {
+        Some(i) => (note[..i].to_string(), Some(note[i + 2..].to_string())),
+        None => (note, None),
+    }
+}
 
 fn linear_note(c: &[Expr], x: &str, teach: bool) -> String {
     let r = tidy(&div(neg(c[0].clone()), c[1].clone()));

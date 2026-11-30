@@ -290,6 +290,16 @@ galileo> fit(y ~ x, d)
 2*x+1
 ```
 
+`solve` clears fractions: it multiplies out the denominators, solves what is left, and drops
+any root that would make a denominator zero:
+
+```galileo
+galileo> solve(x == 1 + 1/x, x)
+[(1-sqrt(5))/2, (sqrt(5)+1)/2]
+galileo> solve(x^2/(x - 1) == 1/(x - 1), x)
+-1
+```
+
 `solve` also takes one comparison and gives the set where it holds, as intervals
 `[from, to]`, one per row:
 
