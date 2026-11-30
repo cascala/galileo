@@ -118,3 +118,10 @@ fn rounding_and_alike_units() {
     assert_eq!(one("(2 cm^2)*(1 kg/m^3)"), "0.0002 kg/m");
     assert_eq!(one("(2 km)*(3 m)"), "6000 m^2");
 }
+
+#[test]
+fn one_constant_changed() {
+    // const.G = 1 changes G only; the other constants stay
+    assert_eq!(one("const.G = 1; const.G"), "1");
+    assert_eq!(one("const.G = 1; const.c"), "299792458 m/s");
+}

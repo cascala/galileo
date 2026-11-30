@@ -1926,6 +1926,48 @@ fn verify(f: &Expr, big_f: &Expr, x: &str) -> bool {
 }
 
 /// Symbolic antiderivative, checked; None if the rules don't find one
+/// N(x)/((a1 x + b1)(a2 x + b2)...) with distinct linear factors and letters in the
+/// coefficients, such as s/(r (r - s)): partial fractions by residues, a sum of logs
+fn distinct_linear(f: &Expr, x: &str) -> Option<Expr> {
+    let (n, d) = calc::num_den(&simplify(f));
+    let factors = match &d {
+        Mul(v) => v.clone(),
+        o => vec![o.clone()],
+    };
+    let mut c = vec![];
+    let mut lin: Vec<(Expr, Expr, Expr)> = vec![]; // (factor, a, root)
+    for t in factors {
+        if !t.contains_sym(x) {
+            c.push(t);
+            continue;
+        }
+        let k = poly_coeffs(&t, x)?;
+        if k.len() != 2 || k[1].is_zero() {
+            return None;
+        }
+        let root = simplify(&neg(div(k[0].clone(), k[1].clone())));
+        lin.push((t, k[1].clone(), root));
+    }
+    if lin.len() < 2 || poly_coeffs(&n, x)?.len() > lin.len() {
+        return None;
+    }
+    for i in 0..lin.len() {
+        for j in 0..i {
+            if is_zero(&simplify(&sub(lin[i].2.clone(), lin[j].2.clone()))) {
+                return None;
+            }
+        }
+    }
+    let c = mul(c);
+    let mut terms = vec![];
+    for (i, (t, a, root)) in lin.iter().enumerate() {
+        let others = mul(lin.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, (u, _, _))| subst(u, x, root)).collect());
+        let coef = simplify(&div(subst(&n, x, root), mul(vec![c.clone(), a.clone(), others])));
+        terms.push(mul2(coef, func(Func::Log, t.clone())));
+    }
+    Some(add(terms))
+}
+
 pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
     let r = match integ(f, x, 0) {
         Some(r) => r,
@@ -1946,7 +1988,8 @@ pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
                     };
                     crate::intsub::trig_rational(f, x, &inner)
                         .or_else(|| crate::intsub::exp_rational(f, x, &inner))
-                        .or_else(|| crate::intsub::root_quadratic_sub(f, x, &inner))?
+                        .or_else(|| crate::intsub::root_quadratic_sub(f, x, &inner))
+                        .or_else(|| distinct_linear(f, x))?
                 }
             }
         }

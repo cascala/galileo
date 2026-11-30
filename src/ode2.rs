@@ -33,6 +33,16 @@ pub fn split_separable(r: &Expr, y: &str, x: &str) -> Option<(Expr, Expr)> {
     if free(&r, y) {
         return Some((r, Expr::one()));
     }
+    // f(x) = r(x, 1) first, so that no constant such as 1 - s moves between f and g
+    let f1 = simplify(&subst(&r, y, &Expr::one()));
+    if !cas::is_zero(&f1) && !f1.contains_sym(y) {
+        let g = div(r.clone(), f1.clone());
+        for cand in [simplify(&g), together(&g), crate::ratfun::tidy(&g)] {
+            if free(&cand, x) {
+                return Some((tidy(&f1), cand));
+            }
+        }
+    }
     for x0 in [Expr::zero(), Expr::one(), Expr::int(2), Expr::int(3)] {
         let g = simplify(&subst(&r, x, &x0));
         if cas::is_zero(&g) || g.contains_sym(x) {

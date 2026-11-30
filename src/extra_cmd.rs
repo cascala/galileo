@@ -1074,6 +1074,14 @@ pub(crate) fn ode_node(n: &Node, y: &str, x: &str, order: &mut usize) -> R<Node>
 }
 
 /// Does e mention the unknown y: y itself, y(t) or a derivative d(y, t)?
+/// y(x) written as plain y
+fn unapply(e: &Expr, y: &str, x: &str) -> Expr {
+    match e {
+        Expr::Apply(f, v) if f == y && v.len() == 1 && v[0] == Expr::sym(x) => Expr::sym(y),
+        o => o.map_children(&mut |c| unapply(c, y, x)),
+    }
+}
+
 fn mentions(e: &Expr, y: &str) -> bool {
     match e {
         Expr::Sym(s) => s == y,
@@ -1982,7 +1990,20 @@ impl Session {
         let x = name(&args[2], "dsolve: x")?;
         let mut order = 0;
         let node = self.inline_unknowns(&args[0], std::slice::from_ref(&y))?;
-        let node = ode_node(&node, &y, &x, &mut order)?;
+        let mut node = ode_node(&node, &y, &x, &mut order)?;
+        if order == 0 {
+            // an equation held in a value, such as fieldeqs(g)[0], with y(x) for y: write it
+            // out with y and read it back
+            if let Ok(v) = self.eval(&args[0]) {
+                let v = unapply(&v, &y, &x);
+                if mentions(&v, &y) {
+                    if let Some(crate::parser::Stmt::Expr(e)) = crate::parser::parse(&format!("({})", show(&v)))?.pop() {
+                        order = 0;
+                        node = ode_node(&e, &y, &x, &mut order)?;
+                    }
+                }
+            }
+        }
         if order == 0 {
             return Err(format!("dsolve: the equation has no derivative of {}", y));
         }

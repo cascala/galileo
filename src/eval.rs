@@ -521,6 +521,16 @@ impl Session {
             }
             Stmt::Assign(name, n) if name.contains('.') && self.is_field_path(name) => {
                 let v = self.eval(n)?;
+                // const.G = 1 changes one constant and keeps the others
+                if name.split('.').next() == Some("const") && !self.vars.contains_key("const") {
+                    let all = crate::units::CONSTANTS
+                        .iter()
+                        .filter_map(|c| crate::units::constant(c.0).map(|x| (c.0.to_string(), x)))
+                        .collect();
+                    self.vars.insert("const".into(), crate::lang::record(all));
+                    self.set_field(name, v.clone())?;
+                    return Ok(Output::Value(v));
+                }
                 self.set_field(name, v)
             }
             Stmt::Define(name, params, body) if self.define_is_assignment(name, params) => {

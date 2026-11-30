@@ -92,3 +92,10 @@ fn quartics_split_over_the_reals() {
     // about half the size of the formula from the four roots
     assert!(one("integrate(1/(x^4+x+1), x)").len() < 1600);
 }
+
+#[test]
+fn partial_fractions_with_letters() {
+    assert_eq!(one("integrate(s/(r*(r-s)), r)"), "log(r-s)-log(r)");
+    let code = "f = (x+a)/((x-a)*(x-b)); eval(subs(subs(subs(diff(integrate(f, x), x) - f, a, 2), b, 5), x, 7))";
+    assert_eq!(one(code), "0.0");
+}

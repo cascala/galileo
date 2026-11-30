@@ -368,3 +368,12 @@ fn cotton_tensor() {
     assert_eq!(run("nonzero(cottontensor(metric.schwarzschild))"), "[]");
     assert!(run("cottontensor(metric.polar)").contains("at least 3 dimensions"));
 }
+
+/// Schwarzschild's derivation: dsolve takes the field equations as they come out
+#[test]
+fn schwarzschild_from_the_field_equations() {
+    let g = "g = metric([t r theta phi], -f(r)*dt^2 + dr^2/h(r) + r^2*dtheta^2 + r^2*sin(theta)^2*dphi^2);\ne = fieldeqs(g);\n";
+    assert_eq!(run(&format!("{}dsolve(e[0], h, r)", g)), "(C1+r)/r");
+    let g2 = "g = metric([t r theta phi], -f(r)*dt^2 + dr^2/(1 - s/r) + r^2*dtheta^2 + r^2*sin(theta)^2*dphi^2);\n";
+    assert_eq!(run(&format!("{}dsolve(fieldeqs(g)[0], f, r)", g2)), "C1*(r-s)/r");
+}
