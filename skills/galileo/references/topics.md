@@ -105,10 +105,16 @@ false
 ## Differential geometry
 
 `metric(coords, ds2)`, the built-in metrics `metric.polar`, `metric.sphere2`,
-`metric.schwarzschild` and others, `ds2`, `coords`, `christoffel`, `riemann`, `riccitensor`,
+`metric.schwarzschild`, `metric.kerr`, `metric.rn`, `metric.frw`, `metric.desitter` and
+others, `recoord` (new coordinates), `ds2`, `coords`, `christoffel`, `riemann`, `riccitensor`,
 `einsteintensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `nonzero`.
 A tensor is a value that knows its metric and index positions: `tensor(g, "ud", components)`,
 `raise`, `lower`, `contract`, `outer`, `covd`, `div`, `grad(f, g)`, `laplacian(f, g)`.
+Symmetries: `lie(v, t)`, `killingeqs`, `conserved`. Matter and gravity: `fluid`, `emtensor`,
+`fieldeqs` (a row of equations, `[]` when the metric solves them). Surfaces: `secondform`,
+`meancurvature`, `principal`, `extrinsic`. Forms: `wedge`, `ext`, `hodge`. Frames and
+invariants: `tetrad`, `spinconnection`, `invariants`, `petrov`. An unknown function takes a
+one-letter name, as in `a(t)`.
 `nonzero(t)` lists the non-zero components as rows of index names and value, so
 `nonzero(a - b)` giving `[]` shows two tensors are equal.
 
@@ -130,6 +136,19 @@ galileo> gausscurvature(metric.sphere2)
 1/r^2
 galileo> kretschmann(metric.schwarzschild)
 12*r_s^2/r^6
+galileo> F = metric.frw;
+galileo> fieldeqs(F, fluid(F, q(t), p(t)))
+[-3*(k+d(a, t)^2)/a(t)^2 == -8*pi*q(t), -(k+2*a(t)*d(a, t, 2)+d(a, t)^2)/a(t)^2 == 8*pi*p(t)]
+galileo> fieldeqs(metric.kerr)
+[]
+galileo> conserved(metric.schwarzschild)
+[d(t, s)*(r_s-r)/r, r^2*sin(theta)^2*d(phi, s)]
+galileo> nonzero(lie(tensor(S, "u", [0 1]), S))
+[]
+galileo> principal([u*cos(v) u*sin(v) v], [u v])
+[-1/(u^2+1), 1/(u^2+1)]
+galileo> petrov(metric.schwarzschild)
+"D"
 ```
 
 ## Statistics and random processes

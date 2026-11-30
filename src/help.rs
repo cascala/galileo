@@ -1328,7 +1328,7 @@ pub const ENTRIES: &[Entry] = &[
         "metric",
         "Differential geometry",
         "metric([x1 x2 ...], ds2), metric([x1 x2 ...], [g11 g12 ...; ...]) or metric.name",
-        "A metric with the given coordinates, from its line element ds^2 written with the differentials d<coordinate> (dr^2 + r^2*dphi^2; a cross term 2*h*dt*dx gives g_tx = g_xt = h) or from the matrix of its components g_ab. Coordinates and their differentials stay symbolic even if a variable of that name has a value. It prints as metric([r, phi], dr^2 + r^2*dphi^2), which reads back as the same metric, and the explanation shows ds^2. g[a, b] is one component (counting from 0), ds2(g) the line element, coords(g) the coordinates and nonzero(g) the non-zero components. Ready-made metrics: metric.minkowski, metric.euclidean, metric.polar, metric.spherical, metric.sphere2, metric.sphere3, metric.torus, metric.hyperbolic, metric.schwarzschild.",
+        "A metric with the given coordinates, from its line element ds^2 written with the differentials d<coordinate> (dr^2 + r^2*dphi^2; a cross term 2*h*dt*dx gives g_tx = g_xt = h) or from the matrix of its components g_ab. Coordinates and their differentials stay symbolic even if a variable of that name has a value. It prints as metric([r, phi], dr^2 + r^2*dphi^2), which reads back as the same metric, and the explanation shows ds^2. g[a, b] is one component (counting from 0), ds2(g) the line element, coords(g) the coordinates and nonzero(g) the non-zero components. Ready-made metrics: metric.minkowski, metric.euclidean, metric.polar, metric.spherical, metric.sphere2, metric.sphere3, metric.torus, metric.hyperbolic, metric.schwarzschild, metric.rn (charged black hole, with r_s and r_Q), metric.kerr (rotating black hole, with r_s and a), metric.frw (expanding universe, with a(t) and k), metric.desitter (with H), metric.ads (with L) and metric.rindler (uniform acceleration a).",
         "g = metric([r phi], dr^2 + r^2*dphi^2)"
     ),
     e!(
@@ -1386,6 +1386,111 @@ pub const ENTRIES: &[Entry] = &[
         "outer(t, u)",
         "The tensor product of two tensors of the same metric: the indices of t, then those of u.",
         "outer(tensor(metric.polar, \"u\", [1, 0]), tensor(metric.polar, \"d\", [0, r]))"
+    ),
+    e!(
+        "recoord",
+        "Differential geometry",
+        "recoord(g, [u v], [x y])",
+        "The metric g in new coordinates u, v: the last argument gives each old coordinate, in the order of coords(g), as an expression in the new ones.",
+        "recoord(metric([x y], dx^2 + dy^2), [r phi], [r*cos(phi), r*sin(phi)])"
+    ),
+    e!(
+        "lie",
+        "Differential geometry",
+        "lie(v, t)",
+        "The Lie derivative of a tensor t (or a metric, or a function) along the vector field v: how t changes when dragged along the flow of v. When lie(v, g) is zero for a metric g, v is a symmetry of the metric (a Killing vector).",
+        "nonzero(lie(tensor(metric.sphere2, \"u\", [0 1]), metric.sphere2))"
+    ),
+    e!(
+        "killingeqs",
+        "Differential geometry",
+        "killingeqs(g)",
+        "The Killing equations of a metric, as a row of equations for the unknown components v_<coordinate> of a vector field. Their solutions are the symmetries of the metric.",
+        "killingeqs(metric.polar)"
+    ),
+    e!(
+        "conserved",
+        "Differential geometry",
+        "conserved(g), conserved(g, v) or conserved(g, v, s)",
+        "Quantities that stay constant along every geodesic. conserved(g) gives one for each coordinate the metric does not depend on (energy and angular momentum for Schwarzschild); conserved(g, v) gives g_ab v^a dx^b/ds for a symmetry v, and is an error when lie(v, g) is not zero. Velocities are written d(x, s), as in geodesics.",
+        "conserved(metric.schwarzschild)"
+    ),
+    e!(
+        "fluid",
+        "Differential geometry",
+        "fluid(g, rho, p) or fluid(g, rho, p, u)",
+        "The stress-energy tensor of a perfect fluid with energy density rho and pressure p, T_ab = (rho + p) u_a u_b + p g_ab. Without u the fluid is at rest in the coordinates; u is a unit vector in time. For a metric with signature +--- the last term changes sign.",
+        "nonzero(fluid(metric.minkowski, rho, p))"
+    ),
+    e!(
+        "emtensor",
+        "Differential geometry",
+        "emtensor(F)",
+        "The stress-energy tensor of an electromagnetic field F (two indices), T_ab = F_ac F_b^c - g_ab F_cd F^cd / 4, in units where the energy density is (E^2 + B^2)/2. F = ext(A) for a potential A.",
+        "nonzero(emtensor(ext(tensor(metric.minkowski, \"d\", [-E*x, 0, 0, 0]))))"
+    ),
+    e!(
+        "fieldeqs",
+        "Differential geometry",
+        "fieldeqs(g), fieldeqs(g, T) or fieldeqs(g, T, Lambda)",
+        "Einstein's field equations for the metric g with source T and cosmological constant Lambda, G^a_b + Lambda delta^a_b == 8 pi T^a_b (one index up, units with G = c = 1), as a row of the equations that do not already hold. [] means the metric solves them; unknown functions in the metric, such as a(t), give differential equations for them. Use 0 for T when there is no matter.",
+        "fieldeqs(metric.frw, fluid(metric.frw, q(t), p(t)))"
+    ),
+    e!(
+        "secondform",
+        "Differential geometry",
+        "secondform([x y z], [u v]), meancurvature([x y z], [u v]), principal([x y z], [u v])",
+        "For the surface x(u, v), y(u, v), z(u, v) in space: the second fundamental form as a matrix (with the unit normal along X_u x X_v), the mean curvature H, and the two principal curvatures. Their product is gausscurvature(inducedmetric(...)); a minimal surface has H = 0.",
+        "principal([u*cos(v) u*sin(v) v], [u v])"
+    ),
+    e!(
+        "extrinsic",
+        "Differential geometry",
+        "extrinsic(g, f) or extrinsic(g, f, -1)",
+        "The extrinsic curvature K_ab of the surface f = constant in the metric g: the change of its unit normal along the surface, as a tensor of g. The normal points along the gradient of f; a last argument 1 or -1 says whether it is a direction of space or of time when that cannot be read from the metric.",
+        "nonzero(extrinsic(metric.spherical, r))"
+    ),
+    e!(
+        "wedge",
+        "Differential geometry",
+        "wedge(a, b)",
+        "The wedge product of two differential forms. A form is a tensor with every index down that changes sign when two indices are swapped; a covector is a 1-form.",
+        "nonzero(wedge(tensor(metric.euclidean, \"d\", [1 0 0]), tensor(metric.euclidean, \"d\", [0 1 0])))"
+    ),
+    e!(
+        "ext",
+        "Differential geometry",
+        "ext(a) or ext(f, g)",
+        "The exterior derivative of a form: one more index, in slot 0. ext(f, g) is the gradient covector of a function f on the metric g. ext(ext(a)) is always zero, and ext(A) is the field tensor of a potential A.",
+        "ext(x*y, metric.euclidean)"
+    ),
+    e!(
+        "hodge",
+        "Differential geometry",
+        "hodge(a) or hodge(f, g)",
+        "The Hodge dual of a form with p indices: a form with n - p indices (a function when p = n). hodge(1, g) is the volume form of the metric g.",
+        "hodge(wedge(tensor(metric.euclidean, \"d\", [1 0 0]), tensor(metric.euclidean, \"d\", [0 1 0])))"
+    ),
+    e!(
+        "tetrad",
+        "Differential geometry",
+        "tetrad(g), spinconnection(g)",
+        "An orthonormal frame for the metric: row a of the matrix is the frame covector e^a, and g = e.' * eta * e with eta a diagonal of signs (shown in the explanation). spinconnection(g) is the connection of that frame, one matrix omega^a_b per coordinate.",
+        "tetrad(metric.schwarzschild)"
+    ),
+    e!(
+        "invariants",
+        "Differential geometry",
+        "invariants(g)",
+        "The curvature scalars of a metric as a record: ricciscalar (R), ricci2 (R_ab R^ab), kretschmann (R_abcd R^abcd) and weyl2 (C_abcd C^abcd). They are the same in every coordinate system, so two metrics with different values are different spaces.",
+        "invariants(metric.schwarzschild)"
+    ),
+    e!(
+        "petrov",
+        "Differential geometry",
+        "petrov(g)",
+        "The Petrov type of a four-dimensional spacetime, \"O\", \"N\", \"III\", \"D\", \"II\" or \"I\", from its Weyl tensor in the frame of tetrad(g). O is conformally flat, D is the type of the Schwarzschild solution, N of a plane gravitational wave, and I is the general case. A type other than I is found by showing that certain expressions are zero, so the answer is I when the engine cannot simplify them to zero.",
+        "petrov(metric.schwarzschild)"
     ),
     e!(
         "symmetrize",
@@ -2285,6 +2390,9 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("edges", "vertices"),
     ("neighbors", "vertices"),
     ("adjacency", "vertices"),
+    ("meancurvature", "secondform"),
+    ("principal", "secondform"),
+    ("spinconnection", "tetrad"),
     ("graphlaplacian", "vertices"),
     ("complement", "vertices"),
     ("isconnected", "components"),

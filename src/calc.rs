@@ -114,7 +114,13 @@ fn partial_name(f: &str, k: usize) -> String {
         Some((b, i)) => (b.to_string(), i.to_string()),
         None => (f.to_string(), String::new()),
     };
-    format!("{},{}{}", base, idx, k + 1)
+    // mixed partial derivatives do not depend on the order: keep the positions sorted,
+    // so that d(d(f, x), y) and d(d(f, y), x) are one and the same
+    let mut ks: Vec<char> = format!("{}{}", idx, k + 1).chars().collect();
+    if k < 9 {
+        ks.sort();
+    }
+    format!("{},{}", base, ks.into_iter().collect::<String>())
 }
 
 /// Multiply out products and positive integer powers of sums
@@ -458,6 +464,17 @@ fn pythagoras(e: &Expr, sin_to_cos: bool) -> Expr {
 /// Numbers keep the look of the input: when a decimal took part, results with
 /// a finite decimal form print as decimals.
 pub fn simplify_target(e: &Expr) -> Expr {
+    // tan(x) beside sin(x) or cos(x): also try it as sin(x)/cos(x), and keep the shorter result
+    match tan_with_sin_cos(e) {
+        Some(t) => {
+            let (a, b) = (simplify_target_as_written(e), simplify_target_as_written(&t));
+            if cost(&b) < cost(&a) { b } else { a }
+        }
+        None => simplify_target_as_written(e),
+    }
+}
+
+fn simplify_target_as_written(e: &Expr) -> Expr {
     match e {
         Matrix(_) => return e.map_children(&mut |x| simplify_target(x)),
         Num(_) | Sym(_) | Const(_) | Bool(_) | Str(_) | Obj(_) => return e.clone(),
@@ -526,7 +543,46 @@ pub fn decimals(e: &Expr) -> Expr {
     }
 }
 
+/// tan(x) written as sin(x)/cos(x) wherever sin(x) or cos(x) also appears, so that the
+/// three are seen as related (cos(x)*tan(x) - sin(x) is 0). None when there is no such tan.
+fn tan_with_sin_cos(e: &Expr) -> Option<Expr> {
+    fn collect(e: &Expr, tans: &mut Vec<Expr>, others: &mut Vec<Expr>) {
+        match e {
+            Func(crate::expr::Func::Tan, a) => tans.push((**a).clone()),
+            Func(crate::expr::Func::Sin | crate::expr::Func::Cos, a) => others.push((**a).clone()),
+            _ => {}
+        }
+        e.map_children(&mut |c| {
+            collect(c, tans, others);
+            c.clone()
+        });
+    }
+    fn rewrite(e: &Expr, args: &[Expr]) -> Expr {
+        match e {
+            Func(crate::expr::Func::Tan, a) if args.contains(a) => crate::build::div(
+                crate::build::func(crate::expr::Func::Sin, (**a).clone()),
+                crate::build::func(crate::expr::Func::Cos, (**a).clone()),
+            ),
+            _ => e.map_children(&mut |c| rewrite(c, args)),
+        }
+    }
+    let (mut tans, mut others) = (vec![], vec![]);
+    collect(e, &mut tans, &mut others);
+    let args: Vec<Expr> = tans.into_iter().filter(|a| others.contains(a)).collect();
+    if args.is_empty() { None } else { Some(rewrite(e, &args)) }
+}
+
 pub fn simplify(e: &Expr) -> Expr {
+    match tan_with_sin_cos(e) {
+        Some(t) => {
+            let (a, b) = (simplify_as_written(e), simplify_as_written(&t));
+            if cost(&b) < cost(&a) { b } else { a }
+        }
+        None => simplify_as_written(e),
+    }
+}
+
+fn simplify_as_written(e: &Expr) -> Expr {
     match e {
         Matrix(_) => return e.map_children(&mut |x| simplify(x)),
         Num(_) | Sym(_) | Const(_) | Bool(_) | Str(_) => return e.clone(),

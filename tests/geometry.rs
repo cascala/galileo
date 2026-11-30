@@ -199,3 +199,121 @@ fn kernel_protocol() {
     );
     assert!(kernel::inspect("riccitensor(", 12).contains(r#""found":true"#));
 }
+
+/// More ready-made metrics, and a metric in new coordinates
+#[test]
+fn more_metrics_and_new_coordinates() {
+    assert_eq!(run("nonzero(riccitensor(metric.kerr))"), "[]");
+    assert_eq!(run("ricciscalar(metric.rn)"), "0");
+    assert_eq!(run("ricciscalar(metric.desitter)"), "12*H^2");
+    assert_eq!(run("ricciscalar(metric.ads)"), "-12/L^2");
+    assert_eq!(run("nonzero(riemann(metric.rindler))"), "[]");
+    assert_eq!(run("metric.frw"), "metric.frw");
+    assert_eq!(
+        run("recoord(metric([x y], dx^2 + dy^2), [r phi], [r*cos(phi), r*sin(phi)])"),
+        "metric([r, phi], dr^2 + r^2*dphi^2)"
+    );
+    assert_eq!(run("recoord(metric.polar, [x y], [sqrt(x^2+y^2), atan2(y, x)])"), "metric([x, y], dx^2 + dy^2)");
+    // Schwarzschild in ingoing Eddington-Finkelstein coordinates: no dr^2 term, still a vacuum
+    let ef = "E = recoord(metric.schwarzschild, [v r theta phi], [v - r - r_s*log(r/r_s - 1), r, theta, phi]);\n";
+    assert_eq!(run(&format!("{}E[1,1]\nE[0,1]\nnonzero(riccitensor(E))", ef)), "0\n1\n[]");
+    assert!(run("recoord(metric.polar, [x y], [x, x])").starts_with("ERROR"));
+}
+
+/// Lie derivatives, Killing vectors and what they conserve
+#[test]
+fn symmetries() {
+    let s = "g = metric.sphere2;\nv = tensor(g, \"u\", [0 1]);\nw = tensor(g, \"u\", [sin(phi), cot(theta)*cos(phi)]);\n";
+    assert_eq!(run(&format!("{}nonzero(lie(v, g))\nnonzero(lie(w, g))", s)), "[]\n[]");
+    assert_eq!(run(&format!("{}lie(v, sin(theta)*phi)", s)), "sin(theta)");
+    // the Lie derivative of a vector is the commutator, antisymmetric in the two fields
+    assert_eq!(run(&format!("{}nonzero(lie(v, w) + lie(w, v))", s)), "[]");
+    assert_eq!(
+        run("killingeqs(metric.polar)"),
+        "[2*d(v_r(r, phi), r) == 0, r^2*d(v_phi(r, phi), r)+d(v_r(r, phi), phi) == 0, 2*r*(r*d(v_phi(r, phi), phi)+v_r(r, phi)) == 0]"
+    );
+    assert_eq!(run("conserved(metric.schwarzschild)"), "[d(t, s)*(r_s-r)/r, r^2*sin(theta)^2*d(phi, s)]");
+    assert_eq!(run("p = metric.polar;\nconserved(p, tensor(p, \"u\", [0 1]), tau)"), "r^2*d(phi, tau)");
+    assert!(run("p = metric.polar;\nconserved(p, tensor(p, \"u\", [1 0]))").contains("not a symmetry"));
+    assert_eq!(run("simplify(cos(x)*tan(x) - sin(x))\nd(d(h(x, y), x), y) - d(d(h(x, y), y), x)"), "0\n0");
+}
+
+/// Matter and the field equations
+#[test]
+fn field_equations() {
+    let f = "g = metric.frw;\nT = fluid(g, q(t), p(t));\n";
+    // the two Friedmann equations
+    assert_eq!(
+        run(&format!("{}fieldeqs(g, T)", f)),
+        "[-3*(k+d(a, t)^2)/a(t)^2 == -8*pi*q(t), -(k+2*a(t)*d(a, t, 2)+d(a, t)^2)/a(t)^2 == 8*pi*p(t)]"
+    );
+    // energy conservation: the divergence of T
+    assert_eq!(
+        run(&format!("{}simplify(div(raise(raise(T, 0), 1)))", f)),
+        "tensor(metric.frw, \"u\", [3*d(a, t)*(p(t)+q(t))/a(t)+d(q, t), 0, 0, 0])"
+    );
+    assert_eq!(run("fieldeqs(metric.schwarzschild)\nfieldeqs(metric.kerr)"), "[]\n[]");
+    assert_eq!(run("fieldeqs(metric.desitter, 0, 3*H^2)\nfieldeqs(metric.ads, 0, -3/L^2)"), "[]\n[]");
+    // a charged black hole: the field of a point charge sources the Reissner-Nordstrom metric
+    let rn = "R = metric.rn;\nF = ext(tensor(R, \"d\", [-Q/r, 0, 0, 0]));\n";
+    assert_eq!(run(&format!("{}fieldeqs(R, emtensor(F))", rn)), "[-r_Q^2/r^4 == -4*pi*Q^2/r^4]");
+    assert_eq!(run(&format!("{}nonzero(ext(F))\ncontract(raise(emtensor(F), 0), 0, 1)", rn)), "[]\n0");
+    let m = "M = metric.minkowski;\nF = ext(tensor(M, \"d\", [-E*x, 0, 0, 0]));\n";
+    assert_eq!(run(&format!("{}emtensor(F)[0,0]", m)), "E^2/2");
+    assert!(run("fluid(metric.minkowski, 1, 0, tensor(metric.minkowski, \"u\", [2 0 0 0]))").contains("unit vector"));
+}
+
+/// Surfaces in space and hypersurfaces
+#[test]
+fn surfaces() {
+    let sphere = "[R*sin(u)*cos(v) R*sin(u)*sin(v) R*cos(u)], [u v]";
+    assert_eq!(run(&format!("secondform({})", sphere)), "[-R,           0;\n  0, -R*sin(u)^2]");
+    assert_eq!(run(&format!("meancurvature({})\nprincipal({})", sphere, sphere)), "-1/R\n[-1/R, -1/R]");
+    let helicoid = "[u*cos(v) u*sin(v) v], [u v]";
+    assert_eq!(run(&format!("meancurvature({})\nprincipal({})", helicoid, helicoid)), "0\n[-1/(u^2+1), 1/(u^2+1)]");
+    // the product of the principal curvatures is the Gaussian curvature of the induced metric
+    assert_eq!(
+        run(&format!("k = principal({});\nsimplify(k(1)*k(2) - gausscurvature(inducedmetric({})))", helicoid, helicoid)),
+        "0"
+    );
+    assert_eq!(run("nonzero(extrinsic(metric.spherical, r))"), "[theta, theta,              r;\n   phi,   phi, r*sin(theta)^2]");
+    // a slice of constant time in an expanding universe: K_ab = -a a' times the flat metric of the slice
+    assert_eq!(run("extrinsic(metric.frw, t)[2,2]"), "-r^2*a(t)*d(a, t)");
+}
+
+/// Differential forms, frames and invariants
+#[test]
+fn forms_and_frames() {
+    let e = "E = metric.euclidean;\na = tensor(E, \"d\", [1 0 0]);\nb = tensor(E, \"d\", [0 1 0]);\n";
+    assert_eq!(run(&format!("{}nonzero(wedge(a, b))", e)), "[x, y,  1;\n y, x, -1]");
+    assert_eq!(run(&format!("{}hodge(wedge(a, b))", e)), "tensor(metric.euclidean, \"d\", [0, 0, 1])");
+    assert_eq!(run(&format!("{}nonzero(wedge(a, b) + wedge(b, a))\nnonzero(wedge(a, a))", e)), "[]\n[]");
+    assert_eq!(run("hodge(hodge(1, metric.sphere2))"), "1");
+    assert_eq!(run("ext(x*y, metric.euclidean)"), "tensor(metric.euclidean, \"d\", [y, x, 0])");
+    // d d = 0
+    let s = "S = metric.schwarzschild;\nA = tensor(S, \"d\", [f(r, theta), h(t, r), t*phi, r^2]);\n";
+    assert_eq!(run(&format!("{}nonzero(ext(ext(A)))", s)), "[]");
+    // the double dual of a 2-form in spacetime is minus itself
+    assert_eq!(run(&format!("{}nonzero(hodge(hodge(ext(A))) + ext(A))", s)), "[]");
+    assert!(run("hodge(riccitensor(metric.frw))").contains("changes sign"));
+    assert_eq!(
+        run("tetrad(metric.schwarzschild)"),
+        "[sqrt(r-r_s)/sqrt(r),                   0, 0,            0;\n                   0, sqrt(r)/sqrt(r-r_s), 0,            0;\n                   0,                   0, r,            0;\n                   0,                   0, 0, r*sin(theta)]"
+    );
+    // the frame gives the metric back
+    assert_eq!(
+        run("g = metric.kerr;\ne = tetrad(g);\nG = simplify(e.' * [-1 0 0 0; 0 1 0 0; 0 0 1 0; 0 0 0 1] * e);\nsimplify(G(1, 4) - g[0,3])\nsimplify(G(4, 4) - g[3,3])"),
+        "0\n0"
+    );
+    assert_eq!(run("w = spinconnection(metric.sphere2);\nw[1]"), "[         0, -cos(theta);\n cos(theta),           0]");
+    assert_eq!(
+        run("invariants(metric.schwarzschild)"),
+        "{ricciscalar: 0, ricci2: 0, kretschmann: 12*r_s^2/r^6, weyl2: 12*r_s^2/r^6}"
+    );
+    assert_eq!(run("petrov(metric.schwarzschild)\npetrov(metric.rn)\npetrov(metric.frw)\npetrov(metric.minkowski)"), "\"D\"\n\"D\"\n\"O\"\n\"O\"");
+    assert_eq!(run("petrov(metric([u v x y], H(u, x, y)*du^2 + 2*du*dv + dx^2 + dy^2))"), "\"N\"");
+    assert_eq!(run("petrov(metric([t x y z], -dt^2 + t^(2*p)*dx^2 + t^(2*q)*dy^2 + t^(2*s)*dz^2))"), "\"I\"");
+    assert!(run("petrov(metric.kerr)").contains("too large"));
+    // user functions keep their names
+    assert_eq!(run("ext(x) := x + 1;\next(2)"), "3");
+}

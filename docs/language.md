@@ -222,6 +222,14 @@ galileo> sinx(1)
 Error: unknown function sinx
 ```
 
+An unknown function of several variables is written with its arguments, `h(x, y)`, and
+its mixed derivatives do not depend on the order:
+
+```galileo
+galileo> d(d(h(x, y), x), y) - d(d(h(x, y), y), x)
+0
+```
+
 The prime is never a derivative: `y'` is the transpose of `y` (see below), and `y'(t)`
 is an error that suggests `d(y, t)`.
 

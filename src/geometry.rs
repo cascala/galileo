@@ -291,7 +291,7 @@ fn diag(coords: &[&str], d: Vec<Expr>) -> Metric {
     }
 }
 
-pub const TEMPLATES: [&str; 9] = [
+pub const TEMPLATES: [&str; 15] = [
     "minkowski",
     "polar",
     "euclidean",
@@ -301,6 +301,12 @@ pub const TEMPLATES: [&str; 9] = [
     "schwarzschild",
     "torus",
     "hyperbolic",
+    "kerr",
+    "rn",
+    "frw",
+    "desitter",
+    "ads",
+    "rindler",
 ];
 
 /// Ready-made metrics: metric.polar, metric.schwarzschild, ...
@@ -363,8 +369,120 @@ fn template_parts(name: &str) -> Option<Metric> {
             &["x", "y"],
             vec![pow(sym("y"), Expr::int(-2)), pow(sym("y"), Expr::int(-2))],
         ),
+        "kerr" => {
+            // Boyer-Lindquist coordinates, with r_s = 2 G M / c^2 and a = J / (M c)
+            let (rs, a) = (sym("r_s"), sym("a"));
+            let s2 = sq(sin("theta"));
+            let sigma = add2(sq(r()), mul2(sq(a.clone()), sq(cos("theta"))));
+            let delta = add(vec![sq(r()), neg(mul2(rs.clone(), r())), sq(a.clone())]);
+            let cross = neg(div(mul(vec![rs.clone(), a.clone(), r(), s2.clone()]), sigma.clone()));
+            let mut g = linalg::filled(4, 4, Expr::zero());
+            g[0][0] = neg(sub(Expr::one(), div(mul2(rs.clone(), r()), sigma.clone())));
+            g[0][3] = cross.clone();
+            g[3][0] = cross;
+            g[1][1] = div(sigma.clone(), delta);
+            g[2][2] = sigma.clone();
+            g[3][3] = mul2(
+                add(vec![sq(r()), sq(a.clone()), div(mul(vec![rs, sq(a), r(), s2.clone()]), sigma)]),
+                s2,
+            );
+            Metric::new(["t", "r", "theta", "phi"].iter().map(|c| c.to_string()).collect(), g).ok()?
+        }
+        "rn" | "desitter" | "ads" => {
+            // static and spherically symmetric: -f dt^2 + dr^2/f + r^2 dOmega^2
+            let f = match name.trim() {
+                "rn" => add(vec![
+                    Expr::one(),
+                    neg(div(sym("r_s"), r())),
+                    div(sq(sym("r_Q")), sq(r())),
+                ]),
+                "desitter" => sub(Expr::one(), mul2(sq(sym("H")), sq(r()))),
+                _ => add2(Expr::one(), div(sq(r()), sq(sym("L")))),
+            };
+            diag(
+                &["t", "r", "theta", "phi"],
+                vec![
+                    neg(f.clone()),
+                    pow(f, Expr::int(-1)),
+                    sq(r()),
+                    mul2(sq(r()), sq(sin("theta"))),
+                ],
+            )
+        }
+        "frw" => {
+            let a2 = sq(Expr::Apply("a".into(), vec![sym("t")]));
+            diag(
+                &["t", "r", "theta", "phi"],
+                vec![
+                    Expr::int(-1),
+                    div(a2.clone(), sub(Expr::one(), mul2(sym("k"), sq(r())))),
+                    mul2(a2.clone(), sq(r())),
+                    mul(vec![a2, sq(r()), sq(sin("theta"))]),
+                ],
+            )
+        }
+        "rindler" => diag(
+            &["t", "x", "y", "z"],
+            vec![
+                neg(mul2(sq(sym("a")), sq(sym("x")))),
+                Expr::one(),
+                Expr::one(),
+                Expr::one(),
+            ],
+        ),
         _ => return None,
     })
+}
+
+/// The same metric in new coordinates: `old` gives each old coordinate as an
+/// expression in the new ones, in the order of the metric's coordinates.
+/// g'_ab = dx^i/dy^a dx^j/dy^b g_ij
+pub fn recoord(m: &Metric, new: &[String], old: &[Expr]) -> Result<Metric, String> {
+    let n = m.dim();
+    if new.len() != n || old.len() != n {
+        return Err(format!(
+            "give {} new coordinates and {} expressions, one for each of {}",
+            n,
+            n,
+            m.coords.join(", ")
+        ));
+    }
+    let g = m.lower()?;
+    // all old coordinates are replaced at once: through placeholders, since a new
+    // coordinate may reuse an old name
+    let hold: Vec<Expr> = (0..n).map(|i| Expr::sym(&format!("old coordinate {}", i))).collect();
+    let moved = |e: &Expr| {
+        let mut e = e.clone();
+        for i in 0..n {
+            e = crate::calc::subst_expr(&e, &Expr::sym(&m.coords[i]), &hold[i]);
+        }
+        for i in 0..n {
+            e = crate::calc::subst_expr(&e, &hold[i], &old[i]);
+        }
+        e
+    };
+    let jac: Vec<Vec<Expr>> = old.iter().map(|x| new.iter().map(|y| deriv(x, y)).collect()).collect();
+    let gm: Mat = g.iter().map(|r| r.iter().map(moved).collect()).collect();
+    let mut out = linalg::filled(n, n, Expr::zero());
+    for a in 0..n {
+        for b in a..n {
+            let mut ts = vec![];
+            for i in 0..n {
+                for j in 0..n {
+                    if !gm[i][j].is_zero() {
+                        ts.push(mul(vec![jac[i][a].clone(), jac[j][b].clone(), gm[i][j].clone()]));
+                    }
+                }
+            }
+            let v = tidy(&crate::calc::simplify(&add(ts)));
+            out[a][b] = v.clone();
+            out[b][a] = v;
+        }
+    }
+    if crate::ratfun::is_zero(&linalg::det(&out).map_err(|e| e.to_string())?) {
+        return Err("the new coordinates do not cover the space (the change of coordinates is singular)".into());
+    }
+    Metric::new(new.to_vec(), out)
 }
 
 /// The metric induced on a parametrised surface by the Euclidean metric of the

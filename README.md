@@ -122,12 +122,17 @@ galileo> kretschmann(S)
 
 * `metric(coords, ds2)` (as in `metric([r phi], dr^2 + r^2*dphi^2)`) or `metric(coords, g)`,
   `metric.name` (minkowski, polar, euclidean, spherical, sphere2, sphere3, schwarzschild,
-  torus, hyperbolic), `inducedmetric(embedding, coords)`, `ds2`, `coords`, `nonzero`
+  torus, hyperbolic, rn, kerr, frw, desitter, ads, rindler), `inducedmetric(embedding, coords)`,
+  `recoord` (a metric in new coordinates), `ds2`, `coords`, `nonzero`
 * tensors as values: `tensor(g, "ud", components)`, `raise`, `lower`, `contract`, `outer`,
   `symmetrize`, `antisymmetrize`, `covd`, `div`, `grad(f, g)`, `laplacian(f, g)`
 * `christoffel` (`christoffelfirst`, `christoffelsecond`), `riemann` (`riemannfirst`,
   `riemannsecond`), `riccitensor`, `ricciscalar`, `einsteintensor`, `einsteinscalar`,
   `schoutentensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `inverse`
+* symmetries: `lie(v, t)`, `killingeqs`, `conserved`; matter and gravity: `fluid`, `emtensor`,
+  `fieldeqs` (the Friedmann equations are `fieldeqs(metric.frw, fluid(metric.frw, q(t), p(t)))`)
+* surfaces: `secondform`, `meancurvature`, `principal`, `extrinsic`; differential forms:
+  `wedge`, `ext`, `hodge`; frames and invariants: `tetrad`, `spinconnection`, `invariants`, `petrov`
 * Components are indexed from 0: `g[0,0]`, `riemann(g)[1,0,1,0]`.
 * `geodesic(g, x0, v0, s1)` integrates a geodesic and plots it.
 

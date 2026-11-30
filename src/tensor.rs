@@ -37,7 +37,7 @@ const GIVES_TENSOR: &[&str] = &[
     "inverse",
 ];
 
-fn wrap(c: Components) -> Expr {
+pub(crate) fn wrap(c: Components) -> Expr {
     Expr::Obj(Rc::new(Obj::Components(c)))
 }
 
@@ -51,12 +51,12 @@ pub fn as_tensor(e: &Expr) -> Option<&Components> {
     }
 }
 
-fn address(ix: &[usize], n: usize) -> usize {
+pub(crate) fn address(ix: &[usize], n: usize) -> usize {
     ix.iter().fold(0, |acc, i| acc * n + i)
 }
 
 /// every index tuple of the given rank, in the order the components are stored
-fn tuples(rank: usize, n: usize) -> Vec<Vec<usize>> {
+pub(crate) fn tuples(rank: usize, n: usize) -> Vec<Vec<usize>> {
     let mut out = vec![vec![]];
     for _ in 0..rank {
         out = out
@@ -402,7 +402,9 @@ impl Session {
                 a.first().is_some_and(|x| self.tensor_node(x))
             }
             Node::Call(f, a) if f == "grad" => a.len() == 2 && self.metric_node(&a[1]),
-            Node::Call(f, _) => GIVES_TENSOR.contains(&f.as_str()),
+            Node::Call(f, _) => {
+                GIVES_TENSOR.contains(&f.as_str()) || crate::spacetime::GIVES_TENSOR.contains(&f.as_str())
+            }
             Node::Neg(a) => self.tensor_node(a),
             Node::Bin(_, a, b) => self.tensor_node(a) || self.tensor_node(b),
             _ => false,
@@ -421,7 +423,7 @@ impl Session {
         }
     }
 
-    fn tensor_arg(&mut self, n: &Node, what: &str) -> R<Components> {
+    pub(crate) fn tensor_arg(&mut self, n: &Node, what: &str) -> R<Components> {
         let v = self.eval(n)?;
         match &v {
             Expr::Obj(o) => match o.as_ref() {
@@ -449,12 +451,15 @@ impl Session {
     /// The tensor commands. None when the call is not about a tensor (div of
     /// a flat vector field, simplify of an expression), so its other meaning applies.
     pub(crate) fn tensor_cmd(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
+        if self.funcs.contains_key(f) || self.procs.contains_key(f) {
+            return None;
+        }
         let about_tensor = args.first().is_some_and(|a| self.tensor_node(a));
         let with_metric = args.len() == 2 && self.metric_node(&args[1]);
         let mine = match f {
             "div" | "simplify" | "expand" => about_tensor,
             "grad" | "laplacian" => with_metric,
-            _ => OWN.contains(&f),
+            _ => OWN.contains(&f) || crate::spacetime::OWN.contains(&f),
         };
         if !mine {
             return None;
@@ -522,14 +527,23 @@ impl Session {
                 t.covd()?.contracted(0, r)
             }
             ("simplify" | "expand", [t]) => {
-                let t = self.tensor_arg(t, f)?;
-                Ok(wrap(t.map(|v| {
+                let go = |v: &Expr| {
                     if f == "simplify" {
                         crate::calc::simplify_target(v)
                     } else {
                         crate::calc::expand(v)
                     }
-                })))
+                };
+                // contract and lie can give a plain expression
+                let v = self.eval(t)?;
+                match as_tensor(&v) {
+                    Some(t) => Ok(wrap(t.map(go))),
+                    None if matches!(&v, Expr::Obj(_)) => {
+                        let t = self.tensor_arg(t, f)?;
+                        Ok(wrap(t.map(go)))
+                    }
+                    None => Ok(go(&v)),
+                }
             }
             ("grad", [e, g]) => {
                 let m = self.metric_arg(g, f)?;
@@ -541,7 +555,7 @@ impl Session {
                 let e = self.eval_hidden(e, &m.coords)?;
                 gradient(&e, &m)?.covd()?.contracted(0, 1)
             }
-            _ => Err(format!("{}: see help({})", f, f)),
+            _ => self.spacetime_run(f, args),
         }
     }
 }

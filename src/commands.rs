@@ -195,6 +195,17 @@ impl Session {
                     other => Err(format!("nonzero needs a tensor or a metric, got {}", show(&other))),
                 }
             }
+            "recoord" => {
+                let [g, new, old] = args else {
+                    return Err("usage: recoord(g, [u v], [x y]), with x and y the old coordinates written in the new ones u, v".into());
+                };
+                let m = self.metric_arg(g, f)?;
+                let new = names(new, "the new coordinates")?;
+                let old = flat(self.eval_hidden(old, &new)?);
+                let out = geometry::recoord(&m, &new, &old).map_err(|e| format!("recoord: {}", e))?;
+                self.note_metric(&out);
+                Ok(obj(Obj::Metric(out)))
+            }
             "inducedmetric" => {
                 if args.len() != 2 {
                     return Err("usage: inducedmetric([x(u,v) y(u,v) z(u,v)], [u v])".into());
