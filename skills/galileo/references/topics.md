@@ -107,7 +107,7 @@ false
 `metric(coords, ds2)`, the built-in metrics `metric.polar`, `metric.sphere2`,
 `metric.schwarzschild`, `metric.kerr`, `metric.rn`, `metric.frw`, `metric.desitter` and
 others, `recoord` (new coordinates), `ds2`, `coords`, `christoffel`, `riemann`, `riccitensor`,
-`einsteintensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `nonzero`.
+`einsteintensor`, `weyltensor`, `cottontensor`, `gausscurvature`, `kretschmann`, `geodesics`, `nonzero`.
 A tensor is a value that knows its metric and index positions: `tensor(g, "ud", components)`,
 `raise`, `lower`, `contract`, `outer`, `covd`, `div`, `grad(f, g)`, `laplacian(f, g)`.
 Symmetries: `lie(v, t)`, `killingeqs`, `conserved`. Matter and gravity: `fluid`, `emtensor`,

@@ -2048,6 +2048,14 @@ Example: `weyltensor(metric.sphere3)`
 
 Also found as `schoutentensor`.
 
+### cottontensor
+
+`cottontensor(g)`
+
+Cotton tensor C_abc = ∇_c P_ab - ∇_b P_ac, the covariant derivative of the Schouten tensor P antisymmetrized in its last two indices (3 or more dimensions). In 3 dimensions, where the Weyl tensor is always zero, a metric is conformally flat exactly when its Cotton tensor is zero.
+
+Example: `cottontensor(metric([x y z], dx^2 + (1 + x^2)*dy^2 - 2*x*dy*dz + dz^2))`
+
 ### gausscurvature
 
 `gausscurvature(g)`

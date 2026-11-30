@@ -911,7 +911,7 @@ pub enum Symmetry {
     LastPair,
     /// symmetric rank 2 (metric, Ricci, Einstein)
     Pair,
-    /// antisymmetric in the last two (R^a_bcd)
+    /// antisymmetric in the last two (R^a_bcd, Cotton C_abc)
     AntiLastPair,
     /// R_abcd: antisymmetric pairs, symmetric under pair exchange
     RiemannLike,
@@ -924,7 +924,7 @@ impl Symmetry {
             Symmetry::None => true,
             Symmetry::LastPair => ix[k - 2] <= ix[k - 1],
             Symmetry::Pair => ix[0] <= ix[1],
-            Symmetry::AntiLastPair => ix[2] < ix[3],
+            Symmetry::AntiLastPair => ix[k - 2] < ix[k - 1],
             Symmetry::RiemannLike => {
                 ix[0] < ix[1]
                     && ix[2] < ix[3]
@@ -1207,6 +1207,24 @@ pub fn named(kind: &str, m: &Metric) -> Result<Expr, String> {
             cv.weyl()?,
             Symmetry::RiemannLike,
         ),
+        "cottontensor" => {
+            // C_abc = nabla_c P_ab - nabla_b P_ac; covd puts the new index last
+            if n < 3 {
+                return Err("the Cotton tensor needs at least 3 dimensions".into());
+            }
+            let p = Components::tensor(m, vec![l, l], cv.schouten()?);
+            let d = p.covd()?.values;
+            let mut values = vec![Expr::zero(); n * n * n];
+            for a in 0..n {
+                for b in 0..n {
+                    for c in 0..n {
+                        values[(a * n + b) * n + c] =
+                            tidy(&sub(d[(a * n + b) * n + c].clone(), d[(a * n + c) * n + b].clone()));
+                    }
+                }
+            }
+            comps("Cotton tensor", "C", "C", vec![l, l, l], values, Symmetry::AntiLastPair)
+        }
         "ricciscalar" => cv.ricci_scalar().clone(),
         "einsteinscalar" => tidy(&mul2(rat(2 - n as i128, 2), cv.ricci_scalar().clone())),
         "gausscurvature" => cv.gaussian()?,
@@ -1279,7 +1297,7 @@ pub fn metric_rows(m: &Metric, independent: bool) -> Result<Expr, String> {
     Ok(Expr::Matrix(rows))
 }
 
-pub const NAMED: [&str; 16] = [
+pub const NAMED: [&str; 17] = [
     "christoffel",
     "christoffelfirst",
     "christoffelsecond",
@@ -1292,6 +1310,7 @@ pub const NAMED: [&str; 16] = [
     "einsteinscalar",
     "schoutentensor",
     "weyltensor",
+    "cottontensor",
     "gausscurvature",
     "kretschmann",
     "geodesics",

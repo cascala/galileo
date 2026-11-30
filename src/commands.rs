@@ -264,6 +264,9 @@ impl Session {
                 if let Expr::Obj(o) = &v {
                     if let Obj::Components(c) = o.as_ref() {
                         self.note2(c.listing(), c.markdown());
+                        if f == "cottontensor" {
+                            self.cotton_notes(c, m.dim());
+                        }
                     }
                 }
                 Ok(v)
@@ -1070,4 +1073,30 @@ fn moving_point(path: Vec<(f64, f64)>, name: String, frames: Vec<(String, (f64, 
         .map(|(label, q)| plot::Frame { label, series: vec![(1, vec![q])] })
         .collect();
     fig
+}
+
+impl Session {
+    /// What a Cotton tensor says: the convention, and in 3 dimensions conformal flatness
+    fn cotton_notes(&mut self, c: &geometry::Components, n: usize) {
+        let zero = c.values.iter().all(|v| v.is_zero());
+        if self.teaching() {
+            self.note(
+                "The Cotton tensor is built from the Schouten tensor P_ab = (R_ab - R g_ab / (2(n-1))) / (n-2): \
+                 C_abc = ∇_c P_ab - ∇_b P_ac, the covariant derivative of P antisymmetrized in its last two indices, \
+                 so C_abc = -C_acb, and its cyclic sum and its trace vanish.",
+            );
+            self.note(
+                "In 3 dimensions the Weyl tensor is always zero, and the Cotton tensor takes its place: \
+                 a 3-dimensional metric is conformally flat (a function times a flat metric) exactly when its Cotton tensor is zero. \
+                 In 4 or more dimensions the test is the Weyl tensor, and a zero Weyl tensor makes the Cotton tensor zero as well.",
+            );
+        }
+        let line = match (n, zero) {
+            (3, true) => "The Cotton tensor is zero, so this 3-dimensional metric is conformally flat.",
+            (3, false) => "The Cotton tensor is not zero, so this 3-dimensional metric is not conformally flat.",
+            (_, true) => "The Cotton tensor is zero (C_abc = ∇_c P_ab - ∇_b P_ac).",
+            _ => "C_abc = ∇_c P_ab - ∇_b P_ac, with P the Schouten tensor.",
+        };
+        self.note(line);
+    }
 }

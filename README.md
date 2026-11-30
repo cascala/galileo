@@ -128,7 +128,7 @@ galileo> kretschmann(S)
   `symmetrize`, `antisymmetrize`, `covd`, `div`, `grad(f, g)`, `laplacian(f, g)`
 * `christoffel` (`christoffelfirst`, `christoffelsecond`), `riemann` (`riemannfirst`,
   `riemannsecond`), `riccitensor`, `ricciscalar`, `einsteintensor`, `einsteinscalar`,
-  `schoutentensor`, `weyltensor`, `gausscurvature`, `kretschmann`, `geodesics`, `inverse`
+  `schoutentensor`, `weyltensor`, `cottontensor`, `gausscurvature`, `kretschmann`, `geodesics`, `inverse`
 * symmetries: `lie(v, t)`, `killingeqs`, `conserved`; matter and gravity: `fluid`, `emtensor`,
   `fieldeqs` (the Friedmann equations are `fieldeqs(metric.frw, fluid(metric.frw, rho(t), p(t)))`)
 * surfaces: `secondform`, `meancurvature`, `principal`, `extrinsic`; differential forms:

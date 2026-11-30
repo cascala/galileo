@@ -34,6 +34,7 @@ const GIVES_TENSOR: &[&str] = &[
     "einsteintensor",
     "schoutentensor",
     "weyltensor",
+    "cottontensor",
     "inverse",
 ];
 

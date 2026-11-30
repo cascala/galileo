@@ -349,3 +349,22 @@ fn longer_function_names() {
     assert_eq!(run("sqr(x)"), "ERROR unknown function sqr (did you mean sqrt?)");
     assert_eq!(run("rho(t) := t^2;\nrho(3)"), "9");
 }
+
+#[test]
+fn cotton_tensor() {
+    // the Heisenberg (Nil) geometry is not conformally flat; values checked against a separate
+    // computation, C_abc = nabla_c P_ab - nabla_b P_ac
+    let nil = "N = metric([x y z], dx^2 + (1 + x^2)*dy^2 - 2*x*dy*dz + dz^2);\n";
+    assert_eq!(run(&format!("{}C = cottontensor(N);\nC[0, 1, 2]", nil)), "-1/2");
+    assert_eq!(run(&format!("{}C = cottontensor(N);\nC[1, 0, 1]", nil)), "-3*x/2");
+    assert_eq!(run(&format!("{}C = cottontensor(N);\nC[2, 0, 1]", nil)), "1");
+    // antisymmetric in the last two indices, trace-free
+    assert_eq!(run(&format!("{}C = cottontensor(N);\nnonzero(antisymmetrize(C, 1, 2) - C)", nil)), "[]");
+    assert_eq!(run(&format!("{}nonzero(contract(raise(cottontensor(N), 0), 0, 1))", nil)), "[]");
+    // conformally flat in 3 dimensions: the round 3-sphere and a warped product
+    assert_eq!(run("nonzero(cottontensor(metric.sphere3))"), "[]");
+    assert_eq!(run("nonzero(cottontensor(metric([r t z], dr^2 + r^2*dt^2 + r^4*dz^2)))"), "[]");
+    // a Ricci-flat metric has a zero Schouten tensor, so a zero Cotton tensor
+    assert_eq!(run("nonzero(cottontensor(metric.schwarzschild))"), "[]");
+    assert!(run("cottontensor(metric.polar)").contains("at least 3 dimensions"));
+}
