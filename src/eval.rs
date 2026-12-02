@@ -212,7 +212,27 @@ impl Session {
             {
                 calc::simplify_target(&v)
             }
-            "eval" if needs_digits(&v) => eval_num(&v),
+            "eval" => {
+                // a result with letters is first put in simplify's form, as with
+                // calc = "simplify", then its numbers are given in digits
+                let v = if !self.tidy_only
+                    && !v.symbols().is_empty()
+                    && is_arithmetic(n, self)
+                    && v.is_scalar()
+                    && !crate::units::has_units(&v)
+                {
+                    calc::simplify_target(&v)
+                } else {
+                    v
+                };
+                if !needs_digits(&v) {
+                    v
+                } else if v.symbols().is_empty() {
+                    eval_num(&v)
+                } else {
+                    complex_evalf(&calc::evalf_shown(&v))
+                }
+            }
             _ => v,
         }
     }
@@ -1433,11 +1453,12 @@ impl Session {
                     // a quantity: its number to that many digits, with its units
                     if crate::units::has_units(&a) && !matches!(a, Expr::Matrix(_)) {
                         if let Some((c, u)) = crate::units::split(&a).filter(|(c, _)| !crate::units::has_units(c)) {
-                            let c = crate::prec::eval_digits(&c, d as u32)?;
-                            return Ok(build::mul2(c, crate::units::expr_of(&u)));
+                            let c = crate::prec::eval_digits(&c, (d as u32).max(crate::num::FLOAT_DIGITS))?;
+                            return Ok(build::mul2(shown_digits(&c, d as u32), crate::units::expr_of(&u)));
                         }
                     }
-                    return crate::prec::eval_digits(&a, d as u32);
+                    let v = crate::prec::eval_digits(&a, (d as u32).max(crate::num::FLOAT_DIGITS))?;
+                    return Ok(shown_digits(&v, d as u32));
                 }
                 if f == "factor" && args.len() == 2 {
                     let field = self.eval(&args[1])?;
@@ -2791,5 +2812,18 @@ pub(crate) fn conj_expr(e: &Expr) -> Expr {
         Expr::Num(_) | Expr::Sym(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Obj(_) => e.clone(),
         Expr::Const(crate::expr::Const::I) => crate::build::neg(e.clone()),
         _ => e.map_children(&mut |c| conj_expr(c)),
+    }
+}
+
+/// eval(x, n): the many-digit decimals in v (computed to at least float
+/// precision) shown with n digits; below float precision only the display is
+/// rounded
+fn shown_digits(v: &Expr, digits: u32) -> Expr {
+    match v {
+        Expr::Num(n) => match n.rational() {
+            Some(r) if n.digits().is_some() => Expr::Num(crate::num::dec_shown(r, digits)),
+            _ => v.clone(),
+        },
+        _ => v.map_children(&mut |c| shown_digits(c, digits)),
     }
 }

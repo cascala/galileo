@@ -75,12 +75,21 @@ decimals print as decimals where they can.
 
 `eval` is the one step that gives digits: `eval(x)` gives 64-bit floats, about 16 digits,
 and `eval(x, digits)` gives as many significant digits as you ask for, up to 100000.
-Arithmetic on floats runs as usual.
+With fewer digits than a float holds (16 or fewer), only the display is rounded: the value
+keeps float precision, so `eval(2/3, 3)` shows `0.667` but `eval(2/3, 3)*1000000` is
+`666666.6666666666`. Use `round(x, n)` to change the value itself. With 17 digits or more the
+value is a many-digit decimal, and arithmetic with it keeps the smaller digit count.
+
+Arithmetic on floats runs as usual, and a float absorbs the exact constants it meets:
+`eval(0.3)*sqrt(7)` and `eval(0.5) + pi` are floats, while `eval(0.3)*x` keeps the symbol.
 
 `exactdigits` sets a limit on exactness, for speed. It is 38 by default: a result from
 decimals that needs more than 38 digits (written out, or in the numerator or denominator of
-a fraction) becomes a float, so a loop that multiplies decimals thousands of times stays fast. `exactdigits = inf` removes the limit, and `exactdigits = 0` makes every
-decimal a float.
+a fraction) becomes a float, so a loop that multiplies decimals thousands of times stays fast.
+The limit also covers roots of sums with decimals in them: once the numbers in such a root
+have more than 38 digits together, the root becomes a float, so a loop like
+`k = 0.3*k^(1/3) + 0.9*k` does not build ever deeper radicals. `exactdigits = inf` removes the
+limit, and `exactdigits = 0` makes every decimal a float.
 
 ```galileo
 galileo> 0.5 + 1/4
@@ -97,6 +106,12 @@ galileo> eval(sin(0.5))
 0.479425538604203
 galileo> eval(pi, 30)
 3.14159265358979323846264338328
+galileo> eval(2/3, 3)
+0.667
+galileo> eval(2/3, 3)*1000000
+666666.6666666666
+galileo> eval(0.3)*sqrt(7)
+0.7937253933193772
 ```
 
 The constants are `pi`, `e`, and `i` (or `j`) for the imaginary unit. `true` and `false`
@@ -138,7 +153,8 @@ The setting `calc` chooses what Galileo does with what you type:
   form `simplify` gives, so `1/3 + 2/6` shows `2/3` and `(x+1)^2` shows `x^2+2*x+1`.
   Commands give their own forms: `factor(x^2 + 2*x + 1)` is `(x+1)^2`.
 - `calc = "eval"`: results with fractions, roots or constants come out in digits, as on a
-  calculator. Whole numbers stay whole.
+  calculator. Whole numbers stay whole. A result with letters is put in `simplify`'s form
+  first, and only its fractions and constants become digits: `x/2 + 2` shows `0.5*x+2`.
 - `calc = "off"`: what you type stays as you typed it until you call `simplify` or `eval`.
 
 `clear` keeps the setting.
@@ -157,6 +173,10 @@ galileo> sqrt(0.5)
 0.7071067811865476
 galileo> 2 + 3
 5
+galileo> x/2 + (x + 4)/2
+x+2
+galileo> x/2 + 2
+0.5*x+2
 galileo> calc = "off";
 galileo> 1/3 + 2/6
 1/3+2/6

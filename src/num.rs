@@ -168,13 +168,23 @@ fn rat_f64(n: i128, d: i128) -> f64 {
 
 fn big_f64(r: &BigRational) -> f64 {
     r.to_f64().unwrap_or_else(|| {
-        // too large for f64
+        // numerator and denominator too large for f64: their leading 64 bits
+        // give the ratio (a huge exact fraction from decimals is a normal number)
+        let (n, d) = (r.numer(), r.denom());
+        let (nb, db) = (n.bits() as i64, d.bits() as i64);
         let s = if r.is_negative() { -1.0 } else { 1.0 };
-        if r.numer().bits() > r.denom().bits() {
-            s * f64::INFINITY
-        } else {
-            0.0
+        if nb - db > 1100 {
+            return s * f64::INFINITY;
         }
+        if db - nb > 1100 {
+            return 0.0;
+        }
+        let top = |x: &BigInt, b: i64| -> f64 {
+            let k = (b - 64).max(0);
+            (x.abs() >> k as usize).to_f64().unwrap_or(0.0)
+        };
+        let k = (nb - 64).max(0) - (db - 64).max(0);
+        s * top(n, nb) / top(d, db) * 2f64.powi(k as i32)
     })
 }
 
@@ -319,6 +329,22 @@ pub fn round_sig(r: &BigRational, digits: u32) -> BigRational {
         BigRational::new(BigInt::from(1), ten_pow((-k) as u32))
     };
     (r * scale.clone()).round() / scale
+}
+
+/// Digits a float holds: eval(x, n) with fewer digits rounds only the display
+pub const FLOAT_DIGITS: u32 = 17;
+
+/// eval(x, n): a value shown with n significant digits. With fewer digits than
+/// a float holds the value is kept to float precision (FLOAT_DIGITS digits) and
+/// only the display is rounded; arithmetic with it is float arithmetic, so
+/// eval(2/3, 3)*1000000 is 666666.67, not 667000. With more digits it is a
+/// many-digit decimal rounded to n digits.
+pub fn dec_shown(r: BigRational, digits: u32) -> Number {
+    let digits = digits.clamp(1, 100_000);
+    if digits >= FLOAT_DIGITS {
+        return dec(r, digits);
+    }
+    Dec(Rc::new(round_sig(&r, FLOAT_DIGITS)), digits)
 }
 
 /// a value as a many-digit decimal
@@ -549,6 +575,10 @@ impl Number {
             (Dec(_, a), x) | (x, Dec(_, a)) if x.is_exact() => *a,
             _ => return None,
         };
+        // a value rounded only for display: float arithmetic
+        if d < FLOAT_DIGITS {
+            return None;
+        }
         Some(f(self.rational()?, o.rational()?).map(|r| dec(r, d)))
     }
 
@@ -598,15 +628,7 @@ impl Number {
     pub fn to_f64(&self) -> f64 {
         match self {
             Rat(n, d) => *n as f64 / *d as f64,
-            Big(r) => r.to_f64().unwrap_or_else(|| {
-                // too large for f64
-                let s = if r.is_negative() { -1.0 } else { 1.0 };
-                if r.numer().bits() > r.denom().bits() {
-                    s * f64::INFINITY
-                } else {
-                    0.0
-                }
-            }),
+            Big(r) => big_f64(r),
             Float(f) => *f,
             Dec(r, _) => Big(r.clone()).to_f64(),
             Xd(n, d) => rat_f64(*n, *d),
@@ -700,6 +722,12 @@ impl Number {
         if let Some(Some(r)) = self.dec_op(o, |x, y| Some(x + y)) {
             return r;
         }
+        if matches!(self, Dec(..)) && o.is_exact() && o.is_zero() {
+            return self.clone();
+        }
+        if matches!(o, Dec(..)) && self.is_exact() && self.is_zero() {
+            return o.clone();
+        }
         if let Some(r) = self.xd_op(o, rat_add, |x, y| x + y) {
             return r;
         }
@@ -727,6 +755,13 @@ impl Number {
         let o = o.borrow();
         if let Some(Some(r)) = self.dec_op(o, |x, y| Some(x * y)) {
             return r;
+        }
+        // a value shown with few digits keeps its display when multiplied by 1
+        if matches!(self, Dec(..)) && o.is_exact() && o.is_one() {
+            return self.clone();
+        }
+        if matches!(o, Dec(..)) && self.is_exact() && self.is_one() {
+            return o.clone();
         }
         if let Some(r) = self.xd_op(o, rat_mul, |x, y| x * y) {
             return r;
@@ -775,6 +810,7 @@ impl Number {
             Big(r) => Some(norm(r.recip())),
             Float(f) => Some(Float(1.0 / f)),
             Dec(r, _) if r.is_zero() => None,
+            Dec(r, d) if *d < FLOAT_DIGITS => Some(Float(1.0 / big_f64(r))),
             Dec(r, d) => Some(dec(r.recip(), *d)),
             Xd(0, _) => None,
             Xd(n, d) => Some(if *n < 0 {
@@ -797,7 +833,7 @@ impl Number {
     /// caller keeps it symbolic.
     pub fn pow(&self, e: impl Borrow<Number>) -> Option<Number> {
         let e = e.borrow();
-        if let (Dec(r, d), true) = (self, e.is_exact() && e.is_integer()) {
+        if let (Dec(r, d), true) = (self, e.is_exact() && e.is_integer() && self.digits() >= Some(FLOAT_DIGITS)) {
             let k = e.as_int()?;
             if k.unsigned_abs() > 100_000 || (r.is_zero() && k < 0) {
                 return None;

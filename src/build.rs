@@ -22,6 +22,32 @@ pub fn add(terms: Vec<Expr>) -> Expr {
             }
         }
     }
+    // a float absorbs exact constants: 0.5 + sqrt(2) and 0.5*sqrt(2) + 1 are floats
+    let floating = is_float(&constant) || groups.iter().any(|(_, c)| is_float(c));
+    if floating {
+        let mut keep = vec![];
+        for (r, c) in groups {
+            if is_float(&constant) || is_float(&c) {
+                if let Some(v) = constant_float(&r) {
+                    constant = constant.add(c.mul(Number::Float(v)));
+                    continue;
+                }
+            }
+            keep.push((r, c));
+        }
+        groups = keep;
+        // the constant became a float: the other constant terms join it
+        if is_float(&constant) {
+            let mut keep = vec![];
+            for (r, c) in groups {
+                match constant_float(&r) {
+                    Some(v) => constant = constant.add(c.mul(Number::Float(v))),
+                    None => keep.push((r, c)),
+                }
+            }
+            groups = keep;
+        }
+    }
     let mut out: Vec<Expr> = groups
         .into_iter()
         .filter(|(_, c)| !c.is_zero())
@@ -165,6 +191,17 @@ fn mul_inner(factors: Vec<Expr>) -> Expr {
     }
     if coeff.is_zero() && coeff.is_exact() {
         return Expr::zero();
+    }
+    // a float absorbs exact constants: 0.3*sqrt(7) is 0.79372539331937720
+    if is_float(&coeff) && out.iter().any(real_constant) {
+        let mut keep = vec![];
+        for f in out {
+            match constant_float(&f) {
+                Some(v) => coeff = coeff.mul(Number::Float(v)),
+                None => keep.push(f),
+            }
+        }
+        out = keep;
     }
     out.sort_by(cmp);
     if out.is_empty() {
@@ -351,6 +388,26 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
         if let Some(k) = i_pi_multiple(&e) {
             if let (Some(c), Some(s)) = (sin_pi(k.add(Number::rat(1, 2).unwrap())), sin_pi(k)) {
                 return add(vec![c, mul(vec![s, Const(Const::I)])]);
+            }
+        }
+    }
+    if let Num(en) = &e {
+        if !en.is_integer() {
+            if let Some(f) = root_as_float(&b, &e) {
+                return f;
+            }
+        }
+        // a float exponent of a constant, or a constant power of a float
+        if is_float(en) {
+            if let Some(v) = constant_float(&b).map(|x| x.powf(en.to_f64())).filter(|v| v.is_finite()) {
+                return Expr::float(v);
+            }
+        }
+    }
+    if let Num(bn) = &b {
+        if is_float(bn) {
+            if let Some(v) = constant_float(&e).map(|x| bn.to_f64().powf(x)).filter(|v| v.is_finite()) {
+                return Expr::float(v);
             }
         }
     }
@@ -788,4 +845,56 @@ mod tests {
         assert_eq!(func(Func::Sin, mul(vec![rat(1, 6), pi()])), rat(1, 2));
         assert_eq!(func(Func::Cos, neg(x())), func(Func::Cos, x()));
     }
+}
+
+/// a real number written with numbers, pi, e and functions: no symbols, no i
+pub fn real_constant(e: &Expr) -> bool {
+    match e {
+        Num(_) | Const(Const::Pi) | Const(Const::E) => true,
+        Add(v) | Mul(v) => v.iter().all(real_constant),
+        Pow(a, b) => real_constant(a) && real_constant(b),
+        Func(_, a) => real_constant(a),
+        _ => false,
+    }
+}
+
+/// the value of a real constant as a float, when it is finite and real
+fn constant_float(e: &Expr) -> Option<f64> {
+    if !real_constant(e) {
+        return None;
+    }
+    let v = crate::numeric::value(e);
+    v.is_finite().then_some(v)
+}
+
+/// a float (not a many-digit decimal): it absorbs the exact constants it meets
+fn is_float(n: &Number) -> bool {
+    matches!(n, Number::Float(_))
+}
+
+/// how many digits the numbers in e have together (numerators and denominators)
+fn digit_size(e: &Expr) -> u64 {
+    match e {
+        Num(n) => n.big().map_or(0, |r| (r.numer().bits() + r.denom().bits()) * 30103 / 100000 + 2),
+        Add(v) | Mul(v) => v.iter().map(digit_size).sum(),
+        Pow(a, b) => digit_size(a) + digit_size(b),
+        Func(_, a) => digit_size(a),
+        _ => 0,
+    }
+}
+
+/// a root of a constant with decimals in it, once its numbers have more
+/// digits together than exactdigits allows, is a float: the exactdigits limit
+/// extended from numbers to radical expressions, so loops such as
+/// k = 0.3*k^(1/3) + 0.9*k do not build ever deeper radicals
+fn root_as_float(b: &Expr, e: &Expr) -> Option<Expr> {
+    let k = crate::num::exact_digits();
+    if k == crate::num::NO_LIMIT || matches!(b, Num(_)) || !real_constant(b) || !crate::calc::has_decimal(b) {
+        return None;
+    }
+    if k > 0 && digit_size(b) <= k as u64 {
+        return None;
+    }
+    let v = crate::numeric::value(b).powf(e.num()?.to_f64());
+    v.is_finite().then(|| Expr::float(v))
 }

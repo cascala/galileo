@@ -46,7 +46,7 @@ pub const ENTRIES: &[Entry] = &[
         "exactdigits",
         "Basics",
         "exactdigits = 38, exactdigits = inf, exactdigits = 0",
-        "Decimals are exact numbers written in decimal notation: 0.1 is exactly one tenth, so 0.1 + 0.2 - 0.3 is 0.0 and 0.1*x + 0.2*x == 0.3*x is true, and they stay exact until eval (sin(0.5) stays sin(0.5)). A result with no finite decimal form is an exact fraction: 0.1/3 is 1/30. exactdigits is a limit for speed: with exactdigits = 20, a result that needs more than 20 digits (written out as a decimal, or in the numerator or denominator of a fraction) becomes a 64-bit float (about 16 digits). The default is 38 digits, so long loops on decimals stay fast; exactdigits = inf means no limit, and exactdigits = 0 makes every decimal a float.",
+        "Decimals are exact numbers written in decimal notation: 0.1 is exactly one tenth, so 0.1 + 0.2 - 0.3 is 0.0 and 0.1*x + 0.2*x == 0.3*x is true, and they stay exact until eval (sin(0.5) stays sin(0.5)). A result with no finite decimal form is an exact fraction: 0.1/3 is 1/30. exactdigits is a limit for speed: with exactdigits = 20, a result that needs more than 20 digits (written out as a decimal, or in the numerator or denominator of a fraction) becomes a 64-bit float (about 16 digits). The default is 38 digits, so long loops on decimals stay fast; The limit also covers roots of sums with decimals: once the numbers inside such a root have more digits together than exactdigits, the root is a float, so k = 0.3*k^(1/3) + 0.9*k in a loop stays fast. exactdigits = inf means no limit, and exactdigits = 0 makes every decimal a float.",
         "exactdigits = 10"
     ),
     e!(
@@ -67,7 +67,7 @@ pub const ENTRIES: &[Entry] = &[
         "eval",
         "Basics",
         "eval(expr), eval(expr, digits)",
-        "Evaluates an expression numerically, for example a fraction or a constant like pi. eval(expr, digits) gives that many significant digits (up to 100000): eval(pi, 50). The result is a decimal that keeps its digits through + - * / with exact numbers and with other such decimals (the smaller digit count wins); with an ordinary decimal, or inside a function like sin, it becomes an ordinary decimal (about 16 digits). A decimal typed with more than 17 digits keeps them all. Works for numbers, pi, e, + - * / ^, sqrt, exp, log, the trigonometric and hyperbolic functions and their inverses, entry by entry for matrices. A complex number gets each part to that many digits: eval(exp(i*pi/7), 10).",
+        "Evaluates an expression numerically, for example a fraction or a constant like pi. eval(expr, digits) gives that many significant digits (up to 100000): eval(pi, 50). With 16 digits or fewer only the display is rounded: the value keeps float precision, so eval(2/3, 3)*1000000 is 666666.6666666666 (round(x, n) changes the value). With 17 or more the result is a decimal that keeps its digits through + - * / with exact numbers and with other such decimals (the smaller digit count wins); with an ordinary decimal, or inside a function like sin, it becomes an ordinary decimal (about 16 digits). A decimal typed with more than 17 digits keeps them all. Works for numbers, pi, e, + - * / ^, sqrt, exp, log, the trigonometric and hyperbolic functions and their inverses, entry by entry for matrices. A complex number gets each part to that many digits: eval(exp(i*pi/7), 10).",
         "eval(sqrt(2), 40)"
     ),
     e!(
@@ -2124,10 +2124,38 @@ pub const ENTRIES: &[Entry] = &[
     ),
     e!(
         "bscall",
-        "Random processes",
+        "Finance",
         "bscall(S, K, r, sigma, T), bsput(S, K, r, sigma, T)",
         "Black-Scholes prices of a European call and put option: stock price S, strike price K, interest rate r, volatility sigma (per year) and T years to expiry. The note gives d1, d2 and put-call parity.",
         "bscall(100, 100, 0.05, 0.2, 1)"
+    ),
+    e!(
+        "npv",
+        "Finance",
+        "npv(r, cashflows) or npv(r, cashflows, times)",
+        "Net present value: the cash flows discounted at the yearly rate r and added up, the sum of c/(1 + r)^t. The cash flows come at times 0, 1, 2, ... years unless a vector of times is given (0.5 for half a year). A money outflow is negative. With a symbolic r the answer is an expression in r, so d(npv(r, c), r) and solve work on it.",
+        "npv(0.05, [-100 30 40 50])"
+    ),
+    e!(
+        "irr",
+        "Finance",
+        "irr(cashflows) or irr(cashflows, times)",
+        "Internal rate of return: the yearly rate r at which npv(r, cashflows) is 0, found numerically between -99% and 1000%. Cash flows that change sign more than once can have several such rates; then all are given, smallest first.",
+        "irr([-100 30 40 50])"
+    ),
+    e!(
+        "bondprice",
+        "Finance",
+        "bondprice(c, y, T) or bondprice(c, y, T, m)",
+        "The price per 100 of face value of a bond with yearly coupon rate c, paid m times a year (default once), yield y compounded m times a year, and T years to maturity: 100*c/y*(1 - (1 + y/m)^(-m T)) + 100*(1 + y/m)^(-m T). With numbers the note gives the Macaulay and modified duration and the convexity; with a symbolic y the answer is an expression, so -d(P, y)/P is the modified duration.",
+        "bondprice(0.05, 0.04, 10, 2)"
+    ),
+    e!(
+        "gbm",
+        "Finance",
+        "gbm(S0, mu, sigma, T, n) or gbm(S0, mu, sigma, T, n, paths)",
+        "Simulated share prices following geometric Brownian motion, dS = mu S dt + sigma S dW: a row with the price at the n + 1 times 0, T/n, ..., T, starting at S0, with drift mu and volatility sigma a year; with paths, one path per row. Each step is exact, S(t) = S0 exp((mu - sigma^2/2) t + sigma W(t)), so prices stay positive. seed(k) makes the paths repeatable.",
+        "seed(1); gbm(100, 0.08, 0.2, 1, 4)"
     ),
     e!(
         "heat",
