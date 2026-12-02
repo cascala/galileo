@@ -79,6 +79,16 @@ pub fn number(n: Number) -> String {
                 format!("\\frac{{{}}}{{{}}}", a, b)
             }
         }
+        Number::Float(f) if !f.is_finite() => {
+            // Inf and NaN have no exponent to split off
+            if f.is_nan() {
+                "\\mathrm{NaN}".into()
+            } else if f > 0.0 {
+                "\\infty".into()
+            } else {
+                "-\\infty".into()
+            }
+        }
         Number::Float(f) => {
             if f == f.round() && f.abs() < 1e15 {
                 format!("{}", f as i64)
