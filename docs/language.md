@@ -153,8 +153,8 @@ The setting `calc` chooses what Galileo does with what you type:
   form `simplify` gives, so `1/3 + 2/6` shows `2/3` and `(x+1)^2` shows `x^2+2*x+1`.
   Commands give their own forms: `factor(x^2 + 2*x + 1)` is `(x+1)^2`.
 - `calc = "eval"`: results with fractions, roots or constants come out in digits, as on a
-  calculator. Whole numbers stay whole. A result with letters is put in `simplify`'s form
-  first, and only its fractions and constants become digits: `x/2 + 2` shows `0.5*x+2`.
+  calculator. Whole numbers stay whole. A result with letters is a formula, and stays
+  exact as with `calc = "simplify"`: `x/2 + 2` shows `x/2+2`, `sqrt(2)*x` stays `sqrt(2)*x`.
 - `calc = "off"`: what you type stays as you typed it until you call `simplify` or `eval`.
 
 `clear` keeps the setting.
@@ -175,8 +175,8 @@ galileo> 2 + 3
 5
 galileo> x/2 + (x + 4)/2
 x+2
-galileo> x/2 + 2
-0.5*x+2
+galileo> sqrt(2)*x
+sqrt(2)*x
 galileo> calc = "off";
 galileo> 1/3 + 2/6
 1/3+2/6

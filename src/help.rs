@@ -39,7 +39,7 @@ pub const ENTRIES: &[Entry] = &[
         "calc",
         "Basics",
         "calc = \"simplify\", calc = \"eval\", calc = \"off\"",
-        "How results of what you type are shown. calc = \"simplify\" (the default) works arithmetic out exactly, in the form simplify gives: x = 3; x + 7 is 10 and 1/3 + 2/6 is 2/3. calc = \"eval\" gives results with fractions, roots or constants in digits, like a calculator: 1/3 + 2/6 is 0.6666666666666666. calc = \"off\" keeps what you type as typed (1/3 + 2/6 shows 1/3+2/6) until you call simplify or eval; variables, commands such as solve and factor, comparisons, float arithmetic, loops and functions still compute. clear keeps the setting.",
+        "How results of what you type are shown. calc = \"simplify\" (the default) works arithmetic out exactly, in the form simplify gives: x = 3; x + 7 is 10 and 1/3 + 2/6 is 2/3. calc = \"eval\" gives results with fractions, roots or constants in digits, like a calculator: 1/3 + 2/6 is 0.6666666666666666; a result with letters is a formula and stays exact, as with calc = \"simplify\" (x/2 + 2 stays x/2+2). calc = \"off\" keeps what you type as typed (1/3 + 2/6 shows 1/3+2/6) until you call simplify or eval; variables, commands such as solve and factor, comparisons, float arithmetic, loops and functions still compute. clear keeps the setting.",
         "calc = \"off\""
     ),
     e!(

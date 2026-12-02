@@ -200,17 +200,6 @@ pub fn evalf(e: &Expr) -> Expr {
     evalf_with(e, false)
 }
 
-/// calc = "eval": a result without symbols in digits; in a result with
-/// symbols, fractions and constants become digits while whole numbers stay
-/// whole (0.5*q + 2, not 0.5*q + 2.0)
-pub fn evalf_shown(e: &Expr) -> Expr {
-    match e {
-        Matrix(_) => e.map_children(&mut |c| evalf_shown(c)),
-        _ if e.symbols().is_empty() => evalf(e),
-        _ => evalf_with(e, true),
-    }
-}
-
 fn evalf_with(e: &Expr, keep_ints: bool) -> Expr {
     let evalf = |c: &Expr| evalf_with(c, keep_ints);
     match e {

@@ -213,24 +213,22 @@ impl Session {
                 calc::simplify_target(&v)
             }
             "eval" => {
-                // a result with letters is first put in simplify's form, as with
-                // calc = "simplify", then its numbers are given in digits
-                let v = if !self.tidy_only
-                    && !v.symbols().is_empty()
-                    && is_arithmetic(n, self)
-                    && v.is_scalar()
-                    && !crate::units::has_units(&v)
-                {
-                    calc::simplify_target(&v)
-                } else {
-                    v
-                };
-                if !needs_digits(&v) {
-                    v
-                } else if v.symbols().is_empty() {
+                if !v.symbols().is_empty() {
+                    // a result with letters is shown as calc = "simplify" shows it:
+                    // formulas stay exact, numbers come out in digits
+                    if !self.tidy_only
+                        && is_arithmetic(n, self)
+                        && (v.is_scalar() || matches!(v, Expr::Matrix(_)))
+                        && !crate::units::has_units(&v)
+                    {
+                        calc::simplify_target(&v)
+                    } else {
+                        v
+                    }
+                } else if needs_digits(&v) {
                     eval_num(&v)
                 } else {
-                    complex_evalf(&calc::evalf_shown(&v))
+                    v
                 }
             }
             _ => v,
