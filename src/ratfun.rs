@@ -263,11 +263,72 @@ impl Ctx {
     }
 
     fn pow(&mut self, a: &Poly, k: u32) -> R<Poly> {
+        // square and multiply: (1 - sqrt(3)*i)^2027 takes 20 products, not 2027
         let mut acc = constant(Number::one());
-        for _ in 0..k {
-            acc = self.mul(&acc, a)?;
+        let mut base = a.clone();
+        let mut k = k;
+        while k > 0 {
+            if k & 1 == 1 {
+                acc = self.mul(&acc, &base)?;
+            }
+            k >>= 1;
+            if k > 0 {
+                base = self.mul(&base, &base)?;
+            }
         }
         Ok(acc)
+    }
+
+    /// kernels that are algebraic numbers: i, and roots of rational numbers such as sqrt(3)
+    fn algebraic(&self, k: usize) -> bool {
+        self.kernels[k] == Expr::Const(crate::expr::Const::I)
+            || self.root(k).is_some_and(|(b, _)| matches!(b, Expr::Num(n) if n.is_exact()))
+    }
+
+    /// i and square roots of rational numbers: the kernels whose sign flip is a conjugation
+    fn quadratic(&self, k: usize) -> bool {
+        self.kernels[k] == Expr::Const(crate::expr::Const::I)
+            || self.root(k).is_some_and(|(b, q)| q == 2 && matches!(b, Expr::Num(n) if n.is_exact()))
+    }
+
+    fn only_algebraic(&self, p: &Poly) -> bool {
+        p.keys().all(|m| m.iter().all(|&(k, _)| self.algebraic(k)))
+    }
+
+    /// For p, a sum of exact numbers times i and square roots of rational numbers
+    /// such as 1 + sqrt(3)*i: (g, n) with p*g = n, a nonzero rational number. g is
+    /// the product of the conjugates of p (flip the sign of i, then of each root).
+    /// None when p holds anything else.
+    fn conjugate_cofactor(&mut self, p: &Poly) -> R<Option<(Poly, Number)>> {
+        if p.len() < 2 || !p.values().all(|c| c.is_exact()) {
+            return Ok(None);
+        }
+        let mut ks: Vec<usize> = p.keys().flat_map(|m| m.iter().map(|x| x.0)).collect();
+        ks.sort();
+        ks.dedup();
+        if ks.is_empty() || !ks.iter().all(|&k| self.quadratic(k)) {
+            return Ok(None);
+        }
+        let mut g = constant(Number::one());
+        let mut cur = p.clone();
+        for k in ks {
+            let flipped: Poly = cur
+                .iter()
+                .map(|(m, c)| {
+                    let odd = m.iter().any(|&(k2, e)| k2 == k && e % 2 == 1);
+                    (m.clone(), if odd { c.neg() } else { c.clone() })
+                })
+                .collect();
+            if flipped == cur {
+                continue;
+            }
+            g = self.mul(&g, &flipped)?;
+            cur = self.mul(&cur, &flipped)?;
+        }
+        Ok(match as_constant(&cur) {
+            Some(n) if !n.is_zero() && n.is_exact() => Some((g, n)),
+            _ => None,
+        })
     }
 
     /// the kernel that sin^2 (or cos^2) is rewritten into
@@ -322,6 +383,10 @@ impl Ctx {
                         hit = Some((k, e, Ok(q)));
                         break;
                     }
+                }
+                if e >= 2 && self.kernels[k] == Expr::Const(crate::expr::Const::I) {
+                    hit = Some((k, e, Err((Expr::int(-1), 2))));
+                    break;
                 }
                 if let Some((b, q)) = self.root(k) {
                     if e >= q {
@@ -474,7 +539,21 @@ impl Ctx {
             let pk = self.pow(p, *k)?;
             num = self.mul(&num, &pk)?;
         }
-        Ok(Rat { num, den: fs })
+        // a denominator that is a number such as 1 + sqrt(3)*i is cleared with its
+        // conjugates: 1/(1 + sqrt(3)*i) = (1 - sqrt(3)*i)/4
+        let mut den = vec![];
+        for (p, k) in fs {
+            match self.conjugate_cofactor(&p)? {
+                Some((g, n)) => {
+                    let gk = self.pow(&g, k)?;
+                    let nk = n.recip().ok_or(GiveUp)?.pow(Number::int(k as i128)).ok_or(GiveUp)?;
+                    num = self.mul(&num, &gk)?;
+                    num = self.mul(&num, &constant(nk))?;
+                }
+                None => den.push((p, k)),
+            }
+        }
+        Ok(Rat { num, den })
     }
 
     fn rat_pow(&mut self, a: &Rat, k: i128) -> R<Rat> {
@@ -482,8 +561,16 @@ impl Ctx {
             num: constant(Number::one()),
             den: vec![],
         };
-        for _ in 0..k.abs() {
-            acc = self.rat_mul(&acc, a)?;
+        let mut base = a.clone();
+        let mut n = k.unsigned_abs();
+        while n > 0 {
+            if n & 1 == 1 {
+                acc = self.rat_mul(&acc, &base)?;
+            }
+            n >>= 1;
+            if n > 0 {
+                base = self.rat_mul(&base, &base)?;
+            }
         }
         if k < 0 { self.rat_inv(&acc) } else { Ok(acc) }
     }
@@ -562,6 +649,15 @@ impl Ctx {
             }
             Pow(b, p) => match p.num() {
                 Some(n) if n.is_integer() && n.to_f64().abs() <= 64.0 && n.is_exact() => {
+                    let r = self.rat_of(b)?;
+                    self.rat_pow(&r, n.as_int().unwrap())?
+                }
+                // a large power of an algebraic number, such as ((1 - sqrt(3)*i)/2)^2027:
+                // the powers of i and of the roots fold back, so it stays a few terms
+                Some(n) if n.is_integer() && n.is_exact() && n.to_f64().abs() <= 100_000.0 && {
+                    let mut probe = Ctx::new(Trig::None);
+                    probe.rat_of(b).is_ok_and(|r| r.den.is_empty() && probe.only_algebraic(&r.num))
+                } => {
                     let r = self.rat_of(b)?;
                     self.rat_pow(&r, n.as_int().unwrap())?
                 }

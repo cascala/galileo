@@ -212,7 +212,7 @@ impl Session {
             {
                 calc::simplify_target(&v)
             }
-            "eval" if needs_digits(&v) => complex_evalf(&calc::evalf(&v)),
+            "eval" if needs_digits(&v) => eval_num(&v),
             _ => v,
         }
     }
@@ -1445,7 +1445,7 @@ impl Session {
                             .or_else(|| crate::cas::factor_poly(&a))
                             .unwrap_or_else(|| calc::factor(&a)),
                     },
-                    "eval" => complex_evalf(&calc::evalf(&a)),
+                    "eval" => eval_num(&a),
                     "complexity" => Expr::int(a.size() as i128),
                     _ => Expr::Str(structure(&a)),
                 })
@@ -2713,6 +2713,31 @@ fn needs_digits(e: &Expr) -> bool {
         Expr::Held(..) => true,
         _ => false,
     }
+}
+
+/// eval: digits for an expression. An exact number (no variables, no floats) is
+/// first put in simplify's exact form, so cancellation happens before rounding:
+/// ((1 - sqrt(3)*i)/2)^2027 + ... works out exactly instead of overflowing.
+fn eval_num(e: &Expr) -> Expr {
+    fn exact_number(e: &Expr) -> bool {
+        match e {
+            Expr::Num(n) => n.is_exact(),
+            Expr::Const(_) => true,
+            Expr::Add(v) | Expr::Mul(v) => v.iter().all(exact_number),
+            Expr::Pow(a, b) => exact_number(a) && exact_number(b),
+            Expr::Func(_, a) => exact_number(a),
+            _ => false,
+        }
+    }
+    if let Expr::Matrix(m) = e {
+        return Expr::Matrix(m.iter().map(|r| r.iter().map(eval_num).collect()).collect());
+    }
+    let exact = if !matches!(e, Expr::Num(_)) && exact_number(e) {
+        crate::ratfun::normal_form(e)
+    } else {
+        None
+    };
+    complex_evalf(&calc::evalf(exact.as_ref().unwrap_or(e)))
 }
 
 fn complex_evalf(e: &Expr) -> Expr {

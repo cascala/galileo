@@ -129,6 +129,34 @@ impl Ring {
         rem
     }
 
+    /// a*b reduced by g
+    pub fn mul_rem(&self, a: &Poly, b: &Poly, g: &[Poly]) -> Poly {
+        let mut t = vec![];
+        for (ma, ca) in a {
+            for (mb, cb) in b {
+                t.push((mono_mul(ma, mb), ca * cb));
+            }
+        }
+        self.reduce(&self.poly(t).unwrap(), g)
+    }
+
+    /// f^k reduced by g, squaring and multiplying, so (1 - x)^2027 never gets expanded
+    pub fn pow_rem(&self, f: &Poly, k: u64, g: &[Poly], nvars: usize) -> Poly {
+        let mut acc = self.reduce(&self.poly(vec![(vec![0; nvars], BigRational::one())]).unwrap(), g);
+        let mut base = self.reduce(f, g);
+        let mut k = k;
+        while k > 0 {
+            if k & 1 == 1 {
+                acc = self.mul_rem(&acc, &base, g);
+            }
+            k >>= 1;
+            if k > 0 {
+                base = self.mul_rem(&base, &base, g);
+            }
+        }
+        acc
+    }
+
     fn spoly(&self, f: &Poly, g: &Poly) -> Poly {
         let l = mono_lcm(&f[0].0, &g[0].0);
         let a = mono_div(&l, &f[0].0);

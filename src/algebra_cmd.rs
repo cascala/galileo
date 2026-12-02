@@ -415,7 +415,46 @@ impl Session {
                 Ok(Expr::Matrix(vec![g.iter().map(show_poly).collect()]))
             }
             Some(t) => {
-                let r = ring.reduce(&to_poly(&t)?, &g);
+                // sums, products and powers are reduced piece by piece, so
+                // polyrem((1 - x)^2027, x^2 - x + 1, x) needs no expansion
+                fn rem_of(
+                    e: &Expr,
+                    ring: &Ring,
+                    g: &[crate::groebner::Poly],
+                    n: usize,
+                    to_poly: &dyn Fn(&Expr) -> R<crate::groebner::Poly>,
+                ) -> R<crate::groebner::Poly> {
+                    let err = match to_poly(e) {
+                        Ok(p) => return Ok(ring.reduce(&p, g)),
+                        Err(m) => m,
+                    };
+                    match e {
+                        Expr::Add(ts) => {
+                            let mut acc = vec![];
+                            for t in ts {
+                                acc.extend(rem_of(t, ring, g, n, to_poly)?);
+                            }
+                            Ok(ring.reduce(&ring.poly(acc)?, g))
+                        }
+                        Expr::Mul(fs) => {
+                            let mut acc = ring.poly(vec![(vec![0; n], num_rational::BigRational::from_integer(1.into()))])?;
+                            for f in fs {
+                                let r = rem_of(f, ring, g, n, to_poly)?;
+                                acc = ring.mul_rem(&acc, &r, g);
+                            }
+                            Ok(acc)
+                        }
+                        Expr::Pow(b, k) => match k.num().filter(|k| k.is_exact() && k.is_integer() && !k.is_negative()).and_then(|k| k.as_int()) {
+                            Some(k) if k <= 1_000_000_000 => {
+                                let r = rem_of(b, ring, g, n, to_poly)?;
+                                Ok(ring.pow_rem(&r, k as u64, g, n))
+                            }
+                            _ => Err(err),
+                        },
+                        _ => Err(err),
+                    }
+                }
+                let r = rem_of(&t, &ring, &g, vars.len(), &to_poly)?;
                 if f == "inideal" {
                     Ok(Expr::Bool(r.is_empty()))
                 } else if r.is_empty() {
