@@ -62,7 +62,7 @@ Example: `clear`
 
 `eval(expr), eval(expr, digits)`
 
-Evaluates an expression numerically, for example a fraction or a constant like pi. eval(expr, digits) gives that many significant digits (up to 100000): eval(pi, 50). The result is a decimal that keeps its digits through + - * / with exact numbers and with other such decimals (the smaller digit count wins); with an ordinary decimal, or inside a function like sin, it becomes an ordinary decimal (about 16 digits). A decimal typed with more than 17 digits keeps them all. Works for numbers, pi, e, + - * / ^, sqrt, exp, log, the trigonometric and hyperbolic functions and their inverses, entry by entry for matrices.
+Evaluates an expression numerically, for example a fraction or a constant like pi. eval(expr, digits) gives that many significant digits (up to 100000): eval(pi, 50). The result is a decimal that keeps its digits through + - * / with exact numbers and with other such decimals (the smaller digit count wins); with an ordinary decimal, or inside a function like sin, it becomes an ordinary decimal (about 16 digits). A decimal typed with more than 17 digits keeps them all. Works for numbers, pi, e, + - * / ^, sqrt, exp, log, the trigonometric and hyperbolic functions and their inverses, entry by entry for matrices. A complex number gets each part to that many digits: eval(exp(i*pi/7), 10).
 
 Example: `eval(sqrt(2), 40)`
 
@@ -258,7 +258,7 @@ Also found as `binomial`.
 
 `floor(x), ceil(x), round(x), round(x, d)`
 
-Round down, up, or to the nearest whole number; round(x, d) keeps d decimals. Matrices are rounded entry by entry.
+Round down, up, or to the nearest whole number; round(x, d) keeps d decimals. Matrices are rounded entry by entry, and a complex number part by part: round(2.46 - 1.73*i, 1) is 2.5 - 1.7*i.
 
 Example: `round(2.5)`
 
@@ -384,7 +384,7 @@ Example: `polydiv(x^3 - 1, x - 1, x)`
 
 `trigexpand(expr), trigreduce(expr)`
 
-trigexpand applies the addition formulas: sin(a+b), cos(2x), tan(a+b), ... in terms of sines and cosines of the single angles. trigreduce goes the other way: products and powers of sin and cos become sums of sines and cosines of multiple angles.
+trigexpand applies the addition formulas: sin(a+b), cos(2x), tan(a+b), ... in terms of sines and cosines of the single angles; a multiple angle is expanded up to 12 times the angle (cos(100*pi*t) stays as it is). trigreduce goes the other way: products and powers of sin and cos become sums of sines and cosines of multiple angles.
 
 Example: `trigexpand(cos(2*x))`
 
@@ -1086,7 +1086,7 @@ Example: `x = []; for k = 1:5, x(k) = k^2; end; x`
 
 `real(z), imag(z), conj(z), abs(z), arg(z)`
 
-Real part, imaginary part, complex conjugate, modulus |z| and argument (angle) of z. Variables count as real.
+Real part, imaginary part, complex conjugate, modulus |z| and argument (angle) of z. Variables count as real. A quantity keeps its units: conj((3 + 4*i) ohm) is (3 - 4*i) ohm, abs of it is 5 ohm.
 
 Example: `arg(1 + i)`
 

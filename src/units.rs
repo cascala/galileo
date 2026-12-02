@@ -43,11 +43,15 @@ const UNITS: &[(&str, Scale, Dims, bool)] = &[
     ("N", Scale::Rat(1, 1), [1, 1, -2, 0, 0, 0], true),
     ("J", Scale::Rat(1, 1), [2, 1, -2, 0, 0, 0], true),
     ("W", Scale::Rat(1, 1), [2, 1, -3, 0, 0, 0], true),
+    // apparent and reactive power: volt-amperes and volt-amperes reactive
+    ("VA", Scale::Rat(1, 1), [2, 1, -3, 0, 0, 0], true),
+    ("var", Scale::Rat(1, 1), [2, 1, -3, 0, 0, 0], true),
     ("Pa", Scale::Rat(1, 1), [-1, 1, -2, 0, 0, 0], true),
     ("Hz", Scale::Rat(1, 1), [0, 0, -1, 0, 0, 0], true),
     ("C", Scale::Rat(1, 1), [0, 0, 1, 1, 0, 0], true),
     ("V", Scale::Rat(1, 1), [2, 1, -3, -1, 0, 0], true),
     ("ohm", Scale::Rat(1, 1), [2, 1, -3, -2, 0, 0], true),
+    ("S", Scale::Rat(1, 1), [-2, -1, 3, 2, 0, 0], true),
     ("F", Scale::Rat(1, 1), [-2, -1, 4, 2, 0, 0], true),
     ("H", Scale::Rat(1, 1), [2, 1, -2, -2, 0, 0], true),
     ("T", Scale::Rat(1, 1), [0, 1, -2, -1, 0, 0], true),
@@ -386,6 +390,9 @@ fn decimal(c: Expr) -> Expr {
             let f = n.to_f64();
             Expr::float(format!("{:.14e}", f).parse().unwrap_or(f))
         }
+        // a complex number, 23/10 + 23i/20: each part
+        Expr::Add(v) if c.contains_const_i() => build::add(v.iter().cloned().map(decimal).collect()),
+        Expr::Mul(v) if c.contains_const_i() => build::mul(v.iter().cloned().map(decimal).collect()),
         _ => c,
     }
 }

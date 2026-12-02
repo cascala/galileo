@@ -1153,6 +1153,15 @@ impl Session {
                     v => conj_expr(&v),
                 }
             }
+            Node::Pick(a, idx) => {
+                let target = self.eval(a)?;
+                let target = if has_held(&target) { self.lower(&target)? } else { target };
+                let what = crate::parser::source(a);
+                if idx.len() > 2 {
+                    return Err(format!("{}(...) takes one or two positions", what));
+                }
+                return self.index_value(&target, idx, false, &what);
+            }
             Node::Index(a, idx) => {
                 let target = self.eval(a)?;
                 if matches!(target, Expr::Matrix(_) | Expr::Str(_))
@@ -1340,7 +1349,7 @@ impl Session {
             } else {
                 crate::units::plain_arg(f, &a)?
             };
-            return elementwise(&a, &|x| {
+            fn apply1(func: Func, x: &Expr) -> Expr {
                 // decimals directly (fast for large arrays); outside the real domain
                 // (log(-1.0)) the symbolic rules give the complex value
                 if let Some(v) = &x.num().and_then(|n| n.decimal()) {
@@ -1362,6 +1371,15 @@ impl Session {
                     }
                 }
                 build::func(func, x.clone())
+            }
+            return elementwise(&a, &|x| {
+                // |(3 - 4i) V| = 5 V: the size of the number, with its units
+                if func == Func::Abs && crate::units::has_units(x) {
+                    if let Some((c, u)) = crate::units::split(x).filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c)) {
+                        return build::mul2(apply1(func, &c), crate::units::expr_of(&u));
+                    }
+                }
+                apply1(func, x)
             });
         }
         match f {
@@ -2119,7 +2137,13 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
             // decimals: solve with the exact fractions they stand for (no rounding
             // noise), then give decimals back
             let ex = |m: &linalg::Mat| linalg::map(m, crate::vcalc::exactify);
-            let r = arith(Op::Solve, M(ex(&x)), M(ex(&y)))?;
+            let (xe, ye) = (ex(&x), ex(&y));
+            // a float with no short decimal form (1e-9, 1/3.0) stays a float: solve those numerically
+            // (asking arith again would come straight back here)
+            if xe.iter().chain(&ye).flatten().any(crate::vcalc::has_float) {
+                return Ok(M(linalg::map(&linalg::solve(&x, &y)?, calc::evalf)));
+            }
+            let r = arith(Op::Solve, M(xe), M(ye))?;
             match r {
                 M(m) => M(linalg::map(&m, calc::evalf)),
                 o => o,
@@ -2362,7 +2386,7 @@ fn uses_ident(n: &Node, name: &str) -> bool {
         Node::Bin(_, a, b) => u(a) || u(b),
         Node::Range(a, s, b) => u(a) || s.as_deref().is_some_and(u) || u(b),
         Node::Call(_, args) => args.iter().any(u),
-        Node::Index(a, args) => u(a) || args.iter().any(u),
+        Node::Index(a, args) | Node::Pick(a, args) => u(a) || args.iter().any(u),
         Node::Matrix(m) => m.iter().flatten().any(u),
         _ => false,
     }
@@ -2379,6 +2403,7 @@ fn replace_ident(body: &Node, name: &str, node: &Node) -> Node {
         Node::Range(a, s, b) => Node::Range(rb(a), s.as_ref().map(rb), rb(b)),
         Node::Call(f, args) => Node::Call(f.clone(), args.iter().map(r).collect()),
         Node::Index(a, args) => Node::Index(rb(a), args.iter().map(r).collect()),
+        Node::Pick(a, args) => Node::Pick(rb(a), args.iter().map(r).collect()),
         Node::Matrix(m) => Node::Matrix(m.iter().map(|row| row.iter().map(r).collect()).collect()),
         Node::Transpose(a) => Node::Transpose(rb(a)),
         other => other.clone(),
