@@ -31,6 +31,8 @@ pub enum Node {
     Range(Box<Node>, Option<Box<Node>>, Box<Node>),
     Call(String, Vec<Node>),
     Index(Box<Node>, Vec<Node>),
+    /// f(x)(2), (A*b)(end): a position counted from 1 in a computed value
+    Pick(Box<Node>, Vec<Node>),
     Matrix(Vec<Vec<Node>>),
     Transpose(Box<Node>),
     /// {a, b, c}
@@ -757,6 +759,22 @@ impl P {
                 self.in_matrix = save;
                 self.expect("]")?;
                 e = Node::Index(Box::new(e), idx);
+            } else if self.is("(")
+                && !self.space_before()
+                && self.i > 0
+                && matches!(self.t[self.i - 1].tok, Tok::Sym(")"))
+            {
+                // sweep(s, z, v)(6): positions from 1 in the value of a call or parentheses
+                self.i += 1;
+                let save = self.in_matrix;
+                self.in_matrix = 0;
+                let mut idx = vec![self.position(")")?];
+                while self.eat(",") {
+                    idx.push(self.position(")")?);
+                }
+                self.in_matrix = save;
+                self.expect(")")?;
+                e = Node::Pick(Box::new(e), idx);
             } else {
                 break;
             }
@@ -1253,6 +1271,14 @@ fn src_prec(n: &Node) -> (String, u8) {
         Node::Index(a, ix) => (
             format!(
                 "{}[{}]",
+                wrap(src_prec(a), 9),
+                ix.iter().map(source).collect::<Vec<_>>().join(", ")
+            ),
+            9,
+        ),
+        Node::Pick(a, ix) => (
+            format!(
+                "{}({})",
                 wrap(src_prec(a), 9),
                 ix.iter().map(source).collect::<Vec<_>>().join(", ")
             ),

@@ -64,3 +64,30 @@ fn rational_and_period_integrals() {
     assert_eq!(one("integrate(sin(t)^2/(5 + 4*cos(t)), t, 0, 2*pi)"), "pi/4");
     assert_eq!(one("solve(z^2*(z^2+4*i*z-1), z)"), "[0, -i*(sqrt(3)+2), i*(sqrt(3)-2)]");
 }
+
+#[test]
+fn complex_digits_round_and_indexing() {
+    assert_eq!(one("eval(sqrt(2) + pi*i, 20)"), "1.4142135623730950488+3.1415926535897932385*i");
+    assert_eq!(one("round(2.46 - 1.73*i, 1)"), "2.5-1.7*i");
+    assert_eq!(one("round(2.6 + 1.2*i)"), "3+i");
+    assert_eq!(one("eig([2 1; 1 2])(2)"), "3");
+    assert_eq!(one("function v = sq(n)\n v = (1:n).^2;\nend\nsq(5)(2:3)"), "[4, 9]");
+    assert_eq!(one("A = [1 1e-9; 0 1]; b = [1; 1]; for k = 1:3\n x = A\\b;\nend\nx(2)"), "1");
+    assert!(one("w = 100*pi; trigexpand(cos(w*t)*cos(w*t - p))").contains("cos(p)"));
+    assert_eq!(one("trigexpand(cos(30*x))"), "cos(30*x)");
+}
+
+#[test]
+fn complex_quantities() {
+    assert_eq!(one("convert((230 V)/((3 + 4*i) ohm), A)"), "(27.6-36.8*i) A");
+    assert_eq!(one("abs((3 - 4*i) V)"), "5 V");
+    assert_eq!(one("conj((3 + 4*i) ohm)"), "(3-4*i) ohm");
+    assert_eq!(one("convert(1/(5 ohm), S)"), "0.2 S");
+    assert_eq!(one("convert(2 kvar, var)"), "2000 var");
+}
+
+#[test]
+fn rounding_quantities() {
+    assert_eq!(one("round((1686.34 + 1271.47*i) VA)"), "(1686+1271*i) VA");
+    assert_eq!(one("round(2.6 m)"), "3 m");
+}

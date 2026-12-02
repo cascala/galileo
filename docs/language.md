@@ -1,4 +1,4 @@
-<!-- syntax stamp: 10f1f8efae5fbb7b -->
+<!-- syntax stamp: 583c1608c94e033f -->
 
 # The Galileo language
 
@@ -447,6 +447,16 @@ galileo> A[0, 1:2]
 [2, 3]
 ```
 
+The value of a call or of parentheses is indexed the same way, from 1, without naming it
+first: `eig(A)(2)`, `(A*b)(end)`.
+
+```galileo
+galileo> eig([2 1; 1 2])(2)
+3
+galileo> ([1 2; 3 4]*[1; 1])(end)
+7
+```
+
 Ranges work the same way for strings and lists: with `s = "galileo"`, `s(1:4)` is
 `"gali"`, and a field of a record indexes like its value: `s.u(end)`. Comparisons such as
 `v > 25` work entry by entry and give 1 or 0. Such a mask, as long as the vector (1 or 0, or
@@ -608,12 +618,26 @@ galileo> [1 2 3] m
 ```
 
 The units are the SI ones, with the prefixes G, M, k, m, u (micro), n and p (and c for
-cm): m, g, s, A, K, mol, N, J, W, Wh, Pa, Hz, C, V, ohm, F, H, T, Wb, eV, L, cal and bar;
-also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, and the angles rad and deg.
+cm): m, g, s, A, K, mol, N, J, W, Wh, Pa, Hz, C, V, ohm, S (siemens), F, H, T, Wb, eV, L,
+cal and bar, with VA and var for apparent and reactive power; also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, and the angles rad and deg.
 `const.c`, `const.G`, `const.g`, `const.h`, `const.hbar`, `const.k` (or `const.kB`), `const.NA`, `const.R`,
 `const.e`, `const.me`, `const.mp`, `const.eps0`, `const.mu0`, `const.sigma`, `const.Mearth`,
 `const.Rearth`, `const.Msun`, `const.Rsun` and `const.Mmoon` are physical constants with
 their units, and `dimension(q)` names the dimension of a quantity.
+
+A quantity can be complex, as phasors in circuits are. `conj`, `real`, `imag` and `abs` keep
+the units, and `arg` gives the angle without them:
+
+```galileo
+galileo> Z = (3 + 4*i) ohm;
+galileo> I = (230 V)/Z;
+galileo> convert(I, A)
+(27.6-36.8*i) A
+galileo> abs(Z)
+5 ohm
+galileo> convert((230 V)*conj(I), kVA)
+(6.348+8.464*i) kVA
+```
 
 ```galileo
 galileo> const.c

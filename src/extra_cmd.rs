@@ -308,7 +308,7 @@ pub fn parts(e: &Expr) -> R<(Expr, Expr)> {
     }
 }
 
-fn tidy_parts(e: &Expr) -> R<(Expr, Expr)> {
+pub(crate) fn tidy_parts(e: &Expr) -> R<(Expr, Expr)> {
     let (a, b) = parts(e)?;
     Ok((simplify(&a), simplify(&b)))
 }
@@ -335,50 +335,65 @@ fn angle(re: &Expr, im: &Expr) -> Expr {
 
 // ---------- trigonometric identities ----------
 
-fn split_angle(a: &Expr) -> Option<(Expr, Expr)> {
-    match a {
-        Expr::Add(v) if v.len() >= 2 => Some((v[0].clone(), add(v[1..].to_vec()))),
-        Expr::Mul(f) => {
-            let n = f[0]
-                .num()
-                .filter(|n| n.is_exact() && n.is_integer())?
-                .as_int()?;
-            if n >= 2 {
-                let x = mul(f[1..].to_vec());
-                Some((mul2(Expr::int(n - 1), x.clone()), x))
-            } else {
-                None
-            }
-        }
-        _ => None,
-    }
+/// the largest multiple n of an angle that trigexpand writes out (cos(n x) as a polynomial of
+/// degree n in sin x and cos x); larger multiples, such as cos(100*pi*t), are kept as they are
+const MAX_MULTIPLE: i128 = 12;
+
+/// a = n*x with a whole number 2 <= n <= MAX_MULTIPLE
+fn multiple_angle(a: &Expr) -> Option<(i128, Expr)> {
+    let Expr::Mul(f) = a else { return None };
+    let n = f[0].num().filter(|n| n.is_exact() && n.is_integer())?.as_int()?;
+    (2..=MAX_MULTIPLE).contains(&n).then(|| (n, mul(f[1..].to_vec())))
+}
+
+/// (sin a, cos a), expanded
+fn sin_cos(a: &Expr) -> (Expr, Expr) {
+    (trig_expand(&func(Func::Sin, a.clone())), trig_expand(&func(Func::Cos, a.clone())))
 }
 
 /// sin(a+b) -> sin a cos b + cos a sin b, sin(2x) -> 2 sin x cos x, ...
 pub fn trig_expand(e: &Expr) -> Expr {
     let e = e.map_children(&mut |c| trig_expand(c));
-    match &e {
-        Expr::Func(f @ (Func::Sin | Func::Cos | Func::Tan), a) => {
-            let Some((p, q)) = split_angle(a) else {
+    if let Expr::Func(Func::Tan, a) = &e {
+        // tan(p + q) = (tan p + tan q)/(1 - tan p tan q), and tan(nx) by the same rule
+        let (p, q) = match &**a {
+            Expr::Add(v) if v.len() >= 2 => (v[0].clone(), add(v[1..].to_vec())),
+            a => match multiple_angle(a) {
+                Some((n, x)) => (mul2(Expr::int(n - 1), x.clone()), x),
+                None => return e,
+            },
+        };
+        let (tp, tq) = (trig_expand(&func(Func::Tan, p)), trig_expand(&func(Func::Tan, q)));
+        return div(add2(tp.clone(), tq.clone()), sub(Expr::one(), mul2(tp, tq)));
+    }
+    let Expr::Func(f @ (Func::Sin | Func::Cos), a) = &e else {
+        return e;
+    };
+    let (s, c) = match &**a {
+        Expr::Add(v) if v.len() >= 2 => {
+            let (sp, cp) = sin_cos(&v[0]);
+            let (sq, cq) = sin_cos(&add(v[1..].to_vec()));
+            (
+                expand(&add2(mul2(sp.clone(), cq.clone()), mul2(cp.clone(), sq.clone()))),
+                expand(&sub(mul2(cp, cq), mul2(sp, sq))),
+            )
+        }
+        a => {
+            let Some((n, x)) = multiple_angle(a) else {
                 return e;
             };
-            let (sp, cp) = (
-                trig_expand(&func(Func::Sin, p.clone())),
-                trig_expand(&func(Func::Cos, p.clone())),
-            );
-            let (sq, cq) = (func(Func::Sin, q.clone()), func(Func::Cos, q.clone()));
-            let r = match f {
-                Func::Sin => add2(mul2(sp, cq), mul2(cp, sq)),
-                Func::Cos => sub(mul2(cp, cq), mul2(sp, sq)),
-                _ => {
-                    let (tp, tq) = (trig_expand(&func(Func::Tan, p)), func(Func::Tan, q));
-                    return div(add2(tp.clone(), tq.clone()), sub(Expr::one(), mul2(tp, tq)));
-                }
-            };
-            expand(&r)
+            // sin((k+1)x) and cos((k+1)x) from sin(kx) and cos(kx), one step at a time
+            let (s1, c1) = sin_cos(&x);
+            let (mut s, mut c) = (s1.clone(), c1.clone());
+            for _ in 1..n {
+                let sn = expand(&add2(mul2(s.clone(), c1.clone()), mul2(c.clone(), s1.clone())));
+                c = expand(&sub(mul2(c, c1.clone()), mul2(s, s1.clone())));
+                s = sn;
+            }
+            (s, c)
         }
-        _ => e,
-    }
+    };
+    if *f == Func::Sin { s } else { c }
 }
 
 fn trig_factor(f: &Expr) -> Option<(bool, Expr)> {
@@ -1525,6 +1540,28 @@ impl Session {
         };
         let v = self.eval(a)?;
         each(&v, &mut |z| {
+            // a quantity: the parts of its number, with its units (the angle has none)
+            if crate::units::has_units(z) {
+                if let Some((c, u)) = crate::units::split(z).filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c)) {
+                    let (re, im) = tidy_parts(&c)?;
+                    let un = crate::units::expr_of(&u);
+                    let q = |x: Expr| crate::units::tidy(mul2(x, un.clone()));
+                    return Ok(match f {
+                        "real" => q(re),
+                        "imag" => q(im),
+                        "conj" => q(add2(re, mul2(neg(im), Expr::Const(Const::I)))),
+                        "rect" => q(add2(re, mul2(im, Expr::Const(Const::I)))),
+                        "arg" => angle(&re, &im),
+                        _ => {
+                            let r = simplify(&sqrt(add2(
+                                pow(re.clone(), Expr::int(2)),
+                                pow(im.clone(), Expr::int(2)),
+                            )));
+                            row(vec![q(r), angle(&re, &im)])
+                        }
+                    });
+                }
+            }
             let (re, im) = tidy_parts(z)?;
             Ok(match f {
                 "real" => re,

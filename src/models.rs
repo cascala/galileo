@@ -91,7 +91,7 @@ fn idents(n: &Node, out: &mut Vec<String>) {
             idents(b, out);
         }
         Node::Call(_, a) => a.iter().for_each(|x| idents(x, out)),
-        Node::Index(a, b) => {
+        Node::Index(a, b) | Node::Pick(a, b) => {
             idents(a, out);
             b.iter().for_each(|x| idents(x, out));
         }

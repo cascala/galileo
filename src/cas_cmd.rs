@@ -948,6 +948,18 @@ impl Session {
             return Err(format!("{} takes 1 argument", f));
         };
         let v = self.eval(a)?;
+        // a quantity: round its number, keep its units (round(1686.3 VA) = 1686 VA)
+        if matches!(f, "floor" | "ceil" | "round") && crate::units::has_units(&v) && !matches!(v, Expr::Matrix(_)) {
+            if let Some((c, u)) = crate::units::split(&v).filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c)) {
+                let g: fn(f64) -> f64 = match f {
+                    "floor" => f64::floor,
+                    "ceil" => f64::ceil,
+                    _ => f64::round,
+                };
+                let c = elementwise_num(&c, f, &|x| Expr::int(g(x) as i128))?;
+                return Ok(crate::build::mul2(c, crate::units::expr_of(&u)));
+            }
+        }
         let round = |g: fn(f64) -> f64| -> R<Expr> {
             elementwise_num(&v, f, &|x| {
                 let r = g(x);
@@ -1421,6 +1433,12 @@ fn elementwise_num(v: &Expr, f: &str, g: &dyn Fn(f64) -> Expr) -> R<Expr> {
                 out.push(o);
             }
             Ok(Expr::Matrix(out))
+        }
+        // a complex number: each part on its own, round(2.46 - 1.73i, 1) = 2.5 - 1.7i
+        e if e.contains_const_i() => {
+            let (re, im) = crate::extra_cmd::tidy_parts(e)?;
+            let (a, b) = (g(real(&re, f)?), g(real(&im, f)?));
+            Ok(simplify(&crate::build::add2(a, crate::build::mul2(b, Expr::Const(crate::expr::Const::I)))))
         }
         e => Ok(g(real(e, f)?)),
     }

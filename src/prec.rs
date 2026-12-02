@@ -420,6 +420,19 @@ pub fn eval_digits(e: &Expr, digits: u32) -> R<Expr> {
         }
         return Ok(Expr::Matrix(out));
     }
+    // a complex value: each part to that many digits, a + b*i
+    if e.contains_const_i() {
+        let (re, im) = crate::extra_cmd::tidy_parts(e)?;
+        if !re.contains_const_i() && !im.contains_const_i() {
+            let im = if im.is_zero() { im } else { eval_digits(&im, digits)? };
+            let re = if re.is_zero() { re } else { eval_digits(&re, digits)? };
+            if im.is_zero() {
+                return Ok(if re.is_zero() { eval_digits(&Expr::zero(), digits)? } else { re });
+            }
+            let ib = crate::build::mul2(im, Expr::Const(Const::I));
+            return Ok(if re.is_zero() { ib } else { crate::build::add2(re, ib) });
+        }
+    }
     let mut bits = (digits as f64 * std::f64::consts::LOG2_10) as u64 + 64;
     let mut prev: Option<BigRational> = None;
     let mut zeros = 0;
