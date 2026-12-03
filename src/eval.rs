@@ -226,6 +226,14 @@ impl Session {
                 calc::simplify_target(&v)
             }
             "eval" => {
+                // a quantity with a root or a constant in it, (355/sqrt(3)) MPa: digits, same units
+                if crate::units::has_units(&v) && v.symbols().iter().all(|s| crate::units::unit_name(s).is_some()) {
+                    if let Some((c, u)) = crate::units::split(&v) {
+                        if !crate::units::has_units(&c) && !matches!(c, Expr::Num(_)) && needs_digits(&c) {
+                            return crate::build::mul2(eval_num(&c), crate::units::expr_of(&u));
+                        }
+                    }
+                }
                 if !v.symbols().is_empty() {
                     // a result with letters is shown as calc = "simplify" shows it:
                     // formulas stay exact, numbers come out in digits
@@ -1889,6 +1897,10 @@ impl Session {
         for _ in 0..k {
             e = calc::deriv(&e, &x);
         }
+        // f(x) dirac(x - a) = f(a) dirac(x - a): (x - 2)^2 dirac(x - 2) is 0
+        if crate::steps::has_steps(&e, Some(&x)) {
+            e = crate::steps::macaulay(&calc::simplify(&crate::steps::sift(&e)));
+        }
         if k == 1 {
             self.teach_diff(&e0, &x, &e);
         }
@@ -2296,9 +2308,14 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
     if !matches!(a, Expr::Matrix(_)) && !matches!(b, Expr::Matrix(_))
         && (crate::units::has_units(&a) || crate::units::has_units(&b))
     {
+        let (a0, b0) = (a.clone(), b.clone());
         let d = arith(Op::Sub, a, b)?;
         let c = match crate::units::split(&d) {
             Some((c, _)) if !crate::units::has_units(&c) => c,
+            // an equation with unknowns, 2 kN*x == 10 kN*m: kept for solve
+            _ if op == Op::Eq && d.symbols().iter().any(|s| crate::units::unit_name(s).is_none()) => {
+                return Ok(Expr::Apply("==".into(), vec![a0, b0]));
+            }
             _ => return Err(format!("can't compare quantities with units {}", show(&d))),
         };
         return compare(op, c, Expr::int(0));

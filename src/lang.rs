@@ -819,6 +819,15 @@ impl Session {
                     _ => Err(format!("{}: use one or two positions", what)),
                 }
             }
+            // a number is a 1 x 1 matrix: solve(...)(1) and x(1, 1) are the number itself
+            v if v.is_scalar() && as_list(v).is_none() && !ps.is_empty() && ps.len() <= 2
+                && ps.iter().all(|p| p.ks.iter().all(|&k| k == 0)) =>
+            {
+                for p in &ps {
+                    all(p, 1)?;
+                }
+                Ok(v.clone())
+            }
             _ => match as_list(v) {
                 Some(l) => match &ps[..] {
                     [p] => {

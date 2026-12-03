@@ -82,6 +82,7 @@ pub mod transform;
 pub mod models;
 pub mod rsa_data;
 pub mod special;
+pub mod steps;
 pub mod vcalc;
 pub mod mv_cmd;
 pub mod nm_cmd;

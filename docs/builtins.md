@@ -312,7 +312,7 @@ Example: `subs(x^2 + 1, x, 3)`
 
 `solve(f, x), solve(f, x, N), solve([f1 f2], [x y]) or solve([f1 f2], [x y], F)`
 
-Solves f = 0 (or an equation lhs == rhs) for x and returns all solutions in a row. An equation in one of sin(x), cos(x), tan(x) gives the solutions with 0 <= x < 2*pi. Polynomials are solved exactly up to degree 4: rational roots first, then the quadratic formula, Cardano's formula for cubics (written with cos when all three roots are real) and Ferrari's method for quartics, also with symbolic coefficients. Higher degrees are factored over the rationals and the pieces of degree 4 or less are solved exactly; numeric (complex) roots otherwise. explain = "teach" walks through the formula with the numbers of the equation. Rational functions work too. An inequality, solve(x^2 - 4 > 0, x) with <, >, <= or >=, gives the set where it holds for a polynomial or a quotient of polynomials, as rows [from, to] of intervals (-inf and inf for unbounded ones; [] when no number works); the note says which ends are included, and explain = "teach" shows the sign table. solve(f, x, N) gives the roots of a polynomial in Z/N (integers mod N): roots mod each prime with gcd(f, x^p - x), lifted to prime powers (Hensel) and combined (Chinese remainder theorem). With a list of equations and unknowns, solves a linear system, or a polynomial system (by substitution, factoring and resultants), giving the real solutions one per row. With a finite field F = gf(q) (or zmod(n), or a prime p) as last argument, the equations are solved in F: linear systems by elimination (free unknowns stay as symbols), one polynomial by its roots in F, other systems by trying every point. For other equations use fsolve.
+Solves f = 0 (or an equation lhs == rhs) for x and returns all solutions in a row. An equation in one of sin(x), cos(x), tan(x) gives the solutions with 0 <= x < 2*pi. Polynomials are solved exactly up to degree 4: rational roots first, then the quadratic formula, Cardano's formula for cubics (written with cos when all three roots are real) and Ferrari's method for quartics, also with symbolic coefficients. Higher degrees are factored over the rationals and the pieces of degree 4 or less are solved exactly; numeric (complex) roots otherwise. explain = "teach" walks through the formula with the numbers of the equation. Rational functions work too. An inequality, solve(x^2 - 4 > 0, x) with <, >, <= or >=, gives the set where it holds for a polynomial or a quotient of polynomials, as rows [from, to] of intervals (-inf and inf for unbounded ones; [] when no number works); the note says which ends are included, and explain = "teach" shows the sign table. solve(f, x, N) gives the roots of a polynomial in Z/N (integers mod N): roots mod each prime with gcd(f, x^p - x), lifted to prime powers (Hensel) and combined (Chinese remainder theorem). With a list of equations and unknowns, solves a linear system, or a polynomial system (by substitution, factoring and resultants), giving the real solutions one per row. With a finite field F = gf(q) (or zmod(n), or a prime p) as last argument, the equations are solved in F: linear systems by elimination (free unknowns stay as symbols), one polynomial by its roots in F, other systems by trying every point. Equations with quantities, solve(P*L^3/(48*E*I) == 10 mm, P), are solved in SI base units and the answer comes in a simple unit (here kN). One solution is still a row of one, and solve(...)(1) is that number. For other equations use fsolve.
 
 Example: `solve(x^3 - 3*x + 1, x)`
 
@@ -430,7 +430,7 @@ Also found as `diff`.
 
 `integrate(f, x) or integrate(f, x, a, b)`
 
-Antiderivative of f with respect to x (without the constant; log(x) stands for log|x|), or the definite integral from a to b. It handles every rational function with rational coefficients (Hermite reduction, then partial fractions over the irreducible factors; factors of degree 3 and 4 by their roots in radicals), powers of logarithms by parts, rational functions of sin and cos (u = sin, cos, tan or tan(x/2)) and of e^x, and square roots of quadratics by trigonometric or hyperbolic substitution. explain = "teach" names the method a person would use (term by term, the table, substitution, by parts, partial fractions, trig identities, trigonometric substitution), carries it out with this integrand, checks the answer by differentiating it and, for a definite integral, applies the fundamental theorem of calculus. a and b can be inf or -inf; over the whole line it also does a polynomial times e^(quadratic) and, by residues, a rational function times cos(kx) or sin(kx). If no formula is found, a definite integral with numeric limits is computed numerically. int is the same.
+Antiderivative of f with respect to x (without the constant; log(x) stands for log|x|), or the definite integral from a to b. It handles every rational function with rational coefficients (Hermite reduction, then partial fractions over the irreducible factors; factors of degree 3 and 4 by their roots in radicals), powers of logarithms by parts, rational functions of sin and cos (u = sin, cos, tan or tan(x/2)) and of e^x, and square roots of quadratics by trigonometric or hyperbolic substitution. explain = "teach" names the method a person would use (term by term, the table, substitution, by parts, partial fractions, trig identities, trigonometric substitution), carries it out with this integrand, checks the answer by differentiating it and, for a definite integral, applies the fundamental theorem of calculus. a and b can be inf or -inf; over the whole line it also does a polynomial times e^(quadratic) and, by residues, a rational function times cos(kx) or sin(kx). Step functions of linear arguments integrate in Macaulay form, a polynomial times heaviside(x - a) in powers of (x - a): integrate(heaviside(x - 2)*(x - 2), x) is heaviside(x - 2)*(x - 2)^2/2, dirac(x - a) gives heaviside(x - a), and abs and sign are split the same way. If no formula is found, a definite integral with numeric limits is computed numerically. int is the same.
 
 Example: `integrate(x*exp(x), x)`
 
@@ -566,9 +566,9 @@ Example: `iterate(x/2 + 1/x, x, 1.0, 5)`
 
 ### dsolve
 
-`dsolve(ode, y, x) or dsolve(ode, y, x, x0, [y(x0), d(y, x0), ...])`
+`dsolve(ode, y, x), dsolve(ode, y, x, x0, [y(x0), d(y, x0), ...]) or dsolve(ode, y, x, [y(a) == p, d(y, b) == q, d(y, b, 2) == r, ...])`
 
-Exact solution of a differential equation written with y, d(y, x), d(y, x, 2), ...: linear with constant coefficients of any order (forcing by polynomials, exponentials, sines and cosines), first-order linear y' + p(x) y = q(x), separable y' = f(x) g(y) (logistic, y' = x/y, ...), and Cauchy–Euler x^2 y'' + b x y' + c y = 0. A list of first-order equations with a list of unknowns solves a linear system: dsolve([d(x, t) == y, d(y, t) == -x], [x, y], t, 0, [1, 0]). Without start values the answer has constants C1, C2, ....
+Exact solution of a differential equation written with y, d(y, x), d(y, x, 2), ...: linear with constant coefficients of any order (forcing by polynomials, exponentials, sines and cosines), first-order linear y' + p(x) y = q(x), separable y' = f(x) g(y) (logistic, y' = x/y, ...), and Cauchy–Euler x^2 y'' + b x y' + c y = 0. A list of first-order equations with a list of unknowns solves a linear system: dsolve([d(x, t) == y, d(y, t) == -x], [x, y], t, 0, [1, 0]). Without start values the answer has constants C1, C2, .... Conditions at different points (a boundary value problem) are a list of equations: y(a) == p for the value at a, d(y, a) == q for the slope there and d(y, a, k) == r for the k-th derivative, so a simply supported beam is dsolve(d(y, x, 4) == -w/EI, y, x, [y(0) == 0, d(y, 0, 2) == 0, y(L) == 0, d(y, L, 2) == 0]). The forcing can switch on with heaviside(x - a) or kick with dirac(x - a): y'' + 4 y = heaviside(t - 1) has the part heaviside(t - 1)*(1/4 - cos(2*(t - 1))/4).
 
 Example: `dsolve(d(y, x) == y*(1 - y/10), y, x, 0, 1)`
 
@@ -656,7 +656,7 @@ Example: `cond([1 1; 1 1.0001])`
 
 `svd(A) or [U, S, V] = svd(A)`
 
-Singular value decomposition A = U*S*V^T: U and V orthogonal, S diagonal with the singular values s1 >= s2 >= ... >= 0 (square roots of the eigenvalues of A^T*A). svd(A) gives the singular values. Exact when A^T*A has rational eigenvalues, numeric otherwise. The number of nonzero singular values is the rank, and keeping the k largest gives the best rank-k approximation.
+Singular value decomposition A = U*S*V^T: U and V orthogonal, S diagonal with the singular values s1 >= s2 >= ... >= 0 (square roots of the eigenvalues of A^T*A). svd(A) gives the singular values. Exact for a small matrix of exact numbers (up to 6 rows and columns) whose A^T*A has rational eigenvalues; numeric (one-sided Jacobi) for decimals, floats and larger matrices. cond(A) is s1/sn. The number of nonzero singular values is the rank, and keeping the k largest gives the best rank-k approximation.
 
 Example: `[U, S, V] = svd([3 0; 4 5])`
 
@@ -728,9 +728,9 @@ Also found as `size`.
 
 ### eig
 
-`eig(A), charpoly(A, x)`
+`eig(A), eig(K, M), charpoly(A, x)`
 
-Eigenvalues of a square matrix (exact when the characteristic polynomial factors or has degree 2, numeric otherwise), and the characteristic polynomial det(A - x*I). An eigenvalue that repeats is listed as often as it repeats (eig([2 0; 0 2]) is [2, 2]). A symmetric matrix of numbers with a decimal entry, or with 5 or more rows, is diagonalized numerically by Jacobi rotations: eigenvalues in increasing order, unit eigenvectors from [V, D] = eig(A). Any other matrix of floats (from eval, say) gets numeric eigenvalues from the shifted QR algorithm: real ones first, then complex pairs.
+Eigenvalues of a square matrix (exact when the characteristic polynomial factors or has degree 2, numeric otherwise), and the characteristic polynomial det(A - x*I). An eigenvalue that repeats is listed as often as it repeats (eig([2 0; 0 2]) is [2, 2]). A symmetric matrix of numbers with a decimal entry, or with 5 or more rows, is diagonalized numerically by Jacobi rotations: eigenvalues in increasing order, unit eigenvectors from [V, D] = eig(A). Any other matrix of floats (from eval, say), or of 5 or more rows, gets numeric eigenvalues from the shifted QR algorithm: real ones first, then complex pairs. eig(K, M) solves the generalized problem K v = λ M v (vibration modes with stiffness K and mass M, ω = sqrt(λ)): numerically with a Cholesky factor of M for matrices of numbers with decimals or 3 or more rows (symmetric K, positive definite M; M⁻¹ K otherwise), and exactly from det(K - λ M) = 0 for 2 × 2 or symbolic ones.
 
 Example: `eig([2 1; 1 2])`
 
@@ -860,9 +860,9 @@ Also found as `rank`, `null`.
 
 ### eigvec
 
-`eigvec(A), [V, D] = eig(A)`
+`eigvec(A), eigvec(K, M), [V, D] = eig(A)`
 
-Eigenvectors, one per column, for exact eigenvalues. [V, D] = eig(A) gives the eigenvectors V and the diagonal matrix D of eigenvalues, so that A = V*D*inv(V).
+Eigenvectors, one per column, for exact eigenvalues. [V, D] = eig(A) gives the eigenvectors V and the diagonal matrix D of eigenvalues, so that A = V*D*inv(V). eigvec(K, M) gives the modes of K v = λ M v in the order of eig(K, M); computed numerically they are scaled so that v^T M v = 1.
 
 Example: `[V, D] = eig([2 1; 1 2])`
 
@@ -1808,7 +1808,7 @@ Example: `fourierseries(sign(x), x, pi, 5)`
 
 `heaviside(x), dirac(x), sign(x)`
 
-The unit step (0 for x < 0, 1 for x > 0, 1/2 at 0), the Dirac delta (for integrals and Laplace transforms: ∫ h(x) dirac(x - a) dx = h(a)), and the sign function. Definite integrals split at their jumps.
+The unit step (0 for x < 0, 1 for x > 0, 1/2 at 0), the Dirac delta (for integrals and Laplace transforms: ∫ h(x) dirac(x - a) dx = h(a)), and the sign function. Definite integrals split at their jumps; antiderivatives come in Macaulay form, heaviside(x - a)*(x - a)^n. A product with dirac is sifted, h(x)*dirac(x - a) = h(a)*dirac(x - a), and the derivative d(dirac, x - a) obeys h(x)*d(dirac, x - a) = h(a)*d(dirac, x - a) - h'(a)*dirac(x - a). Results keep heaviside(x - a) grouped with powers of (x - a).
 
 Example: `int(heaviside(x - 1)*x, x, 0, 3)`
 

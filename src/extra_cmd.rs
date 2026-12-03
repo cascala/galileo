@@ -10,7 +10,7 @@ use crate::expr::{Const, Expr, Func, Obj};
 use crate::num::Number;
 use crate::numeric;
 use crate::numtheory as nt;
-use crate::parser::Node;
+use crate::parser::{Node, Op};
 use crate::plot::{Figure, Series};
 use crate::print::show;
 use num_bigint::BigInt;
@@ -2016,11 +2016,11 @@ impl Session {
     }
 
     fn dsolve(&mut self, args: &[Node]) -> R<Expr> {
-        let usage = "usage: dsolve(ode, y, x) or dsolve(ode, y, x, x0, [y(x0), d(y, x0), ...]); write the equation with y, d(y, x), d(y, x, 2) (e.g. d(y, x, 2) + y == 0)";
+        let usage = "usage: dsolve(ode, y, x), dsolve(ode, y, x, x0, [y(x0), d(y, x0), ...]) or dsolve(ode, y, x, [y(a) == p, d(y, b) == q, d(y, b, 2) == r, ...]); write the equation with y, d(y, x), d(y, x, 2) (e.g. d(y, x, 2) + y == 0)";
         if matches!(args.first(), Some(Node::Matrix(_))) {
             return self.dsolve_system(args);
         }
-        if args.len() != 3 && args.len() != 5 {
+        if !(3..=5).contains(&args.len()) {
             return Err(usage.into());
         }
         let y = name(&args[1], "dsolve: y")?;
@@ -2135,6 +2135,10 @@ impl Session {
         if args.len() == 3 {
             return Ok(sol);
         }
+        // conditions anywhere: [y(0) == 0, d(y, L) == 0, d(y, L, 2) == 0, ...]
+        if args.len() == 4 {
+            return self.dsolve_conditions(&sol, &consts, &y, &x, order, &args[3]);
+        }
         // initial conditions
         let x0 = self.eval(&args[3])?;
         let ics: Vec<Expr> = match self.eval(&args[4])? {
@@ -2158,6 +2162,67 @@ impl Session {
         let names: Vec<String> = consts.iter().map(show).collect();
         let vals = cas::solve_linear(&eqs, &names)?;
         let mut r = sol;
+        for (n, v) in names.iter().zip(vals) {
+            r = subst(&r, n, &v);
+        }
+        Ok(simplify(&r))
+    }
+
+    /// Fix C1, C2, ... from conditions at any points: y(a) == v, d(y, a) == v
+    /// (the slope at a), d(y, a, k) == v (the k-th derivative at a)
+    fn dsolve_conditions(&mut self, sol: &Expr, consts: &[Expr], y: &str, x: &str, order: usize, conds: &Node) -> R<Expr> {
+        let bad = || {
+            format!(
+                "dsolve: conditions are a list like [{y}(0) == 0, d({y}, 0) == 0, d({y}, L, 2) == 0]: the value, slope or k-th derivative of {y} at a point"
+            )
+        };
+        let items: Vec<&Node> = match conds {
+            Node::Matrix(rows) => rows.iter().flatten().collect(),
+            Node::List(v) => v.iter().collect(),
+            o => vec![o],
+        };
+        if items.len() != order {
+            return Err(format!("dsolve: an order-{} equation needs {} conditions, not {}", order, order, items.len()));
+        }
+        let mut eqs = vec![];
+        for c in items {
+            let Node::Bin(Op::Eq, l, r) = c else { return Err(bad()) };
+            let (pt, k) = match &**l {
+                Node::Call(f, a) if f == y && a.len() == 1 => (&a[0], 0),
+                Node::Index(f, a) if matches!(&**f, Node::Ident(g) if g == y) && a.len() == 1 => (&a[0], 0),
+                Node::Call(f, a) if f == "d" && (2..=3).contains(&a.len()) && matches!(&a[0], Node::Ident(g) if g == y) => {
+                    let k = if a.len() == 3 {
+                        match self.eval(&a[2])?.num().and_then(|n| n.as_int()) {
+                            Some(k) if k >= 1 && (k as usize) < order => k as usize,
+                            _ => return Err(format!("dsolve: in d({y}, a, k), k must be a whole number from 1 to {}", order - 1)),
+                        }
+                    } else {
+                        1
+                    };
+                    (&a[1], k)
+                }
+                _ => return Err(bad()),
+            };
+            if matches!(pt, Node::Ident(g) if g == x) {
+                return Err(format!("dsolve: a condition gives {y} at a point, such as {y}(0) or d({y}, L); not at {x}"));
+            }
+            let p = self.eval(pt)?;
+            let v = self.eval(r)?;
+            let mut d = sol.clone();
+            for _ in 0..k {
+                d = crate::steps::sift(&deriv(&d, x));
+            }
+            eqs.push(sub(subst(&d, x, &p), v));
+        }
+        let names: Vec<String> = consts.iter().map(show).collect();
+        let vals = cas::solve_linear(&eqs, &names).map_err(|e| {
+            if e.contains("singular") || e.contains("no solution") || e.contains("infinitely") {
+                "dsolve: these conditions don't fix a single solution (none, or many)".to_string()
+            } else {
+                e
+            }
+        })?;
+        let mut r = sol.clone();
         for (n, v) in names.iter().zip(vals) {
             r = subst(&r, n, &v);
         }
@@ -2292,6 +2357,9 @@ impl Session {
 
     /// dsolve for y' = f(x) g(y); e is the equation with y__0, y__1
     fn dsolve_separable(&mut self, e: &Expr, y: &str, x: &str, args: &[Node]) -> R<Expr> {
+        if args.len() == 4 {
+            return Err("dsolve: for a nonlinear first-order equation give the start value as dsolve(ode, y, x, x0, y0)".into());
+        }
         let (y0n, y1n) = (format!("{}__0", y), format!("{}__1", y));
         let c = simplify(&deriv(e, &y1n));
         if c.contains_sym(&y1n) {
@@ -2499,6 +2567,37 @@ impl Session {
             .collect());
         if cas::is_zero(g) {
             return Ok((homogeneous, consts));
+        }
+        // a forcing switched on at x = a, c(x) heaviside(x - a), or an impulse c dirac(x - a):
+        // heaviside(x - a) z(x - a), where z solves the equation with forcing c(s + a)
+        // (or none) from rest at s = 0; an impulse gives z^(n-1)(0) = c/a_n
+        if crate::steps::has_steps(g, Some(x)) {
+            let (smooth, parts) = crate::steps::step_parts(g, x).ok_or_else(|| {
+                format!("dsolve: can't split the forcing {} into steps heaviside(x - a) and impulses dirac(x - a)", show(g))
+            })?;
+            let (base, cs) = self.dsolve_constant(a, &smooth, x)?;
+            let s = "s__";
+            let mut extra = vec![];
+            for (pt, c, imp) in parts {
+                let shifted = subst(&c, x, &add2(Expr::sym(s), pt.clone()));
+                let (z, zc) = self.dsolve_constant(a, &if imp { Expr::zero() } else { shifted }, s)?;
+                let mut eqs = vec![];
+                let mut d = z.clone();
+                for k in 0..n {
+                    let want = if imp && k == n - 1 { div(c.clone(), a[n].clone()) } else { Expr::zero() };
+                    eqs.push(sub(subst(&d, s, &Expr::zero()), want));
+                    d = deriv(&d, s);
+                }
+                let names: Vec<String> = zc.iter().map(show).collect();
+                let vals = cas::solve_linear(&eqs, &names)?;
+                let mut z = z;
+                for (nm, v) in names.iter().zip(vals) {
+                    z = subst(&z, nm, &v);
+                }
+                let z = simplify(&subst(&simplify(&z), s, &sub(xs.clone(), pt.clone())));
+                extra.push(mul2(crate::steps::step_at(x, &pt), z));
+            }
+            return Ok((add2(base, add(extra)), cs));
         }
         // particular solution, term by term
         let terms = match expand(g) {

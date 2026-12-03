@@ -1977,6 +1977,12 @@ fn distinct_linear(f: &Expr, x: &str) -> Option<Expr> {
 }
 
 pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
+    // heaviside, sign, abs and impulses of linear arguments (Macaulay terms)
+    if crate::steps::has_steps(f, Some(x)) {
+        if let Some(r) = crate::steps::antiderivative(f, x) {
+            return Some(r);
+        }
+    }
     let r = match integ(f, x, 0) {
         Some(r) => r,
         None => {

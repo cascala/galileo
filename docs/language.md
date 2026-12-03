@@ -260,6 +260,23 @@ galileo> d(d(h(x, y), x), y) - d(d(h(x, y), y), x)
 The prime is never a derivative: `y'` is the transpose of `y` (see below), and `y'(t)`
 is an error that suggests `d(y, t)`.
 
+Steps and impulses, `heaviside(x - a)` and `dirac(x - a)`, follow the rules used for beams
+and switched signals. A product with an impulse is sifted, `h(x)*dirac(x - a)` is
+`h(a)*dirac(x - a)`; a polynomial times a step is kept in powers of `(x - a)` (Macaulay
+form); antiderivatives come in the same form, and `dsolve` takes conditions at both ends
+of an interval:
+
+```galileo
+galileo> d(heaviside(x - 2)*(x - 2)^3/6, x)
+heaviside(x-2)*(x-2)^2/2
+galileo> x^2*dirac(x - 2)
+4*dirac(x-2)
+galileo> integrate(5*dirac(x - 2) + 3*heaviside(x - 1)*(x - 1)^2, x)
+5*heaviside(x-2)+heaviside(x-1)*(x-1)^3
+galileo> dsolve(d(y, x, 4) == -heaviside(x - 2), y, x, [y(0) == 0, d(y, 0, 2) == 0, y(6) == 0, d(y, 6, 2) == 0])
+2*x^3/9-56*x/9-heaviside(x-2)*(x-2)^4/24
+```
+
 ## Operators
 
 From loosest to tightest binding:
@@ -684,7 +701,26 @@ galileo> [1 2 3] m
 
 The units are the SI ones, with the prefixes G, M, k, m, u (micro), n and p (and c for
 cm): m, g, s, A, K, mol, N, J, W, Wh, Pa, Hz, C, V, ohm, S (siemens), F, H, T, Wb, eV, L,
-cal and bar, with VA and var for apparent and reactive power; also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, and the angles rad and deg.
+cal and bar, with VA and var for apparent and reactive power; also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, the tonne t,
+the pound-force lbf, kip (1000 lbf), psi and ksi, and the angles rad and deg.
+
+A length, force or pressure that comes out with a mix of units is given in one simple unit:
+a length in mm, m or km, a force or pressure in the force or pressure unit already in the
+product (kN stays kN), or else with the prefix that puts the number between 1 and 1000.
+An equation with quantities and unknowns stays an equation, and `solve` works in SI base
+units and gives the answer in a simple unit:
+
+```galileo
+galileo> w = 12 kN/m; L = 6 m; E = 210 GPa; I = 8000 cm^4;
+galileo> 5*w*L^4/(384*E*I)
+12.0535714285714 mm
+galileo> (w*L^2/8)*(0.15 m)/I
+101.25 MPa
+galileo> solve(P*L^3/(48*E*I) == 10 mm, P)
+37.3333333333333 kN
+galileo> convert(1 ksi, MPa)
+6.89475729316836 MPa
+```
 `const.c`, `const.G`, `const.g`, `const.h`, `const.hbar`, `const.k` (or `const.kB`), `const.NA`, `const.R`,
 `const.e`, `const.me`, `const.mp`, `const.eps0`, `const.mu0`, `const.sigma`, `const.Mearth`,
 `const.Rearth`, `const.Msun`, `const.Rsun` and `const.Mmoon` are physical constants with

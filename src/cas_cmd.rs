@@ -192,6 +192,93 @@ pub(crate) fn numeric_symmetric_eig(m: &linalg::Mat) -> Option<(Vec<f64>, Vec<Ve
     Some((values, rows))
 }
 
+/// A matrix of exact numbers with 5 or more rows: its eigenvalues are found numerically
+/// (exact roots of a degree-5 characteristic polynomial rarely exist)
+fn large_number_matrix(m: &linalg::Mat) -> Option<Vec<Vec<f64>>> {
+    let n = m.len();
+    if n < 5 || m.iter().any(|r| r.len() != n) {
+        return None;
+    }
+    let a: Vec<Vec<f64>> = m.iter().map(|r| r.iter().map(|e| e.num().map(|x| x.to_f64())).collect::<Option<_>>()).collect::<Option<_>>()?;
+    a.iter().flatten().all(|x| x.is_finite()).then_some(a)
+}
+
+/// 12 significant digits (as numeric eig shows them)
+fn round12(x: f64) -> f64 {
+    let r: f64 = format!("{:.11e}", x).parse().unwrap_or(x);
+    r + 0.0
+}
+
+/// The generalized symmetric problem K v = λ M v with M positive definite, numerically:
+/// M = L Lᵀ, C = L⁻¹ K L⁻ᵀ is symmetric with the same eigenvalues; v = L⁻ᵀ w.
+/// Eigenvalues increasing; eigenvectors as columns, scaled so vᵀ M v = 1.
+fn generalized_symmetric(k: &[Vec<f64>], m: &[Vec<f64>]) -> Option<(Vec<f64>, Vec<Vec<f64>>)> {
+    let n = k.len();
+    let scale = k.iter().chain(m).flatten().fold(0.0f64, |s, x| s.max(x.abs())).max(1e-300);
+    for a in [k, m] {
+        for i in 0..n {
+            for j in 0..i {
+                if (a[i][j] - a[j][i]).abs() > 1e-12 * scale {
+                    return None;
+                }
+            }
+        }
+    }
+    // Cholesky M = L Lᵀ
+    let mut l = vec![vec![0.0; n]; n];
+    for i in 0..n {
+        for j in 0..=i {
+            let s: f64 = m[i][j] - (0..j).map(|p| l[i][p] * l[j][p]).sum::<f64>();
+            if i == j {
+                if s <= 0.0 {
+                    return None;
+                }
+                l[i][i] = s.sqrt();
+            } else {
+                l[i][j] = s / l[j][j];
+            }
+        }
+    }
+    // Linv by forward substitution
+    let mut li = vec![vec![0.0; n]; n];
+    for c in 0..n {
+        for i in 0..n {
+            let rhs = if i == c { 1.0 } else { 0.0 };
+            let s: f64 = rhs - (0..i).map(|p| l[i][p] * li[p][c]).sum::<f64>();
+            li[i][c] = s / l[i][i];
+        }
+    }
+    let mul = |a: &Vec<Vec<f64>>, b: &Vec<Vec<f64>>| -> Vec<Vec<f64>> {
+        (0..n).map(|i| (0..n).map(|j| (0..n).map(|p| a[i][p] * b[p][j]).sum()).collect()).collect()
+    };
+    let lit: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| li[j][i]).collect()).collect();
+    let mut c = mul(&mul(&li, &k.to_vec()), &lit);
+    for i in 0..n {
+        for j in 0..i {
+            let a = (c[i][j] + c[j][i]) / 2.0;
+            c[i][j] = a;
+            c[j][i] = a;
+        }
+    }
+    let (vals, w) = jacobi(c);
+    let v = mul(&lit, &w);
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&i, &j| vals[i].total_cmp(&vals[j]));
+    let vscale = vals.iter().fold(0.0f64, |s, x| s.max(x.abs())).max(1e-300);
+    let values = order.iter().map(|&p| if vals[p].abs() < 1e-12 * vscale { 0.0 } else { round12(vals[p]) }).collect();
+    let mut cols: Vec<Vec<f64>> = order.iter().map(|&p| (0..n).map(|i| v[i][p]).collect()).collect();
+    for col in &mut cols {
+        let big = col.iter().fold(0.0f64, |s, x| s.max(x.abs()));
+        if let Some(f) = col.iter().find(|x| x.abs() > 1e-9 * big) {
+            if *f < 0.0 {
+                col.iter_mut().for_each(|x| *x = -*x);
+            }
+        }
+        col.iter_mut().for_each(|x| *x = if x.abs() < 1e-12 * big { 0.0 } else { round12(*x) });
+    }
+    Some((values, (0..n).map(|i| cols.iter().map(|c| c[i]).collect()).collect()))
+}
+
 /// Cyclic Jacobi rotations: eigenvalues and eigenvectors (columns) of a symmetric matrix
 fn jacobi(mut a: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
     let n = a.len();
@@ -356,6 +443,7 @@ impl Session {
             "solve" => self.solve(args),
             "fsolve" => self.fsolve(args),
             "sum" | "prod" | "product" => self.sum(f != "sum", args),
+            "eig" | "eigvec" if args.len() == 2 => self.geneig(f == "eigvec", args),
             "factorial" | "floor" | "ceil" | "round" | "numer" | "denom" | "trace" | "size"
             | "eig" | "rref" | "rank" | "null" | "eigvec" => self.unary(f, args),
             "binomial" | "mod" | "gcd" | "lcm" | "dot" | "cross" | "charpoly" | "degree" => {
@@ -513,6 +601,20 @@ impl Session {
         };
         let xs = names(x, "solve: the unknowns")?;
         let fx = self.eval_hidden(f, &xs)?;
+        // quantities: solve in SI base units, give the answer in simple units
+        if crate::units::has_units(&fx) {
+            let base = crate::units::to_base(&fx);
+            let base = match base {
+                Expr::Matrix(m) => Expr::Matrix(m.into_iter().map(|r| r.into_iter().map(|e| crate::eval::equation_lhs(&e)).collect()).collect()),
+                e => crate::eval::equation_lhs(&e),
+            };
+            let r = self.solve_values(base, &xs)?;
+            return Ok(crate::units::from_base(&r));
+        }
+        self.solve_values(fx, &xs)
+    }
+
+    fn solve_values(&mut self, fx: Expr, xs: &[String]) -> R<Expr> {
         let eqs: Vec<Expr> = match fx {
             Expr::Matrix(m) => m
                 .into_iter()
@@ -1070,9 +1172,9 @@ impl Session {
                             self.note("eig: a symmetric matrix of numbers, diagonalized numerically (Jacobi rotations); eigenvalues in increasing order.");
                             return Ok(row(vals.into_iter().map(Expr::float).collect()));
                         }
-                        if let Some(a) = crate::control::decimal_matrix(&m) {
+                        if let Some(a) = crate::control::decimal_matrix(&m).or_else(|| large_number_matrix(&m)) {
                             if let Some(ev) = crate::control::eigvals(&a) {
-                                self.note("eig: a matrix with decimals, so its eigenvalues are found numerically (Hessenberg form and the shifted QR algorithm), each listed as often as it repeats: real ones first, then complex pairs.");
+                                self.note("eig: a matrix with decimals (or of 5 or more rows), so its eigenvalues are found numerically (Hessenberg form and the shifted QR algorithm), each listed as often as it repeats: real ones first, then complex pairs.");
                                 return Ok(row(ev.into_iter().map(crate::control::cexpr).collect()));
                             }
                         }
@@ -1101,6 +1203,90 @@ impl Session {
             }
             _ => unreachable!(),
         }
+    }
+
+    /// eig(K, M) and eigvec(K, M): the generalized problem K v = λ M v (vibration modes
+    /// with stiffness K and mass M). Matrices of numbers that are symmetric with M
+    /// positive definite, with decimals or 3 or more rows: numerically; otherwise the
+    /// exact roots of det(K - λ M) = 0
+    fn geneig(&mut self, vecs: bool, args: &[Node]) -> R<Expr> {
+        let what = if vecs { "eigvec" } else { "eig" };
+        let get = |s: &mut Self, n: &Node| -> R<linalg::Mat> {
+            match s.eval(n)? {
+                Expr::Matrix(m) => Ok(m),
+                v if v.is_scalar() => Ok(vec![vec![v]]),
+                _ => Err(format!("{}(K, M) needs two square matrices of the same size", what)),
+            }
+        };
+        let (k, m) = (get(self, &args[0])?, get(self, &args[1])?);
+        let n = k.len();
+        if n == 0 || m.len() != n || k.iter().chain(&m).any(|r| r.len() != n) {
+            return Err(format!("{}(K, M) needs two square matrices of the same size", what));
+        }
+        let nums = |a: &linalg::Mat| -> Option<Vec<Vec<f64>>> {
+            a.iter().map(|r| r.iter().map(|e| e.num().map(|x| x.to_f64())).collect::<Option<_>>()).collect::<Option<_>>()
+        };
+        let numeric = match (nums(&k), nums(&m)) {
+            (Some(a), Some(b)) => {
+                let float = k.iter().chain(&m).flatten().any(|e| e.num().is_some_and(|x| !x.is_exact()));
+                (float || n >= 3).then_some((a, b))
+            }
+            _ => None,
+        };
+        if let Some((a, b)) = numeric {
+            if let Some((vals, vs)) = generalized_symmetric(&a, &b) {
+                if vecs {
+                    self.note("eigvec(K, M): the modes v with K v = λ M v, as columns in the order of eig(K, M) (increasing λ), each scaled so that vᵀ M v = 1 (mass-normalized), computed numerically (Cholesky M = L Lᵀ and Jacobi rotations).");
+                    return Ok(Expr::Matrix(vs.into_iter().map(|r| r.into_iter().map(Expr::float).collect()).collect()));
+                }
+                self.note("eig(K, M): the λ with K v = λ M v, in increasing order, computed numerically (Cholesky M = L Lᵀ turns it into the symmetric problem L⁻¹ K L⁻ᵀ w = λ w). For stiffness K and mass M, the angular frequencies are sqrt(λ).");
+                return Ok(row(vals.into_iter().map(Expr::float).collect()));
+            }
+            if !vecs {
+                // not symmetric: the eigenvalues of M⁻¹ K
+                let minv = linalg::inverse(&m).map_err(|_| "eig(K, M): M must be invertible".to_string())?;
+                let p = linalg::matmul(&minv, &k)?;
+                let pf = nums(&linalg::map(&p, calc::evalf)).ok_or("eig(K, M): no numeric matrix")?;
+                let ev = crate::control::eigvals(&pf).ok_or("eig(K, M): the QR iteration did not converge")?;
+                self.note("eig(K, M): the λ with K v = λ M v, as the eigenvalues of M⁻¹ K (numerically, shifted QR): real ones first, then complex pairs.");
+                return Ok(row(ev.into_iter().map(crate::control::cexpr).collect()));
+            }
+            return Err("eigvec(K, M): numerically, K must be symmetric and M symmetric positive definite".into());
+        }
+        // exact: the roots of det(K - λ M)
+        let lam = Expr::sym("λ");
+        let mut pm = k.clone();
+        for i in 0..n {
+            for j in 0..n {
+                pm[i][j] = sub(k[i][j].clone(), mul2(lam.clone(), m[i][j].clone()));
+            }
+        }
+        let p = simplify(&linalg::det(&pm)?);
+        let c = cas::poly_coeffs(&p, "λ").ok_or("eig(K, M): det(K - λ M) is not a polynomial in λ")?;
+        if c.len() < 2 {
+            return Err("eig(K, M): det(K - λ M) doesn't depend on λ (M is singular)".into());
+        }
+        let roots = cas::poly_roots(&c)?;
+        if !vecs {
+            self.note(format!("eig(K, M): the λ with K v = λ M v are the roots of det(K - λ M) = {} = 0.", show(&p)));
+            return Ok(row(roots));
+        }
+        // each mode: the null space of K - λ M
+        let mut cols: Vec<Vec<Expr>> = vec![];
+        for r in roots {
+            let at = linalg::map(&pm, |e| simplify(&calc::subst(e, "λ", &r)));
+            let ns = linalg::nullspace(&at);
+            if ns.is_empty() {
+                continue;
+            }
+            // the null space's basis vectors are its columns
+            let k2 = ns[0].len();
+            for j in 0..k2 {
+                cols.push(ns.iter().map(|row| row[j].clone()).collect());
+            }
+        }
+        self.note("eigvec(K, M): for each λ (as eig(K, M) lists them), the vectors v with (K - λ M) v = 0, as columns.");
+        Ok(Expr::Matrix((0..n).map(|i| cols.iter().map(|c| c[i].clone()).collect()).collect()))
     }
 
     /// gcd of two polynomials in one variable over Q, or mod a prime p: monic

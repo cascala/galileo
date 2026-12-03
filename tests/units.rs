@@ -22,7 +22,7 @@ fn arithmetic_with_units() {
     for (code, want) in [
         ("v = 3 m/s; v*(2 s)", "6 m"),
         ("(6 m)/(2 s)", "3 m/s"),
-        ("2 kg * 3 m/s^2", "6 kg*m/s^2"),
+        ("2 kg * 3 m/s^2", "6 N"),
         ("1 km + 300 m", "1.3 km"),
         ("(3 km)/(1500 m)", "2"),
         ("(3 m)^2", "9 m^2"),

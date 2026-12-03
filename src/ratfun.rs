@@ -122,16 +122,11 @@ fn as_constant(p: &Poly) -> Option<Number> {
     }
 }
 
-/// Round a float to 12 significant digits, so equal values computed in
-/// different ways compare equal; exact numbers are left alone.
+/// A float coefficient keeps its full precision: rounding it (to 12 digits, as
+/// once done) changed answers, 26.666666666666668*x at x = 6 gave 160.0000000002.
+/// Sums that cancel to rounding noise are zero (cadd).
 fn round(c: Number) -> Number {
-    match c {
-        Number::Float(f) if f != 0.0 && f.is_finite() => {
-            let mag = 10f64.powf(11.0 - f.abs().log10().floor());
-            Number::Float((f * mag).round() / mag)
-        }
-        _ => c,
-    }
+    c
 }
 
 /// a + b, where a float sum that cancels down to rounding noise of its

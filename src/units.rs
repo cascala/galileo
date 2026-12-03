@@ -67,6 +67,12 @@ const UNITS: &[(&str, Scale, Dims, bool)] = &[
     ("yr", Scale::Rat(31557600, 1), T, false),
     ("atm", Scale::Rat(101325, 1), [-1, 1, -2, 0, 0, 0], false),
     ("lb", Scale::Rat(45359237, 100_000_000), M, false),
+    // tonne (1000 kg); kips, pound-force, psi and ksi (lbf = lb * 9.80665 m/s^2)
+    ("t", Scale::Rat(1000, 1), M, false),
+    ("lbf", Scale::Rat(44482216152605, 10_000_000_000_000), [1, 1, -2, 0, 0, 0], false),
+    ("kip", Scale::Rat(44482216152605, 10_000_000_000), [1, 1, -2, 0, 0, 0], false),
+    ("psi", Scale::Rat(44482216152605, 6_451_600_000), [-1, 1, -2, 0, 0, 0], false),
+    ("ksi", Scale::Rat(44482216152605, 6_451_600), [-1, 1, -2, 0, 0, 0], false),
     ("ft", Scale::Rat(3048, 10000), L, false),
     ("inch", Scale::Rat(254, 10000), L, false),
     ("mi", Scale::Rat(1609344, 1000), L, false),
@@ -386,7 +392,13 @@ pub fn add(a: &Expr, b: &Expr, subtract: bool) -> R<Option<Expr>> {
 fn decimal(c: Expr) -> Expr {
     match &c {
         Expr::Num(n) if n.is_exact() && !n.is_integer() => {
-            // 15 significant digits: 1 eV = 1.602176634e-19 J, without float noise
+            // a terminating fraction stays an exact decimal (39/2 is 19.5), so that
+            // later arithmetic has no binary rounding: 1.35*(19.5 kN/m) is 26.325 kN/m
+            let xd = n.to_xd();
+            if xd.is_xd() {
+                return Expr::Num(xd);
+            }
+            // otherwise 15 significant digits: 1 eV = 1.602176634e-19 J, without float noise
             let f = n.to_f64();
             Expr::float(format!("{:.14e}", f).parse().unwrap_or(f))
         }
@@ -409,8 +421,68 @@ pub fn tidy(e: Expr) -> Expr {
     }
     match dims(&u) {
         Ok(d) if d == NONE => crate::calc::simplify(&build::mul2(c, scale(&u))),
+        Ok(d) => {
+            if let Some(r) = reduce(&c, &u, d) {
+                return r;
+            }
+            merge_alike(c, u).unwrap_or(e)
+        }
         _ => merge_alike(c, u).unwrap_or(e),
     }
+}
+
+const FORCE: Dims = [1, 1, -2, 0, 0, 0];
+const PRESSURE: Dims = [-1, 1, -2, 0, 0, 0];
+
+/// A length, force or pressure written with a mix of units: one simple unit.
+/// Forces written with force and length units (kN*m/m) stay as they are.
+/// kN*m^3/(GPa*m^4) is a length in mm, GPa*m^2 a force in kN or MN.
+/// The unit already in the product is kept (kN stays kN); otherwise a prefix
+/// that puts a number between 1 and 1000.
+fn reduce(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
+    let (family, prefixes): (&str, &[&str]) = match d {
+        L => ("m", &["mm", "m", "km"]),
+        FORCE => ("N", &["N", "kN", "MN", "GN"]),
+        PRESSURE => ("Pa", &["Pa", "kPa", "MPa", "GPa"]),
+        _ => return None,
+    };
+    if u.len() < 2 {
+        return None;
+    }
+    let is_force = |n: &str| lookup(n).is_some_and(|(_, ud)| ud == FORCE);
+    let is_length = |n: &str| lookup(n).is_some_and(|(_, ud)| ud == L);
+    if d == FORCE && u.iter().all(|(n, _)| is_force(n) || is_length(n)) {
+        return None;
+    }
+    // a force or pressure unit already in the product is kept (kN stays kN);
+    // a length is given in mm, m or km, whichever reads best (0.0366 m is 36.6 mm)
+    let kept = u.iter().map(|(n, _)| n.as_str()).find(|n| d != L && lookup(n).is_some_and(|(_, ud)| ud == d));
+    let si = build::mul(vec![c.clone(), scale(u)]);
+    let si = crate::calc::simplify(&si);
+    let value = if si.symbols().is_empty() { Some(crate::numeric::value(&si)).filter(|v| v.is_finite()) } else { None };
+    let target = match (kept, value) {
+        (Some(k), _) => k.to_string(),
+        (None, Some(v)) => {
+            let v = v.abs();
+            let mut pick = family.to_string();
+            for p in prefixes {
+                let (sc, _) = lookup(p)?;
+                let Scale::Rat(a, b) = sc else { return None };
+                let x = v * b as f64 / a as f64;
+                if x >= 1.0 || *p == prefixes[0] {
+                    pick = p.to_string();
+                }
+                if x < 1000.0 && x >= 1.0 {
+                    break;
+                }
+            }
+            pick
+        }
+        (None, None) => family.to_string(),
+    };
+    let tu: Units = vec![(target, Number::one())];
+    let k = build::mul(vec![si, build::pow(scale(&tu), Expr::int(-1))]);
+    Some(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)))
 }
 
 /// units of the same kind in one product become one unit: cm^2*kg/m^3 is
@@ -548,6 +620,55 @@ pub fn convert(q: &Expr, target: Option<&Expr>) -> R<Expr> {
     }
     let k = build::mul(vec![c, scale(&u), build::pow(scale(&tu), Expr::int(-1))]);
     Ok(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)))
+}
+
+/// Every unit symbol replaced by its value in SI base units (kN is 1000 kg*m/s^2),
+/// so that an equation with quantities and unknowns can be solved as algebra
+pub fn to_base(e: &Expr) -> Expr {
+    match e {
+        Expr::Sym(s) => match unit_name(s).and_then(|n| lookup(n).map(|l| (n, l))) {
+            Some((_, (sc, d))) => {
+                let base = ["m", "kg", "s", "A", "K", "mol"];
+                let mut f = vec![scale_expr(sc)];
+                for j in 0..6 {
+                    if d[j] != 0 {
+                        f.push(build::pow(sym(base[j]), Expr::int(d[j] as i128)));
+                    }
+                }
+                build::mul(f)
+            }
+            None => e.clone(),
+        },
+        _ => e.map_children(&mut |c| to_base(c)),
+    }
+}
+
+/// A result in SI base units shown with simple units: kg*m/s^2 is N (with a prefix)
+pub fn from_base(e: &Expr) -> Expr {
+    match e {
+        Expr::Matrix(_) => e.map_children(&mut |c| from_base(c)),
+        _ if has_units(e) => {
+            let s = crate::calc::simplify(e);
+            match split(&s) {
+                Some((c, u)) if !has_units(&c) => match dims(&u) {
+                    Ok(d) if d == NONE => crate::calc::simplify(&build::mul2(c, scale(&u))),
+                    Ok(d) => reduce(&c, &u, d).unwrap_or_else(|| {
+                        // a named unit for other SI combinations: kg*m^2/s^2 is J, ...
+                        named(&c, d).unwrap_or(s.clone())
+                    }),
+                    _ => s,
+                },
+                _ => s,
+            }
+        }
+        _ => e.clone(),
+    }
+}
+
+/// c in the coherent SI unit named for the dimension d (J, W, V, ...), if one is
+fn named(c: &Expr, d: Dims) -> Option<Expr> {
+    let &(n, _, _, _) = UNITS.iter().find(|u| u.2 == d && matches!(u.1, Scale::Rat(1, 1)) && u.0 != "VA" && u.0 != "var")?;
+    Some(build::mul2(c.clone(), sym(n)))
 }
 
 /// dimension(q): "length/time"

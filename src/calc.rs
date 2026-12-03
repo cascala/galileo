@@ -490,7 +490,16 @@ fn simplify_target_as_written(e: &Expr) -> Expr {
         return simplify(e);
     }
     let e = &no_root_denominators(&cancel_ratios(e));
+    let steps = crate::steps::has_steps(e, None);
+    let sifted;
+    let e = if steps {
+        sifted = crate::steps::sift(e);
+        &sifted
+    } else {
+        e
+    };
     let r = crate::ratfun::normal_form(e).unwrap_or_else(|| simplify(e));
+    let r = if steps { crate::steps::macaulay(&crate::steps::sift(&r)) } else { r };
     if has_decimal(e) {
         decimals(&r)
     } else {
@@ -601,6 +610,8 @@ fn simplify_as_written(e: &Expr) -> Expr {
     }
     let inner = e.map_children(&mut |x| simplify(x));
     let inner = crate::special::ratios(&inner).map(|r| simplify(&r)).unwrap_or(inner);
+    let steps = crate::steps::has_steps(&inner, None);
+    let inner = if steps { crate::steps::sift(&inner) } else { inner };
     let mut best = inner.clone();
     let mut consider = |c: Expr| {
         if cost(&c) < cost(&best) {
@@ -616,6 +627,9 @@ fn simplify_as_written(e: &Expr) -> Expr {
     for s2c in [true, false] {
         let p = expand(&pythagoras(&r, s2c));
         consider(together(&p));
+    }
+    if steps {
+        consider(crate::steps::macaulay(&crate::steps::sift(&ex)));
     }
     best
 }

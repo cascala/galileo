@@ -694,7 +694,9 @@ pub fn svd(a: &Mat) -> R<Svd> {
     if !is_numeric(a) {
         return Err("svd needs a matrix of numbers".into());
     }
-    if !has_float(a) {
+    // exact singular values for small matrices of exact numbers; decimals (data)
+    // and larger matrices numerically
+    if !has_float(a) && !a.iter().flatten().any(crate::calc::has_decimal) && m.max(n) <= 6 {
         if let Some(r) = svd_exact(a) {
             return Ok(r);
         }

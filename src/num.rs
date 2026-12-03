@@ -355,6 +355,17 @@ pub fn dec(r: BigRational, digits: u32) -> Number {
 
 /// the text of a many-digit decimal: all its digits, as a literal that reads back
 fn fmt_dec(r: &BigRational, digits: u32) -> String {
+    // float precision: show it as a float, without binary rounding noise
+    // (150.00000000000023 is 150.0, as with floats)
+    if digits == FLOAT_DIGITS {
+        let f = big_f64(r);
+        if f.is_finite() {
+            let s = fmt_float(f);
+            if sig_digits(&s) <= 12 {
+                return s;
+            }
+        }
+    }
     if r.is_zero() {
         return format!("0.{}", "0".repeat(digits.max(1) as usize));
     }

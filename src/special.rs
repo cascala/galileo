@@ -256,6 +256,16 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
     if is_held_logic(f, args.len()) {
         return held_logic(f, args);
     }
+    // derivatives of dirac vanish away from 0, like dirac
+    if args.len() == 1 && crate::steps::dirac_order(f).is_some_and(|k| k > 0) {
+        let s = crate::assume::sign(&args[0]).or_else(|| {
+            let v = if args[0].symbols().is_empty() { crate::numeric::value(&args[0]) } else { f64::NAN };
+            (v.is_finite() && v != 0.0).then_some(if v > 0.0 { 1 } else { -1 })
+        });
+        if matches!(s, Some(k) if k != 0) {
+            return Expr::zero();
+        }
+    }
     if !is_special(f, args.len()) {
         return app(f, args);
     }
