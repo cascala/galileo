@@ -660,6 +660,34 @@ pub const ENTRIES: &[Entry] = &[
         "lineplot([0 1 2 3], [0 1 4 9])"
     ),
     e!(
+        "polyline",
+        "Plotting",
+        "polyline(xs, ys), polyline(P)",
+        "The points joined by straight lines in the order given, P with one row [x y] per point: outlines, shapes and paths that turn back, which lineplot (sorted by x) cannot draw. Combine with other plots, arrow and text using show.",
+        "show(polyline([0 4 4 0 0], [0 0 3 3 0]), text([2 1.5], \"4 by 3\"))"
+    ),
+    e!(
+        "arrow",
+        "Plotting",
+        "arrow([x0 y0], [x1 y1]), arrow([x0 y0], [x1 y1], \"label\")",
+        "An arrow from the first point to the second, with an optional label beside it, to add to a plot with show: a force on a sketch, a step of an iteration.",
+        "show(plot(x^2, x, -2, 2), arrow([1 3], [1.7 3], \"y = x^2\"))"
+    ),
+    e!(
+        "text",
+        "Plotting",
+        "text([x y], \"words\")",
+        "Words centred at the point (x, y), to add to a plot with show.",
+        "show(plot(sin(x), x, 0, 2*pi), text([pi/2 1.1], \"top\"))"
+    ),
+    e!(
+        "structplot",
+        "Plotting",
+        "structplot(xy, bars), structplot(xy, bars, held, F), structplot(xy, bars, held, F, u)",
+        "A drawing of a truss or frame: xy has one row [x y] per node, bars one row [a b] per bar (node numbers). held lists the degrees of freedom that supports hold, numbered 2n - 1 across and 2n up at node n: a node held both ways gets a pin, one held only up a roller. F (the loads) and u (the displacements) have one entry per degree of freedom: loads are drawn as arrows labelled with their size, and u as the deformed shape, its movements enlarged by the factor in the legend. Use [] for an argument that is not needed.",
+        "structplot([0 0; 4 0; 2 2], [1 2; 2 3; 3 1], [1 2 4], [0 0 0 0 0 -10])"
+    ),
+    e!(
         "logx",
         "Plotting",
         "logx(p), logy(p)",

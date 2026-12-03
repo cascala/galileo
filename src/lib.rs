@@ -99,6 +99,7 @@ pub mod stoch_cmd;
 pub mod finance_cmd;
 pub mod control;
 pub mod control_cmd;
+pub mod draw_cmd;
 pub mod dde;
 pub mod pde_cmd;
 pub mod cov_cmd;

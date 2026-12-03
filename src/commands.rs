@@ -132,6 +132,9 @@ impl Session {
         if let Some(r) = self.control_call(f, args) {
             return r;
         }
+        if let Some(r) = self.draw_call(f, args) {
+            return r;
+        }
         if let Some(r) = self.calculus_call(f, args) {
             return r;
         }

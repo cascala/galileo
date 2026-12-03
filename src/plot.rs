@@ -204,7 +204,22 @@ pub struct Figure {
     pub log_y: bool,
     /// more panels drawn under this one, sharing its width (a Bode plot)
     pub below: Vec<Figure>,
+    /// arrows and text placed at points of the plot
+    pub notes: Vec<Annot>,
+    /// false for a drawing (a structure): no ticks, grid or frame
+    pub axes: bool,
 }
+
+/// An arrow from `from` to `at`, or (with `from` None) a text at `at`
+#[derive(Clone, Debug, PartialEq)]
+pub struct Annot {
+    pub from: Option<(f64, f64)>,
+    pub at: (f64, f64),
+    pub label: String,
+    pub color: Option<String>,
+}
+
+pub const INK: &str = "#374151";
 
 /// One frame of an animation: its label (t = 0.5) and (series index, points)
 #[derive(Clone, Debug, PartialEq)]
@@ -410,6 +425,8 @@ impl Figure {
             log_x: false,
             log_y: false,
             below: vec![],
+            notes: vec![],
+            axes: true,
         }
     }
 
@@ -460,6 +477,8 @@ impl Figure {
             log_x: self.log_x || o.log_x,
             log_y: self.log_y || o.log_y,
             below: if self.below.is_empty() { o.below.clone() } else { self.below.clone() },
+            notes: self.notes.iter().chain(&o.notes).cloned().collect(),
+            axes: self.axes && o.axes,
             frames: {
                 // frames of both, side by side; a shorter animation holds its last frame
                 let n = self.frames.len().max(o.frames.len());
@@ -498,6 +517,9 @@ impl Figure {
             .collect();
         if let Some(r) = &self.image {
             pts.extend([(r.x0, r.y0), (r.x1, r.y1)]);
+        }
+        for a in &self.notes {
+            pts.extend(a.from.iter().copied().chain([a.at]).filter(|p| finite(p.0) && finite(p.1)));
         }
         for f in &self.frames {
             for (_, p) in &f.series {
@@ -715,6 +737,12 @@ impl Figure {
                 axis.push(("zeroline", "false".into()));
             }
         }
+        if !self.axes {
+            for axis in [&mut xaxis, &mut yaxis] {
+                axis.retain(|(k, _)| *k != "zeroline");
+                axis.push(("visible", "false".into()));
+            }
+        }
         if self.equal_aspect {
             yaxis.push(("scaleanchor", jstr("x")));
             yaxis.push(("scaleratio", "1".into()));
@@ -772,6 +800,40 @@ impl Figure {
                 )]),
             ),
         ]);
+        let layout = if self.notes.is_empty() {
+            layout
+        } else {
+            let notes: Vec<String> = self
+                .notes
+                .iter()
+                .map(|a| {
+                    let c = jstr(a.color.as_deref().unwrap_or(INK));
+                    let mut f = vec![
+                        ("x", jnum(a.at.0)),
+                        ("y", jnum(a.at.1)),
+                        ("xref", jstr("x")),
+                        ("yref", jstr("y")),
+                        ("text", jstr(&a.label)),
+                        ("font", obj(&[("color", c.clone())])),
+                    ];
+                    match a.from {
+                        Some((fx, fy)) => f.extend([
+                            ("ax", jnum(fx)),
+                            ("ay", jnum(fy)),
+                            ("axref", jstr("x")),
+                            ("ayref", jstr("y")),
+                            ("showarrow", "true".into()),
+                            ("arrowhead", "2".into()),
+                            ("arrowwidth", "2".into()),
+                            ("arrowcolor", c),
+                        ]),
+                        None => f.push(("showarrow", "false".into())),
+                    }
+                    obj(&f)
+                })
+                .collect();
+            format!("{},\"annotations\":[{}]}}", &layout[..layout.len() - 1], notes.join(","))
+        };
         let layout = match &self.image {
             Some(r) => {
                 let img = obj(&[
@@ -978,19 +1040,19 @@ impl Figure {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="sans-serif" font-size="12"><rect width="640" height="400" fill="white"/><clipPath id="plotarea"><rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}"/></clipPath>"#,
             ml, mt, pw, ph
         );
-        if self.log_x {
+        if self.axes && self.log_x {
             for t in log_minor(b.x0, b.x1) {
                 let x = sx(t);
                 let _ = write!(s, r##"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{:.2}" stroke="#f3f4f6"/>"##, mt, mt + ph);
             }
         }
-        if self.log_y {
+        if self.axes && self.log_y {
             for t in log_minor(b.y0, b.y1) {
                 let y = sy(t);
                 let _ = write!(s, r##"<line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="#f3f4f6"/>"##, ml, ml + pw);
             }
         }
-        let xt = if self.log_x { log_ticks(b.x0, b.x1) } else { ticks(b.x0, b.x1, 6) };
+        let xt = if !self.axes { vec![] } else if self.log_x { log_ticks(b.x0, b.x1) } else { ticks(b.x0, b.x1, 6) };
         for t in xt {
             let x = sx(t);
             let _ = write!(
@@ -1002,7 +1064,7 @@ impl Figure {
                 tick_label(t, self.log_x)
             );
         }
-        let yt = if self.log_y { log_ticks(b.y0, b.y1) } else { ticks(b.y0, b.y1, 6) };
+        let yt = if !self.axes { vec![] } else if self.log_y { log_ticks(b.y0, b.y1) } else { ticks(b.y0, b.y1, 6) };
         for t in yt {
             let y = sy(t);
             let _ = write!(
@@ -1014,7 +1076,7 @@ impl Figure {
                 tick_label(t, self.log_y)
             );
         }
-        if b.x0 < 0.0 && b.x1 > 0.0 && !self.log_x {
+        if self.axes && b.x0 < 0.0 && b.x1 > 0.0 && !self.log_x {
             let _ = write!(
                 s,
                 r##"<line x1="{0:.2}" y1="{1:.2}" x2="{0:.2}" y2="{2:.2}" stroke="#9ca3af"/>"##,
@@ -1023,7 +1085,7 @@ impl Figure {
                 mt + ph
             );
         }
-        if b.y0 < 0.0 && b.y1 > 0.0 && !self.log_y {
+        if self.axes && b.y0 < 0.0 && b.y1 > 0.0 && !self.log_y {
             let _ = write!(
                 s,
                 r##"<line x1="{1:.2}" y1="{0:.2}" x2="{2:.2}" y2="{0:.2}" stroke="#9ca3af"/>"##,
@@ -1032,11 +1094,13 @@ impl Figure {
                 ml + pw
             );
         }
-        let _ = write!(
-            s,
-            r##"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" fill="none" stroke="#6b7280"/>"##,
-            ml, mt, pw, ph
-        );
+        if self.axes {
+            let _ = write!(
+                s,
+                r##"<rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}" fill="none" stroke="#6b7280"/>"##,
+                ml, mt, pw, ph
+            );
+        }
         if let Some(r) = &self.image {
             let _ = write!(
                 s,
@@ -1154,6 +1218,51 @@ impl Figure {
             );
         }
         s.push_str("</g>");
+        for a in &self.notes {
+            let c = a.color.as_deref().unwrap_or(INK);
+            let (tx, ty) = (sx(a.at.0), sy(a.at.1));
+            if !(finite(tx) && finite(ty)) {
+                continue;
+            }
+            let mut anchor = "middle";
+            let (mut lx, mut ly) = (tx, ty + 4.0);
+            if let Some((fx, fy)) = a.from {
+                let (fx, fy) = (sx(fx), sy(fy));
+                let len = ((tx - fx).powi(2) + (ty - fy).powi(2)).sqrt();
+                if len > 0.5 {
+                    let (ux, uy) = ((tx - fx) / len, (ty - fy) / len);
+                    let head = 10.0_f64.min(len * 0.6);
+                    let (bx, by) = (tx - ux * head, ty - uy * head);
+                    let w = head * 0.45;
+                    let _ = write!(
+                        s,
+                        r#"<line x1="{fx:.2}" y1="{fy:.2}" x2="{bx:.2}" y2="{by:.2}" stroke="{c}" stroke-width="2"/><polygon points="{tx:.2},{ty:.2} {:.2},{:.2} {:.2},{:.2}" fill="{c}"/>"#,
+                        bx + uy * w,
+                        by - ux * w,
+                        bx - uy * w,
+                        by + ux * w
+                    );
+                    // the label beside the middle of the arrow: to its right when it
+                    // is steep, above it when it is flat
+                    let (mx, my) = ((fx + tx) / 2.0, (fy + ty) / 2.0);
+                    if ux.abs() < 0.5 {
+                        lx = mx + 7.0;
+                        ly = my + 4.0;
+                        anchor = "start";
+                    } else {
+                        lx = mx;
+                        ly = my - 7.0;
+                    }
+                }
+            }
+            if !a.label.is_empty() {
+                let _ = write!(
+                    s,
+                    r##"<text x="{lx:.2}" y="{ly:.2}" text-anchor="{anchor}" fill="{c}" paint-order="stroke" stroke="white" stroke-width="3">{}</text>"##,
+                    esc(&a.label)
+                );
+            }
+        }
         if !self.title.is_empty() {
             let _ = write!(
                 s,
@@ -1245,11 +1354,11 @@ impl Figure {
         let col = |x: f64| ((x - b.x0) / (b.x1 - b.x0) * (width - 1) as f64).round() as i64;
         let row =
             |y: f64| ((1.0 - (y - b.y0) / (b.y1 - b.y0)) * (height - 1) as f64).round() as i64;
-        if b.y0 < 0.0 && b.y1 > 0.0 && !self.log_y {
+        if self.axes && b.y0 < 0.0 && b.y1 > 0.0 && !self.log_y {
             let r0 = row(0.0) as usize;
             grid[r0].iter_mut().for_each(|c| *c = '-');
         }
-        if b.x0 < 0.0 && b.x1 > 0.0 && !self.log_x {
+        if self.axes && b.x0 < 0.0 && b.x1 > 0.0 && !self.log_x {
             let c0 = col(0.0) as usize;
             for r in grid.iter_mut() {
                 r[c0] = if r[c0] == '-' { '+' } else { '|' };
