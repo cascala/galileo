@@ -128,6 +128,7 @@ impl Session {
             "cosets",
             "isnormal",
             "quotient",
+            "quotientring",
             "classes",
             "derived",
             "issolvable",
@@ -163,8 +164,9 @@ impl Session {
             "rotmatrix",
             "su2",
             "parts",
-            "su",
-            "so",
+            "lie.su",
+            "lie.so",
+            "lie.sl",
             "sl",
             "bracket",
             "coords",
@@ -206,8 +208,13 @@ impl Session {
             return None;
         }
         let qringish = |e: &Expr| crate::qring::as_ring(e).is_some();
+        if f == "quotient" && !v.first().is_some_and(is_group) && !v.first().is_some_and(qringish) {
+            return Some(Err(
+                "usage: quotient(G, N), the quotient group G/N; the quotient ring K[x]/(f) is quotientring(f, x)".into(),
+            ));
+        }
         if f == "numfield"
-            || (f == "quotient" && !v.first().is_some_and(is_group))
+            || f == "quotientring"
             || v.first().is_some_and(qringish)
         {
             return Some(self.qring_cmd(f, &v));
@@ -232,6 +239,11 @@ impl Session {
         if f == "gl" {
             return Some(Err("usage: gl(n, q), the invertible n x n matrices over gf(q)".into()));
         }
+        if f == "sl" {
+            return Some(Err(
+                "usage: sl(n, q), the n x n matrices of determinant 1 over gf(q); the Lie algebra sl(n) is lie.sl(n)".into(),
+            ));
+        }
         if f == "order" {
             if let Some(Expr::Matrix(m)) = v.first() {
                 return Some((|| {
@@ -244,7 +256,7 @@ impl Session {
         }
         if matches!(
             f,
-            "su" | "so" | "sl" | "bracket" | "coords" | "coeffs" | "adjoint" | "killing"
+            "lie.su" | "lie.so" | "lie.sl" | "bracket" | "coords" | "coeffs" | "adjoint" | "killing"
         ) {
             return Some(self.lie_cmd(f, &v));
         }
@@ -539,7 +551,7 @@ impl Session {
                 let r = qr::make(p, &syms[0], None, true)?;
                 made(self, r, rest.first())
             }
-            ("quotient", [p, x, rest @ ..]) if rest.len() <= 2 => {
+            ("quotientring", [p, x, rest @ ..]) if rest.len() <= 2 => {
                 let ch = match rest.first() {
                     Some(c) => prime(c)?,
                     None => None,
@@ -685,35 +697,35 @@ impl Session {
             match e {
                 Expr::Obj(o) => match &**o {
                     Obj::List(l) => l.iter().map(mat).collect(),
-                    _ => Err(format!("{}: expected a list of matrices such as su(2)", f)),
+                    _ => Err(format!("{}: expected a list of matrices such as lie.su(2)", f)),
                 },
-                _ => Err(format!("{}: expected a list of matrices such as su(2)", f)),
+                _ => Err(format!("{}: expected a list of matrices such as lie.su(2)", f)),
             }
         };
         let list = |ms: Vec<crate::linalg::Mat>| {
             crate::lang::list(ms.into_iter().map(Expr::Matrix).collect())
         };
         match (f, v) {
-            ("su" | "so" | "sl", [n]) => {
+            ("lie.su" | "lie.so" | "lie.sl", [n]) => {
                 let n = small(n, f, 2, lie::MAX_N as i128)?;
                 let (b, what, dim) = match f {
-                    "su" => (lie::su(n), "traceless anti-Hermitian", n * n - 1),
-                    "so" => (lie::so(n), "antisymmetric", n * (n - 1) / 2),
+                    "lie.su" => (lie::su(n), "traceless anti-Hermitian", n * n - 1),
+                    "lie.so" => (lie::so(n), "antisymmetric", n * (n - 1) / 2),
                     _ => (lie::sl(n), "traceless", n * n - 1),
                 };
                 let extra = match (f, n) {
-                    ("su", 2) => {
+                    ("lie.su", 2) => {
                         " Here e_k = -i sigma_k / 2, so [e1, e2] = e3 and cyclically, exactly like so(3): the two algebras are isomorphic."
                     }
-                    ("so", 3) => {
+                    ("lie.so", 3) => {
                         " Here Lx, Ly, Lz generate rotations about the axes, with [Lx, Ly] = Lz and cyclically."
                     }
-                    ("sl", 2) => " Here h, e, f with [h, e] = 2e, [h, f] = -2f, [e, f] = h.",
+                    ("lie.sl", 2) => " Here h, e, f with [h, e] = 2e, [h, f] = -2f, [e, f] = h.",
                     _ => "",
                 };
                 self.note(&format!(
-                    "A basis of {}({}), the {} {}x{} matrices: dimension {}. bracket(A, B) = A B - B A stays inside.{}",
-                    f, n, what, n, n, dim, extra
+                    "A basis of the Lie algebra {}({}), the {} {}x{} matrices: dimension {}. bracket(A, B) = A B - B A stays inside.{}",
+                    f.split_once('.').map_or(f, |p| p.1), n, what, n, n, dim, extra
                 ));
                 Ok(list(b))
             }
@@ -739,7 +751,7 @@ impl Session {
                 Ok(Expr::Matrix(k))
             }
             _ => Err(format!(
-                "{}: usage su(n), so(n), sl(n), bracket(A, B), coords(X, basis), adjoint(X, basis), killing(basis)",
+                "{}: usage lie.su(n), lie.so(n), lie.sl(n), bracket(A, B), coords(X, basis), adjoint(X, basis), killing(basis)",
                 f
             )),
         }
@@ -764,7 +776,7 @@ impl Session {
             }
         };
         let need_basis = |e: &Expr| -> R<Vec<crate::linalg::Mat>> {
-            basis(e).ok_or_else(|| format!("{}: expected a list of matrices such as su(3) or gellmann()", f))
+            basis(e).ok_or_else(|| format!("{}: expected a list of matrices such as lie.su(3) or gellmann()", f))
         };
         // the root system of a list of matrices or a type such as "G2"
         let system = |e: &Expr| -> R<la::RootSystem> {
@@ -817,7 +829,7 @@ impl Session {
                     _ => 3,
                 };
                 self.note(format!(
-                    "The {} Gell-Mann matrices of su({}){}: Hermitian, traceless, tr(λa λb) = 2 δab. Physicists use Ta = λa/2; i·Ta is then a basis of su({}) as returned by su({}), and structure(gellmann({})) gives f_abc.",
+                    "The {} Gell-Mann matrices of su({}){}: Hermitian, traceless, tr(λa λb) = 2 δab. Physicists use Ta = λa/2; i·Ta is then a basis of su({}) as returned by lie.su({}), and structure(gellmann({})) gives f_abc.",
                     n * n - 1,
                     n,
                     if n == 2 { " (the Pauli matrices)" } else if n == 3 { ", λ1 … λ8" } else { "" },
@@ -934,9 +946,9 @@ impl Session {
             _ => Err(match f {
                 "gellmann" => "usage: gellmann() for su(3), gellmann(n) for su(n)".into(),
                 "structure" => "usage: structure(L) or structure(L, \"d\") for a list of matrices L".into(),
-                "decompose" => "usage: decompose(su(3), [1, 0], [0, 1]) for 3 ⊗ 3̄".into(),
+                "decompose" => "usage: decompose(lie.su(3), [1, 0], [0, 1]) for 3 ⊗ 3̄".into(),
                 "rep" => "usage: rep(L, w): the matrices of L (such as gellmann()) in the irrep with highest weight w".into(),
-                _ => format!("usage: {}(L, w) with L a type such as \"A2\" or a list such as su(3), and w a highest weight such as [1, 1]", f),
+                _ => format!("usage: {}(L, w) with L a type such as \"A2\" or a list such as lie.su(3), and w a highest weight such as [1, 1]", f),
             }),
         }
     }

@@ -51,7 +51,7 @@ fn fourier_transform() {
         ("ifourier(exp(-w^2), w, t)", "exp(-t^2/4)/(2*sqrt(pi))"),
     ]);
     // four arguments: still the Fourier series
-    assert!(one("fourier(x^2, x, 1, 3)").contains("cos(pi*x)"));
+    assert!(one("fourierseries(x^2, x, 1, 3)").contains("cos(pi*x)"));
 }
 
 #[test]

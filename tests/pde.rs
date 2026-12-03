@@ -66,18 +66,19 @@ fn laplace_and_poisson() {
     use std::f64::consts::PI;
     // u = sin(pi x) sinh(pi y) / sinh(pi) at the centre
     close(
-        "s = laplace(0, x, 0, 1, y, 0, 1, {top: sin(pi*x)}); u = s.u; u(21, 21)",
+        "s = poisson(0, 0, x, 0, 1, y, 0, 1, {top: sin(pi*x)}); u = s.u; u(21, 21)",
         (PI / 2.0).sinh() / PI.sinh(),
         5e-4,
     );
     // a harmonic edge function is reproduced exactly
-    close("s = laplace(x^2 - y^2, x, -1, 1, y, -1, 1); u = s.u; u(31, 21)", -0.25, 1e-8);
+    close("s = poisson(0, x^2 - y^2, x, -1, 1, y, -1, 1); u = s.u; u(31, 21)", -0.25, 1e-8);
     // u_xx + u_yy = -2 with u = 0 on the edge of the unit square
     close("s = poisson(-2, 0, x, 0, 1, y, 0, 1); u = s.u; u(21, 21)", 0.147352, 1e-3);
     // a non-square rectangle: rows follow y
-    assert_eq!(one("s = laplace(0, x, 0, 2, y, 0, 1, {n: 20}); size(s.u)"), "[11, 21]");
-    // the Laplace transform still works
+    assert_eq!(one("s = poisson(0, 0, x, 0, 2, y, 0, 1, {n: 20}); size(s.u)"), "[11, 21]");
+    // laplace is only the Laplace transform; the old solver form names poisson
     assert_eq!(one("laplace(exp(-t), t, s)"), "1/(s+1)");
+    assert!(one("laplace(0, x, 0, 1, y, 0, 1)").contains("poisson(0, g"));
 }
 
 #[test]
@@ -86,10 +87,10 @@ fn pdeplot_kinds() {
         "pdeplot(heat(sin(pi*x), x, 0, 1, 0.1))",
         "pdeplot(heat(sin(pi*x), x, 0, 1, 0.1), \"lines\")",
         "pdeplot(wave(sin(pi*x), 0, x, 0, 1, 1), \"map\")",
-        "pdeplot(laplace(0, x, 0, 1, y, 0, 1, {top: 1}))",
-        "pdeplot(laplace(0, x, 0, 1, y, 0, 1, {top: 1}), \"surface\")",
+        "pdeplot(poisson(0, 0, x, 0, 1, y, 0, 1, {top: 1}))",
+        "pdeplot(poisson(0, 0, x, 0, 1, y, 0, 1, {top: 1}), \"surface\")",
     ] {
         assert!(!one(code).starts_with("ERROR"), "{} gave {}", code, one(code));
     }
-    assert!(one("pdeplot(laplace(0, x, 0, 1, y, 0, 1), \"animate\")").starts_with("ERROR"));
+    assert!(one("pdeplot(poisson(0, 0, x, 0, 1, y, 0, 1), \"animate\")").starts_with("ERROR"));
 }

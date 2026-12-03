@@ -13,7 +13,7 @@ use crate::plot::{Figure, Figure3D, Frame, Raster, Series, Surface};
 use crate::print::show;
 use std::rc::Rc;
 
-const NAMES: &[&str] = &["heat", "wave", "laplace", "poisson", "pdeplot"];
+const NAMES: &[&str] = &["heat", "wave", "poisson", "pdeplot"];
 
 fn floats_row(v: &[f64]) -> Expr {
     Expr::Matrix(vec![v.iter().map(|&x| Expr::float(x)).collect()])
@@ -92,15 +92,19 @@ fn ramp_rgb(t: f64) -> [u8; 3] {
 
 impl Session {
     pub(crate) fn pde_call(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
-        // laplace with 1 or 3 arguments is the Laplace transform
-        if !NAMES.contains(&f) || (f == "laplace" && args.len() < 7) {
+        // laplace is the Laplace transform; Laplace's equation is poisson with f = 0
+        if f == "laplace" && args.len() >= 7 {
+            return Some(Err(
+                "laplace(f, t, s) is the Laplace transform; for Laplace's equation u_xx + u_yy = 0 use poisson(0, g, x, a, b, y, c, d)".into(),
+            ));
+        }
+        if !NAMES.contains(&f) {
             return None;
         }
         Some(match f {
             "heat" => self.heat(args),
             "wave" => self.wave(args),
-            "laplace" => self.laplace(args, false),
-            "poisson" => self.laplace(args, true),
+            "poisson" => self.poisson(args),
             _ => self.pdeplot(args),
         })
     }
@@ -430,23 +434,16 @@ impl Session {
         Ok(record(vec![("x", floats_row(&xs)), ("t", floats_row(&ts)), ("u", floats_matrix(&out))]))
     }
 
-    /// laplace(g, x, a, b, y, c, d[, options]): u_xx + u_yy = 0 inside the
-    /// rectangle, u = g on its edge; poisson(f, g, ...) solves u_xx + u_yy = f
-    fn laplace(&mut self, args: &[Node], poisson: bool) -> R<Expr> {
-        let f = if poisson { "poisson" } else { "laplace" };
-        let usage = if poisson {
-            "usage: poisson(f, g, x, a, b, y, c, d) solves u_xx + u_yy = f(x, y) on the rectangle a <= x <= b, c <= y <= d with u = g(x, y) on its edge; a last record {left: ..., right: ..., bottom: ..., top: ..., n: 40} sets single edges (an expression in y or x) and the grid"
-        } else {
-            "usage: laplace(g, x, a, b, y, c, d) solves u_xx + u_yy = 0 on the rectangle a <= x <= b, c <= y <= d with u = g(x, y) on its edge; a last record {left: ..., right: ..., bottom: ..., top: ..., n: 40} sets single edges (an expression in y or x) and the grid"
+    /// poisson(f, g, x, a, b, y, c, d[, options]): u_xx + u_yy = f inside the
+    /// rectangle, u = g on its edge; f = 0 is Laplace's equation
+    fn poisson(&mut self, args: &[Node]) -> R<Expr> {
+        let f = "poisson";
+        let usage = "usage: poisson(f, g, x, a, b, y, c, d) solves u_xx + u_yy = f(x, y) on the rectangle a <= x <= b, c <= y <= d with u = g(x, y) on its edge (f = 0 is Laplace's equation); a last record {left: ..., right: ..., bottom: ..., top: ..., n: 40} sets single edges (an expression in y or x) and the grid";
+        let (fnode, rest) = match args.split_first() {
+            Some((p, r)) => (Some(p), r),
+            None => return Err(usage.into()),
         };
-        let (fnode, rest) = if poisson {
-            match args.split_first() {
-                Some((p, r)) => (Some(p), r),
-                None => return Err(usage.into()),
-            }
-        } else {
-            (None, args)
-        };
+        let poisson = !matches!(fnode, Some(Node::Num(z)) if z == "0");
         let (gnode, xn, an, bn, yn, cn, dn, on) = match rest {
             [g, x, a, b, y, c, d] => (g, x, a, b, y, c, d, None),
             [g, x, a, b, y, c, d, o] => (g, x, a, b, y, c, d, Some(o)),
@@ -573,7 +570,7 @@ impl Session {
         Ok(record(vec![("x", floats_row(&xs)), ("y", floats_row(&ys)), ("u", floats_matrix(&u))]))
     }
 
-    /// pdeplot(s[, kind]) for a result of heat, wave, laplace or poisson
+    /// pdeplot(s[, kind]) for a result of heat, wave or poisson
     fn pdeplot(&mut self, args: &[Node]) -> R<Expr> {
         let usage = "usage: pdeplot(s) for a result s of heat, wave, laplace or poisson; pdeplot(s, \"lines\"), pdeplot(s, \"map\") or pdeplot(s, \"surface\") for snapshots, a color map or a surface";
         let (sn, kind) = match args {

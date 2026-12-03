@@ -303,10 +303,10 @@ pub const ENTRIES: &[Entry] = &[
         "integrate(x*exp(x), x)"
     ),
     e!(
-        "ifourier",
+        "fourier",
         "Calculus",
         "fourier(f, t, w), ifourier(F, w, t)",
-        "The Fourier transform F(w) = ∫ f(t) e^(−i w t) dt over the whole line (w the angular frequency) and its inverse f(t) = (1/2π) ∫ F(w) e^(i w t) dw. Found with the rules of a course: linearity, t^n f ↦ i^n times the nth derivative of F, e^(i b t) f ↦ F(w − b) (sines and cosines are written as exponentials), Gaussians e^(−a t^2) times polynomials, heaviside(t) f(t) through the Laplace transform at s = i w, e^(−a|t|), dirac(t − a), constants (2π dirac(w)), 1/t^n (with sign(w)) and rational functions by residues. A parameter such as a is taken positive where the integral needs it. fourier with four or five arguments is the Fourier series.",
+        "The Fourier transform F(w) = ∫ f(t) e^(−i w t) dt over the whole line (w the angular frequency) and its inverse f(t) = (1/2π) ∫ F(w) e^(i w t) dw. Found with the rules of a course: linearity, t^n f ↦ i^n times the nth derivative of F, e^(i b t) f ↦ F(w − b) (sines and cosines are written as exponentials), Gaussians e^(−a t^2) times polynomials, heaviside(t) f(t) through the Laplace transform at s = i w, e^(−a|t|), dirac(t − a), constants (2π dirac(w)), 1/t^n (with sign(w)) and rational functions by residues. A parameter such as a is taken positive where the integral needs it. The Fourier series is fourierseries.",
         "fourier(exp(-t^2), t, w)"
     ),
     e!(
@@ -1096,7 +1096,7 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "numfield",
         "Rings and fields",
-        "numfield(f), quotient(f, x), quotient(f, x, p), K = numfield(x^2 - 2); K(x + 1)",
+        "numfield(f), quotientring(f, x), quotientring(f, x, p), K = numfield(x^2 - 2); K(x + 1)",
         "The number field Q[x]/(f) for f irreducible over Q, and the quotient ring K[x]/(f) with K = Q, or Z/p when a prime p is given. Elements are polynomials in x reduced mod f and support + - * / ^ (division fails on a zero divisor, naming the common factor). norm(a), trace(a) and minpoly(a) give the field norm, the trace and the minimal polynomial; modulus, isfield, characteristic, order and lift work as for gf.",
         "K = numfield(x^3 - 2); minpoly(K(x^2 + x))"
     ),
@@ -1115,11 +1115,11 @@ pub const ENTRIES: &[Entry] = &[
         "rotate(quat(pi/2, [0, 0, 1]), [1, 0, 0])"
     ),
     e!(
-        "su",
+        "lie.su",
         "Rings and fields",
-        "su(n), so(n), sl(n), bracket(A, B), coeffs(X, basis), adjoint(X, basis), killing(basis)",
-        "Bases of the Lie algebras su(n), so(n) and sl(n) (n up to 6) as lists of matrices; the bracket A B - B A (also for quaternions); the coefficients of a matrix in a basis; the matrix of ad(X) = [X, .]; and the Killing form trace(ad x ad y), nondegenerate exactly for semisimple algebras.",
-        "B = su(2); bracket(B(1), B(2)) == B(3)"
+        "lie.su(n), lie.so(n), lie.sl(n), bracket(A, B), coeffs(X, basis), adjoint(X, basis), killing(basis)",
+        "Bases of the Lie algebras su(n), so(n) and sl(n) (n up to 6) as lists of matrices (sl(n, q) is the matrix group); the bracket A B - B A (also for quaternions); the coefficients of a matrix in a basis; the matrix of ad(X) = [X, .]; and the Killing form trace(ad x ad y), nondegenerate exactly for semisimple algebras.",
+        "B = lie.su(2); bracket(B(1), B(2)) == B(3)"
     ),
     e!(
         "gellmann",
@@ -1132,15 +1132,15 @@ pub const ENTRIES: &[Entry] = &[
         "cartan",
         "Rings and fields",
         "cartan(L), roots(L), dim(L, w), casimir(L, w)",
-        "For a simple Lie algebra, given as a list such as su(3) or so(5) or by its type \"A2\", \"B3\", \"C2\", \"D4\", \"E8\", \"F4\", \"G2\" (Bourbaki numbering): the Cartan matrix, the positive roots (rows of coefficients of the simple roots), the dimension of the irreducible representation with highest weight w (Dynkin labels, by Weyl's formula), and its quadratic Casimir (λ, λ + 2ρ)/2, which for su(n) is sum Ta Ta with tr(Ta Tb) = δab/2: 4/3 for the quark triplet, 3 for the octet, j(j+1) for spin j.",
+        "For a simple Lie algebra, given as a list such as lie.su(3) or lie.so(5) or by its type \"A2\", \"B3\", \"C2\", \"D4\", \"E8\", \"F4\", \"G2\" (Bourbaki numbering): the Cartan matrix, the positive roots (rows of coefficients of the simple roots), the dimension of the irreducible representation with highest weight w (Dynkin labels, by Weyl's formula), and its quadratic Casimir (λ, λ + 2ρ)/2, which for su(n) is sum Ta Ta with tr(Ta Tb) = δab/2: 4/3 for the quark triplet, 3 for the octet, j(j+1) for spin j.",
         "dim(\"G2\", [1, 0])"
     ),
     e!(
         "rep",
         "Rings and fields",
         "rep(L, w), weights(L, w), decompose(L, w1, w2, ...)",
-        "Representations of su(n): rep gives the matrices of a list of n x n matrices L (such as gellmann() or su(2)) in the irreducible representation with highest weight w (Dynkin labels), in an orthonormal Gelfand–Tsetlin basis, so Hermitian matrices stay Hermitian and brackets are kept; for su(2), w = [2j] is spin j. weights lists the weights of that representation (with multiplicity), and decompose splits a tensor product into irreducibles, such as 3 ⊗ 3̄ = 8 ⊕ 1.",
-        "decompose(su(3), [1, 0], [0, 1])"
+        "Representations of su(n): rep gives the matrices of a list of n x n matrices L (such as gellmann() or lie.su(2)) in the irreducible representation with highest weight w (Dynkin labels), in an orthonormal Gelfand–Tsetlin basis, so Hermitian matrices stay Hermitian and brackets are kept; for su(2), w = [2j] is spin j. weights lists the weights of that representation (with multiplicity), and decompose splits a tensor product into irreducibles, such as 3 ⊗ 3̄ = 8 ⊕ 1.",
+        "decompose(lie.su(3), [1, 0], [0, 1])"
     ),
     e!(
         "table",
@@ -1279,7 +1279,7 @@ pub const ENTRIES: &[Entry] = &[
         "laplace",
         "Differential equations",
         "laplace(f, t, s) or laplace(f)",
-        "Laplace transform F(s) = ∫₀^∞ f(t) e^(-s t) dt from the table and its rules: powers, exponentials, sines and cosines, sinh, cosh, shifts by e^(a t), products with t^n, heaviside(t - a) and dirac(t - a), and derivatives y(t), d(y, t), d(y, t, 2) with y(0) and d(y, 0). With 7 or 8 arguments, laplace(g, x, a, b, y, c, d) solves Laplace's equation instead (see poisson).",
+        "Laplace transform F(s) = ∫₀^∞ f(t) e^(-s t) dt from the table and its rules: powers, exponentials, sines and cosines, sinh, cosh, shifts by e^(a t), products with t^n, heaviside(t - a) and dirac(t - a), and derivatives y(t), d(y, t), d(y, t, 2) with y(0) and d(y, 0). Laplace's equation is solved by poisson with f = 0.",
         "laplace(exp(-t)*cos(2*t), t, s)"
     ),
     e!(
@@ -1297,11 +1297,11 @@ pub const ENTRIES: &[Entry] = &[
         "partfrac((x + 3)/(x^2 - 1), x)"
     ),
     e!(
-        "fourier",
+        "fourierseries",
         "Differential equations",
-        "fourier(f, x, L, N) or fourier(f, x, L, N, \"sine\") or fourier(f, x, L, N, \"cosine\")",
-        "Fourier series of f on [-L, L] up to the N-th harmonic: a0/2 + Σ a_n cos(nπx/L) + b_n sin(nπx/L). With \"sine\" or \"cosine\", the half-range series on [0, L]. f may be piecewise with heaviside, sign and abs; the note gives the general a_n and b_n. With three arguments, fourier(f, t, w) is the Fourier transform (see ifourier).",
-        "fourier(sign(x), x, pi, 5)"
+        "fourierseries(f, x, L, N) or fourierseries(f, x, L, N, \"sine\") or fourierseries(f, x, L, N, \"cosine\")",
+        "Fourier series of f on [-L, L] up to the N-th harmonic: a0/2 + Σ a_n cos(nπx/L) + b_n sin(nπx/L). With \"sine\" or \"cosine\", the half-range series on [0, L]. f may be piecewise with heaviside, sign and abs; the note gives the general a_n and b_n. The Fourier transform is fourier(f, t, w).",
+        "fourierseries(sign(x), x, pi, 5)"
     ),
     e!(
         "heaviside",
@@ -2174,9 +2174,9 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "poisson",
         "Partial differential equations",
-        "poisson(f, g, x, a, b, y, c, d) or laplace(g, x, a, b, y, c, d), with a last record {left: ..., right: ..., bottom: ..., top: ..., n: 40}",
-        "Solves u_xx + u_yy = f (poisson) or = 0 (laplace with 7 or 8 arguments) on the rectangle a <= x <= b, c <= y <= d with u = g(x, y) on its edge, by the five-point formula and successive over-relaxation. left and right (expressions in y) or bottom and top (in x) set single edges. Returns a record {x, y, u} with u(j, i) the value at (x(i), y(j)); show it with pdeplot.",
-        "s = laplace(0, x, 0, 1, y, 0, 1, {top: sin(pi*x)}); pdeplot(s)"
+        "poisson(f, g, x, a, b, y, c, d), with a last record {left: ..., right: ..., bottom: ..., top: ..., n: 40}",
+        "Solves u_xx + u_yy = f (Laplace's equation when f = 0) on the rectangle a <= x <= b, c <= y <= d with u = g(x, y) on its edge, by the five-point formula and successive over-relaxation. left and right (expressions in y) or bottom and top (in x) set single edges. Returns a record {x, y, u} with u(j, i) the value at (x(i), y(j)); show it with pdeplot.",
+        "s = poisson(0, 0, x, 0, 1, y, 0, 1, {top: sin(pi*x)}); pdeplot(s)"
     ),
     e!(
         "pdeplot",

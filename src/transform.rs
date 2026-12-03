@@ -824,6 +824,9 @@ impl Session {
     pub(crate) fn transform_call(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
         Some(match (f, args.len()) {
             ("fourier", 3) => self.fourier_transform(args, false),
+            ("fourier", _) => Err(
+                "usage: fourier(f, t, w), the Fourier transform; the Fourier series of f on [-L, L] is fourierseries(f, x, L, N)".into(),
+            ),
             ("ifourier", _) => self.fourier_transform(args, true),
             ("ztrans", _) => self.ztrans_cmd(args),
             ("iztrans", _) => self.iztrans_cmd(args),

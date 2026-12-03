@@ -66,8 +66,8 @@ fn dsolve_more() {
 #[test]
 fn series_and_fourier() {
     assert_eq!(one("seriessolve(d(y, x, 2) + y == 0, y, x, 6, [1, 0])"), "-x^6/720+x^4/24-x^2/2+1");
-    assert_eq!(one("fourier(x, x, pi, 3)"), "2*sin(x)-sin(2*x)+2*sin(3*x)/3");
-    assert_eq!(one("fourier(x^2, x, pi, 2)"), "pi^2/3-4*cos(x)+cos(2*x)");
+    assert_eq!(one("fourierseries(x, x, pi, 3)"), "2*sin(x)-sin(2*x)+2*sin(3*x)/3");
+    assert_eq!(one("fourierseries(x^2, x, pi, 2)"), "pi^2/3-4*cos(x)+cos(2*x)");
 }
 
 #[test]

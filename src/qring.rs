@@ -1,9 +1,9 @@
 //! Quotient rings K[x]/(f) as values, K = Q or Z/p: `numfield(x^2 - 2)` (f
-//! irreducible over Q, a number field), `quotient(x^2 + 1, x)` and
-//! `quotient(x^2 + 1, x, 3)`.
+//! irreducible over Q, a number field), `quotientring(x^2 + 1, x)` and
+//! `quotientring(x^2 + 1, x, 3)`.
 //!
 //! Elements print as Galileo that rebuilds them: `numfield(x^2-2, x+1)`,
-//! `quotient(x^2+1, x, 3, x+1)` (third argument the characteristic, 0 for Q).
+//! `quotientring(x^2+1, x, 3, x+1)` (third argument the characteristic, 0 for Q).
 
 use crate::expr::{Expr, Obj};
 use crate::modsolve as ms;
@@ -97,8 +97,8 @@ impl QRing {
             format!("numfield({})", f)
         } else {
             match &self.p {
-                None => format!("quotient({}, {})", f, self.var),
-                Some(p) => format!("quotient({}, {}, {})", f, self.var, p),
+                None => format!("quotientring({}, {})", f, self.var),
+                Some(p) => format!("quotientring({}, {}, {})", f, self.var, p),
             }
         }
     }
@@ -188,7 +188,7 @@ pub fn poly_expr(v: &[Q], x: &str) -> Expr {
 
 /// Build K[x]/(f); numfield asks f to be irreducible over Q
 pub fn make(f: &Expr, var: &str, p: Option<BigInt>, numfield: bool) -> R<Rc<QRing>> {
-    let what = if numfield { "numfield" } else { "quotient" };
+    let what = if numfield { "numfield" } else { "quotientring" };
     let cs = crate::cas::poly_coeffs(f, var).ok_or_else(|| {
         format!(
             "{}: {} is not a polynomial in {}",
@@ -230,7 +230,7 @@ pub fn make(f: &Expr, var: &str, p: Option<BigInt>, numfield: bool) -> R<Rc<QRin
     ring.field = irreducible(&ring);
     if numfield && !ring.field {
         return Err(format!(
-            "numfield: {} factors over Q, so the quotient is not a field; use quotient({}, {})",
+            "numfield: {} factors over Q, so the quotient is not a field; use quotientring({}, {})",
             crate::print::show(&poly_expr(&ring.f, var)),
             crate::print::show(&poly_expr(&ring.f, var)),
             var
@@ -279,7 +279,7 @@ impl QElem {
             format!("numfield({}, {})", f, g)
         } else {
             let p = r.p.clone().unwrap_or_default();
-            format!("quotient({}, {}, {}, {})", f, r.var, p, g)
+            format!("quotientring({}, {}, {}, {})", f, r.var, p, g)
         }
     }
     pub fn lift(&self) -> Expr {

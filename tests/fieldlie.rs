@@ -125,37 +125,43 @@ fn lie_algebras() {
             "[1, 2, 3, 1; 1, 4, 7, 1/2; 1, 5, 6, -1/2; 2, 4, 6, 1/2; 2, 5, 7, 1/2; 3, 4, 5, 1/2; 3, 6, 7, -1/2; 4, 5, 8, sqrt(3)/2; 6, 7, 8, sqrt(3)/2]",
         ),
         ("d = structure(gellmann(), \"d\"); d(1, 4)", "sqrt(3)/3"),
-        ("structure(su(2))", "[1, 2, 3, 1; 1, 3, 2, -1; 2, 3, 1, 1]"),
+        // one name, one meaning: su/so are gone, sl(n) alone is not the algebra
+        ("su(2)", "ERROR"),
+        ("so(3)", "ERROR"),
+        ("sl(2)", "ERROR"),
+        ("quotient(x^2 + 1, x)", "ERROR"),
+        ("fourier(x, x, pi, 3)", "ERROR"),
+        ("structure(lie.su(2))", "[1, 2, 3, 1; 1, 3, 2, -1; 2, 3, 1, 1]"),
         ("cartan(\"G2\")", "[2, -1; -3, 2]"),
         ("cartan(\"B2\")", "[2, -2; -1, 2]"),
-        ("cartan(so(5))", "[2, -2; -1, 2]"),
+        ("cartan(lie.so(5))", "[2, -2; -1, 2]"),
         ("cartan(\"C3\")", "[2, -1, 0; -1, 2, -1; 0, -2, 2]"),
-        ("roots(su(3))", "[1, 0; 0, 1; 1, 1]"),
+        ("roots(lie.su(3))", "[1, 0; 0, 1; 1, 1]"),
         ("roots(\"G2\")", "[1, 0; 0, 1; 1, 1; 2, 1; 3, 1; 3, 2]"),
         ("size(roots(\"E8\"))", "[120, 8]"),
         ("size(roots(\"F4\"))", "[24, 4]"),
         ("size(roots(\"E6\"))", "[36, 6]"),
         ("size(roots(\"D4\"))", "[12, 4]"),
-        ("dim(su(3), [1, 1])", "8"),
-        ("dim(su(3), [2, 2])", "27"),
+        ("dim(lie.su(3), [1, 1])", "8"),
+        ("dim(lie.su(3), [2, 2])", "27"),
         ("dim(\"G2\", [1, 0])", "7"),
         ("dim(\"E8\", [0, 0, 0, 0, 0, 0, 0, 1])", "248"),
         ("dim(\"E6\", [1, 0, 0, 0, 0, 0])", "27"),
         ("dim(\"B3\", [0, 0, 1])", "8"),
-        ("casimir(su(3))", "4/3"),
-        ("casimir(su(3), [1, 1])", "3"),
-        ("casimir(su(2), [2])", "2"),
+        ("casimir(lie.su(3))", "4/3"),
+        ("casimir(lie.su(3), [1, 1])", "3"),
+        ("casimir(lie.su(2), [2])", "2"),
         ("casimir(\"A1\", 3)", "15/4"),
         ("rep(gellmann(), [1, 0]) == gellmann()", "true"),
         ("R = rep(gellmann(), [1, 1]); size(R(1))", "[8, 8]"),
         ("R = rep(gellmann(), [2, 0]); R(5) == R(5)'", "true"),
-        ("R = rep(su(2), [2]); R(3)", "[-i, 0, 0; 0, 0, 0; 0, 0, i]"),
-        ("decompose(su(3), [1, 0], [0, 1])", "{[1, 1], [0, 0]}"),
-        ("decompose(su(3), [1, 0], [1, 0], [1, 0])", "{[3, 0], [1, 1], [1, 1], [0, 0]}"),
-        ("decompose(su(3), [1, 1], [1, 1])", "{[2, 2], [3, 0], [0, 3], [1, 1], [1, 1], [0, 0]}"),
-        ("decompose(su(2), 1, 1, 1)", "{[3], [1], [1]}"),
-        ("weights(su(3), [1, 0])", "[1, 0; -1, 1; 0, -1]"),
-        ("rep(su(3), [1])", "ERROR"),
+        ("R = rep(lie.su(2), [2]); R(3)", "[-i, 0, 0; 0, 0, 0; 0, 0, i]"),
+        ("decompose(lie.su(3), [1, 0], [0, 1])", "{[1, 1], [0, 0]}"),
+        ("decompose(lie.su(3), [1, 0], [1, 0], [1, 0])", "{[3, 0], [1, 1], [1, 1], [0, 0]}"),
+        ("decompose(lie.su(3), [1, 1], [1, 1])", "{[2, 2], [3, 0], [0, 3], [1, 1], [1, 1], [0, 0]}"),
+        ("decompose(lie.su(2), 1, 1, 1)", "{[3], [1], [1]}"),
+        ("weights(lie.su(3), [1, 0])", "[1, 0; -1, 1; 0, -1]"),
+        ("rep(lie.su(3), [1])", "ERROR"),
         ("cartan(\"E9\")", "ERROR"),
     ]);
 }
@@ -187,9 +193,9 @@ function ok = cas(w, d)
   for a = 1:8
     S = S + R(a)*R(a)/4;
   end
-  ok = simplify(S) == casimir(su(3), w)*eye(d);
+  ok = simplify(S) == casimir(lie.su(3), w)*eye(d);
 end
-[keeps(gellmann(), [1, 1]), keeps(su(3), [2, 1]), keeps(sl(4), [1, 0, 1]), keeps(su(2), [3]), cas([2, 1], 15), cas([0, 3], 10)]
+[keeps(gellmann(), [1, 1]), keeps(lie.su(3), [2, 1]), keeps(lie.sl(4), [1, 0, 1]), keeps(lie.su(2), [3]), cas([2, 1], 15), cas([0, 3], 10)]
 "#;
     assert_eq!(one(code), "[true, true, true, true, true, true]");
 }

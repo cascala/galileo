@@ -338,7 +338,9 @@ and `exit` (or `quit`). The arguments of `load(...)`, `help(...)` and `cd(...)` 
 taken as text, so they need no quotes.
 
 A dotted name such as `const.c` or `metric.polar` is a built-in value: a physical
-constant (see [Units](#units)) or a ready-made metric. A metric prints as the call that
+constant (see [Units](#units)) or a ready-made metric. A few commands are dotted too: `lie.su(n)`, `lie.so(n)`
+and `lie.sl(n)` give bases of the Lie algebras, so that `sl(n, q)` names only the matrix
+group. A metric prints as the call that
 builds it, so its output reads back as the same metric. It is built from its coordinates
 and its line element, written with the differentials `d` + coordinate name:
 

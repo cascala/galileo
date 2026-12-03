@@ -146,22 +146,22 @@ fn number_fields_and_quotients() {
         ("L = numfield(x^3 - 2); minpoly(L(3))", "x-3"),
         ("numfield(x^2 - 1)", "ERROR"),
         (
-            "R = quotient(x^2 - 1, x); R(x + 1) * R(x - 1)",
-            "quotient(x^2-1, x, 0, 0)",
+            "R = quotientring(x^2 - 1, x); R(x + 1) * R(x - 1)",
+            "quotientring(x^2-1, x, 0, 0)",
         ),
-        ("R = quotient(x^2 - 1, x); R(x + 1)^-1", "ERROR"),
+        ("R = quotientring(x^2 - 1, x); R(x + 1)^-1", "ERROR"),
         (
-            "F = quotient(x^2 + 1, x, 3); F(x + 1)^8",
-            "quotient(x^2+1, x, 3, 1)",
+            "F = quotientring(x^2 + 1, x, 3); F(x + 1)^8",
+            "quotientring(x^2+1, x, 3, 1)",
         ),
-        ("isfield(quotient(x^2 + 1, x, 5))", "false"),
-        ("order(quotient(x^3 + x + 1, x, 2))", "8"),
+        ("isfield(quotientring(x^2 + 1, x, 5))", "false"),
+        ("order(quotientring(x^3 + x + 1, x, 2))", "8"),
         (
-            "quotient(x^2+1, x, 3, x+1) == quotient(x^2 + 1, x, 3)(x + 1)",
+            "quotientring(x^2+1, x, 3, x+1) == quotientring(x^2 + 1, x, 3)(x + 1)",
             "ERROR",
         ),
         (
-            "F = quotient(x^2 + 1, x, 3); quotient(x^2+1, x, 3, x+1) == F(x+1)",
+            "F = quotientring(x^2 + 1, x, 3); quotientring(x^2+1, x, 3, x+1) == F(x+1)",
             "true",
         ),
         ("numfield(x^2-2, x+1) + 1", "numfield(x^2-2, x+2)"),
@@ -275,17 +275,17 @@ fn quaternions() {
 #[test]
 fn lie_algebras() {
     for (code, want) in [
-        ("B = su(2); bracket(B(1), B(2)) == B(3)", "true"),
-        ("L = so(3); bracket(L(1), L(2)) == L(3)", "true"),
-        ("killing(so(3))", "[-2, 0, 0; 0, -2, 0; 0, 0, -2]"),
-        ("killing(su(2))", "[-2, 0, 0; 0, -2, 0; 0, 0, -2]"),
-        ("killing(sl(2))", "[8, 0, 0; 0, 0, 4; 0, 4, 0]"),
+        ("B = lie.su(2); bracket(B(1), B(2)) == B(3)", "true"),
+        ("L = lie.so(3); bracket(L(1), L(2)) == L(3)", "true"),
+        ("killing(lie.so(3))", "[-2, 0, 0; 0, -2, 0; 0, 0, -2]"),
+        ("killing(lie.su(2))", "[-2, 0, 0; 0, -2, 0; 0, 0, -2]"),
+        ("killing(lie.sl(2))", "[8, 0, 0; 0, 0, 4; 0, 4, 0]"),
         (
-            "S = sl(2); adjoint(S(1), S)",
+            "S = lie.sl(2); adjoint(S(1), S)",
             "[0, 0, 0; 0, 2, 0; 0, 0, -2]",
         ),
-        ("coeffs([1, 2; 3, -1], sl(2))", "[1, 2, 3]"),
-        ("det(killing(so(4))) == 0", "false"),
+        ("coeffs([1, 2; 3, -1], lie.sl(2))", "[1, 2, 3]"),
+        ("det(killing(lie.so(4))) == 0", "false"),
         (
             "bracket(quat(0, 1, 0, 0), quat(0, 0, 1, 0))",
             "quat(0, 0, 0, 2)",

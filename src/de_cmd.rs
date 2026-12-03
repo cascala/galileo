@@ -29,7 +29,7 @@ impl Session {
             "laplace" => self.laplace_cmd(args),
             "ilaplace" => self.ilaplace_cmd(args),
             "partfrac" | "apart" => self.partfrac_cmd(args),
-            "fourier" => self.fourier_cmd(args),
+            "fourierseries" => self.fourier_cmd(args),
             _ => return None,
         };
         Some(r)
@@ -123,12 +123,12 @@ impl Session {
         Ok(r)
     }
 
-    /// fourier(f, x, L, N[, "sine" | "cosine"]): the Fourier series of f on
+    /// fourierseries(f, x, L, N[, "sine" | "cosine"]): the Fourier series of f on
     /// [-L, L] (or the half-range sine or cosine series on [0, L]) up to N
     fn fourier_cmd(&mut self, args: &[Node]) -> R<Expr> {
         use crate::build::*;
         use crate::calc::simplify;
-        let usage = "usage: fourier(f, x, L, N) on [-L, L], or fourier(f, x, L, N, \"sine\") / \"cosine\" for the half-range series on [0, L]";
+        let usage = "usage: fourierseries(f, x, L, N) on [-L, L], or fourierseries(f, x, L, N, \"sine\") / \"cosine\" for the half-range series on [0, L]";
         if args.len() != 4 && args.len() != 5 {
             return Err(usage.into());
         }
@@ -137,11 +137,11 @@ impl Session {
         let l = self.eval(&args[2])?;
         let lv = crate::numeric::value(&l);
         if lv.is_nan() || lv <= 0.0 {
-            return Err("fourier: L must be a positive number (the interval is -L..L)".into());
+            return Err("fourierseries: L must be a positive number (the interval is -L..L)".into());
         }
         let nmax = match self.eval(&args[3])?.num().and_then(|k| k.as_int()) {
             Some(k) if (1..=60).contains(&k) => k as usize,
-            _ => return Err("fourier: N must be a whole number from 1 to 60".into()),
+            _ => return Err("fourierseries: N must be a whole number from 1 to 60".into()),
         };
         let kind = match args.get(4) {
             None => "full",
