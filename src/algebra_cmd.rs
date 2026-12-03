@@ -751,7 +751,7 @@ impl Session {
                 Ok(Expr::Matrix(k))
             }
             _ => Err(format!(
-                "{}: usage lie.su(n), lie.so(n), lie.sl(n), bracket(A, B), coords(X, basis), adjoint(X, basis), killing(basis)",
+                "{}: usage lie.su(n), lie.so(n), lie.sl(n), bracket(A, B), coeffs(X, basis), adjoint(X, basis), killing(basis)",
                 f
             )),
         }
