@@ -183,8 +183,9 @@ pub fn parse_table(text: &str, extension: &str) -> R<Expr> {
         let taken: Vec<String> = fields.iter().map(|f| f.0.clone()).collect();
         let name = field_name(names.get(j).map_or("", |s| s), j, &taken);
         let cells: Vec<&str> = body.iter().map(|r| r.get(j).map_or("", |s| s)).collect();
-        let numeric = cells.iter().all(|c| c.trim().is_empty() || number(c).is_some())
-            && cells.iter().any(|c| !c.trim().is_empty());
+        // numbers with some cells missing; a column of words stays words (NA can be North America)
+        let numeric = cells.iter().all(|c| is_missing(c) || number(c).is_some())
+            && cells.iter().any(|c| number(c).is_some());
         let col = if numeric {
             Expr::Matrix(vec![
                 cells.iter().map(|c| missing_or(c, &cell)).collect(),
@@ -197,9 +198,15 @@ pub fn parse_table(text: &str, extension: &str) -> R<Expr> {
     Ok(record(fields))
 }
 
-/// an empty cell is NaN (a missing value)
+/// an empty cell, or one that says it is missing (NA, N/A, NaN, null), is NaN
 fn missing_or(c: &str, cell: &impl Fn(&str) -> Expr) -> Expr {
-    if c.trim().is_empty() { Expr::float(f64::NAN) } else { cell(c) }
+    if is_missing(c) { Expr::float(f64::NAN) } else { cell(c) }
+}
+
+/// how tables write a missing value: an empty cell, NA, N/A, NaN, null
+fn is_missing(c: &str) -> bool {
+    let t = c.trim();
+    t.is_empty() || ["NA", "N/A", "NaN", "nan", "NULL", "null"].contains(&t)
 }
 
 /// A value as one CSV cell: strings as they are (quoted when needed), numbers as Galileo shows them
@@ -442,7 +449,7 @@ impl Session {
         let b = crate::eval::builtins();
         let mut lines = vec![];
         for (k, v) in &self.vars {
-            if b.get(k) == Some(v) || k == "ans" {
+            if crate::eval::same_builtin(b.get(k), v) || k == "ans" {
                 continue;
             }
             if let Expr::Obj(o) = v {
@@ -497,15 +504,32 @@ fn table_note(t: &Expr, name: &str) -> String {
     if let Some(r) = as_record(t) {
         let n = r.first().map_or(0, |(_, c)| column(c).len());
         let names: Vec<&str> = r.iter().map(|(k, _)| k.as_str()).collect();
+        let nan = |e: &Expr| matches!(e, Expr::Num(x) if !x.is_exact() && x.to_f64().is_nan());
+        let missing: Vec<String> = r
+            .iter()
+            .filter(|(_, c)| matches!(c, Expr::Matrix(_)))
+            .map(|(k, c)| (k, column(c).iter().filter(|e| nan(e)).count()))
+            .filter(|(_, m)| *m > 0)
+            .map(|(k, m)| format!("{} {}", k, m))
+            .collect();
+        let missing = if missing.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " Missing values (empty, NA or NaN in the file) are NaN: {}. isnan finds them, dropnan leaves them out.",
+                missing.join(", ")
+            )
+        };
         return format!(
-            "Read {} column{} ({}) with {} row{} from {}; a column is d.{}.",
+            "Read {} column{} ({}) with {} row{} from {}; a column is d.{}.{}",
             r.len(),
             if r.len() == 1 { "" } else { "s" },
             names.join(", "),
             n,
             if n == 1 { "" } else { "s" },
             name,
-            names.first().copied().unwrap_or("name")
+            names.first().copied().unwrap_or("name"),
+            missing
         );
     }
     if let Expr::Matrix(m) = t {
@@ -522,6 +546,18 @@ fn table_note(t: &Expr, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_cells_are_nan() {
+        let t = parse_table("a,b,c\n1,NA,NA\n,2.5,EU\n3,NaN,NA\n", "csv").unwrap();
+        let r = as_record(&t).unwrap();
+        let nan = |e: &Expr| matches!(e, Expr::Num(x) if x.to_f64().is_nan());
+        let a = column(&r[0].1);
+        assert!(!nan(&a[0]) && nan(&a[1]));
+        assert_eq!(column(&r[1].1).iter().filter(|e| nan(e)).count(), 2);
+        // a column of words keeps NA as a word (North America)
+        assert!(as_list(&r[2].1).is_some());
+    }
 
     #[test]
     fn tables() {

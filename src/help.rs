@@ -1234,6 +1234,13 @@ pub const ENTRIES: &[Entry] = &[
         "tally([1 3 3 2 3 1])"
     ),
     e!(
+        "isnan",
+        "Statistics",
+        "isnan(x), dropnan(x), dropnan(table)",
+        "Missing values. NaN (not a number) marks a missing value. read turns an empty cell, NA, N/A, NaN or null in a column of numbers into NaN, and its note says how many each column has. isnan gives 1 where a value is NaN and 0 elsewhere, entry by entry, so sum(isnan(x)) counts them. dropnan leaves them out: of a row, column or list it keeps the other entries, of a table (a record of columns, as read gives) the rows where no column is NaN. NaN is equal to nothing, not even itself, and is neither above nor below any number. mean, std, quantile, cov and the other statistics refuse data with NaN and say how many; summary and tally leave them out and say so.",
+        "x = [2.5, NaN, 4]; isnan(x)"
+    ),
+    e!(
         "cov",
         "Statistics",
         "cov(x, y), corr(x, y), linfit(xs, ys) or linfit(xs, ys, x)",
@@ -2371,6 +2378,7 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("sort", "tally"),
     ("numel", "tally"),
     ("cumsum", "tally"),
+    ("dropnan", "isnan"),
     ("corr", "cov"),
     ("linfit", "cov"),
     ("randn", "seed"),

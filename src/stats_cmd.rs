@@ -45,9 +45,23 @@ impl Data {
             }
             Data::Float(v) => {
                 let mut v = v.clone();
-                v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
+                // missing values (NaN) go last
+                v.sort_by(|a, b| a.is_nan().cmp(&b.is_nan()).then(a.partial_cmp(b).unwrap_or(Ordering::Equal)));
                 Data::Float(v)
             }
+        }
+    }
+    /// how many entries are NaN (missing values)
+    fn nans(&self) -> usize {
+        match self {
+            Data::Exact(_) => 0,
+            Data::Float(v) => v.iter().filter(|x| x.is_nan()).count(),
+        }
+    }
+    fn without_nan(&self) -> Data {
+        match self {
+            Data::Exact(v) => Data::Exact(v.clone()),
+            Data::Float(v) => Data::Float(v.iter().copied().filter(|x| !x.is_nan()).collect()),
         }
     }
     fn get(&self, i: usize) -> Expr {
@@ -249,6 +263,8 @@ impl Session {
                 self.describe(f, args)
             }
             "quantile" => self.quantile_cmd(args),
+            "isnan" => self.isnan_cmd(args),
+            "dropnan" => self.dropnan_cmd(args),
             "cov" | "corr" => self.cov_cmd(f, args),
             "seed" => self.seed_cmd(args),
             "randn" | "randint" | "randbin" | "randpois" => self.random_cmd(f, args),
@@ -268,7 +284,78 @@ impl Session {
 
     fn data_arg(&mut self, n: &Node, f: &str) -> R<Data> {
         let v = self.eval(n)?;
-        to_data(flat(v), f)
+        let d = to_data(flat(v), f)?;
+        let k = d.nans();
+        if k > 0 && !["summary", "sort", "numel", "tally"].contains(&f) {
+            let what = crate::parser::source(n);
+            let what = if what.len() <= 30 { what } else { "the data".to_string() };
+            return Err(format!(
+                "{}: {} has {} missing value{} (NaN), so the answer is not defined. dropnan leaves them out: {}(dropnan({})), or dropnan(table) for the rows of a table with no missing value",
+                f, what, k, if k == 1 { "" } else { "s" }, f, what
+            ));
+        }
+        Ok(d)
+    }
+
+    /// isnan(x): 1 where x is NaN (a missing value), else 0, entry by entry
+    fn isnan_cmd(&mut self, args: &[Node]) -> R<Expr> {
+        let [a] = args else { return Err("usage: isnan(x)".into()) };
+        let is = |e: &Expr| matches!(e, Expr::Num(n) if !n.is_exact() && n.to_f64().is_nan());
+        let v = self.eval(a)?;
+        self.note("isnan: 1 where the value is NaN (not a number: a missing value, as read makes of an empty or NA cell), else 0. sum(isnan(x)) counts the missing values.");
+        Ok(match &v {
+            Expr::Matrix(m) => Expr::Matrix(m.iter().map(|r| r.iter().map(|e| Expr::int(is(e) as i128)).collect()).collect()),
+            _ => match crate::lang::as_list(&v) {
+                Some(l) => row(l.iter().map(|e| Expr::int(is(e) as i128)).collect()),
+                None => Expr::Bool(is(&v)),
+            },
+        })
+    }
+
+    /// dropnan(x): x without its NaN entries; for a table (a record of columns),
+    /// the rows where no column is NaN
+    fn dropnan_cmd(&mut self, args: &[Node]) -> R<Expr> {
+        let [a] = args else { return Err("usage: dropnan(x) or dropnan(table)".into()) };
+        let is = |e: &Expr| matches!(e, Expr::Num(n) if !n.is_exact() && n.to_f64().is_nan());
+        let v = self.eval(a)?;
+        if let Some(fields) = crate::lang::as_record(&v) {
+            let cols: Vec<Vec<Expr>> = fields
+                .iter()
+                .map(|(_, c)| match c {
+                    Expr::Matrix(m) => m.iter().flatten().cloned().collect(),
+                    other => crate::lang::as_list(other).cloned().unwrap_or_else(|| vec![other.clone()]),
+                })
+                .collect();
+            let n = cols.first().map_or(0, |c| c.len());
+            if cols.iter().any(|c| c.len() != n) {
+                return Err("dropnan: the columns of the table must have the same length".into());
+            }
+            let keep: Vec<usize> = (0..n).filter(|&i| !cols.iter().any(|c| is(&c[i]))).collect();
+            let out: Vec<(String, Expr)> = fields
+                .iter()
+                .zip(&cols)
+                .map(|((name, orig), c)| {
+                    let picked: Vec<Expr> = keep.iter().map(|&i| c[i].clone()).collect();
+                    let col = if crate::lang::as_list(orig).is_some() { crate::lang::list(picked) } else { row(picked) };
+                    (name.clone(), col)
+                })
+                .collect();
+            self.note(format!("dropnan: kept the {} of {} rows where no column is NaN (missing).", keep.len(), n));
+            return Ok(crate::lang::record(out));
+        }
+        let out = match &v {
+            Expr::Matrix(m) if m.len() > 1 && m.iter().all(|r| r.len() == 1) => {
+                Expr::Matrix(m.iter().filter(|r| !is(&r[0])).cloned().collect())
+            }
+            Expr::Matrix(m) if m.len() <= 1 => row(m.iter().flatten().filter(|e| !is(e)).cloned().collect()),
+            Expr::Matrix(_) => return Err("dropnan: give a row, a column, a list or a table (record of columns)".into()),
+            _ => match crate::lang::as_list(&v) {
+                Some(l) => crate::lang::list(l.iter().filter(|e| !is(e)).cloned().collect()),
+                None if is(&v) => row(vec![]),
+                None => v.clone(),
+            },
+        };
+        Ok(out)
     }
 
     fn describe(&mut self, f: &str, args: &[Node]) -> R<Expr> {
@@ -276,6 +363,16 @@ impl Session {
             return Err(format!("usage: {}(data), where data is a row or column of numbers", f));
         };
         let d = self.data_arg(a, f)?;
+        let missing = d.nans();
+        let d = if missing > 0 && ["summary", "tally"].contains(&f) { d.without_nan() } else { d };
+        if d.len() == 0 {
+            return Err(format!("{}: every value is NaN (missing)", f));
+        }
+        let left_out = if missing > 0 {
+            format!(" {} missing value{} (NaN) left out.", missing, if missing == 1 { "" } else { "s" })
+        } else {
+            String::new()
+        };
         let n = d.len();
         Ok(match f {
             "mean" => {
@@ -330,11 +427,12 @@ impl Session {
                 let m = mean_of(&d);
                 let sd = if n > 1 { show(&sqrt_of(&var_of(&d)?)) } else { "-".into() };
                 self.note(format!(
-                    "Five-number summary [minimum, first quartile, median, third quartile, maximum] of {} values. Mean {}, standard deviation {}, interquartile range {}.",
+                    "Five-number summary [minimum, first quartile, median, third quartile, maximum] of {} values. Mean {}, standard deviation {}, interquartile range {}.{}",
                     n,
                     show(&m),
                     sd,
-                    show(&simplify(&sub(out[3].clone(), out[1].clone())))
+                    show(&simplify(&sub(out[3].clone(), out[1].clone()))),
+                    left_out
                 ));
                 row(out)
             }
@@ -363,7 +461,7 @@ impl Session {
                     counts.push(Expr::int((j - i) as i128));
                     i = j;
                 }
-                self.note("tally: the first row lists the distinct values, the second how often each occurs.");
+                self.note(format!("tally: the first row lists the distinct values, the second how often each occurs.{}", left_out));
                 Expr::Matrix(vec![vals, counts])
             }
         })

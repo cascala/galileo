@@ -422,7 +422,10 @@ impl Session {
             })),
             other => {
                 self.notes.clear();
-                let o = self.exec(other)?;
+                self.quiet_stmt = quiet;
+                let o = self.exec(other);
+                self.quiet_stmt = false;
+                let o = o?;
                 if !quiet {
                     self.emit(o);
                 } else {
@@ -686,6 +689,59 @@ impl Session {
     ) -> R<Expr> {
         let dims = Self::end_dims(v, args.len());
         let ps = self.positions(args, &dims, zero, what)?;
+        Self::pick(v, &ps, zero, what)
+    }
+
+    /// x(k) for a variable or a record field, read in place: one entry of a long
+    /// vector costs the same as of a short one (no copy of the whole value)
+    pub(crate) fn index_var(&mut self, name: &str, args: &[Node]) -> Option<R<Expr>> {
+        if args.is_empty() || args.len() > 2 {
+            return None;
+        }
+        let dims = {
+            let v = self.var_ref(name)?;
+            if !(matches!(v, Expr::Matrix(_) | Expr::Str(_)) || as_list(v).is_some()) {
+                return None;
+            }
+            Self::end_dims(v, args.len())
+        };
+        let ps = match self.positions(args, &dims, false, name) {
+            Ok(ps) => ps,
+            Err(e) => return Some(Err(e)),
+        };
+        // the positions could have called a function that changed the variable
+        let r = match self.var_ref(name) {
+            Some(v) if Self::end_dims(v, args.len()) == dims => Self::pick(v, &ps, false, name),
+            _ => return None,
+        };
+        Some(match r {
+            Ok(x) if crate::eval::has_held(&x) => self.lower(&x),
+            r => r,
+        })
+    }
+
+    /// The value of a variable or of a record field (p.mass, a.b.c), borrowed
+    pub(crate) fn var_ref(&self, name: &str) -> Option<&Expr> {
+        let hidden = |n: &str| self.hidden.iter().any(|h| h == n);
+        if let Some(v) = self.vars.get(name) {
+            return if hidden(name) { None } else { Some(v) };
+        }
+        let mut parts = name.split('.');
+        let base = parts.next()?;
+        if hidden(base) {
+            return None;
+        }
+        let mut cur = self.vars.get(base)?;
+        let mut any = false;
+        for k in parts {
+            cur = as_record(cur)?.iter().find(|(n, _)| n == k).map(|(_, x)| x)?;
+            any = true;
+        }
+        any.then_some(cur)
+    }
+
+    /// The entries of `v` that positions `ps` pick
+    fn pick(v: &Expr, ps: &[Pick], zero: bool, what: &str) -> R<Expr> {
         let first = if zero { 0 } else { 1 };
         let bad = |k: i128, n: usize| -> R<usize> {
             if k < 0 || k >= n as i128 {
@@ -704,7 +760,7 @@ impl Session {
         match v {
             Expr::Str(s) => {
                 let c: Vec<char> = s.chars().collect();
-                match &ps[..] {
+                match ps {
                     [p] => Ok(Expr::Str(all(p, c.len())?.into_iter().map(|k| c[k]).collect())),
                     _ => Err(format!("{}: a string takes one position", what)),
                 }
@@ -789,19 +845,20 @@ impl Session {
         value: &Node,
     ) -> R<Output> {
         let v = self.eval(value)?;
-        let cur = self
+        let has = self
             .vars
             .get(name)
             .filter(|_| !self.hidden.iter().any(|h| h == name))
-            .cloned()
-            .filter(|c| !matches!(c, Expr::Sym(s) if s == name));
+            .is_some_and(|c| !matches!(c, Expr::Sym(s) if s == name));
         let what = if zero {
             format!("{}[...]", name)
         } else {
             format!("{}(...)", name)
         };
-        let cur = cur.unwrap_or(Expr::Matrix(vec![]));
-        let dims = Self::end_dims(&cur, idx.len());
+        let dims = match self.vars.get(name) {
+            Some(c) if has => Self::end_dims(c, idx.len()),
+            _ => Self::end_dims(&Expr::Matrix(vec![]), idx.len()),
+        };
         let ps = self.positions(idx, &dims, zero, &what)?;
         if ps.iter().any(|p| p.ks.iter().any(|&k| k < 0)) {
             return Err(format!(
@@ -813,6 +870,19 @@ impl Session {
         if ps.iter().any(|p| p.ks.iter().any(|&k| k > 10_000_000)) {
             return Err(format!("{}: position too large", what));
         }
+        // one entry changed in place: w(k) = x costs the same for a long vector as for a short one
+        let v = if has && !is_empty_matrix(&v) {
+            match self.set_in_place(name, &ps, v, &what)? {
+                Ok(o) => return Ok(o),
+                Err(v) => v,
+            }
+        } else {
+            v
+        };
+        let cur = match self.vars.get(name) {
+            Some(c) if has => c.clone(),
+            _ => Expr::Matrix(vec![]),
+        };
         if is_empty_matrix(&v) && !is_empty_matrix(&cur) {
             let new = remove_positions(cur, &ps, &what)?;
             self.set(name, new.clone());
@@ -917,6 +987,55 @@ impl Session {
         };
         self.set(name, new.clone());
         Ok(Output::Value(new))
+    }
+
+    /// x(k) = v or A(i, j) = v on an existing vector, matrix or list, changed where it
+    /// is stored; gives the value back (Err) when the change needs the general way
+    fn set_in_place(&mut self, name: &str, ps: &[Pick], v: Expr, what: &str) -> R<Result<Output, Expr>> {
+        if ps.iter().any(|p| !p.one) {
+            return Ok(Err(v));
+        }
+        let ks: Vec<usize> = ps.iter().map(|p| p.ks[0] as usize).collect();
+        let Some(slot) = self.vars.get_mut(name) else { return Ok(Err(v)) };
+        match slot {
+            Expr::Obj(rc) if matches!(**rc, Obj::List(_)) => {
+                let [k] = ks[..] else { return Err(format!("{}: a list takes one position", what)) };
+                if let Obj::List(l) = Rc::make_mut(rc) {
+                    while l.len() <= k {
+                        l.push(Expr::zero());
+                    }
+                    l[k] = v;
+                }
+            }
+            Expr::Matrix(m) if !m.is_empty() => {
+                let (r, c) = (m.len(), m[0].len());
+                if !element_ok(&v) {
+                    return Ok(Err(v));
+                }
+                match ks[..] {
+                    [k] if r == 1 => {
+                        while m[0].len() <= k {
+                            m[0].push(Expr::zero());
+                        }
+                        m[0][k] = v;
+                    }
+                    [k] if c == 1 => {
+                        while m.len() <= k {
+                            m.push(vec![Expr::zero()]);
+                        }
+                        m[k][0] = v;
+                    }
+                    [i, j] if i < r && j < c => m[i][j] = v,
+                    _ => return Ok(Err(v)),
+                }
+            }
+            _ => return Ok(Err(v)),
+        }
+        Ok(Ok(if self.quiet_stmt {
+            Output::Nothing
+        } else {
+            Output::Value(self.vars[name].clone())
+        }))
     }
 
     /// p.mass = value (and a.b.c = value): makes or updates a record

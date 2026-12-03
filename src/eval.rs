@@ -101,6 +101,8 @@ pub struct Session {
     pub(crate) emitted: Vec<(Output, Vec<Note>)>,
     /// how deeply blocks, loops and `function` calls are running
     pub(crate) in_block: usize,
+    /// the statement being run ends in `;` (inside a block): its result is not shown
+    pub(crate) quiet_stmt: bool,
     pub(crate) in_loop: usize,
     pub(crate) in_proc: usize,
     /// with calc = "simplify", leave results as the arithmetic gives them
@@ -122,11 +124,22 @@ pub(crate) fn builtins() -> BTreeMap<String, Expr> {
     v.insert("j".into(), Expr::Const(Const::I));
     v.insert("true".into(), Expr::Bool(true));
     v.insert("false".into(), Expr::Bool(false));
+    // a missing value: what read makes of an empty or NA cell, and how it prints
+    v.insert("NaN".into(), Expr::float(f64::NAN));
     v.insert("explain".into(), explain_default());
     v.insert("calc".into(), Expr::Str("simplify".into()));
     crate::num::set_exact_digits(crate::num::DEFAULT_DIGITS);
     v.insert("exactdigits".into(), Expr::int(38));
     v
+}
+
+/// whether a variable still holds its built-in value (NaN counts as itself here)
+pub(crate) fn same_builtin(b: Option<&Expr>, v: &Expr) -> bool {
+    let nan = |e: &Expr| matches!(e, Expr::Num(n) if !n.is_exact() && n.to_f64().is_nan());
+    match b {
+        Some(x) => x == v || (nan(x) && nan(v)),
+        None => false,
+    }
 }
 
 /// The levels of the `explain` setting, from least to most
@@ -254,6 +267,7 @@ impl Session {
             procs: BTreeMap::new(),
             emitted: vec![],
             in_block: 0,
+            quiet_stmt: false,
             in_loop: 0,
             in_proc: 0,
             tidy_only: false,
@@ -265,7 +279,7 @@ impl Session {
         let b = builtins();
         self.vars
             .iter()
-            .filter(|(k, v)| b.get(*k) != Some(v))
+            .filter(|(k, v)| !same_builtin(b.get(*k), v))
             .map(|(k, _)| k.clone())
             .collect()
     }
@@ -743,7 +757,7 @@ impl Session {
                 let lines: Vec<String> = self
                     .vars
                     .iter()
-                    .filter(|(k, v)| b.get(*k) != Some(v))
+                    .filter(|(k, v)| !same_builtin(b.get(*k), v))
                     .map(|(k, v)| format!("{}:\t{}", k, type_name(v)))
                     .collect();
                 let mut text = format!("Defined variables:\n{}", lines.join("\n"));
@@ -1274,6 +1288,12 @@ impl Session {
         }
         if self.funcs.contains_key(f) {
             return self.call_user(f, args);
+        }
+        // v(k) and s.u(k) read in place, without copying the whole vector
+        if !matches!(self.vars.get(f), Some(Expr::Held(..))) {
+            if let Some(r) = self.index_var(f, args) {
+                return r;
+            }
         }
         // a field of a record indexes like its value: s.u(end), s.u(2:3)
         if let Some((base, _)) = f.split_once('.') {
@@ -2265,6 +2285,13 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
 /// a == b, a < b, ...: true or false when that can be decided; a symbolic
 /// a == b stays an equation (for solve, dsolve and implicitplot)
 pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
+    // NaN (a missing value) is equal to nothing, itself included, and in no order
+    let nan = |e: &Expr| matches!(e, Expr::Num(n) if !n.is_exact() && n.to_f64().is_nan());
+    if nan(&a) || nan(&b) {
+        if !matches!(a, Expr::Matrix(_)) && !matches!(b, Expr::Matrix(_)) {
+            return Ok(Expr::Bool(op == Op::Ne));
+        }
+    }
     // 3 m > 200 cm: compare the difference with 0
     if !matches!(a, Expr::Matrix(_)) && !matches!(b, Expr::Matrix(_))
         && (crate::units::has_units(&a) || crate::units::has_units(&b))
