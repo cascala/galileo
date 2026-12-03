@@ -2,7 +2,7 @@
 
 Galileo is a free computer algebra system, written in Rust.
 
-**▶ [Try Galileo in your browser](https://cascala.github.io/igalileo/)**: nothing to install. Open the [playground](https://cascala.github.io/igalileo/playground/), start the [first lesson](https://cascala.github.io/igalileo/playground/#lesson/foundations/01-numbers), or use [notebooks in JupyterLite](https://cascala.github.io/igalileo/lab/lab/index.html).
+**▶ [Try Galileo in your browser](https://cascala.github.io/igalileo/)**: nothing to install. Open the [playground](https://cascala.github.io/igalileo/playground/), start the [quick tour](https://cascala.github.io/igalileo/playground/#lesson/galileo-tour), or use [notebooks in JupyterLite](https://cascala.github.io/igalileo/lab/lab/index.html).
 
 **Questions, ideas or something you made with Galileo?** Join the [Discussions](https://github.com/cascala/galileo/discussions).
 
