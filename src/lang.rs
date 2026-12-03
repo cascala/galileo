@@ -823,7 +823,7 @@ impl Session {
             v if v.is_scalar() && as_list(v).is_none() && !ps.is_empty() && ps.len() <= 2
                 && ps.iter().all(|p| p.ks.iter().all(|&k| k == 0)) =>
             {
-                for p in &ps {
+                for p in ps.iter() {
                     all(p, 1)?;
                 }
                 Ok(v.clone())

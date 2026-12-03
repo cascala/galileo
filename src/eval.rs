@@ -229,7 +229,7 @@ impl Session {
                 // a quantity with a root or a constant in it, (355/sqrt(3)) MPa: digits, same units
                 if crate::units::has_units(&v) && v.symbols().iter().all(|s| crate::units::unit_name(s).is_some()) {
                     if let Some((c, u)) = crate::units::split(&v) {
-                        if !crate::units::has_units(&c) && !matches!(c, Expr::Num(_)) && needs_digits(&c) {
+                        if !crate::units::has_units(&c) && irrational(&c) {
                             return crate::build::mul2(eval_num(&c), crate::units::expr_of(&u));
                         }
                     }
@@ -2880,6 +2880,19 @@ fn is_arithmetic(n: &Node, s: &Session) -> bool {
 
 /// whether a result has fractions, roots, constants or functions that eval
 /// turns into digits (whole numbers stay whole)
+/// a root, a constant such as pi or a function value in an exact number
+/// (not i, not a decimal): sqrt(3), pi^2/3
+fn irrational(e: &Expr) -> bool {
+    match e {
+        Expr::Const(c) => *c != crate::expr::Const::I,
+        Expr::Func(..) => true,
+        Expr::Pow(b, p) => !p.num().is_some_and(|n| n.is_integer()) || irrational(b),
+        Expr::Add(v) | Expr::Mul(v) => v.iter().any(irrational),
+        Expr::Apply(f, v) => crate::special::is_special(f, v.len()) || v.iter().any(irrational),
+        _ => false,
+    }
+}
+
 fn needs_digits(e: &Expr) -> bool {
     match e {
         Expr::Num(n) => n.is_exact() && !n.is_integer(),
