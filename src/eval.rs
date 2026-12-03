@@ -206,7 +206,7 @@ impl Session {
         match self.calc_mode() {
             "simplify"
                 if !self.tidy_only
-                    && is_arithmetic(n, self)
+                    && (is_arithmetic(n, self) || self.user_value(n, &v))
                     && (v.is_scalar() || matches!(v, Expr::Matrix(_)))
                     && !crate::units::has_units(&v) =>
             {
@@ -233,6 +233,12 @@ impl Session {
             }
             _ => v,
         }
+    }
+
+    /// a user function called with values: a result without letters is a number
+    /// (or matrix of numbers), put in simplify's form like typed arithmetic
+    fn user_value(&self, n: &Node, v: &Expr) -> bool {
+        matches!(n, Node::Call(f, _) if self.funcs.contains_key(f)) && v.symbols().is_empty()
     }
 
     pub fn new() -> Session {
@@ -557,6 +563,10 @@ impl Session {
             }
             Stmt::Expr(Node::Call(f, args)) if f == "print" || f == "disp" => {
                 self.lang_call(f, args).unwrap()?;
+                Ok(Output::Nothing)
+            }
+            Stmt::Expr(Node::Call(f, args)) if f == "seed" && !self.funcs.contains_key(f) && !self.procs.contains_key(f) => {
+                self.command_call(f, args)?;
                 Ok(Output::Nothing)
             }
             Stmt::Expr(Node::Call(f, args)) if self.procs.contains_key(f) => {
@@ -1287,6 +1297,18 @@ impl Session {
             Some(v) if has_held(&v) => Some(self.lower(&v)?),
             v => v,
         };
+        // a number is a 1 by 1 matrix: v = [5]; v(1) is 5
+        if let Some(v @ Expr::Num(_)) = &var {
+            if (1..=2).contains(&args.len()) {
+                for a in args {
+                    let k = self.eval(a)?;
+                    if !k.is_one() {
+                        return Err(format!("{}({}): {} has one entry, so its only position is 1", f, show(&k), f));
+                    }
+                }
+                return Ok(v.clone());
+            }
+        }
         if let Some(v) = var.filter(|v| {
             matches!(v, Expr::Matrix(_) | Expr::Str(_)) || crate::lang::as_list(v).is_some()
         }) {
@@ -1333,6 +1355,12 @@ impl Session {
             return match c {
                 Expr::Bool(b) => self.eval(&args[if b { 1 } else { 2 }]),
                 Expr::Num(n) => self.eval(&args[if n.is_zero() { 2 } else { 1 }]),
+                // a comparison waiting for numbers: the if waits too
+                Expr::Apply(ref op, ref v) if crate::special::is_held_logic(op, v.len()) && op != "max" && op != "min" => {
+                    let a = self.eval(&args[1])?;
+                    let b = self.eval(&args[2])?;
+                    Ok(crate::special::apply("if", vec![c.clone(), a, b]))
+                }
                 other => Err(format!(
                     "if: can't tell whether {} is true or false",
                     show(&other)
@@ -1358,6 +1386,16 @@ impl Session {
                 }
                 calc::simplify(&build::div(Expr::one(), build::func(func, x.clone())))
             });
+        }
+        // logarithms to a base: log(x, b), log10(x), log2(x)
+        if (f == "log" && args.len() == 2) || ((f == "log10" || f == "log2") && !self.funcs.contains_key(f)) {
+            let (x, b) = match (f, args) {
+                ("log", [x, b]) => (self.eval(x)?, self.eval(b)?),
+                ("log10", [x]) => (self.eval(x)?, Expr::int(10)),
+                ("log2", [x]) => (self.eval(x)?, Expr::int(2)),
+                _ => return Err(format!("usage: {}", if f == "log" { "log(x, b)" } else if f == "log10" { "log10(x)" } else { "log2(x)" })),
+            };
+            return Ok(log_base(&x, &b));
         }
         if let Some(func) = Func::from_name(f) {
             arity(1)?;
@@ -1660,6 +1698,13 @@ impl Session {
                         v => vals.push(v),
                     }
                 }
+                // a letter among scalars: held until numbers come in (plots, ODEs)
+                if !vals.is_empty()
+                    && vals.iter().all(|v| v.is_scalar())
+                    && vals.iter().any(|v| calc::evalf(v).num().is_none() && !v.symbols().is_empty())
+                {
+                    return Ok(crate::special::apply(f, vals));
+                }
                 let mut best: Option<(f64, Expr)> = None;
                 for v in vals {
                     let x = calc::evalf(&v)
@@ -1763,6 +1808,11 @@ impl Session {
                 let pick = match c {
                     Expr::Bool(b) => b,
                     Expr::Num(n) => !n.is_zero(),
+                    Expr::Apply(ref op, ref v) if crate::special::is_held_logic(op, v.len()) && op != "max" && op != "min" => {
+                        let a = self.eval(&args[1])?;
+                        let b = self.eval(&args[2])?;
+                        return Ok(Tail::Value(crate::special::apply("if", vec![c.clone(), a, b])));
+                    }
                     other => {
                         return Err(format!(
                             "if: can't tell whether {} is true or false",
@@ -2259,6 +2309,32 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
             _ => Err("only numbers can be ordered".into()),
         };
     }
+    // a matrix and a number compare entry by entry: [1 3 2 3] == 3 gives [0, 1, 0, 1]
+    if matches!(op, Op::Eq | Op::Ne) && (a.is_matrix() != b.is_matrix()) {
+        let as01 = |r: R<Expr>| -> R<Expr> {
+            match r? {
+                Expr::Bool(t) => Ok(Expr::int(t as i128)),
+                _ => Err("comparisons in a matrix need numbers".into()),
+            }
+        };
+        let (m, y, flip) = match (&a, &b) {
+            (Expr::Matrix(m), y) => (m, y, false),
+            (y, Expr::Matrix(m)) => (m, y, true),
+            _ => unreachable!(),
+        };
+        let rows: Vec<Vec<Expr>> = m
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|x| {
+                        let (p, q) = if flip { (y.clone(), x.clone()) } else { (x.clone(), y.clone()) };
+                        as01(compare(op, p, q))
+                    })
+                    .collect::<R<_>>()
+            })
+            .collect::<R<_>>()?;
+        return Ok(Expr::Matrix(rows));
+    }
     // elementwise order comparisons: [1 2 3] < 2 gives [1, 0, 0]
     if matches!(op, Op::Lt | Op::Gt | Op::Le | Op::Ge) {
         let as01 = |r: R<Expr>| -> R<Expr> {
@@ -2336,6 +2412,21 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
         }
         _ => {
             let (Some(x), Some(y)) = (num(&a), num(&b)) else {
+                // letters on a side: the comparison waits for numbers (if in a plot or an ODE)
+                if (!a.symbols().is_empty() || !b.symbols().is_empty())
+                    && a.is_scalar()
+                    && b.is_scalar()
+                    && !a.contains_const_i()
+                    && !b.contains_const_i()
+                {
+                    let name = match op {
+                        Op::Lt => "<",
+                        Op::Gt => ">",
+                        Op::Le => "<=",
+                        _ => ">=",
+                    };
+                    return Ok(Expr::Apply(name.into(), vec![a, b]));
+                }
                 return Err(format!(
                     "can't compare {} and {}: they must be numbers",
                     show(&a),
@@ -2824,4 +2915,29 @@ fn shown_digits(v: &Expr, digits: u32) -> Expr {
         },
         _ => v.map_children(&mut |c| shown_digits(c, digits)),
     }
+}
+
+/// log of x to base b: an exact exponent when x is a rational power of b
+/// (log(1000, 10) is 3, log10(0.01) is -2), else log(x)/log(b)
+pub(crate) fn log_base(x: &Expr, b: &Expr) -> Expr {
+    if let Expr::Matrix(m) = x {
+        return Expr::Matrix(m.iter().map(|r| r.iter().map(|e| log_base(e, b)).collect()).collect());
+    }
+    if let (Some(xn), Some(bn)) = (x.num(), b.num()) {
+        if !xn.is_exact() || !bn.is_exact() {
+            let v = xn.to_f64().ln() / bn.to_f64().ln();
+            return Expr::float(v);
+        }
+        let (xv, bv) = (xn.to_f64(), bn.to_f64());
+        if xv > 0.0 && bv > 0.0 && bv != 1.0 {
+            let k = (xv.ln() / bv.ln()).round();
+            if k.abs() <= 4000.0 {
+                let p = calc::simplify(&build::pow(b.clone(), Expr::int(k as i128)));
+                if calc::simplify(&build::sub(p, x.clone())).is_zero() {
+                    return Expr::int(k as i128);
+                }
+            }
+        }
+    }
+    calc::simplify(&build::div(build::func(Func::Log, x.clone()), build::func(Func::Log, b.clone())))
 }

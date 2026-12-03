@@ -177,8 +177,8 @@ fn fmt(e: &Expr) -> (String, u8) {
             P_ATOM,
         ),
         Func(f, a) => (format!("{}({})", f.name(), fmt(a).0), P_ATOM),
-        Apply(f, v) if f == "==" && v.len() == 2 => {
-            (format!("{} == {}", fmt(&v[0]).0, fmt(&v[1]).0), 0)
+        Apply(f, v) if matches!(f.as_str(), "==" | "<" | ">" | "<=" | ">=") && v.len() == 2 => {
+            (format!("{} {} {}", fmt(&v[0]).0, f, fmt(&v[1]).0), 0)
         }
         Apply(f, v) if f.ends_with('\'') && v.len() == 1 => {
             // y'(t) is written d(y, t), y''(t) d(y, t, 2)

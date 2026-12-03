@@ -1,7 +1,6 @@
 //! Linear algebra commands: gramschmidt, qr, chol, svd, jordan, expm, kron, diag,
 //! and the several-output forms [Q,R] = qr(A), [U,S,V] = svd(A), [P,J] = jordan(A).
 
-use crate::commands::ident;
 use crate::decomp;
 use crate::eval::{R, Session};
 use crate::expr::Expr;
@@ -165,7 +164,36 @@ impl Session {
     fn expm(&mut self, args: &[Node]) -> R<Expr> {
         let (a, t) = match args {
             [a] => (a, None),
-            [a, t] => (a, Some(ident(t, "t")?)),
+            [a, Node::Ident(t)] if self.get(t).is_none() => (a, Some(t.clone())),
+            [a, tn] => {
+                // a time with a value: e^(A T) = expm(A*T)
+                let tv = self.eval(tn)?;
+                if !tv.symbols().is_empty() || !tv.is_scalar() {
+                    return Err("usage: expm(A, t) with t a variable name or a number".into());
+                }
+                let mat = self.matrix_arg(a, "expm")?;
+                let scaled: Mat = mat.iter().map(|r| r.iter().map(|x| crate::calc::simplify(&crate::build::mul2(x.clone(), tv.clone()))).collect()).collect();
+                let (r, c) = dims(&scaled);
+                if r != c {
+                    return Err("expm needs a square matrix".into());
+                }
+                if !decomp::is_numeric(&scaled) {
+                    return Err("expm needs a matrix of numbers".into());
+                }
+                if !decomp::has_float(&scaled) && !decomp::has_float(&mat) {
+                    // exact: e^(A t) as a formula in t, then t set to its value
+                    let tn = "t_expm";
+                    if let Ok(e) = decomp::expm_exact(&mat, Some(tn)) {
+                        let e = if e.iter().flatten().any(|x| x.contains_const_i()) { real_expm(&mat, tn).unwrap_or(e) } else { e };
+                        let e: Mat = e.iter().map(|r| r.iter().map(|x| crate::calc::simplify(&crate::calc::subst(x, tn, &tv))).collect()).collect();
+                        if !e.iter().flatten().any(|x| x.contains_const_i()) {
+                            return Ok(m(e));
+                        }
+                    }
+                }
+                self.note("e^(A t) at this t, computed numerically by scaling and squaring.");
+                return Ok(m(decomp::expm_numeric(&scaled)?));
+            }
             _ => return Err("usage: expm(A) or expm(A, t) for e^(A t)".into()),
         };
         let mat = self.matrix_arg(a, "expm")?;
@@ -179,13 +207,28 @@ impl Session {
         if !decomp::has_float(&mat) {
             match decomp::expm_exact(&mat, t.as_deref()) {
                 Ok(e) => {
+                    // complex exponentials left over (irrational imaginary parts): the
+                    // inverse Laplace transform of (s I - A)^-1 gives the real form
+                    let e = match &t {
+                        Some(tn) if e.iter().flatten().any(|x| x.contains_const_i()) => real_expm(&mat, tn).unwrap_or(e),
+                        _ => e,
+                    };
                     self.note(match &t {
                         Some(t) => format!("e^(A{t}) = I + A{t} + (A{t})²/2! + … is computed from the Jordan form A = P*J*P⁻¹: e^(A{t}) = P*e^(J{t})*P⁻¹. Each eigenvalue λ contributes e^(λ{t}), times powers of {t} for a Jordan block bigger than 1×1; a complex pair a ± bi contributes e^(a{t})*cos(b{t}) and e^(a{t})*sin(b{t}). x({t}) = expm(A, {t})*x0 solves x' = A x with x(0) = x0."),
                         None => "e^A = I + A + A²/2! + … is computed from the Jordan form A = P*J*P⁻¹: e^A = P*e^J*P⁻¹, and e^J has e^λ for each eigenvalue λ on its diagonal. expm(A, t) gives e^(A t).".to_string(),
                     });
                     return Ok(m(e));
                 }
-                Err(e) if t.is_some() => return Err(e),
+                Err(e) if t.is_some() => {
+                    // eigenvalues without exact form: inverse Laplace transform of (s I - A)^-1
+                    return match real_expm(&mat, t.as_deref().unwrap()) {
+                        Some(r) => {
+                            self.note("e^(A t) is the inverse Laplace transform of (s I - A)^-1, entry by entry; the eigenvalues (the poles) have no simple exact form, so they are found numerically.");
+                            Ok(m(r))
+                        }
+                        None => Err(e),
+                    };
+                }
                 Err(_) => {}
             }
         }
@@ -254,3 +297,34 @@ impl Session {
 }
 
 
+
+/// e^(A t) as the inverse Laplace transform of (s I - A)^-1, entry by entry (real
+/// cosines and sines for complex eigenvalues)
+fn real_expm(a: &Mat, t: &str) -> Option<Mat> {
+    use crate::calc::{expand, simplify};
+    let n = a.len();
+    let s = "s_expm";
+    let si: Mat = (0..n)
+        .map(|i| (0..n).map(|j| {
+            let d = if i == j { Expr::sym(s) } else { Expr::zero() };
+            simplify(&crate::build::sub(d, a[i][j].clone()))
+        }).collect())
+        .collect();
+    // (s I - A)^-1 = adj(s I - A)/det(s I - A): polynomials over the characteristic polynomial
+    let det = expand(&crate::linalg::det(&si).ok()?);
+    let mut out = vec![vec![Expr::zero(); n]; n];
+    for i in 0..n {
+        for j in 0..n {
+            // cofactor C_ji goes to entry (i, j)
+            let minor: Mat = (0..n).filter(|&r| r != j).map(|r| (0..n).filter(|&c| c != i).map(|c| si[r][c].clone()).collect()).collect();
+            let c = if n == 1 { Expr::one() } else { expand(&crate::linalg::det(&minor).ok()?) };
+            let c = if (i + j) % 2 == 1 { crate::build::neg(c) } else { c };
+            let v = crate::laplace::ilaplace(&crate::build::div(c, det.clone()), s, t).ok()?;
+            if v.contains_const_i() || v.contains_sym(s) {
+                return None;
+            }
+            out[i][j] = v;
+        }
+    }
+    Some(out)
+}

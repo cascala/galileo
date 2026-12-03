@@ -379,6 +379,14 @@ pub fn poly_roots(c: &[Expr]) -> R<Vec<Expr>> {
         }
         return Ok(out);
     }
+    // decimal coefficients: numerical roots (radical formulas only spread rounding errors)
+    if n > 1 {
+        if let Some(f) = crate::control::decimal_coeffs(&c) {
+            if let Some(z) = crate::control::roots(&f) {
+                return Ok(z.into_iter().map(crate::control::cexpr).collect());
+            }
+        }
+    }
     // degree 1 and 2 are explained as such (the quadratic by completing the square,
     // even when its roots are rational)
     match n {

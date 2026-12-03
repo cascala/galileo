@@ -26,6 +26,8 @@ fn typeset(e: &Expr) -> bool {
 pub fn bundle(e: &Expr) -> Option<Bundle> {
     match e {
         Expr::Obj(o) => Some(match &**o {
+            // stacked panels (a Bode plot) are drawn as one picture
+            Obj::Figure(f) if !f.below.is_empty() => vec![("text/plain", f.ascii()), ("image/svg+xml", f.svg())],
             Obj::Figure(f) => vec![
                 ("text/plain", f.ascii()),
                 ("image/svg+xml", f.svg()),

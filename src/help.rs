@@ -147,7 +147,7 @@ pub const ENTRIES: &[Entry] = &[
         "Exponential function.",
         "exp(1)"
     ),
-    e!("log", "Functions", "log(x)", "Natural logarithm.", "log(e)"),
+    e!("log", "Functions", "log(x), log(x, b), log10(x), log2(x)", "Natural logarithm; log(x, b) is the logarithm to base b, log10 and log2 to bases 10 and 2. A logarithm that is a whole number comes out exact: log10(1000) is 3; otherwise log(x, b) is log(x)/log(b).", "log10(1000)"),
     e!(
         "sqrt",
         "Functions",
@@ -187,7 +187,7 @@ pub const ENTRIES: &[Entry] = &[
         "max",
         "Functions",
         "max(a, b, ...), min(a, b, ...)",
-        "Largest or smallest of numbers (matrix entries count individually).",
+        "Largest or smallest of numbers (matrix entries count individually). With a variable among the arguments, max(x, 0) waits: it stays as it is until numbers come in, so plot(max(sin(x), 0), x, 0, 10) and right-hand sides of odeplot and odedata can use it. argmax gives the position.",
         "max(1, 2/3, pi)"
     ),
     e!(
@@ -313,14 +313,14 @@ pub const ENTRIES: &[Entry] = &[
         "ztrans",
         "Calculus",
         "ztrans(f, n, z), iztrans(F, z, n)",
-        "The one-sided z-transform F(z) = Σ f(n) z^(−n) over n = 0, 1, 2, ... and its inverse. ztrans knows polynomials times powers b^n, sines and cosines of n (and their powers), and b^n/factorial(n); iztrans takes a rational F(z) and sums the residues of F(z) z^(n−1) (a complex pair of poles gives powers times cos and sin). When the formula does not give f(0), the note says what f(0) is.",
+        "The one-sided z-transform F(z) = Σ f(n) z^(−n) over n = 0, 1, 2, ... and its inverse. ztrans knows polynomials times powers b^n, sines and cosines of n (and their powers), b^n/factorial(n), the delayed step heaviside(n - k) (z^(1-k)/(z - 1)) and the shift rule for an unknown sequence: y(n + 1) becomes z Y(z) - z y(0), y(n - 1) becomes Y(z)/z (y zero before n = 0), so a difference equation turns into algebra; iztrans takes a rational F(z) and sums the residues of F(z) z^(n−1) (a complex pair of poles gives powers times cos and sin). When the formula does not give f(0), the note says what f(0) is.",
         "ztrans(2^n, n, z)"
     ),
     e!(
         "conv",
         "Calculus",
         "conv(a, b), conv(f, g, t), deconv(c, b)",
-        "conv(a, b) is the convolution of two vectors, the coefficients of the product of the polynomials they hold: conv([1, 2], [1, 3]) is [1, 5, 6]. conv(f, g, t) is the convolution ∫ f(u) g(t − u) du from 0 to t of two signals that start at t = 0 (its Laplace transform is F(s) G(s)). deconv(c, b) divides: it gives the list {q, r} with c = conv(b, q) + r.",
+        "conv(a, b) is the convolution of two vectors, the coefficients of the product of the polynomials they hold: conv([1, 2], [1, 3]) is [1, 5, 6]. conv(f, g, t) is the convolution ∫ f(u) g(t − u) du from 0 to t of two signals that start at t = 0 (its Laplace transform is F(s) G(s); steps and pulses made of heaviside go through that transform). deconv(c, b) divides: it gives the list {q, r} with c = conv(b, q) + r.",
         "conv([1, 2, 3], [1, 1])"
     ),
     e!(
@@ -446,7 +446,7 @@ pub const ENTRIES: &[Entry] = &[
         "expm",
         "Matrices",
         "expm(A) or expm(A, t)",
-        "Matrix exponential e^A = I + A + A^2/2! + ..., or e^(A t) with a symbol t: exact from the Jordan form (complex eigenvalues a +- bi give e^(a t) cos(b t) and e^(a t) sin(b t)), numeric for decimal entries. x(t) = expm(A, t)*x0 solves d(x, t) = A x with x(0) = x0.",
+        "Matrix exponential e^A = I + A + A^2/2! + ..., or e^(A t) with a symbol t: exact from the Jordan form (complex eigenvalues a +- bi give e^(a t) cos(b t) and e^(a t) sin(b t)); when the eigenvalues have no exact form, from the inverse Laplace transform of (s I - A)^-1 with numeric poles. With a number or a variable that has a value as the second argument, e^(A T) at that time (expm(A, 0.1), T = 0.1; expm(A, T)). Numeric for decimal entries. x(t) = expm(A, t)*x0 solves d(x, t) = A x with x(0) = x0.",
         "expm([0 -1; 1 0], t)"
     ),
     e!(
@@ -495,7 +495,7 @@ pub const ENTRIES: &[Entry] = &[
         "eig",
         "Matrices",
         "eig(A), charpoly(A, x)",
-        "Eigenvalues of a square matrix (exact when the characteristic polynomial factors or has degree 2, numeric otherwise), and the characteristic polynomial det(A - x*I). A symmetric matrix of numbers with a decimal entry, or with 5 or more rows, is diagonalized numerically by Jacobi rotations: eigenvalues in increasing order, unit eigenvectors from [V, D] = eig(A).",
+        "Eigenvalues of a square matrix (exact when the characteristic polynomial factors or has degree 2, numeric otherwise), and the characteristic polynomial det(A - x*I). An eigenvalue that repeats is listed as often as it repeats (eig([2 0; 0 2]) is [2, 2]). A symmetric matrix of numbers with a decimal entry, or with 5 or more rows, is diagonalized numerically by Jacobi rotations: eigenvalues in increasing order, unit eigenvectors from [V, D] = eig(A). Any other matrix of floats (from eval, say) gets numeric eigenvalues from the shifted QR algorithm: real ones first, then complex pairs.",
         "eig([2 1; 1 2])"
     ),
     e!(
@@ -653,6 +653,20 @@ pub const ENTRIES: &[Entry] = &[
         "legend(show(plot(sin(x), x, 0, pi), plot(cos(x), x, 0, pi)), \"sine\", \"cosine\")"
     ),
     e!(
+        "lineplot",
+        "Plotting",
+        "lineplot(xs, ys), lineplot(data, [x y]), lineplot(data, [names...], [X Y])",
+        "Like scatter, but the points are joined by a line in order of x: for samples of a signal or the rows of a simulation.",
+        "lineplot([0 1 2 3], [0 1 4 9])"
+    ),
+    e!(
+        "logx",
+        "Plotting",
+        "logx(p), logy(p)",
+        "A copy of the 2D plot p with a logarithmic x axis (logx) or y axis (logy): equal steps along the axis are equal factors, and the ticks show powers of 10. Points where the value is not positive are left out. A curve plotted over a range that spans decades is best sampled with logspace and lineplot.",
+        "logy(plot(exp(x), x, 0, 10))"
+    ),
+    e!(
         "define",
         "Basics",
         "f(x) := expr, f(x, y) := expr (or f(x) = expr)",
@@ -663,7 +677,7 @@ pub const ENTRIES: &[Entry] = &[
         "if",
         "Basics",
         "if(condition, a, b), or the block if condition ... elseif condition ... else ... end",
-        "As a block, runs the statements of the first branch whose condition is true (a matrix counts as true when all its entries do); elseif and else are optional, and end closes it. Inside a block, statements show their results unless they end in ;. As a function, if(condition, a, b) is a when the condition is true, b otherwise; only the chosen branch is computed, so recursive functions stop. When the recursive call is the whole branch, as in count(n, k) := if(k == n, k, count(n, k + 1)), it is run as a loop and may take millions of steps. Conditions use == ~= < > <= >= and && || !.",
+        "As a block, runs the statements of the first branch whose condition is true (a matrix counts as true when all its entries do); elseif and else are optional, and end closes it. Inside a block, statements show their results unless they end in ;. As a function, if(condition, a, b) is a when the condition is true, b otherwise; only the chosen branch is computed, so recursive functions stop. When the recursive call is the whole branch, as in count(n, k) := if(k == n, k, count(n, k + 1)), it is run as a loop and may take millions of steps. Conditions use == ~= < > <= >= and && || !. A condition with a variable that has no value waits, and so does the if: if(x < 1, x, 1) stays as it is until x is a number, so it can be plotted or put in an ODE.",
         "fact(n) := if(n == 0, 1, n*fact(n-1)); fact(10)"
     ),
     e!(
@@ -740,8 +754,22 @@ pub const ENTRIES: &[Entry] = &[
         "equations",
         "Algebra",
         "lhs == rhs",
-        "Compares two values: true or false when that can be decided, otherwise an equation, which solve, fsolve, implicitplot and dsolve accept.",
+        "Compares two values: true or false when that can be decided, otherwise an equation, which solve, fsolve, implicitplot and dsolve accept. A matrix and a number compare entry by entry, like < and >: [1 3 2 3] == 3 is [0, 1, 0, 1], so find(v == 3) gives the positions. Two matrices compare as a whole.",
         "solve(x^2 == 2*x + 3, x)"
+    ),
+    e!(
+        "polyroots",
+        "Algebra",
+        "polyroots(p, x), polyroots([a_n ... a_1 a_0])",
+        "The roots of a polynomial, numerically: given as a polynomial in x or as its coefficients from the highest power down. Each root is listed as often as it repeats; real roots first, then complex pairs. For exact roots use solve.",
+        "polyroots(s^3 + 2*s^2 + 3*s + 1, s)"
+    ),
+    e!(
+        "polycoeffs",
+        "Algebra",
+        "polycoeffs(p, x)",
+        "The coefficients of the polynomial p in x, from the highest power down to the constant, as a row: polycoeffs(3*x^2 - 1, x) is [3, 0, -1]. polyroots takes the same list.",
+        "polycoeffs(2*x^3 - x + 5, x)"
     ),
     e!(
         "polydiv",
@@ -1748,7 +1776,7 @@ pub const ENTRIES: &[Entry] = &[
         "minimize",
         "Multivariable calculus",
         "minimize(f, x, a, b), minimize(f, [x y]), minimize(f, [x y], [x0 y0]), minimize(f, [x y], [constraints]), minimize(f, [x y], [constraints], [x0 y0]); maximize the same",
-        "Where f is smallest: on an interval by the closed interval method (exact); in several variables the best local minimum among the critical points; or numerically (BFGS) from a starting point. With constraints, a list of relations such as [x + y <= 4, x >= 0, x == 2*y] (chains like 0 <= x <= 1 work too): a linear f with linear constraints is a linear program, solved exactly by the simplex method; a quadratic f with linear constraints is a quadratic program, solved exactly from the optimality (KKT) conditions, and its answer is the global minimum when f is convex or the region is bounded; anything else is searched numerically (augmented Lagrangian) from the given start, or from a spread of starts. [] means no solution: the constraints contradict each other, or f has no minimum on the region. maximize works the same way.",
+        "Where f is smallest: on an interval by the closed interval method (exact); in several variables the best local minimum among the critical points; or numerically (BFGS) from a starting point. An f that only gives numbers once its variables are numbers (a function that runs a simulation or a loop) is searched from the starting point using its values alone (the Nelder–Mead simplex method). With constraints, a list of relations such as [x + y <= 4, x >= 0, x == 2*y] (chains like 0 <= x <= 1 work too): a linear f with linear constraints is a linear program, solved exactly by the simplex method; a quadratic f with linear constraints is a quadratic program, solved exactly from the optimality (KKT) conditions, and its answer is the global minimum when f is convex or the region is bounded; anything else is searched numerically (augmented Lagrangian) from the given start, or from a spread of starts. [] means no solution: the constraints contradict each other, or f has no minimum on the region. maximize works the same way.",
         "minimize(x^3 - 3*x, x, -3, 2)"
     ),
     e!(
@@ -1864,11 +1892,102 @@ pub const ENTRIES: &[Entry] = &[
         "fft([1 0 -1 0])"
     ),
     e!(
+        "dfilter",
+        "Signals",
+        "dfilter(b, a, x)",
+        "Runs a digital filter over the samples x: the output y of the difference equation a(1) y(n) + a(2) y(n-1) + ... = b(1) x(n) + b(2) x(n-1) + ..., with x and y zero before the first sample. a = 1 gives a FIR filter (a weighted moving sum); a longer a feeds back earlier outputs (IIR). Its transfer function is (b(1) + b(2) z^-1 + ...)/(a(1) + a(2) z^-1 + ...). Exact for exact FIR filters and short signals, decimal otherwise.",
+        "dfilter([1 1]/2, 1, [2 4 6 8])"
+    ),
+    e!(
+        "unwrap",
+        "Signals",
+        "unwrap(phases), unwrap(phases, 360)",
+        "Makes a list of phases continuous: where one entry jumps by more than half a turn from the one before, whole turns are added to it and the rest. Radians (turns of 2 pi) by default; unwrap(p, 360) for degrees. Phases from arg or atan2 wrap at +-180 degrees; unwrapped, a phase can run down to -270 degrees and beyond.",
+        "unwrap([170 -170 -150], 360)"
+    ),
+    e!(
+        "argmax",
+        "Signals",
+        "argmax(v), argmin(v)",
+        "The position (counting from 1) of the largest or smallest entry of a vector; the first one when it repeats. v(argmax(v)) is max(v).",
+        "argmax([3 9 2 9])"
+    ),
+    e!(
         "freqs",
         "Signals",
         "freqs(n, dt)",
         "The frequencies of the entries of fft for n samples taken dt apart: 0, 1/(n dt), 2/(n dt), ..., then the negative frequencies.",
         "freqs(8, 0.5)"
+    ),
+    e!(
+        "step",
+        "Control",
+        "step(G, s, t), impulse(G, s, t)",
+        "The step response and the impulse response of the transfer function G(s), as formulas in t: ilaplace(G/s) and ilaplace(G), from rest. Poles with no simple exact form (a cubic or higher) are found numerically, so the answer has decimals. A delay e^(-T s) in G shifts the response by T (heaviside).",
+        "step(4/(s^2 + 2*s + 4), s, t)"
+    ),
+    e!(
+        "tf",
+        "Control",
+        "tf(A, B, C, D, s)",
+        "The transfer function C (s I - A)^-1 B + D of the state-space model x' = A x + B u, y = C x + D u: one expression for one input and one output, a matrix otherwise. Its poles are eigenvalues of A.",
+        "tf([0 1; -2 -3], [0; 1], [1 0], 0, s)"
+    ),
+    e!(
+        "bode",
+        "Control",
+        "bode(G, s), bode(G, s, w1, w2)",
+        "Bode plot of the transfer function G(s): the gain 20 log10|G(i w)| in decibels (top) and the phase of G(i w) in degrees, kept continuous (bottom), against the frequency w on a logarithmic axis. The range defaults to two decades beyond the poles and zeros. A delay e^(-T s) in G works too.",
+        "bode(10/(s*(s + 1)*(s + 5)), s)"
+    ),
+    e!(
+        "nyquist",
+        "Control",
+        "nyquist(L, s)",
+        "Nyquist plot of the loop transfer function L(s): the curve L(i w) in the complex plane for w > 0, its mirror image for w < 0, and the point -1. By the Nyquist criterion the closed loop 1/(1 + L) is stable when the curve circles -1 counterclockwise as many times as L has poles in the right half plane.",
+        "nyquist(10/((s + 1)*(s + 2)*(s + 3)), s)"
+    ),
+    e!(
+        "rlocus",
+        "Control",
+        "rlocus(L, s), rlocus(L, s, kmax)",
+        "Root locus: the poles of the closed loop, the roots of 1 + K L(s) = 0, drawn as the gain K runs from 0 to kmax (by default far enough to show where they go). The branches start at the poles of L and end at its zeros or run off to infinity.",
+        "rlocus(1/(s*(s + 1)*(s + 5)), s)"
+    ),
+    e!(
+        "margin",
+        "Control",
+        "margin(L, s)",
+        "Gain and phase margins of the loop transfer function L(s), as a record: gm (the factor by which the gain can grow before the loop goes unstable) and gmdb (the same in dB), measured at the phase crossover frequency wpc where the phase of L is -180 degrees; pm (the phase margin in degrees, 180 plus the phase of L) at the gain crossover frequency wgc where |L(i w)| = 1. A margin with no crossover is Inf, its frequency NaN.",
+        "m = margin(10/(s*(s + 1)*(s + 5)), s); m.pm"
+    ),
+    e!(
+        "pade",
+        "Control",
+        "pade(T, s), pade(T, s, n)",
+        "Padé approximation of the delay e^(-T s): a ratio of two polynomials of degree n (default 1) that agrees with the delay's series up to s^(2n) and, like the delay, has gain 1 at every frequency. It turns a loop with a delay into one with finitely many poles, for rlocus or ilaplace.",
+        "pade(T, s, 2)"
+    ),
+    e!(
+        "place",
+        "Control",
+        "place(A, B, poles)",
+        "Pole placement: the state feedback gain K (a row) for which u = -K x gives the closed loop x' = (A - B K) x the chosen poles, by Ackermann's formula (one input, so B is a column). Complex poles come in conjugate pairs. Exact for exact entries. Fails when (A, B) is not controllable.",
+        "place([0 1; 0 0], [0; 1], [-2 -3])"
+    ),
+    e!(
+        "lqr",
+        "Control",
+        "lqr(A, B, Q, R)",
+        "Linear-quadratic regulator: the gain K of u = -K x that minimizes the integral of x' Q x + u' R u, so Q weighs the errors in the states and R the control effort. K = R^-1 B' P with P the solution of the Riccati equation A' P + P A - P B R^-1 B' P + Q = 0 (computed numerically; the note shows P).",
+        "lqr([0 1; 0 0], [0; 1], eye(2), 1)"
+    ),
+    e!(
+        "c2d",
+        "Control",
+        "c2d(G, s, z, T), c2d(G, s, z, T, \"tustin\")",
+        "A continuous transfer function G(s) as a discrete one in z, for sampling every T: by default with a zero-order hold (the input held constant between samples), G(z) = (z - 1)/z Z{y(k T)} with y the step response; with \"tustin\" by the bilinear transform s = (2/T)(z - 1)/(z + 1). A pole p becomes e^(p T) under the hold.",
+        "c2d(1/(s + 1), s, z, 1/2)"
     ),
     e!(
         "polylog",

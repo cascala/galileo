@@ -1070,10 +1070,32 @@ impl Session {
                             self.note("eig: a symmetric matrix of numbers, diagonalized numerically (Jacobi rotations); eigenvalues in increasing order.");
                             return Ok(row(vals.into_iter().map(Expr::float).collect()));
                         }
+                        if let Some(a) = crate::control::decimal_matrix(&m) {
+                            if let Some(ev) = crate::control::eigvals(&a) {
+                                self.note("eig: a matrix with decimals, so its eigenvalues are found numerically (Hessenberg form and the shifted QR algorithm), each listed as often as it repeats: real ones first, then complex pairs.");
+                                return Ok(row(ev.into_iter().map(crate::control::cexpr).collect()));
+                            }
+                        }
                         let p = charpoly(&m, "λ")?;
                         let c =
                             cas::poly_coeffs(&p, "λ").ok_or("eig: no characteristic polynomial")?;
-                        cas::poly_roots(&c).map(row)
+                        let roots = cas::poly_roots(&c)?;
+                        // each eigenvalue as often as it repeats (its multiplicity as a root)
+                        let n = c.len() - 1;
+                        if roots.len() >= n {
+                            return Ok(row(roots));
+                        }
+                        let mut out = vec![];
+                        for r in roots {
+                            let mut k = 1;
+                            let mut dp = crate::calc::deriv(&p, "λ");
+                            while k < n && cas::is_zero(&crate::calc::subst(&dp, "λ", &r)) {
+                                k += 1;
+                                dp = crate::calc::deriv(&dp, "λ");
+                            }
+                            out.extend(std::iter::repeat_n(r, k));
+                        }
+                        Ok(row(out))
                     }
                 }
             }
@@ -1339,7 +1361,12 @@ impl Session {
         let Expr::Obj(o) = &p else { return Err("window: the first argument must be a plot".into()) };
         let Obj::Figure(fig) = &**o else { return Err("window: only 2D plots have a window".into()) };
         let mut g = fig.clone();
-        g.window = Some((v[0], v[1], v[2], v[3]));
+        // on a log axis the window is given in values, kept as log10
+        let lg = |x: f64, log: bool| if log { x.log10() } else { x };
+        if (g.log_x && v[0] <= 0.0) || (g.log_y && v[2] <= 0.0) {
+            return Err("window: a logarithmic axis needs positive limits".into());
+        }
+        g.window = Some((lg(v[0], g.log_x), lg(v[1], g.log_x), lg(v[2], g.log_y), lg(v[3], g.log_y)));
         Ok(Expr::Obj(Rc::new(Obj::Figure(g))))
     }
 

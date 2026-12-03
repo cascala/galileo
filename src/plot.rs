@@ -100,6 +100,43 @@ fn fmt_tick(d: f64) -> String {
     }
 }
 
+/// ticks of a log axis (positions are log10 of the values): the powers of 10,
+/// or ordinary ticks when the range is less than two decades
+fn log_ticks(lo: f64, hi: f64) -> Vec<f64> {
+    let (a, b) = (lo.ceil() as i64, hi.floor() as i64);
+    if b - a < 1 {
+        return ticks(lo, hi, 4);
+    }
+    let step = ((b - a) / 8 + 1).max(1);
+    (a..=b).filter(|k| (k - a) % step == 0).map(|k| k as f64).collect()
+}
+
+/// minor grid positions of a log axis: log10 of 2..9 times each power of 10
+fn log_minor(lo: f64, hi: f64) -> Vec<f64> {
+    if hi - lo > 8.0 || hi - lo < 1.0 {
+        return vec![];
+    }
+    let mut out = vec![];
+    for k in (lo.floor() as i64)..=(hi.ceil() as i64) {
+        for m in 2..10 {
+            let v = k as f64 + (m as f64).log10();
+            if v > lo && v < hi {
+                out.push(v);
+            }
+        }
+    }
+    out
+}
+
+/// a tick label: the value, or 10^t on a log axis
+fn tick_label(t: f64, log: bool) -> String {
+    if log { fmt_tick(round_sig(10f64.powf(t))) } else { fmt_tick(t) }
+}
+
+fn round_sig(v: f64) -> f64 {
+    format!("{:.6e}", v).parse().unwrap_or(v)
+}
+
 /// "Nice" tick positions (1, 2, 5 x 10^k)
 pub(crate) fn ticks(lo: f64, hi: f64, target: usize) -> Vec<f64> {
     let raw = (hi - lo) / target as f64;
@@ -162,6 +199,11 @@ pub struct Figure {
     /// an animation: frame k gives new points for some series (the series
     /// themselves hold the first frame)
     pub frames: Vec<Frame>,
+    /// logarithmic axes: the points hold log10 of the values, the ticks show the values
+    pub log_x: bool,
+    pub log_y: bool,
+    /// more panels drawn under this one, sharing its width (a Bode plot)
+    pub below: Vec<Figure>,
 }
 
 /// One frame of an animation: its label (t = 0.5) and (series index, points)
@@ -365,7 +407,44 @@ impl Figure {
             window: None,
             image: None,
             frames: vec![],
+            log_x: false,
+            log_y: false,
+            below: vec![],
         }
+    }
+
+    /// a copy with a logarithmic x axis (log_x) or y axis: points with a value
+    /// that is not positive are left out
+    pub fn with_log(&self, x: bool) -> Figure {
+        let mut f = self.clone();
+        if (x && f.log_x) || (!x && f.log_y) {
+            return f;
+        }
+        let tr = |p: &(f64, f64)| -> (f64, f64) {
+            if x { (if p.0 > 0.0 { p.0.log10() } else { f64::NAN }, p.1) } else { (p.0, if p.1 > 0.0 { p.1.log10() } else { f64::NAN }) }
+        };
+        for s in &mut f.series {
+            s.points = s.points.iter().map(tr).collect();
+        }
+        for fr in &mut f.frames {
+            for (_, pts) in &mut fr.series {
+                *pts = pts.iter().map(tr).collect();
+            }
+        }
+        if let Some((x0, x1, y0, y1)) = f.window {
+            let l = |v: f64| if v > 0.0 { v.log10() } else { f64::NAN };
+            f.window = Some(if x { (l(x0), l(x1), y0, y1) } else { (x0, x1, l(y0), l(y1)) });
+            if f.window.is_some_and(|w| !(w.0.is_finite() && w.1.is_finite() && w.2.is_finite() && w.3.is_finite())) {
+                f.window = None;
+            }
+        }
+        f.image = None;
+        if x {
+            f.log_x = true;
+        } else {
+            f.log_y = true;
+        }
+        f
     }
 
     pub fn overlay(&self, o: &Figure) -> Figure {
@@ -378,6 +457,9 @@ impl Figure {
             equal_aspect: self.equal_aspect || o.equal_aspect,
             window: self.window.or(o.window),
             image: self.image.clone().or_else(|| o.image.clone()),
+            log_x: self.log_x || o.log_x,
+            log_y: self.log_y || o.log_y,
+            below: if self.below.is_empty() { o.below.clone() } else { self.below.clone() },
             frames: {
                 // frames of both, side by side; a shorter animation holds its last frame
                 let n = self.frames.len().max(o.frames.len());
@@ -550,6 +632,7 @@ impl Figure {
                         ("type", jstr("scatter")),
                         ("mode", jstr("markers")),
                         ("name", jstr(&s.label)),
+                        ("showlegend", (!s.label.is_empty()).to_string()),
                         (
                             "x",
                             short_nums(
@@ -590,6 +673,7 @@ impl Figure {
                         ("mode", jstr("lines")),
                         ("fill", jstr("toself")),
                         ("name", jstr(&s.label)),
+                        ("showlegend", (!s.label.is_empty()).to_string()),
                         ("x", jnums(&xs)),
                         ("y", jnums(&ys)),
                         ("line", obj(&[("color", jstr(s.col(i))), ("width", "1.5".into())])),
@@ -599,6 +683,7 @@ impl Figure {
                     ("type", jstr("scatter")),
                     ("mode", jstr("lines")),
                     ("name", jstr(&s.label)),
+                    ("showlegend", (!s.label.is_empty()).to_string()),
                     ("x", jnums(&xs)),
                     ("y", jnums(&ys)),
                     (
@@ -621,6 +706,15 @@ impl Figure {
             ("title", obj(&[("text", jstr(&self.x_label))])),
             ("zeroline", "true".into()),
         ];
+        for (log, axis, lo, hi) in [(self.log_x, &mut xaxis, b.x0, b.x1), (self.log_y, &mut yaxis, b.y0, b.y1)] {
+            if log {
+                let t = log_ticks(lo, hi);
+                axis.push(("tickvals", jnums(&t)));
+                axis.push(("ticktext", format!("[{}]", t.iter().map(|v| jstr(&tick_label(*v, true))).collect::<Vec<_>>().join(","))));
+                axis.retain(|(k, _)| *k != "zeroline");
+                axis.push(("zeroline", "false".into()));
+            }
+        }
         if self.equal_aspect {
             yaxis.push(("scaleanchor", jstr("x")));
             yaxis.push(("scaleratio", "1".into()));
@@ -845,10 +939,28 @@ impl Figure {
                 .map(|s| s.label.chars().count())
                 .max()
                 .unwrap_or(0);
-        (w as f64, (18 * self.series.len() + 2) as f64)
+        (w as f64, (18 * self.series.iter().filter(|s| !s.label.is_empty()).count() + 2) as f64)
     }
 
     pub fn svg(&self) -> String {
+        if !self.below.is_empty() {
+            // panels stacked: each a 640 x 400 picture, one under the other
+            let n = 1 + self.below.len();
+            let mut top = self.clone();
+            top.below.clear();
+            let mut s = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="640" height="{h}" viewBox="0 0 640 {h}">"#,
+                h = 400 * n
+            );
+            for (k, f) in std::iter::once(&top).chain(self.below.iter()).enumerate() {
+                let inner = f.svg();
+                // nest each panel as its own svg, moved down
+                let inner = inner.replacen("<svg ", &format!(r#"<svg y="{}" "#, 400 * k), 1);
+                s.push_str(&inner);
+            }
+            s.push_str("</svg>");
+            return s;
+        }
         let (width, height) = (640.0, 400.0);
         let b = self.bounds();
         let (ml, mr, mt, mb) = (
@@ -866,7 +978,20 @@ impl Figure {
             r#"<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400" font-family="sans-serif" font-size="12"><rect width="640" height="400" fill="white"/><clipPath id="plotarea"><rect x="{:.2}" y="{:.2}" width="{:.2}" height="{:.2}"/></clipPath>"#,
             ml, mt, pw, ph
         );
-        for t in ticks(b.x0, b.x1, 6) {
+        if self.log_x {
+            for t in log_minor(b.x0, b.x1) {
+                let x = sx(t);
+                let _ = write!(s, r##"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{:.2}" stroke="#f3f4f6"/>"##, mt, mt + ph);
+            }
+        }
+        if self.log_y {
+            for t in log_minor(b.y0, b.y1) {
+                let y = sy(t);
+                let _ = write!(s, r##"<line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="#f3f4f6"/>"##, ml, ml + pw);
+            }
+        }
+        let xt = if self.log_x { log_ticks(b.x0, b.x1) } else { ticks(b.x0, b.x1, 6) };
+        for t in xt {
             let x = sx(t);
             let _ = write!(
                 s,
@@ -874,10 +999,11 @@ impl Figure {
                 mt,
                 mt + ph,
                 mt + ph + 16.0,
-                fmt_tick(t)
+                tick_label(t, self.log_x)
             );
         }
-        for t in ticks(b.y0, b.y1, 6) {
+        let yt = if self.log_y { log_ticks(b.y0, b.y1) } else { ticks(b.y0, b.y1, 6) };
+        for t in yt {
             let y = sy(t);
             let _ = write!(
                 s,
@@ -885,10 +1011,10 @@ impl Figure {
                 ml,
                 ml + pw,
                 ml - 6.0,
-                fmt_tick(t)
+                tick_label(t, self.log_y)
             );
         }
-        if b.x0 < 0.0 && b.x1 > 0.0 {
+        if b.x0 < 0.0 && b.x1 > 0.0 && !self.log_x {
             let _ = write!(
                 s,
                 r##"<line x1="{0:.2}" y1="{1:.2}" x2="{0:.2}" y2="{2:.2}" stroke="#9ca3af"/>"##,
@@ -897,7 +1023,7 @@ impl Figure {
                 mt + ph
             );
         }
-        if b.y0 < 0.0 && b.y1 > 0.0 {
+        if b.y0 < 0.0 && b.y1 > 0.0 && !self.log_y {
             let _ = write!(
                 s,
                 r##"<line x1="{1:.2}" y1="{0:.2}" x2="{2:.2}" y2="{0:.2}" stroke="#9ca3af"/>"##,
@@ -1053,7 +1179,7 @@ impl Figure {
                 esc(&self.y_label)
             );
         }
-        if !self.series.is_empty() {
+        if self.series.iter().any(|s| !s.label.is_empty()) {
             let (w, h) = self.legend_size();
             let corner = self.legend_corner(&b, (w + 8.0) / pw, (h + 8.0) / ph);
             let lx = if corner % 2 == 0 {
@@ -1071,8 +1197,13 @@ impl Figure {
                 r##"<rect x="{:.2}" y="{:.2}" width="{}" height="{}" fill="white" fill-opacity="0.85" stroke="#e5e7eb"/>"##,
                 lx, ly, w, h
             );
+            let mut row = 0;
             for (i, ser) in self.series.iter().enumerate() {
-                let y = ly + 10.0 + i as f64 * 18.0;
+                if ser.label.is_empty() {
+                    continue;
+                }
+                let y = ly + 10.0 + row as f64 * 18.0;
+                row += 1;
                 let c = ser.col(i);
                 if ser.markers {
                     let _ = write!(
@@ -1102,6 +1233,11 @@ impl Figure {
 
     /// A small text rendering for terminals
     pub fn ascii(&self) -> String {
+        if !self.below.is_empty() {
+            let mut top = self.clone();
+            top.below.clear();
+            return std::iter::once(top.ascii()).chain(self.below.iter().map(|f| f.ascii())).collect::<Vec<_>>().join("\n\n");
+        }
         let (width, height) = (64usize, 18usize);
         let marks: Vec<char> = "*+ox#@%&".chars().collect();
         let b = self.bounds();
@@ -1109,11 +1245,11 @@ impl Figure {
         let col = |x: f64| ((x - b.x0) / (b.x1 - b.x0) * (width - 1) as f64).round() as i64;
         let row =
             |y: f64| ((1.0 - (y - b.y0) / (b.y1 - b.y0)) * (height - 1) as f64).round() as i64;
-        if b.y0 < 0.0 && b.y1 > 0.0 {
+        if b.y0 < 0.0 && b.y1 > 0.0 && !self.log_y {
             let r0 = row(0.0) as usize;
             grid[r0].iter_mut().for_each(|c| *c = '-');
         }
-        if b.x0 < 0.0 && b.x1 > 0.0 {
+        if b.x0 < 0.0 && b.x1 > 0.0 && !self.log_x {
             let c0 = col(0.0) as usize;
             for r in grid.iter_mut() {
                 r[c0] = if r[c0] == '-' { '+' } else { '|' };
@@ -1127,7 +1263,7 @@ impl Figure {
                 }
             }
         }
-        let (top, bot) = (fmt_tick(b.y1), fmt_tick(b.y0));
+        let (top, bot) = (tick_label(b.y1, self.log_y), tick_label(b.y0, self.log_y));
         let yl = top.len().max(bot.len());
         let mut lines: Vec<String> = grid
             .iter()
@@ -1144,7 +1280,7 @@ impl Figure {
             })
             .collect();
         lines.push(format!("{} +{}", " ".repeat(yl), "-".repeat(width)));
-        let (xl, xr) = (fmt_tick(b.x0), fmt_tick(b.x1));
+        let (xl, xr) = (tick_label(b.x0, self.log_x), tick_label(b.x1, self.log_x));
         lines.push(format!(
             "{}{}{}{}",
             " ".repeat(yl + 2),

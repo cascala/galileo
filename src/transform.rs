@@ -533,6 +533,51 @@ pub fn ifourier(big: &Expr, w: &str, t: &str) -> R<Expr> {
     Ok(absify(&best(&r), t))
 }
 
+/// k when e is n + k for a whole number k
+fn shift_of(e: &Expr, n: &str) -> Option<i128> {
+    let c = cas::poly_coeffs(e, n)?;
+    if c.len() != 2 || !c[1].is_one() {
+        return None;
+    }
+    c[0].num().filter(|k| k.is_exact() && k.is_integer()).and_then(|k| k.as_int())
+}
+
+/// shift rules: an unknown sequence y(n + k) and a delayed step heaviside(n - k),
+/// times constants
+fn ztrans_shift(term: &Expr, n: &str, z: &str) -> Option<Expr> {
+    let fs = factors_of(term);
+    let (consts, rest): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| !f.contains_sym(n));
+    let [g] = rest.as_slice() else { return None };
+    let zv = Expr::sym(z);
+    let c = mul(consts);
+    match g {
+        Apply(h, a) if h == "heaviside" && a.len() == 1 => {
+            let k = shift_of(&a[0], n)?;
+            if k > 0 || k == 0 {
+                return None; // heaviside(n) and heaviside(n + k) are 1 for n >= 0: the usual rule
+            }
+            // u(n - m) = z^(-m) z/(z - 1)
+            Some(mul2(c, div(pow(zv.clone(), Expr::int(1 + k)), sub(zv, Expr::one()))))
+        }
+        Apply(y, a) if a.len() == 1 && !crate::special::is_special(y, 1) && !crate::special::is_held_logic(y, 1) && y != "factorial" => {
+            let k = shift_of(&a[0], n)?;
+            let big = Expr::Apply(y.to_uppercase(), vec![zv.clone()]);
+            if k >= 0 {
+                // y(n + k) -> z^k Y(z) - y(0) z^k - y(1) z^(k-1) - ... - y(k-1) z
+                let mut t = vec![mul2(pow(zv.clone(), Expr::int(k)), big)];
+                for j in 0..k {
+                    t.push(neg(mul2(Expr::Apply(y.clone(), vec![Expr::int(j)]), pow(zv.clone(), Expr::int(k - j)))));
+                }
+                Some(mul2(c, add(t)))
+            } else {
+                // y(n - m) -> z^(-m) Y(z), with y zero before n = 0
+                Some(mul2(c, mul2(pow(zv, Expr::int(k)), big)))
+            }
+        }
+        _ => None,
+    }
+}
+
 /// z-transform: sum over n >= 0 of f(n) z^-n
 pub fn ztrans(f: &Expr, n: &str, z: &str) -> R<Expr> {
     // one sine or cosine per term is done directly; products of them as exponentials
@@ -552,6 +597,10 @@ pub fn ztrans(f: &Expr, n: &str, z: &str) -> R<Expr> {
     let zv = Expr::sym(z);
     let mut out = vec![];
     for term in terms {
+        if let Some(r) = ztrans_shift(&term, n, z) {
+            out.push(r);
+            continue;
+        }
         let fs = factors_of(&term);
         let mut base = Expr::one();
         let mut coef = vec![];
@@ -895,7 +944,20 @@ impl Session {
                 let t = ident(t, "conv: t")?;
                 let fx = self.eval_hidden(f, std::slice::from_ref(&t))?;
                 let gx = self.eval_hidden(g, std::slice::from_ref(&t))?;
-                let r = conv_fn(&fx, &gx, &t)?;
+                let r = match conv_fn(&fx, &gx, &t) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        // steps and pulses: through the Laplace transform, F(s) G(s)
+                        let s = "s_conv";
+                        let via = crate::laplace::laplace(&fx, &t, s)
+                            .and_then(|a| crate::laplace::laplace(&gx, &t, s).map(|b| simplify(&mul2(a, b))))
+                            .and_then(|h| crate::laplace::ilaplace(&h, s, &t));
+                        match via {
+                            Ok(r) if !r.contains_sym(s) => r,
+                            _ => return Err(e),
+                        }
+                    }
+                };
                 self.note(format!("(f * g)({t}) = ∫ f(u) g({t} − u) du from u = 0 to {t}: the convolution of two signals that start at {t} = 0, whose Laplace transform is F(s) G(s)."));
                 Ok(r)
             }

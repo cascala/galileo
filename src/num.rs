@@ -756,9 +756,15 @@ impl Number {
         if let Some(Some(r)) = self.dec_op(o, |x, y| Some(x * y)) {
             return r;
         }
-        // a value shown with few digits keeps its display when multiplied by 1
+        // a value shown with few digits keeps its display when multiplied by 1 or -1
         if matches!(self, Dec(..)) && o.is_exact() && o.is_one() {
             return self.clone();
+        }
+        if matches!(self, Dec(..)) && o.is_exact() && o.is_minus_one() {
+            return self.neg();
+        }
+        if matches!(o, Dec(..)) && self.is_exact() && (self.is_one() || self.is_minus_one()) {
+            return if self.is_one() { o.clone() } else { o.neg() };
         }
         if matches!(o, Dec(..)) && self.is_exact() && self.is_one() {
             return o.clone();
@@ -947,12 +953,29 @@ pub fn fmt_float(f: f64) -> String {
         let s = format!("{:e}", f);
         return s;
     }
-    let s = format!("{}", f);
+    let mut s = format!("{}", f);
+    // binary rounding noise: 0.1 + 0.2 shows as 0.3, 0.35000000000000003 as 0.35
+    // (a value with 16 or 17 digits whose 15-digit rounding is short)
+    if sig_digits(&s) >= 16 {
+        if let Ok(r) = format!("{:.14e}", f).parse::<f64>() {
+            let t = format!("{}", r);
+            if sig_digits(&t) <= 12 {
+                s = t;
+            }
+        }
+    }
     if s.contains('.') || s.contains('e') {
         s
     } else {
         s + ".0"
     }
+}
+
+/// significant digits in a plain decimal text
+fn sig_digits(s: &str) -> usize {
+    let d: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
+    let d = d.trim_start_matches('0');
+    if s.contains('.') { d.len() } else { d.trim_end_matches('0').len() }
 }
 
 /// An exact decimal as text: the shortest float text when that reads back as

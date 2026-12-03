@@ -998,7 +998,10 @@ impl P {
             rows.push(row);
         }
         self.in_matrix -= 1;
-        if rows.iter().any(|r| r.len() != rows[0].len()) {
+        // rows of different lengths are an error unless an entry is a variable or a
+        // computed value, which may be a block: pts = []; pts = [pts; 1 2]
+        let literal = |n: &Node| matches!(n, Node::Num(_) | Node::Str(_)) || matches!(n, Node::Neg(x) if matches!(**x, Node::Num(_)));
+        if rows.iter().any(|r| r.len() != rows[0].len()) && rows.iter().flatten().all(literal) {
             return Err("not all rows have the same size".into());
         }
         Ok(Node::Matrix(rows))

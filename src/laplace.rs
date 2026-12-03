@@ -182,9 +182,28 @@ fn unknown(e: &Expr, t: &str) -> Option<(String, usize)> {
     None
 }
 
+fn collect_unknowns(e: &Expr, t: &str, out: &mut Vec<String>) {
+    if let Some((name, _)) = unknown(e, t) {
+        if name != t && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    e.map_children(&mut |c| {
+        collect_unknowns(c, t, out);
+        c.clone()
+    });
+}
+
 /// L{f}(s), by the rules of the table
 pub fn laplace(f: &Expr, t: &str, s: &str) -> R<Expr> {
-    let e = expand(f);
+    // a bare y beside d(y, t) is the unknown function y(t), not a constant
+    let mut names = vec![];
+    collect_unknowns(f, t, &mut names);
+    let mut f = f.clone();
+    for n in &names {
+        f = subst(&f, n, &Expr::Apply(n.clone(), vec![Expr::sym(t)]));
+    }
+    let e = expand(&f);
     let terms = match &e {
         Expr::Add(v) => v.clone(),
         o => vec![o.clone()],
@@ -388,7 +407,16 @@ fn ilaplace_rational(f: &Expr, s: &str, t: &str) -> R<Expr> {
     let (consts, rest): (Vec<Expr>, Vec<Expr>) = factors(f).into_iter().partition(|x| !x.contains_sym(s));
     let c = mul(consts);
     let g = mul(rest);
-    let (q, pieces) = partial_fractions(&g, s).map_err(|e| e.replace("partfrac", "ilaplace"))?;
+    let (q, pieces) = match partial_fractions(&g, s) {
+        Ok(r) => r,
+        Err(e) => {
+            // decimal coefficients: poles found numerically
+            return match numeric_inverse(&g, s, t) {
+                Some(h) => Ok(mul2(c, h)),
+                None => Err(e.replace("partfrac", "ilaplace")),
+            };
+        }
+    };
     let tv = Expr::sym(t);
     let mut out = vec![];
     for (k, a) in q.iter().enumerate() {
@@ -497,8 +525,45 @@ fn inverse_piece(p: &Piece, t: &Expr) -> R<Expr> {
             };
             Ok(mul(vec![scale, ea, r]))
         }
-        _ => Err("ilaplace: the denominator has an irreducible factor of degree 3 or more".into()),
+        _ => {
+            // an irreducible cubic or higher: its roots numerically
+            let nf: Vec<f64> = p.num.iter().map(|c| c.to_f64()).collect();
+            let mut df: Vec<f64> = vec![1.0];
+            for _ in 0..p.power {
+                let mut nd = vec![0.0; df.len() + p.factor.len() - 1];
+                for (i, a) in df.iter().enumerate() {
+                    for (j, b) in p.factor.iter().enumerate() {
+                        nd[i + j] += a * b.to_f64();
+                    }
+                }
+                df = nd;
+            }
+            let (dirac, modes) = crate::control::inverse_laplace(&nf, &df)
+                .ok_or("ilaplace: the denominator has an irreducible factor whose roots could not be found")?;
+            Ok(crate::control::modes_expr(dirac, &modes, t))
+        }
     }
+}
+
+/// num/den with number coefficients (some decimal), inverted with numerical poles
+fn numeric_inverse(g: &Expr, s: &str, t: &str) -> Option<Expr> {
+    let (n, d) = crate::calc::num_den(&crate::calc::together(g));
+    let coeffs = |e: &Expr| -> Option<Vec<f64>> {
+        let c = crate::cas::poly_coeffs(&expand(e), s)?;
+        c.iter()
+            .map(|v| {
+                let v = simplify(v);
+                if !v.symbols().is_empty() {
+                    return None;
+                }
+                let x = crate::numeric::value(&v);
+                x.is_finite().then_some(x)
+            })
+            .collect()
+    };
+    let (nf, df) = (coeffs(&n)?, coeffs(&d)?);
+    let (dirac, modes) = crate::control::inverse_laplace(&nf, &df)?;
+    Some(crate::control::modes_expr(dirac, &modes, &Expr::sym(t)))
 }
 
 /// numeric check helper for tests

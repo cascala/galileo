@@ -556,6 +556,48 @@ impl Session {
         Ok(Expr::Str(kind.into()))
     }
 
+    /// f evaluated with the variables set to numbers
+    fn value_at(&mut self, f: &Node, vs: &[String], x: &[f64]) -> f64 {
+        let saved: Vec<Option<Expr>> = vs.iter().map(|v| self.vars.get(v).cloned()).collect();
+        let hidden = self.hidden.clone();
+        self.hidden.retain(|h| !vs.contains(h));
+        for (v, val) in vs.iter().zip(x) {
+            self.vars.insert(v.clone(), Expr::float(*val));
+        }
+        let r = self.eval(f);
+        self.hidden = hidden;
+        for (v, old) in vs.iter().zip(saved) {
+            match old {
+                Some(o) => self.vars.insert(v.clone(), o),
+                None => self.vars.remove(v),
+            };
+        }
+        match r {
+            Ok(e) => crate::calc::evalf(&e).num().map(|n| n.to_f64()).unwrap_or(f64::NAN),
+            Err(_) => f64::NAN,
+        }
+    }
+
+    fn blackbox_optimize(&mut self, max: bool, f: &Node, vs: &[String], start: &[f64]) -> R<Expr> {
+        let cmd = if max { "maximize" } else { "minimize" };
+        let word = if max { "maximum" } else { "minimum" };
+        let v0 = self.value_at(f, vs, start);
+        if !v0.is_finite() {
+            return Err(format!("{}: f has no numeric value at the starting point {}", cmd, fmt_point(&start.iter().map(|x| Expr::float(*x)).collect::<Vec<_>>())));
+        }
+        let sign = if max { -1.0 } else { 1.0 };
+        let (p, val, evals) = crate::control::nelder_mead(|x| sign * self.value_at(f, vs, x), start, 2000 * vs.len().max(1));
+        let val = sign * val;
+        self.note(format!(
+            "f gives numbers only once its variables are numbers, so the search uses values alone (the Nelder–Mead simplex method: a triangle of trial points, in {} variables {} points, that reflects, stretches and shrinks downhill). After {} evaluations: f = {} at {}. This is a local {}; another start can find another.",
+            vs.len(), vs.len() + 1, evals, num(val),
+            vs.iter().zip(&p).map(|(x, v)| format!("{} = {}", x, num(*v))).collect::<Vec<_>>().join(", "),
+            word
+        ));
+        let pe: Vec<Expr> = p.iter().map(|x| Expr::float(format!("{:.9e}", x).parse().unwrap_or(*x))).collect();
+        Ok(if pe.len() == 1 { pe[0].clone() } else { row(pe) })
+    }
+
     /// minimize(f, x, a, b), minimize(f, [x y]), minimize(f, [x y], [x0 y0])
     fn optimize(&mut self, max: bool, args: &[Node]) -> R<Expr> {
         let cmd = if max { "maximize" } else { "minimize" };
@@ -674,11 +716,19 @@ impl Session {
             }
             [f, v, s] => {
                 let vs = names(v, &format!("{}: the variables", cmd))?;
-                let fx = self.eval_hidden(f, &vs)?;
                 let start = self.numbers(s, &format!("{}: the starting point", cmd))?;
                 if start.len() != vs.len() {
                     return Err(format!("{}: the starting point needs one number per variable", cmd));
                 }
+                // f that only works with numbers (it runs a simulation, a loop, ...):
+                // a search that needs no derivatives
+                let symbolic = self.eval_hidden(f, &vs).ok().filter(|fx| {
+                    let nm: Vec<&str> = vs.iter().map(|x| x.as_str()).collect();
+                    numeric::free(fx, &nm).is_empty() && run(&numeric::compile(fx, &nm), &start).is_finite()
+                });
+                let Some(fx) = symbolic else {
+                    return self.blackbox_optimize(max, f, &vs, &start);
+                };
                 let target = if max { neg(fx.clone()) } else { fx.clone() };
                 let (p, val, it) = vcalc::bfgs(&target, &vs, &start).map_err(|e| format!("{}: {}", cmd, e))?;
                 let val = if max { -val } else { val };

@@ -289,7 +289,8 @@ fn exact_decimals() {
     assert_eq!(last("x^3 == x^3 + 1e-12*x^5"), "x^3 == 1e-12*x^5+x^3");
     // exactdigits: a limit after which decimals become floats
     assert_eq!(last("exactdigits"), "38");
-    assert_eq!(last("exactdigits = 0; 0.1 + 0.2"), "0.30000000000000004");
+    // floats past the limit; binary noise is hidden in the display
+    assert_eq!(last("exactdigits = 0; 0.1 + 0.2"), "0.3");
     assert_eq!(last("exactdigits = 3; 0.001*0.1"), "0.0001");
     assert!(shown("exactdigits = -1").iter().any(|l| l.contains("whole number of digits")));
 }

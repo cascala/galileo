@@ -194,7 +194,68 @@ fn exact_f64(e: &Expr) -> Option<f64> {
 }
 
 /// Build f(args), using exact values and symmetries where they exist
+/// held max, min, comparisons and if (they wait for numbers, as in a plot):
+/// they collapse once their arguments are numbers
+pub fn is_held_logic(f: &str, n: usize) -> bool {
+    match f {
+        "max" | "min" => n >= 1,
+        "<" | ">" | "<=" | ">=" => n == 2,
+        "if" => n == 3,
+        _ => false,
+    }
+}
+
+/// the real value of a plain number argument
+fn real_num(e: &Expr) -> Option<f64> {
+    match e {
+        Expr::Num(n) => Some(n.to_f64()),
+        _ if e.symbols().is_empty() && !e.contains_const_i() && !e.is_matrix() => {
+            let v = crate::numeric::value(e);
+            v.is_finite().then_some(v)
+        }
+        _ => None,
+    }
+}
+
+fn held_logic(f: &str, args: Vec<Expr>) -> Expr {
+    match f {
+        "max" | "min" => {
+            if args.iter().all(|a| real_num(a).is_some()) {
+                let mut best = args[0].clone();
+                let mut bv = real_num(&best).unwrap();
+                for a in &args[1..] {
+                    let v = real_num(a).unwrap();
+                    if (f == "max" && v > bv) || (f == "min" && v < bv) {
+                        best = a.clone();
+                        bv = v;
+                    }
+                }
+                best
+            } else {
+                app(f, args)
+            }
+        }
+        "if" => match &args[0] {
+            Expr::Bool(b) => args[if *b { 1 } else { 2 }].clone(),
+            Expr::Num(n) => args[if n.is_zero() { 2 } else { 1 }].clone(),
+            _ => app(f, args),
+        },
+        _ => match (real_num(&args[0]), real_num(&args[1])) {
+            (Some(x), Some(y)) => Expr::Bool(match f {
+                "<" => x < y,
+                ">" => x > y,
+                "<=" => x <= y,
+                _ => x >= y,
+            }),
+            _ => app(f, args),
+        },
+    }
+}
+
 pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
+    if is_held_logic(f, args.len()) {
+        return held_logic(f, args);
+    }
     if !is_special(f, args.len()) {
         return app(f, args);
     }

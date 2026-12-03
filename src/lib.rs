@@ -96,6 +96,8 @@ pub mod ode2;
 pub mod stats;
 pub mod stoch_cmd;
 pub mod finance_cmd;
+pub mod control;
+pub mod control_cmd;
 pub mod pde_cmd;
 pub mod cov_cmd;
 pub mod stats_cmd;

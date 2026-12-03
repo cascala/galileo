@@ -1,4 +1,4 @@
-<!-- syntax stamp: 583c1608c94e033f -->
+<!-- syntax stamp: 9b603b63d80ff759 -->
 
 # The Galileo language
 
@@ -290,9 +290,35 @@ galileo> 3 > 2 && 1 == 1
 true
 ```
 
-Comparisons between expressions that are not numbers have no value of their own, but a list
-of them is how constraints are written for `minimize` and `maximize`; a chain such as
-`0 <= x <= 1` stands for both comparisons:
+A matrix compared with a number gives 0 or 1 for each entry, for all six comparisons; two
+matrices compared with `==` are equal or not as a whole:
+
+```galileo
+galileo> [1 3 2 3] == 3
+[0, 1, 0, 1]
+galileo> [1 2 3] > 1
+[0, 1, 1]
+galileo> [1 2] == [1 2]
+true
+```
+
+A comparison with a variable that has no value waits for one: it stays as written, and so do
+`if(condition, a, b)`, `max` and `min` around it, until numbers come in. That is how a
+piecewise function is plotted or put in the right-hand side of an ODE:
+
+```galileo
+galileo> g(x) := if(x < 1, x, 2 - x);
+galileo> g(t)
+if(t < 1, t, 2-t)
+galileo> g(1.5)
+0.5
+galileo> f = max(x, 0);
+galileo> subs(f, x, -2)
+0
+```
+
+Comparisons between expressions that are not numbers are also how constraints are written
+for `minimize` and `maximize`; a chain such as `0 <= x <= 1` stands for both comparisons:
 
 ```galileo
 galileo> maximize(3*x + 2*y, [x y], [x + y <= 4, x + 3*y <= 6, x >= 0, y >= 0])
@@ -467,6 +493,23 @@ galileo> A(1:2, 2:3)
  5, 6]
 galileo> A[0, 1:2]
 [2, 3]
+```
+
+A matrix can be built from blocks: an entry that is itself a matrix is put in place, and the
+empty matrix `[]` drops out, so a table can grow row by row from nothing. Rows of different
+lengths are an error only when every entry is a plain number; with a variable among them the
+sizes are checked once the values are known. A single number counts as a 1 by 1 matrix, so
+`v = [5]; v(1)` is 5.
+
+```galileo
+galileo> pts = [];
+galileo> pts = [pts; 1 2];
+galileo> pts = [pts; 3 4]
+[1, 2;
+ 3, 4]
+galileo> v = [5];
+galileo> v(1)
+5
 ```
 
 The value of a call or of parentheses is indexed the same way, from 1, without naming it

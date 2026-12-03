@@ -210,6 +210,14 @@ fn fmt(e: &Expr) -> (String, u8) {
         Apply(f, v) if f == "==" && v.len() == 2 => {
             (format!("{} = {}", fmt(&v[0]).0, fmt(&v[1]).0), 0)
         }
+        Apply(f, v) if matches!(f.as_str(), "<" | ">" | "<=" | ">=") && v.len() == 2 => {
+            let op = match f.as_str() {
+                "<=" => "\\le",
+                ">=" => "\\ge",
+                o => o,
+            };
+            (format!("{} {} {}", fmt(&v[0]).0, op, fmt(&v[1]).0), 0)
+        }
         Apply(f, v) => {
             let args = v.iter().map(|x| fmt(x).0).collect::<Vec<_>>().join(", ");
             if let Some(s) = special_latex(f, v) {
