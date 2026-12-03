@@ -536,7 +536,7 @@ Also found as `prod`, `product`.
 
 `odesolve(rhs, unknowns, t, start, t0, t1 (, steps)) or odesolve(rhs, unknowns, t, start, t0, t1, "stiff")`
 
-Solves the system of first-order equations dy/dt = rhs numerically (Runge-Kutta) from t = t0 to t = t1 and returns the unknowns at t1: a number for one unknown, a row otherwise. The arguments are the same as the first six of odeplot; see help(odeplot). Add "stiff" for stiff equations, where some parts change much faster than others (chemical kinetics, circuits, d(y, t) = -1000*(y - cos(t))): fixed Runge-Kutta steps then need to be tiny, while the stiff solver takes implicit Radau steps (order 5) with Newton's method on the exact Jacobian and chooses step sizes to keep the error near 10^-8 relative.
+Solves the system of first-order equations dy/dt = rhs numerically (Runge-Kutta) from t = t0 to t = t1 and returns the unknowns at t1: a number for one unknown, a row otherwise. The arguments are the same as the first six of odeplot; see help(odeplot). Add "stiff" for stiff equations, where some parts change much faster than others (chemical kinetics, circuits, d(y, t) = -1000*(y - cos(t))): fixed Runge-Kutta steps then need to be tiny, while the stiff solver takes implicit Radau steps (order 5) with Newton's method on the exact Jacobian and chooses step sizes to keep the error near 10^-8 relative. Delay equations: a right-hand side may read an unknown at an earlier time, as in d(y, t) = -y(t - 1) written odesolve([-y(t - 1)], [y], t, [1], 0, 3); the delay may depend on t and on the current state (y(t) is the current value). The start values are then the history before t0: a number is held constant, an expression in t such as cos(t) gives the past. Solved by the method of steps with Runge-Kutta, reading delayed values from the history or the solution so far by cubic interpolation; the stiff solver doesn't take delays.
 
 Example: `odesolve([v, -x], [x v], t, [1 0], 0, pi)`
 
@@ -544,7 +544,7 @@ Example: `odesolve([v, -x], [x v], t, [1 0], 0, pi)`
 
 `odeplot(rhs, unknowns, t, start, t0, t1, [X Y] (, steps)), a last "stiff" for stiff equations`
 
-Solves dy/dt = rhs numerically and plots the solution. The arguments: (1) rhs, a row with the right-hand side of each equation, dy1/dt, dy2/dt, ...; (2) unknowns, the names y1, y2, ... in the same order; (3) t, the name of the independent variable; (4) start, the values of y1, y2, ... at t0; (5, 6) t0 and t1, where the solution starts and stops; (7) [X Y], what to draw: two expressions in t and the unknowns for the horizontal and vertical axes ([t y1] plots y1 against t, [y1 y2] is a phase portrait, [r*cos(phi) r*sin(phi)] turns polar coordinates into a picture), or three for a 3D curve; (8) optionally the number of Runge-Kutta steps (default 20000), or "stiff" for the stiff solver (see help(odesolve)). The equations must be first order: write d(y, t, 2) = f as two equations, d(y, t) = w and d(w, t) = f, with unknowns [y w].
+Solves dy/dt = rhs numerically and plots the solution. The arguments: (1) rhs, a row with the right-hand side of each equation, dy1/dt, dy2/dt, ...; (2) unknowns, the names y1, y2, ... in the same order; (3) t, the name of the independent variable; (4) start, the values of y1, y2, ... at t0 (for a delay equation, the history before t0, see help(odesolve)); (5, 6) t0 and t1, where the solution starts and stops; (7) [X Y], what to draw: two expressions in t and the unknowns for the horizontal and vertical axes ([t y1] plots y1 against t, [y1 y2] is a phase portrait, [r*cos(phi) r*sin(phi)] turns polar coordinates into a picture), or three for a 3D curve; (8) optionally the number of Runge-Kutta steps (default 20000), or "stiff" for the stiff solver (see help(odesolve)). The equations must be first order: write d(y, t, 2) = f as two equations, d(y, t) = w and d(w, t) = f, with unknowns [y w].
 
 Example: `odeplot([v, -x], [x v], t, [1 0], 0, 2*pi, [t x])`
 
@@ -576,7 +576,7 @@ Example: `dsolve(d(y, x) == y*(1 - y/10), y, x, 0, 1)`
 
 `odedata(rhs, unknowns, t, start, t0, t1, n)`
 
-Like odesolve, but returns the whole solution as a table with n+1 rows [t y1 y2 ...], evenly spaced from t0 to t1, ready for scatter or discover.
+Like odesolve, but returns the whole solution as a table with n+1 rows [t y1 y2 ...], evenly spaced from t0 to t1, ready for scatter, lineplot or discover. Takes delay equations like odesolve.
 
 Example: `odedata([v, -x], [x v], t, [1 0], 0, 6, 60)`
 

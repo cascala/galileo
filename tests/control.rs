@@ -276,3 +276,24 @@ fn control_plots() {
     let w = fig(&mut s, "window(logx(plot(x, x, 1, 100)), 1, 100, 0, 100)");
     assert_eq!(w.window, Some((0.0, 2.0, 0.0, 100.0)));
 }
+
+#[test]
+fn delay_equations_by_the_method_of_steps() {
+    // y' = -y(t - 1), y = 1 before 0: y = 1 - t, then -(u - u^2/2), ... y(3) = -1/6
+    assert!((num("odesolve([-y(t - 1)], [y], t, [1], 0, 3)") + 1.0 / 6.0).abs() < 1e-9);
+    // a history that is a function of t: y = 1 - t before 0 gives y(1) = -1/2
+    assert!((num("odesolve([-y(t - 1)], [y], t, [1 - t], 0, 1)") + 0.5).abs() < 1e-9);
+    // the delay may be a variable with a value; y(t) is the current value
+    assert!((num("Td = 1; odesolve([-y(t - Td)], [y], t, [1], 0, 2)") + 0.5).abs() < 1e-9);
+    assert!((num("odesolve([-y(t)], [y], t, [1], 0, 1)") - (-1.0f64).exp()).abs() < 1e-9);
+    // a whole table, and a system where one unknown reads another's past
+    assert_eq!(one("r = odedata([-y(t - 1)], [y], t, [1], 0, 2, 2); eval(r(3, 2), 6)"), "-0.500000");
+    assert!((num("r = odesolve([-a(t - 1), a], [a b], t, [1 0], 0, 1); r(2)") - 0.5).abs() < 1e-9);
+    // delayed negative feedback: stable while gain*delay < pi/2, oscillating growth beyond
+    assert!(num("odesolve([-y(t - 1)], [y], t, [1], 0, 40)").abs() < 1e-3);
+    assert!(num("odesolve([-2*y(t - 1)], [y], t, [1], 0, 40)").abs() > 10.0);
+    // mistakes are explained
+    assert!(one("odesolve([y(t + 1)], [y], t, [1], 0, 1)").contains("reads the future"));
+    assert!(one("odesolve([-y(t - 1)], [y], t, [1], 0, 1, \"stiff\")").contains("doesn't take delayed terms"));
+    assert!(one("odesolve([-y(t - 1, 2)], [y], t, [1], 0, 1)").contains("one argument"));
+}

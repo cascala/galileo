@@ -1769,10 +1769,23 @@ impl Session {
             Expr::Matrix(m) => m.into_iter().flatten().collect(),
             e => vec![e],
         };
-        let start: Vec<f64> = numbers_of(&self.eval(y0)?, "odedata: the start values")?
-            .into_iter()
-            .flatten()
-            .collect();
+        let delay = if crate::dde::has_lags(&rhs, &vars) {
+            let (r, lags) = crate::dde::split(&rhs, &vars, &all[vars.len()]).map_err(|e| format!("odedata: {}", e))?;
+            let hist = self.dde_history(y0, &all[vars.len()], vars.len(), "odedata")?;
+            Some((r, lags, hist))
+        } else {
+            None
+        };
+        let start: Vec<f64> = match &delay {
+            Some((_, _, hist)) => {
+                let a = numeric::value(&self.eval(t0)?);
+                hist(a)
+            }
+            None => numbers_of(&self.eval(y0)?, "odedata: the start values")?
+                .into_iter()
+                .flatten()
+                .collect(),
+        };
         if rhs.len() != vars.len() || start.len() != vars.len() {
             return Err("odedata: give one equation and one start value per unknown".into());
         }
@@ -1790,7 +1803,19 @@ impl Session {
             return Err("odedata: n must be between 1 and 100000".into());
         }
         let k = k as usize;
-        let nm: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
+        let mut nm_all = all.clone();
+        if let Some((_, lags, _)) = &delay {
+            nm_all.extend((0..lags.len()).map(crate::dde::lag_name));
+            let base: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
+            if let Some(f) = lags.iter().flat_map(|(_, a)| numeric::free(a, &base)).next() {
+                return Err(format!("odedata: give {} a value first", f));
+            }
+        }
+        let rhs = match &delay {
+            Some((r, _, _)) => r.clone(),
+            None => rhs,
+        };
+        let nm: Vec<&str> = nm_all.iter().map(|s| s.as_str()).collect();
         let free: Vec<String> = rhs.iter().flat_map(|r| numeric::free(r, &nm)).collect();
         if !free.is_empty() {
             return Err(format!("odedata: give {} a value first", free[0]));
@@ -1802,7 +1827,13 @@ impl Session {
             fs.iter().map(|g| run(g, &a)).collect()
         };
         let sub = (crate::ode::DEFAULT_STEPS / k).max(20);
-        let traj = crate::ode::rk4(&func, &start, a, b, k * sub);
+        let traj = match &delay {
+            Some((r, lags, hist)) => {
+                let _ = &start;
+                crate::dde::System::new(r, lags, &vars, &all[vars.len()]).solve(&**hist, a, b, k * sub).map_err(|e| format!("odedata: {}", e))?
+            }
+            None => crate::ode::rk4(&func, &start, a, b, k * sub),
+        };
         let mut out = vec![];
         for (i, (tt, y)) in traj.iter().enumerate() {
             if i % sub == 0 {

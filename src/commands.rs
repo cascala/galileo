@@ -335,6 +335,23 @@ impl Session {
         }
     }
 
+    /// The history of a delay equation: start values that are numbers (held
+    /// constant before t0) or expressions in t, one per unknown
+    pub(crate) fn dde_history(&mut self, n: &Node, t: &str, count: usize, cmd: &str) -> R<Rc<dyn Fn(f64) -> Vec<f64>>> {
+        let v = flat(self.eval_hidden(n, &[t.to_string()])?);
+        if v.len() != count {
+            return Err(format!("{}: give one start value or history per unknown", cmd));
+        }
+        for e in &v {
+            let fr = numeric::free(e, &[t]);
+            if !fr.is_empty() {
+                return Err(format!("{}: the history may only use {}; {}", cmd, t, give_values(&fr)));
+            }
+        }
+        let codes: Vec<numeric::Code> = v.iter().map(|e| compile(e, &[t])).collect();
+        Ok(Rc::new(move |tt: f64| codes.iter().map(|c| run(c, &[tt])).collect()))
+    }
+
     pub(crate) fn numbers(&mut self, n: &Node, what: &str) -> R<Vec<f64>> {
         let v = self.eval(n)?;
         let xs: Vec<f64> = flat(v.clone()).iter().map(numeric::value).collect();
@@ -835,7 +852,22 @@ impl Session {
         let mut all = vars.clone();
         all.push(t.clone());
         let rhs = flat(self.eval_hidden(&args[0], &all)?);
-        let y0 = self.numbers(&args[3], "the start values")?;
+        let cmd = if plot { "odeplot" } else { "odesolve" };
+        // delay equations: y(t - tau) in a right-hand side
+        let delay = if crate::dde::has_lags(&rhs, &vars) {
+            if stiff {
+                return Err(format!("{}: the stiff solver doesn't take delayed terms; leave out \"stiff\"", cmd));
+            }
+            let (r, lags) = crate::dde::split(&rhs, &vars, &t).map_err(|e| format!("{}: {}", cmd, e))?;
+            let hist = self.dde_history(&args[3], &t, vars.len(), cmd)?;
+            Some((r, lags, hist))
+        } else {
+            None
+        };
+        let y0 = match &delay {
+            Some((_, _, hist)) => hist(self.number(&args[4], "t0")?),
+            None => self.numbers(&args[3], "the start values")?,
+        };
         // odeplot: several rows of start values draw several solutions
         let several =
             plot && !vars.is_empty() && y0.len() > vars.len() && y0.len() % vars.len() == 0;
@@ -858,7 +890,22 @@ impl Session {
             Some(s) => self.number(s, "the number of steps")?.max(1.0) as usize,
             None => ode::DEFAULT_STEPS,
         };
-        let nm: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
+        let mut nm_all = all.clone();
+        let rhs = match &delay {
+            Some((r, lags, _)) => {
+                nm_all.extend((0..lags.len()).map(crate::dde::lag_name));
+                for (_, a) in lags {
+                    let base: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
+                    let fr = numeric::free(a, &base);
+                    if !fr.is_empty() {
+                        return Err(give_values(&fr));
+                    }
+                }
+                r.clone()
+            }
+            None => rhs,
+        };
+        let nm: Vec<&str> = nm_all.iter().map(|s| s.as_str()).collect();
         let mut free = vec![];
         for r in &rhs {
             for s in numeric::free(r, &nm) {
@@ -870,6 +917,7 @@ impl Session {
         if !free.is_empty() {
             return Err(give_values(&free));
         }
+        let dsys = delay.as_ref().map(|(r, lags, h)| (crate::dde::System::new(r, lags, &vars, &t), h));
         let fs: Vec<numeric::Code> = rhs.iter().map(|r| compile(r, &nm)).collect();
         let n = vars.len();
         let f = |tt: f64, y: &[f64]| -> Vec<f64> {
@@ -893,13 +941,22 @@ impl Session {
         };
         let solver = crate::stiff::Stiff { f: &f, jac: &jf, rtol: 1e-8, atol: 1e-10 };
         let solve = |s0: &[f64]| -> R<Vec<(f64, Vec<f64>)>> {
-            if stiff {
+            if let Some((sys, hist)) = &dsys {
+                let _ = s0;
+                sys.solve(&***hist, t0, t1, steps).map_err(|e| format!("{}: {}", cmd, e))
+            } else if stiff {
                 solver.solve(s0, t0, t1, (t1 - t0).abs() / 400.0).map_err(|e| format!("{}: {}", if plot { "odeplot" } else { "odesolve" }, e))
             } else {
                 Ok(ode::rk4(&f, s0, t0, t1, steps))
             }
         };
         let traj = solve(&y0)?;
+        if dsys.is_some() {
+            self.note(format!(
+                "Delay equation, solved by the method of steps: {} Runge-Kutta steps from t = {} to {}; each delayed value comes from the history before t0 or, later, from the solution found so far, by cubic interpolation between steps.",
+                traj.len() - 1, crate::parser::source(&args[4]), crate::parser::source(&args[5])
+            ));
+        }
         if stiff {
             self.note(format!(
                 "Stiff solver: implicit Radau steps (order 5, stable however fast the quick parts decay), each solved by Newton's method with the exact Jacobian ∂rhs/∂y; the step size adapts to keep the error near 10⁻⁸ relative. {} steps from t = {} to {}.",
