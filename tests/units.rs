@@ -120,6 +120,31 @@ fn rounding_and_alike_units() {
 }
 
 #[test]
+fn eval_digits_on_complex_quantities() {
+    // eval(z, n) rounds a complex quantity like a plain complex number:
+    // each part to n digits, the units kept
+    for (code, want) in [
+        ("eval(3.14159 + 2.71828*i, 3)", "3.14+2.72*i"),
+        ("eval(-1.2 - 3.8157568*i, 3)", "-1.20-3.82*i"),
+        ("eval(unit(3.14159 + 2.71828*i, \"ohm\"), 3)", "(3.14+2.72*i) ohm"),
+        ("eval(unit(3.14159 - 2.71828*i, \"ohm\"), 3)", "(3.14-2.72*i) ohm"),
+        ("eval(unit(1/3 - 2/7*i, \"ohm\"), 3)", "(0.333-0.286*i) ohm"),
+        // power systems lesson 1: phasor current and complex power with units
+        (
+            "Zq = unit(20 + i*2*pi*50*0.048, \"ohm\"); Iq = convert((230 V)/Zq, A); eval(Iq, 3)",
+            "(7.33-5.53*i) A",
+        ),
+        (
+            "Zq = unit(20 + i*2*pi*50*0.048, \"ohm\"); Iq = convert((230 V)/Zq, A); \
+             Sq = convert((230 V)*conj(Iq), VA); eval(Sq, 4)",
+            "(1686.0+1271.0*i) VA",
+        ),
+    ] {
+        assert_eq!(one(code), want, "{}", code);
+    }
+}
+
+#[test]
 fn one_constant_changed() {
     // const.G = 1 changes G only; the other constants stay
     assert_eq!(one("const.G = 1; const.G"), "1");

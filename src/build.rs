@@ -108,6 +108,15 @@ pub fn from_gauss(re: Number, im: Number) -> Expr {
 }
 
 fn gauss_mul(a: (Number, Number), b: (Number, Number)) -> (Number, Number) {
+    // a real factor scales both parts; skipping the exact 0 keeps a value
+    // shown with few digits (eval(z, 3)) as it is: 0 times it would be a float
+    let real = |n: &Number| n.is_exact() && n.is_zero();
+    if real(&a.1) {
+        return (a.0.mul(&b.0), a.0.mul(&b.1));
+    }
+    if real(&b.1) {
+        return (a.0.mul(&b.0), a.1.mul(&b.0));
+    }
     (
         a.0.mul(&b.0).sub(a.1.mul(&b.1)),
         a.0.mul(&b.1).add(a.1.mul(&b.0)),
