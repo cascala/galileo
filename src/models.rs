@@ -214,14 +214,11 @@ fn ols_f64(x: &[Vec<f64>], y: &[f64]) -> Option<Vec<f64>> {
 }
 
 fn f_sf(f: f64, d1: f64, d2: f64) -> f64 {
-    if !(f > 0.0) {
-        return 1.0;
-    }
-    1.0 - stats::beta_inc(d1 / 2.0, d2 / 2.0, d1 * f / (d1 * f + d2))
+    stats::f_sf(f, d1, d2)
 }
 
 fn t_two_sided(t: f64, df: f64) -> f64 {
-    2.0 * (1.0 - stats::t_cdf(t.abs(), df))
+    stats::t_two_sided(t, df)
 }
 
 fn fmt(v: f64) -> String {
@@ -243,8 +240,8 @@ fn fmt(v: f64) -> String {
 }
 
 fn fmt_p(p: f64) -> String {
-    if p < 1e-16 {
-        "< 1e-16".into()
+    if p <= 0.0 {
+        "< 1e-300".into()
     } else {
         fmt(p)
     }
@@ -430,7 +427,8 @@ impl Session {
                 Node::Str(s) if s == "logistic" => kind = Kind::Logistic,
                 Node::Str(s) if s == "linear" => kind = Kind::Linear,
                 Node::Str(s) => return Err(format!("fit: unknown model \"{}\" (\"linear\" or \"logistic\")", s)),
-                Node::Record(_) => start = Some(a.clone()),
+                // a record of columns is the data ({x: [1 2 3], y: [...]}); a record of numbers, start values
+                Node::Record(_) if data.is_some() || !self.is_data_record(a)? => start = Some(a.clone()),
                 other if data.is_none() => data = Some(other.clone()),
                 _ => return Err(usage.into()),
             }
@@ -439,18 +437,52 @@ impl Session {
         let (cols, _, rhs) = self.model_data(formula, data.as_ref())?;
         let mut names = vec![];
         idents(&rhs, &mut names);
+        // a name with a start value is a parameter, even when a variable has that name
+        let started: Vec<String> = match &start {
+            Some(Node::Record(f)) => f.iter().map(|(k, _)| k.clone()).collect(),
+            _ => vec![],
+        };
+        let is_const = |nm: &str| matches!(nm, "pi" | "e" | "i" | "j" | "inf" | "NaN");
         let params: Vec<String> = names
-            .into_iter()
-            .filter(|nm| !cols.iter().any(|(c, _)| c == nm) && !self.vars.contains_key(nm) && !matches!(nm.as_str(), "pi" | "e" | "i" | "inf"))
+            .iter()
+            .filter(|nm| !cols.iter().any(|(c, _)| c == *nm) && (started.contains(nm) || !self.vars.contains_key(*nm)) && !is_const(nm))
+            .cloned()
             .collect();
-        if !params.is_empty() || start.is_some() {
-            return self.nonlinear_fit(formula, data.as_ref(), &params, start.as_ref());
+        // a variable of the session in the formula enters as the fixed number it holds: say so,
+        // since a name like a or k often means a parameter to fit
+        let fixed: Vec<String> = names
+            .iter()
+            .filter(|nm| !cols.iter().any(|(c, _)| c == *nm) && !started.contains(nm) && !is_const(nm) && self.vars.contains_key(*nm))
+            .filter(|nm| self.vars.get(*nm).is_some_and(|v| v.is_number()))
+            .map(|nm| format!("{} = {}", nm, show(&self.vars[nm])))
+            .collect();
+        let fixed_note = if fixed.is_empty() {
+            None
+        } else {
+            Some(format!(
+                "Fixed by your variables: {}. These names enter the model as those numbers, not as parameters to fit; to fit one, give it a start value, as in fit(y ~ a*exp(b*x), d, {{a: 1, b: 0.1}}), or clear it first.",
+                fixed.join(", ")
+            ))
+        };
+        let r = if !params.is_empty() || start.is_some() {
+            self.nonlinear_fit(formula, data.as_ref(), &params, start.as_ref())
+        } else {
+            let (d, _) = self.design(formula, data.as_ref())?;
+            match kind {
+                Kind::Linear => self.linear_fit(&d),
+                Kind::Logistic => self.logistic_fit(&d),
+            }
+        };
+        if let (Ok(_), Some(n)) = (&r, fixed_note) {
+            self.note(n);
         }
-        let (d, _) = self.design(formula, data.as_ref())?;
-        match kind {
-            Kind::Linear => self.linear_fit(&d),
-            Kind::Logistic => self.logistic_fit(&d),
-        }
+        r
+    }
+
+    /// whether a record written in fit(...) holds columns (the data) rather than start values
+    fn is_data_record(&mut self, n: &Node) -> R<bool> {
+        let v = self.eval(n)?;
+        Ok(crate::lang::as_record(&v).is_some_and(|f| f.iter().any(|(_, c)| column(c).is_some_and(|c| c.len() > 1))))
     }
 
     fn linear_fit(&mut self, d: &Design) -> R<Expr> {
@@ -479,7 +511,17 @@ impl Session {
                 }
             }
             let sol = solve_exact(m, b).ok_or("fit: the terms are linearly dependent (one is a combination of the others)")?;
-            sol.into_iter().map(|c| Expr::Num(if decimal { c.to_xd() } else { c })).collect()
+            // with calc = "eval" fitted coefficients come out in digits, as other results do
+            let digits = self.calc_mode() == "eval";
+            sol.into_iter()
+                .map(|c| {
+                    if digits && !c.is_integer() {
+                        Expr::float(c.to_f64())
+                    } else {
+                        Expr::Num(if decimal { c.to_xd() } else { c })
+                    }
+                })
+                .collect()
         } else {
             let c = ols_f64(&xf, &yf).ok_or("fit: the terms are linearly dependent (one is a combination of the others)")?;
             c.into_iter().map(Expr::float).collect()
@@ -595,7 +637,7 @@ impl Session {
         for j in 0..p {
             let se = cov[j][j].sqrt();
             let z = b[j] / se;
-            let pv = 2.0 * (1.0 - stats::norm_cdf(z.abs()));
+            let pv = crate::special::erfc(z.abs() / std::f64::consts::SQRT_2);
             lines.push(format!("{} | {} | {} | {} | {} | {}", d.names[j], fmt(b[j]), fmt(se), fmt(z), fmt_p(pv), fmt(b[j].exp())));
         }
         let k = (p - 1) as f64;
@@ -603,7 +645,7 @@ impl Session {
         lines.push(String::new());
         lines.push(format!(
             "Deviance {} against {} for the intercept-only model; the drop {} is χ² with {} degrees of freedom, p = {}. AIC = {}.",
-            fmt(dev), fmt(null_dev), fmt(chi), p - 1, fmt_p(1.0 - stats::chi2_cdf(chi, k)), fmt(dev + 2.0 * p as f64)
+            fmt(dev), fmt(null_dev), fmt(chi), p - 1, fmt_p(stats::chi2_sf(chi, k)), fmt(dev + 2.0 * p as f64)
         ));
         let md = lines.join("\n");
         self.note2(crate::teach::plain(&md), md);
@@ -843,7 +885,7 @@ impl Session {
         let md = md.join("\n");
         self.note2(crate::teach::plain(&md), md);
         // decimal data: the table in decimals (an exact decimal over 3 has no finite decimal form)
-        let decimals = d.y.iter().chain(d.cols.iter().flatten()).any(|e| e.num().is_some_and(|n| n.is_xd()));
+        let decimals = self.calc_mode() == "eval" || d.y.iter().chain(d.cols.iter().flatten()).any(|e| e.num().is_some_and(|n| n.is_xd()));
         if decimals {
             for v in [&mut sss, &mut mss, &mut fs] {
                 for e in v.iter_mut() {
@@ -1026,7 +1068,7 @@ impl Session {
                 chi += o_e[a] * vi[a][b] * o_e[b];
             }
         }
-        let p = 1.0 - stats::chi2_cdf(chi, m as f64);
+        let p = stats::chi2_sf(chi, m as f64);
         md.push(format!(
             "Log-rank test: χ² = {} with {} degree{} of freedom, p = {}. p is the chance of curves this far apart if the groups had the same survival.",
             fmt(chi), m, if m == 1 { "" } else { "s" }, fmt_p(p)

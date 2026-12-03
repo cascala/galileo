@@ -1,4 +1,4 @@
-<!-- syntax stamp: 9b603b63d80ff759 -->
+<!-- syntax stamp: 87bd26911350a341 -->
 
 # The Galileo language
 
@@ -287,7 +287,7 @@ From loosest to tightest binding:
 | `y ~ x1 + x2` | model formula, for `fit` and `anova` |
 | `\|\|` | or |
 | `&&` | and |
-| `==` `~=` `!=` `<` `>` `<=` `>=` | comparison; `==` between expressions is an equation |
+| `==` `~=` `!=` `<` `>` `<=` `>=` `.==` `.~=` | comparison; `==` between expressions is an equation; `.==` and `.~=` compare entry by entry |
 | `+` `-` | sum, difference |
 | `*` `/` `\` `.*` `./` | product, quotient, left division (`A\b` solves `A*x = b`), elementwise product and quotient |
 | unary `-` `+` `!` | negation, not |
@@ -307,16 +307,31 @@ galileo> 3 > 2 && 1 == 1
 true
 ```
 
-A matrix compared with a number gives 0 or 1 for each entry, for all six comparisons; two
-matrices compared with `==` are equal or not as a whole:
+A matrix compared with a number gives 0 or 1 for each entry, for all six comparisons, and so
+does a list compared with one value (a column of words read from a file, say). Two matrices
+compared with `==` are equal or not as a whole; `.==` and `.~=` compare them entry with entry:
 
 ```galileo
 galileo> [1 3 2 3] == 3
 [0, 1, 0, 1]
 galileo> [1 2 3] > 1
 [0, 1, 1]
+galileo> {"Adelie", "Gentoo", "Adelie"} == "Adelie"
+[1, 0, 1]
 galileo> [1 2] == [1 2]
 true
+galileo> [1 2 3] .== [1 5 3]
+[1, 0, 1]
+```
+
+`NaN` (not a number) marks a missing value, as `read` makes of an empty or `NA` cell in a column
+of numbers. It is equal to nothing, not even itself, so `isnan` is the way to find it:
+
+```galileo
+galileo> NaN == NaN
+false
+galileo> isnan([2.5, NaN, 4])
+[0, 1, 0]
 ```
 
 A comparison with a variable that has no value waits for one: it stays as written, and so do

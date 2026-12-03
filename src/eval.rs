@@ -209,6 +209,16 @@ impl Session {
         }
     }
 
+    /// a number as calc = "eval" shows it: fractions, roots and constants in digits
+    /// (whole numbers stay whole); unchanged with the other settings or with letters in it
+    pub(crate) fn digits(&self, e: &Expr) -> Expr {
+        if self.calc_mode() == "eval" && e.symbols().is_empty() && needs_digits(e) {
+            eval_num(e)
+        } else {
+            e.clone()
+        }
+    }
+
     /// A top-level result as the calc setting shows it: with "simplify",
     /// arithmetic is put in simplify's form (x = 3; x + 7 is 10); with "eval",
     /// any result with fractions, roots or constants is given in digits
@@ -336,7 +346,7 @@ impl Session {
     pub fn exec_notes(&mut self, st: &Stmt) -> (R<Output>, Vec<Note>) {
         self.notes.clear();
         self.calls = 0;
-        let r = self.exec(st);
+        let r = self.exec(st).map_err(|e| shorten_error(&e));
         if r.is_ok() && self.notes.is_empty() && self.explaining() {
             // every command explains itself at least by what it computes
             let call = match st {
@@ -1135,6 +1145,7 @@ impl Session {
                 let b = self.eval(b)?;
                 match op {
                     Op::Eq | Op::Ne | Op::Lt | Op::Gt | Op::Le | Op::Ge => compare(*op, a, b)?,
+                    Op::EEq | Op::ENe => compare_entries(*op == Op::EEq, a, b)?,
                     Op::Solve if calc::has_decimal(&a) || calc::has_decimal(&b) => calc::decimals(&arith(*op, a, b)?),
                     _ => arith(*op, a, b)?,
                 }
@@ -2288,7 +2299,7 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
         (Op::Div, x, y) => div(x, y),
         (Op::Pow, x, y) => pow(x, y),
         (Op::EMul | Op::EDiv | Op::EPow, ..) => unreachable!(),
-        (Op::And | Op::Or | Op::Eq | Op::Ne | Op::Lt | Op::Gt | Op::Le | Op::Ge, ..) => {
+        (Op::And | Op::Or | Op::Eq | Op::Ne | Op::EEq | Op::ENe | Op::Lt | Op::Gt | Op::Le | Op::Ge, ..) => {
             return Err("comparisons are not arithmetic".into());
         }
     })
@@ -2297,6 +2308,14 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
 /// a == b, a < b, ...: true or false when that can be decided; a symbolic
 /// a == b stays an equation (for solve, dsolve and implicitplot)
 pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
+    // a list and one value compare entry by entry, as a vector and a number do:
+    // a.type == "closed" is 1 for each closed airport
+    if matches!(op, Op::Eq | Op::Ne) {
+        let one = |e: &Expr| crate::lang::as_list(e).is_none() && !matches!(e, Expr::Matrix(_));
+        if (crate::lang::as_list(&a).is_some() && one(&b)) || (crate::lang::as_list(&b).is_some() && one(&a)) {
+            return compare_entries(op == Op::Eq, a, b);
+        }
+    }
     // NaN (a missing value) is equal to nothing, itself included, and in no order
     let nan = |e: &Expr| matches!(e, Expr::Num(n) if !n.is_exact() && n.to_f64().is_nan());
     if nan(&a) || nan(&b) {
@@ -2484,6 +2503,50 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
                 _ => x >= y,
             }))
         }
+    }
+}
+
+/// a .== b, a .~= b: 1 or 0 for each entry. Two vectors (or lists) of the same size
+/// are compared entry with entry; a vector or list and one value, each entry with that value
+pub fn compare_entries(eq: bool, a: Expr, b: Expr) -> R<Expr> {
+    let op = if eq { Op::Eq } else { Op::Ne };
+    let bit = |x: Expr, y: Expr| -> R<Expr> {
+        match compare(op, x.clone(), y.clone())? {
+            Expr::Bool(t) => Ok(Expr::int(t as i128)),
+            _ => Err(format!("{} {} {}: can't tell whether they are equal", show(&x), if eq { ".==" } else { ".~=" }, show(&y))),
+        }
+    };
+    // the entries and the shape to give back: (rows, list?)
+    fn parts(e: &Expr) -> Option<(Vec<Vec<Expr>>, bool)> {
+        if let Some(l) = crate::lang::as_list(e) {
+            return Some((vec![l.clone()], true));
+        }
+        match e {
+            Expr::Matrix(m) => Some((m.clone(), false)),
+            _ => None,
+        }
+    }
+    match (parts(&a), parts(&b)) {
+        (Some((m, _)), Some((n, _))) => {
+            if m.len() != n.len() || m.iter().zip(&n).any(|(r, s)| r.len() != s.len()) {
+                // a row and a list of the same length still pair up
+                let (fa, fb): (Vec<Expr>, Vec<Expr>) = (m.into_iter().flatten().collect(), n.into_iter().flatten().collect());
+                if fa.len() != fb.len() {
+                    return Err(format!("entry-by-entry comparison needs the same size on both sides ({} and {} entries)", fa.len(), fb.len()));
+                }
+                let row: Vec<Expr> = fa.into_iter().zip(fb).map(|(x, y)| bit(x, y)).collect::<R<_>>()?;
+                return Ok(Expr::Matrix(vec![row]));
+            }
+            let rows = m
+                .into_iter()
+                .zip(n)
+                .map(|(r, s)| r.into_iter().zip(s).map(|(x, y)| bit(x, y)).collect::<R<Vec<_>>>())
+                .collect::<R<_>>()?;
+            Ok(Expr::Matrix(rows))
+        }
+        (Some((m, _)), None) => Ok(Expr::Matrix(m.into_iter().map(|r| r.into_iter().map(|x| bit(x, b.clone())).collect::<R<Vec<_>>>()).collect::<R<_>>()?)),
+        (None, Some((n, _))) => Ok(Expr::Matrix(n.into_iter().map(|r| r.into_iter().map(|y| bit(a.clone(), y)).collect::<R<Vec<_>>>()).collect::<R<_>>()?)),
+        (None, None) => compare(op, a, b),
     }
 }
 
@@ -2893,7 +2956,7 @@ fn irrational(e: &Expr) -> bool {
     }
 }
 
-fn needs_digits(e: &Expr) -> bool {
+pub(crate) fn needs_digits(e: &Expr) -> bool {
     match e {
         Expr::Num(n) => n.is_exact() && !n.is_integer(),
         Expr::Const(_) => true,
@@ -2910,7 +2973,7 @@ fn needs_digits(e: &Expr) -> bool {
 /// eval: digits for an expression. An exact number (no variables, no floats) is
 /// first put in simplify's exact form, so cancellation happens before rounding:
 /// ((1 - sqrt(3)*i)/2)^2027 + ... works out exactly instead of overflowing.
-fn eval_num(e: &Expr) -> Expr {
+pub(crate) fn eval_num(e: &Expr) -> Expr {
     fn exact_number(e: &Expr) -> bool {
         match e {
             Expr::Num(n) => n.is_exact(),
@@ -2997,4 +3060,60 @@ pub(crate) fn log_base(x: &Expr, b: &Expr) -> Expr {
         }
     }
     calc::simplify(&build::div(build::func(Func::Log, x.clone()), build::func(Func::Log, b.clone())))
+}
+
+/// An error message with long values cut short: a vector or list of thousands of
+/// entries inside a message is shown by its first entries and its length
+pub fn shorten_error(e: &str) -> String {
+    const LONG: usize = 160;
+    if e.len() <= 400 {
+        return e.to_string();
+    }
+    let c: Vec<char> = e.chars().collect();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < c.len() {
+        if c[i] == '[' || c[i] == '{' {
+            // the matching bracket
+            let (open, close) = (c[i], if c[i] == '[' { ']' } else { '}' });
+            let mut depth = 0;
+            let mut j = i;
+            let mut commas = 0;
+            while j < c.len() {
+                if c[j] == open {
+                    depth += 1;
+                } else if c[j] == close {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                } else if (c[j] == ',' || c[j] == ';') && depth == 1 {
+                    commas += 1;
+                }
+                j += 1;
+            }
+            if j < c.len() && j - i > LONG {
+                // keep the first entries, up to about 60 characters
+                let mut k = i + 1;
+                let mut d = 0;
+                while k < j && (k - i < 60 || d > 0 || (c[k] != ',' && c[k] != ';')) {
+                    if c[k] == '[' || c[k] == '{' || c[k] == '(' {
+                        d += 1;
+                    } else if c[k] == ']' || c[k] == '}' || c[k] == ')' {
+                        d -= 1;
+                    }
+                    k += 1;
+                }
+                out.extend(&c[i..k]);
+                out.push_str(", …");
+                out.push(close);
+                out.push_str(&format!(" ({} entries)", commas + 1));
+                i = j + 1;
+                continue;
+            }
+        }
+        out.push(c[i]);
+        i += 1;
+    }
+    out
 }

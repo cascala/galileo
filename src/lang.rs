@@ -1178,7 +1178,8 @@ impl Session {
         };
         match f {
             "print" | "disp" => {
-                let t = vals.iter().map(show).collect::<Vec<_>>().join(" ");
+                // numbers as the calc setting shows them: 7/30 is 0.2333... with calc = "eval"
+                let t = vals.iter().map(|v| show(&self.digits(v))).collect::<Vec<_>>().join(" ");
                 self.emit_text(t);
                 Ok(Expr::Obj(Rc::new(Obj::List(vec![]))))
             }

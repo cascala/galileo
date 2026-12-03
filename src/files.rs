@@ -213,7 +213,9 @@ fn is_missing(c: &str) -> bool {
 fn csv_cell(e: &Expr, sep: char) -> String {
     let s = match e {
         Expr::Str(s) => s.clone(),
-        Expr::Num(n) if n.to_f64().is_nan() && !n.is_exact() => String::new(),
+        // a missing value: written NaN, which read (and most programs) read back as missing;
+        // an empty cell would vanish as a blank line in a table of one column
+        Expr::Num(n) if n.to_f64().is_nan() && !n.is_exact() => "NaN".to_string(),
         _ => show(e),
     };
     if s.contains(sep) || s.contains('"') || s.contains('\n') || s.starts_with(' ') || s.ends_with(' ') {

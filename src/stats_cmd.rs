@@ -103,10 +103,22 @@ fn to_data(vals: Vec<Expr>, f: &str) -> R<Data> {
 }
 
 fn flat(e: Expr) -> Vec<Expr> {
+    if let Some(l) = crate::lang::as_list(&e) {
+        return l.clone();
+    }
     match e {
         Expr::Matrix(m) => m.into_iter().flatten().collect(),
         v => vec![v],
     }
+}
+
+/// the words of a list (or vector) of strings
+fn words(e: &Expr) -> Option<Vec<String>> {
+    let items = flat(e.clone());
+    if items.is_empty() {
+        return None;
+    }
+    items.iter().map(|x| if let Expr::Str(s) = x { Some(s.clone()) } else { None }).collect()
 }
 
 fn row(v: Vec<Expr>) -> Expr {
@@ -259,11 +271,13 @@ impl Session {
 
     pub(crate) fn stats_call(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
         let r = match f {
-            "mean" | "median" | "mode" | "var" | "std" | "summary" | "sort" | "numel" | "tally" | "cumsum" => {
+            "mean" | "median" | "mode" | "var" | "std" | "summary" | "sort" | "numel" | "tally" | "cumsum" | "unique" => {
                 self.describe(f, args)
             }
             "quantile" => self.quantile_cmd(args),
             "isnan" => self.isnan_cmd(args),
+            "vector" => self.vector_cmd(args),
+            "diffs" => self.diffs_cmd(args),
             "dropnan" => self.dropnan_cmd(args),
             "cov" | "corr" => self.cov_cmd(f, args),
             "seed" => self.seed_cmd(args),
@@ -284,6 +298,10 @@ impl Session {
 
     fn data_arg(&mut self, n: &Node, f: &str) -> R<Data> {
         let v = self.eval(n)?;
+        self.data_of(v, n, f)
+    }
+
+    fn data_of(&mut self, v: Expr, n: &Node, f: &str) -> R<Data> {
         let d = to_data(flat(v), f)?;
         let k = d.nans();
         if k > 0 && !["summary", "sort", "numel", "tally"].contains(&f) {
@@ -295,6 +313,73 @@ impl Session {
             ));
         }
         Ok(d)
+    }
+
+    /// sort, tally, unique and numel of a column of words
+    fn describe_words(&mut self, f: &str, w: Vec<String>) -> R<Expr> {
+        let mut s = w.clone();
+        s.sort();
+        let strs = |v: Vec<String>| crate::lang::list(v.into_iter().map(Expr::Str).collect());
+        match f {
+            "sort" => Ok(strs(s)),
+            "numel" => Ok(Expr::int(w.len() as i128)),
+            "unique" | "tally" => {
+                let (mut vals, mut counts) = (vec![], vec![]);
+                for x in s {
+                    if vals.last() == Some(&x) {
+                        *counts.last_mut().unwrap() += 1;
+                    } else {
+                        vals.push(x);
+                        counts.push(1i128);
+                    }
+                }
+                if f == "unique" {
+                    self.note(format!("unique: the {} distinct words, in alphabetical order.", vals.len()));
+                    return Ok(strs(vals));
+                }
+                self.note("tally: the distinct words (value) in alphabetical order, and how often each occurs (count).");
+                Ok(crate::lang::record(vec![
+                    ("value".into(), strs(vals)),
+                    ("count".into(), row(counts.into_iter().map(Expr::int).collect())),
+                ]))
+            }
+            _ => Err(format!("{} needs numbers; this is a column of words (sort, tally, unique and numel take words)", f)),
+        }
+    }
+
+    /// vector(L): a list of numbers as a row vector, for arithmetic and plots
+    fn vector_cmd(&mut self, args: &[Node]) -> R<Expr> {
+        let [a] = args else { return Err("usage: vector(L), a list of numbers as a row vector".into()) };
+        let v = self.eval(a)?;
+        let items = match (&v, crate::lang::as_list(&v)) {
+            (_, Some(l)) => l.clone(),
+            (Expr::Matrix(m), _) => m.iter().flatten().cloned().collect(),
+            _ => vec![v.clone()],
+        };
+        for (k, x) in items.iter().enumerate() {
+            if !x.is_scalar() || matches!(x, Expr::Str(_) | Expr::Bool(_)) {
+                return Err(format!("vector: entry {} is {}, not a number (num(\"12.5\") reads a number from text)", k + 1, show(x)));
+            }
+        }
+        Ok(row(items))
+    }
+
+    /// diffs(v): the differences v(k+1) - v(k) of neighbouring entries
+    fn diffs_cmd(&mut self, args: &[Node]) -> R<Expr> {
+        let [a] = args else { return Err("usage: diffs(v), the differences of neighbouring entries".into()) };
+        let v = self.eval(a)?;
+        let column = matches!(&v, Expr::Matrix(m) if m.len() > 1 && m.iter().all(|r| r.len() == 1));
+        let items = match (&v, crate::lang::as_list(&v)) {
+            (_, Some(l)) => l.clone(),
+            (Expr::Matrix(m), _) if m.len() == 1 || column => m.iter().flatten().cloned().collect(),
+            _ => return Err("diffs: give a row, a column or a list of numbers".into()),
+        };
+        if items.len() < 2 {
+            return Err("diffs: needs at least two entries".into());
+        }
+        let d: Vec<Expr> = items.windows(2).map(|w| simplify(&sub(w[1].clone(), w[0].clone()))).collect();
+        self.note(format!("diffs: the {} differences v(k+1) - v(k) of neighbouring entries, one fewer than the {} entries.", d.len(), items.len()));
+        Ok(if column { Expr::Matrix(d.into_iter().map(|x| vec![x]).collect()) } else { row(d) })
     }
 
     /// isnan(x): 1 where x is NaN (a missing value), else 0, entry by entry
@@ -362,7 +447,24 @@ impl Session {
         let [a] = args else {
             return Err(format!("usage: {}(data), where data is a row or column of numbers", f));
         };
-        let d = self.data_arg(a, f)?;
+        let v = self.eval(a)?;
+        // a column of words: sort alphabetically, tally and unique count the distinct words
+        if let Some(w) = words(&v) {
+            return self.describe_words(f, w);
+        }
+        if f == "unique" {
+            let d = self.data_of(v, a, f)?;
+            let s = d.sorted().exprs();
+            let mut out: Vec<Expr> = vec![];
+            for x in s {
+                if out.last() != Some(&x) {
+                    out.push(x);
+                }
+            }
+            self.note(format!("unique: the {} distinct values, in increasing order.", out.len()));
+            return Ok(row(out));
+        }
+        let d = self.data_of(v, a, f)?;
         let missing = d.nans();
         let d = if missing > 0 && ["summary", "tally"].contains(&f) { d.without_nan() } else { d };
         if d.len() == 0 {
@@ -425,13 +527,13 @@ impl Session {
                 let q = |p: (i128, i128)| quantile_of(&d, &Number::rat(p.0, p.1).unwrap());
                 let out = vec![s.get(0), q((1, 4))?, q((1, 2))?, q((3, 4))?, s.get(n - 1)];
                 let m = mean_of(&d);
-                let sd = if n > 1 { show(&sqrt_of(&var_of(&d)?)) } else { "-".into() };
+                let sd = if n > 1 { show(&self.digits(&sqrt_of(&var_of(&d)?))) } else { "-".into() };
                 self.note(format!(
                     "Five-number summary [minimum, first quartile, median, third quartile, maximum] of {} values. Mean {}, standard deviation {}, interquartile range {}.{}",
                     n,
-                    show(&m),
+                    show(&self.digits(&m)),
                     sd,
-                    show(&simplify(&sub(out[3].clone(), out[1].clone()))),
+                    show(&self.digits(&simplify(&sub(out[3].clone(), out[1].clone())))),
                     left_out
                 ));
                 row(out)
@@ -501,7 +603,7 @@ impl Session {
         let r = simplify(&div(sxy, sqrt_of(&simplify(&mul2(sxx, syy)))));
         self.note(format!(
             "Correlation coefficient r = cov(x, y)/(std(x) std(y)), between −1 and 1: ±1 for points exactly on a line, near 0 for no linear relation. r² = {} is the fraction of the variance of y explained by a straight line.",
-            show(&simplify(&pow(r.clone(), Expr::int(2))))
+            show(&self.digits(&simplify(&pow(r.clone(), Expr::int(2)))))
         ));
         Ok(r)
     }
@@ -823,7 +925,7 @@ impl Session {
             let t = (m - mu0) / (s2 / n).sqrt();
             (t, n - 1.0, format!("One-sample t-test of mean = {}: sample mean {:.6}", mu0, m))
         };
-        let p = 2.0 * (1.0 - stats::t_cdf(t.abs(), df));
+        let p = stats::t_two_sided(t, df);
         self.note(format!(
             "{}, t = {:.4} with {} {}. The answer is the two-sided p-value: the probability of a |t| at least this large if the null hypothesis were true. {}",
             what,
@@ -888,7 +990,7 @@ impl Session {
             }
             _ => return Err("usage: chi2test(observed, expected) or chi2test(table)".into()),
         };
-        let p = 1.0 - stats::chi2_cdf(stat, df);
+        let p = stats::chi2_sf(stat, df);
         self.note(format!(
             "{} with {} degree{} of freedom. The answer is the p-value P(χ² ≥ {:.4}). {}",
             what,

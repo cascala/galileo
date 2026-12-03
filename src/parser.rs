@@ -57,6 +57,9 @@ pub enum Op {
     Or,
     Eq,
     Ne,
+    /// .== .~=: entry by entry, giving 1 or 0 for each entry
+    EEq,
+    ENe,
     Lt,
     Gt,
     Le,
@@ -113,8 +116,8 @@ struct Token {
     space_before: bool,
 }
 
-const SYMS: [&str; 33] = [
-    ".'", "&&", "||", "==", "~=", "!=", "<=", ">=", ":=", ".*", "./", ".^", "<", ">", "+", "-", "*", "/",
+const SYMS: [&str; 36] = [
+    ".==", ".~=", ".!=", ".'", "&&", "||", "==", "~=", "!=", "<=", ">=", ":=", ".*", "./", ".^", "<", ">", "+", "-", "*", "/",
     "^", "\\", "'", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "!", "~",
 ];
 
@@ -258,7 +261,7 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
             i += 1;
             Tok::Str(c[start + 1..i - 1].iter().collect())
         } else {
-            let rest: String = c[i..(i + 2).min(c.len())].iter().collect();
+            let rest: String = c[i..(i + 3).min(c.len())].iter().collect();
             let s = SYMS
                 .iter()
                 .find(|s| rest.starts_with(**s))
@@ -675,6 +678,8 @@ impl P {
             "&&" => (Op::And, 2, false),
             "==" => (Op::Eq, 3, false),
             "~=" | "!=" => (Op::Ne, 3, false),
+            ".==" => (Op::EEq, 3, false),
+            ".~=" | ".!=" => (Op::ENe, 3, false),
             "<" => (Op::Lt, 3, false),
             ">" => (Op::Gt, 3, false),
             "<=" => (Op::Le, 3, false),
@@ -1228,6 +1233,8 @@ fn src_prec(n: &Node) -> (String, u8) {
                 Op::And => ("&&", 2, false),
                 Op::Eq => (" == ", 3, false),
                 Op::Ne => (" ~= ", 3, false),
+                Op::EEq => (" .== ", 3, false),
+                Op::ENe => (" .~= ", 3, false),
                 Op::Lt => (" < ", 3, false),
                 Op::Gt => (" > ", 3, false),
                 Op::Le => (" <= ", 3, false),

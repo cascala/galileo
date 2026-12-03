@@ -1195,7 +1195,7 @@ pub const ENTRIES: &[Entry] = &[
         "fit",
         "Statistics",
         "fit(y ~ x1 + x2, d), fit(y ~ x, d, \"logistic\") or fit(y ~ a*exp(b*x), d, {a: 1, b: 0.1})",
-        "Fits a model written as a formula: the response on the left of ~, a sum of terms on the right. d is the data, a record of columns as read(\"file.csv\") gives; without it the columns are vectors in the session. A term is a column or any expression in the columns (x^2, log(x), x1*x2); there is an intercept unless the formula ends in - 1 or + 0. Least squares gives the fitted model as an expression, exact when the data are exact; the note has the table of estimates, standard errors, t and p, with R², adjusted R² and the F test. A column of text is a factor, coded as one 0/1 column per level after the first; the answer is then the record of coefficients. \"logistic\" fits P(y = 1) = 1/(1 + e^(−η)) by maximum likelihood for a 0/1 response, with z tests, deviance and AIC. Names on the right that are neither columns nor variables are parameters: the fit is then nonlinear least squares (Levenberg-Marquardt with the exact Jacobian), from 1 for each parameter or from the start values in a record.",
+        "Fits a model written as a formula: the response on the left of ~, a sum of terms on the right. d is the data, a record of columns as read(\"file.csv\") gives; without it the columns are vectors in the session. A term is a column or any expression in the columns (x^2, log(x), x1*x2); there is an intercept unless the formula ends in - 1 or + 0. Least squares gives the fitted model as an expression, exact when the data are exact; the note has the table of estimates, standard errors, t and p, with R², adjusted R² and the F test. A column of text is a factor, coded as one 0/1 column per level after the first; the answer is then the record of coefficients. \"logistic\" fits P(y = 1) = 1/(1 + e^(−η)) by maximum likelihood for a 0/1 response, with z tests, deviance and AIC. Names on the right that are neither columns nor variables are parameters: the fit is then nonlinear least squares (Levenberg-Marquardt with the exact Jacobian), from 1 for each parameter or from the start values in a record. A name with a start value is always a parameter, even when a variable has that name; a variable named in the formula without one enters as the fixed number it holds, and the note says so. The data can be written in place, fit(y ~ x, {x: [1 2 3], y: [2 4 7]}). With calc = \"eval\" the coefficients come out in digits.",
         "x = [1 2 3 4]; y = [3 5 7 9]; fit(y ~ x)"
     ),
     e!(
@@ -1229,8 +1229,8 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "tally",
         "Statistics",
-        "tally(x), sort(x), numel(x), cumsum(x)",
-        "tally lists the distinct values (first row) and how often each occurs (second row); sort sorts; numel counts; cumsum gives running totals. Comparisons such as x < 2 work entry by entry, giving 1 or 0, so sum(x < 2) counts.",
+        "tally(x), sort(x), unique(x), numel(x), cumsum(x), diffs(x), vector(L)",
+        "tally lists the distinct values (first row) and how often each occurs (second row); sort sorts; unique gives the distinct values in increasing order; numel counts; cumsum gives running totals; diffs gives the differences x(k+1) - x(k) of neighbouring entries, one fewer than x has; vector(L) turns a list of numbers into a row vector. For a column of words (a list of strings) sort and unique go in alphabetical order and tally gives the record {value, count}. Comparisons such as x < 2 or names == \"Gentoo\" work entry by entry, giving 1 or 0, so sum(x < 2) counts.",
         "tally([1 3 3 2 3 1])"
     ),
     e!(
@@ -2378,6 +2378,9 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("sort", "tally"),
     ("numel", "tally"),
     ("cumsum", "tally"),
+    ("unique", "tally"),
+    ("diffs", "tally"),
+    ("vector", "tally"),
     ("dropnan", "isnan"),
     ("corr", "cov"),
     ("linfit", "cov"),

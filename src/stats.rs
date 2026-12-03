@@ -92,8 +92,19 @@ pub fn beta_inc(a: f64, b: f64, x: f64) -> f64 {
 
 /// regularized lower incomplete gamma P(a, x)
 pub fn gamma_inc(a: f64, x: f64) -> f64 {
+    gamma_pq(a, x).0
+}
+
+/// upper tail P(X >= x) of the chi-squared distribution with k degrees of freedom,
+/// computed directly so that a tiny p is not lost to 1 - (nearly 1)
+pub fn chi2_sf(x: f64, k: f64) -> f64 {
+    gamma_pq(k / 2.0, x / 2.0).1
+}
+
+/// both regularized incomplete gammas (P(a, x), Q(a, x)), each from the side that is accurate
+fn gamma_pq(a: f64, x: f64) -> (f64, f64) {
     if x <= 0.0 {
-        return 0.0;
+        return (0.0, 1.0);
     }
     let lg = ln_gamma(a);
     if x < a + 1.0 {
@@ -109,7 +120,8 @@ pub fn gamma_inc(a: f64, x: f64) -> f64 {
                 break;
             }
         }
-        sum * (-x + a * x.ln() - lg).exp()
+        let p = sum * (-x + a * x.ln() - lg).exp();
+        (p, 1.0 - p)
     } else {
         // continued fraction for Q
         let tiny = 1e-300;
@@ -135,7 +147,8 @@ pub fn gamma_inc(a: f64, x: f64) -> f64 {
                 break;
             }
         }
-        1.0 - (-x + a * x.ln() - lg).exp() * h
+        let q = (-x + a * x.ln() - lg).exp() * h;
+        (1.0 - q, q)
     }
 }
 
@@ -147,6 +160,20 @@ pub fn norm_cdf(z: f64) -> f64 {
 pub fn t_cdf(t: f64, df: f64) -> f64 {
     let ib = beta_inc(df / 2.0, 0.5, df / (df + t * t));
     if t >= 0.0 { 1.0 - 0.5 * ib } else { 0.5 * ib }
+}
+
+/// two-sided p-value of a t statistic, P(|T| >= |t|), without the cancellation of
+/// 1 - t_cdf (so a tiny p stays a tiny number instead of 0)
+pub fn t_two_sided(t: f64, df: f64) -> f64 {
+    beta_inc(df / 2.0, 0.5, df / (df + t * t))
+}
+
+/// upper tail P(F >= f) of the F distribution with d1 and d2 degrees of freedom
+pub fn f_sf(f: f64, d1: f64, d2: f64) -> f64 {
+    if !(f > 0.0) {
+        return 1.0;
+    }
+    beta_inc(d2 / 2.0, d1 / 2.0, d2 / (d1 * f + d2))
 }
 
 pub fn chi2_cdf(x: f64, k: f64) -> f64 {
