@@ -47,6 +47,38 @@ pub fn is_zero(e: &Expr) -> bool {
 
 // ---------- polynomials ----------
 
+/// a coefficient of a polynomial that is zero: a number counts as zero only when it is
+/// tiny next to the other coefficients, so Kw = 1e-14 in h^2 - 1e-8 h - 1e-14 stays
+fn coeff_zero(e: &Expr, all: &[Expr]) -> bool {
+    if e.is_zero() {
+        return true;
+    }
+    let s = simplify(e);
+    if s.is_zero() {
+        return true;
+    }
+    if !s.symbols().is_empty() {
+        return is_zero(&s);
+    }
+    let v = numeric::value(&s);
+    if !v.is_finite() {
+        return false;
+    }
+    let scale = all
+        .iter()
+        .map(|c| simplify(c))
+        .filter(|c| c.symbols().is_empty())
+        .map(|c| numeric::value(&c).abs())
+        .filter(|a| a.is_finite())
+        .fold(0.0_f64, f64::max);
+    if let Num(n) = &s {
+        // an exact number (1e-14 as written) is never rounding noise; a float is noise
+        // only at the level of rounding errors next to the largest coefficient
+        return !n.is_exact() && v.abs() <= 1e-15 * scale;
+    }
+    v.abs() < 1e-12 * scale.max(1.0)
+}
+
 /// (degree, coefficient) of a term that is c * x^k with c free of x
 fn monomial(t: &Expr, x: &str) -> Option<(usize, Expr)> {
     if !t.contains_sym(x) {
@@ -94,7 +126,7 @@ pub fn poly_coeffs(e: &Expr, x: &str) -> Option<Vec<Expr>> {
         c[k].push(rest);
     }
     let mut out: Vec<Expr> = c.into_iter().map(add).collect();
-    while out.len() > 1 && is_zero(out.last().unwrap()) {
+    while out.len() > 1 && coeff_zero(out.last().unwrap(), &out) {
         out.pop();
     }
     if out.is_empty() {
@@ -345,7 +377,9 @@ pub(crate) fn quadratic(a: &Expr, b: &Expr, c: &Expr) -> Vec<Expr> {
         mul(vec![int(4), a.clone(), c.clone()]),
     ));
     let two_a = mul2(int(2), a.clone());
-    if is_zero(&disc) {
+    // zero next to the sizes of b^2 and 4ac (h^2 - 1e-14 has the discriminant 4e-14, not 0)
+    let parts = [pow(b.clone(), int(2)), mul(vec![int(4), a.clone(), c.clone()])];
+    if coeff_zero(&disc, &parts) {
         return vec![tidy(&div(neg(b.clone()), two_a))];
     }
     let s = sqrt(disc);
@@ -359,6 +393,7 @@ pub(crate) fn quadratic(a: &Expr, b: &Expr, c: &Expr) -> Vec<Expr> {
 pub fn poly_roots(c: &[Expr]) -> R<Vec<Expr>> {
     let c: Vec<Expr> = c.iter().map(simplify).collect();
     let n = c.len() - 1;
+    let is_zero = |e: &Expr| coeff_zero(e, &c);
     if n == 0 {
         return Err(if is_zero(&c[0]) {
             "every value is a solution".into()
@@ -790,6 +825,36 @@ pub fn fsolve(f: &Expr, x: &str, x0: f64) -> R<f64> {
     }
     let fv = numeric::run(&fc, &[xv]);
     if fv.abs() < 1e-9 {
+        Ok(xv)
+    } else {
+        Err("fsolve: no convergence; try another starting guess".into())
+    }
+}
+
+/// fsolve for a function given by a closure (a loop run at each point): Newton's
+/// method with the derivative from a central difference
+pub fn fsolve_with(x: &str, x0: f64, mut f: impl FnMut(f64) -> R<f64>) -> R<f64> {
+    let mut xv = x0;
+    for _ in 0..200 {
+        let fv = f(xv)?;
+        if !fv.is_finite() {
+            return Err(format!("fsolve: f is undefined at {} = {}", x, xv));
+        }
+        if fv == 0.0 {
+            return Ok(xv);
+        }
+        let h = 1e-6 * xv.abs().max(1.0);
+        let dv = (f(xv + h)? - f(xv - h)?) / (2.0 * h);
+        if dv == 0.0 || !dv.is_finite() {
+            return Err("fsolve: the derivative is zero; try another starting guess".into());
+        }
+        let step = fv / dv;
+        xv -= step;
+        if step.abs() <= 1e-13 * xv.abs().max(1.0) {
+            return Ok(xv);
+        }
+    }
+    if f(xv)?.abs() < 1e-9 {
         Ok(xv)
     } else {
         Err("fsolve: no convergence; try another starting guess".into())

@@ -691,6 +691,9 @@ pub fn func(f: Func, x: Expr) -> Expr {
             return Expr::float(f.apply(v));
         }
     }
+    if let Some(v) = func_as_float(f, &x) {
+        return v;
+    }
     // sin(acos(x)) = sqrt(1 - x^2) and friends
     if let Func(g, inner) = &x {
         let y = (**inner).clone();
@@ -942,6 +945,21 @@ fn digit_size(e: &Expr) -> u64 {
         Func(_, a) => digit_size(a),
         _ => 0,
     }
+}
+
+/// a function of a constant with decimals in it, once its numbers have more
+/// digits together than exactdigits allows, is a float, as for roots below: so a
+/// loop such as x = x + 0.1*cos(x*t) does not nest cosines ever deeper
+fn func_as_float(f: Func, x: &Expr) -> Option<Expr> {
+    let k = crate::num::exact_digits();
+    if k == crate::num::NO_LIMIT || matches!(x, Num(_)) || !real_constant(x) || !crate::calc::has_decimal(x) {
+        return None;
+    }
+    if k > 0 && digit_size(x) <= k as u64 {
+        return None;
+    }
+    let v = f.apply(crate::numeric::value(x));
+    v.is_finite().then(|| Expr::float(v))
 }
 
 /// a root of a constant with decimals in it, once its numbers have more

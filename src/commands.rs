@@ -406,6 +406,20 @@ impl Session {
     }
 
     /// Evaluate `n` with `vars` unbound and compile it as a function of them
+    /// n at each x: compiled once when n works out as a formula; run point by point
+    /// when it calls a loop that would build an ever larger formula from x
+    pub(crate) fn values_at(&mut self, n: &Node, var: &str, xs: &[f64]) -> R<Vec<f64>> {
+        match self.function(n, &[var.to_string()]) {
+            Ok((code, _)) => Ok(xs.iter().map(|&x| run(&code, &[x])).collect()),
+            Err(e) if Session::grew(&e) => {
+                let vals: Vec<Expr> = xs.iter().map(|&x| Expr::float(x)).collect();
+                let out = self.with_values(n, var, &vals)?;
+                Ok(out.iter().map(numeric::value).collect())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     pub(crate) fn function(&mut self, n: &Node, vars: &[String]) -> R<(numeric::Code, Expr)> {
         let v = self.eval_hidden(n, vars)?;
         if !v.is_scalar() {
@@ -454,10 +468,10 @@ impl Session {
         let xs = plot::steps(a.min(b), a.max(b), plot::SAMPLES);
         let mut series = vec![];
         for n in fs {
-            let (code, v) = self.function(n, std::slice::from_ref(&var))?;
+            let ys = self.values_at(n, &var, &xs)?;
             series.push(Series {
-                label: label(n, &v),
-                points: xs.iter().map(|&x| (x, run(&code, &[x]))).collect(),
+                label: label(n, &Expr::zero()),
+                points: xs.iter().copied().zip(ys).collect(),
                 ..Default::default()
             });
         }

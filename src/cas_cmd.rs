@@ -927,7 +927,24 @@ impl Session {
             return Ok(row(r.into_iter().map(Expr::float).collect()));
         }
         let x = name(x, "fsolve: x")?;
-        let fx = crate::eval::equation_lhs(&self.eval_hidden(f, std::slice::from_ref(&x))?);
+        let fx = match self.eval_hidden(f, std::slice::from_ref(&x)) {
+            Ok(v) => crate::eval::equation_lhs(&v),
+            Err(e) if Session::grew(&e) => {
+                // a loop that can't run on a symbol: run it at each step
+                let g = self.eval(g)?;
+                let x0 = real(&g, "fsolve")?;
+                // lhs == rhs as lhs - rhs, so the comparison doesn't decide at a number
+                let f = match f {
+                    Node::Bin(crate::parser::Op::Eq, a, b) => Node::Bin(crate::parser::Op::Sub, a.clone(), b.clone()),
+                    f => f.clone(),
+                };
+                return Ok(Expr::float(cas::fsolve_with(&x, x0, |v| {
+                    let r = self.with_values(&f, &x, &[Expr::float(v)])?;
+                    Ok(numeric::value(&crate::eval::equation_lhs(&r[0])))
+                })?));
+            }
+            Err(e) => return Err(e),
+        };
         let free = numeric::free(&fx, &[x.as_str()]);
         if !free.is_empty() {
             return Err(format!("fsolve: give values to {} first", free.join(", ")));

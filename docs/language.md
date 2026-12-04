@@ -89,7 +89,9 @@ a fraction) becomes a float, so a loop that multiplies decimals thousands of tim
 The limit also covers roots of sums with decimals in them: once the numbers in such a root
 have more than 38 digits together, the root becomes a float, so a loop like
 `k = 0.3*k^(1/3) + 0.9*k` does not build ever deeper radicals. `exactdigits = inf` removes the
-limit, and `exactdigits = 0` makes every decimal a float.
+limit, and `exactdigits = 0` makes every decimal a float. Functions of such constants
+follow the same rule, so a loop like `x = x + 0.1*cos(x*0.5)` does not nest ever deeper
+cosines.
 
 ```galileo
 galileo> 0.5 + 1/4
@@ -116,6 +118,12 @@ galileo> eval(0.3)*sqrt(7)
 
 The constants are `pi`, `e`, and `i` (or `j`) for the imaginary unit. `true` and `false`
 are the two booleans, and `inf` stands for infinity in limits and integrals.
+
+A stored expression takes `e` as Euler's number when it is stored: after `r = -k*e*s`,
+the `e` in `r` is 2.718... for good. Naming `e` as an unknown later, as in
+`odesolve(r, [s e], ...)`, is then an error that says so. Give such an unknown another
+name, such as `E` or `e1`. Typed directly in the command, `e` can be an unknown:
+`solve(e + 2 == 5, e)` is `3`.
 
 ```galileo
 galileo> (2 + 3*i)*(2 - 3*i)
@@ -819,6 +827,13 @@ galileo> if mod(n, 2) == 0, "even", else, "odd", end
 * `if c1 ... elseif c2 ... else ... end` picks a branch. `if(c, a, b)` is a function that
   gives `a` or `b`.
 * `break` leaves a loop and `continue` starts its next turn.
+
+`plot`, `fsolve` and other commands that take an expression in a variable first work the
+expression out as a formula in that variable. A `function` whose loop runs on that variable
+can build a formula that doubles in size every round, as `x = x + 0.1*cos(x*t)` does when
+`t` has no value. Such a loop stops once a formula passes 20000 terms. `plot`, `fsolve` and
+`table` then run the function at each point instead, and other commands give an error that
+says so.
 
 ## Explanations
 
