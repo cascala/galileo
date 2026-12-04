@@ -435,6 +435,22 @@ pub fn factor(e: &Expr) -> Expr {
     }
 }
 
+/// sinh(a)^n (n >= 2) as sinh(a)^(n-2) * (cosh(a)^2 - 1), everywhere in e
+pub fn sinh_squares_to_cosh(e: &Expr) -> Expr {
+    if let Pow(b, p) = e {
+        if let (Func(Func::Sinh, a), Some(n)) = (&**b, p.num().filter(|n| n.is_integer()).map(|n| n.to_f64() as i128)) {
+            if n >= 2 {
+                let a2 = sinh_squares_to_cosh(a);
+                return mul(vec![
+                    pow(func(Func::Sinh, a2.clone()), Expr::int(n - 2)),
+                    sub(pow(func(Func::Cosh, a2), Expr::int(2)), Expr::one()),
+                ]);
+            }
+        }
+    }
+    e.map_children(&mut |c| sinh_squares_to_cosh(c))
+}
+
 /// Rewrite sin(a)^n (n >= 2) as sin(a)^(n-2) * (1 - cos(a)^2), or the
 /// reverse when `sin_to_cos` is false.
 fn pythagoras(e: &Expr, sin_to_cos: bool) -> Expr {
@@ -455,6 +471,19 @@ fn pythagoras(e: &Expr, sin_to_cos: bool) -> Expr {
                 return mul(vec![
                     pow(func(from, a2.clone()), Expr::int(n - 2)),
                     sub(Expr::one(), pow(func(to, a2), Expr::int(2))),
+                ]);
+            }
+            // the hyperbolic twin, cosh^2 - sinh^2 = 1
+            let (hfrom, hto, sign) = if sin_to_cos {
+                (Func::Sinh, Func::Cosh, -1)
+            } else {
+                (Func::Cosh, Func::Sinh, 1)
+            };
+            if *f == hfrom && n >= 2 {
+                let a2 = pythagoras(a, sin_to_cos);
+                return mul(vec![
+                    pow(func(hfrom, a2.clone()), Expr::int(n - 2)),
+                    add(vec![Expr::int(sign), pow(func(hto, a2), Expr::int(2))]),
                 ]);
             }
         }

@@ -393,6 +393,19 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
                 out.extend(rest.into_iter().map(|f| pow(f, e.clone())));
                 return mul(out);
             }
+            // with assume(L > 0): (4*L^2*(c^2 - v^2))^(1/2) = 2*L*(c^2 - v^2)^(1/2): positive
+            // factors come out of a real power whatever the sign of the rest
+            Mul(fs) if crate::assume::any() && fs.iter().any(assumed_positive_factor) => {
+                let (pos, rest): (Vec<Expr>, Vec<Expr>) =
+                    fs.iter().cloned().partition(|f| positive_constant(f) || assumed_positive_factor(f));
+                if !rest.is_empty() {
+                    let (cs, syms): (Vec<Expr>, Vec<Expr>) = pos.into_iter().partition(positive_constant);
+                    let mut out = vec![pow(mul(cs), e.clone())];
+                    out.extend(syms.into_iter().map(|f| pow(f, e.clone())));
+                    out.push(pow(mul(rest), e.clone()));
+                    return mul(out);
+                }
+            }
             _ => {}
         }
     } else if b.is_one() {
@@ -654,6 +667,12 @@ fn asin_known(x: &Expr) -> Option<Expr> {
 }
 
 /// x is positive because of an assumption on one of its symbols (not a bare constant)
+/// a symbol assumed positive, or a power of one
+fn assumed_positive_factor(f: &Expr) -> bool {
+    let assumed = |f: &Expr| matches!(f, Sym(n) if crate::assume::facts(n).sign == Some(1));
+    assumed(f) || matches!(f, Pow(b, x) if assumed(b) && x.is_number())
+}
+
 fn positive_by_assumption(x: &Expr) -> bool {
     let assumed = |f: &Expr| matches!(f, Sym(n) if crate::assume::facts(n).sign == Some(1));
     let base_assumed = |f: &Expr| assumed(f) || matches!(f, Pow(b, _) if assumed(b));
@@ -698,7 +717,8 @@ pub fn func(f: Func, x: Expr) -> Expr {
             _ => {}
         }
     }
-    if f == Abs && crate::assume::any() {
+    // assumptions, or a constant like sqrt(2)/2 whose sign is known without any
+    if f == Abs && (crate::assume::any() || x.symbols().is_empty()) {
         match crate::assume::sign(&x) {
             Some(s) if s >= 0 => return x,
             Some(_) => return neg(x),

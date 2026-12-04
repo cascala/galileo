@@ -622,6 +622,26 @@ fn two_exponentials(n: &Expr, x: &str) -> Option<Vec<Expr>> {
     solve(&g, x).ok()
 }
 
+/// n with an exponential factor e^u (u depending on x) that is common to all its terms
+/// divided out, when what is left is a polynomial in x
+fn without_exp_factor(n: &Expr, x: &str) -> Option<Expr> {
+    let e = calc::expand(n);
+    let first = match &e {
+        Add(v) => v[0].clone(),
+        o => o.clone(),
+    };
+    let fs: Vec<Expr> = match &first {
+        Mul(f) => f.clone(),
+        o => vec![o.clone()],
+    };
+    let u = fs.iter().find_map(|f| match f {
+        Pow(b, u) if **b == Const(Const::E) && u.contains_sym(x) => Some((**u).clone()),
+        _ => None,
+    })?;
+    let n2 = calc::expand(&calc::simplify(&mul2(e, pow(Const(Const::E), neg(u)))));
+    poly_coeffs(&n2, x).map(|_| n2)
+}
+
 /// Solve f = 0 for x
 pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
     let t = calc::together(f);
@@ -635,6 +655,13 @@ pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
         }
     }
     let cleared = d.contains_sym(x);
+    if poly_coeffs(&n, x).is_none() {
+        // an exponential factor shared by every term is never zero: drop it, as in
+        // 8 r e^(-2 r) - 8 r^2 e^(-2 r) = 0
+        if let Some(n2) = without_exp_factor(&n, x) {
+            n = n2;
+        }
+    }
     if poly_coeffs(&n, x).is_none() {
         if let Some(r) = two_exponentials(&n, x) {
             return Ok(r);

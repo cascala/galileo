@@ -400,7 +400,7 @@ Example: `polydiv(x^3 - 1, x - 1, x)`
 
 `trigexpand(expr), trigreduce(expr)`
 
-trigexpand applies the addition formulas: sin(a+b), cos(2x), tan(a+b), ... in terms of sines and cosines of the single angles; a multiple angle is expanded up to 12 times the angle (cos(100*pi*t) stays as it is). trigreduce goes the other way: products and powers of sin and cos become sums of sines and cosines of multiple angles.
+trigexpand applies the addition formulas: sin(a+b), cos(2x), tan(a+b), ... in terms of sines and cosines of the single angles; a multiple angle is expanded up to 12 times the angle (cos(100*pi*t) stays as it is). sinh, cosh and tanh of a sum expand the same way (cosh(a+b) = cosh a cosh b + sinh a sinh b). trigreduce goes the other way: products and powers of sin and cos become sums of sines and cosines of multiple angles.
 
 Example: `trigexpand(cos(2*x))`
 

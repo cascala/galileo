@@ -285,6 +285,18 @@ impl Expr {
         }
     }
 
+    /// Whether the function f appears anywhere
+    pub fn contains_func(&self, f: crate::expr::Func) -> bool {
+        match self {
+            Func(g, a) => *g == f || a.contains_func(f),
+            Add(v) | Mul(v) => v.iter().any(|e| e.contains_func(f)),
+            Pow(a, b) => a.contains_func(f) || b.contains_func(f),
+            Apply(_, v) | Held(_, v) => v.iter().any(|e| e.contains_func(f)),
+            Matrix(rows) => rows.iter().flatten().any(|e| e.contains_func(f)),
+            _ => false,
+        }
+    }
+
     /// Whether the imaginary unit i appears
     pub fn contains_const_i(&self) -> bool {
         match self {

@@ -366,6 +366,30 @@ pub fn trig_expand(e: &Expr) -> Expr {
         let (tp, tq) = (trig_expand(&func(Func::Tan, p)), trig_expand(&func(Func::Tan, q)));
         return div(add2(tp.clone(), tq.clone()), sub(Expr::one(), mul2(tp, tq)));
     }
+    // sinh(p + q) = sinh p cosh q + cosh p sinh q, cosh(p + q) = cosh p cosh q + sinh p sinh q,
+    // tanh(p + q) = (tanh p + tanh q)/(1 + tanh p tanh q)
+    if let Expr::Func(h @ (Func::Sinh | Func::Cosh | Func::Tanh), a) = &e {
+        let Expr::Add(v) = &**a else { return e };
+        if v.len() < 2 {
+            return e;
+        }
+        let (p, q) = (v[0].clone(), add(v[1..].to_vec()));
+        let hx = |g: Func, x: &Expr| trig_expand(&func(g, x.clone()));
+        return match h {
+            Func::Sinh => expand(&add2(
+                mul2(hx(Func::Sinh, &p), hx(Func::Cosh, &q)),
+                mul2(hx(Func::Cosh, &p), hx(Func::Sinh, &q)),
+            )),
+            Func::Cosh => expand(&add2(
+                mul2(hx(Func::Cosh, &p), hx(Func::Cosh, &q)),
+                mul2(hx(Func::Sinh, &p), hx(Func::Sinh, &q)),
+            )),
+            _ => {
+                let (tp, tq) = (hx(Func::Tanh, &p), hx(Func::Tanh, &q));
+                div(add2(tp.clone(), tq.clone()), add2(Expr::one(), mul2(tp, tq)))
+            }
+        };
+    }
     let Expr::Func(f @ (Func::Sin | Func::Cos), a) = &e else {
         return e;
     };

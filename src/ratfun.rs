@@ -1004,6 +1004,19 @@ fn check_same(a: &Expr, b: &Expr, mode: u8) {
 /// the input was written and a second simplify changes nothing. None when the expression is not a rational
 /// function of kernels (or too large).
 pub fn normal_form(e: &Expr) -> Option<Expr> {
+    let plain = normal_form_plain(e);
+    // cosh^2 - sinh^2 = 1: also try with every sinh^2 written as cosh^2 - 1, keep the shorter
+    if !e.contains_func(Func::Sinh) || !e.contains_func(Func::Cosh) {
+        return plain;
+    }
+    let alt = normal_form_plain(&crate::calc::expand(&crate::calc::sinh_squares_to_cosh(e)));
+    match (plain, alt) {
+        (Some(a), Some(b)) => Some(if size(&b) < size(&a) { b } else { a }),
+        (a, b) => a.or(b),
+    }
+}
+
+fn normal_form_plain(e: &Expr) -> Option<Expr> {
     fn trig(e: &Expr, sin: &mut Vec<Expr>, cos: &mut Vec<Expr>) {
         match e {
             Expr::Func(Func::Sin, a) => sin.push(inner(a)),
