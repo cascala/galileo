@@ -2484,8 +2484,21 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
             _ => Err("matrices can't be ordered".into()),
         };
     }
-    let d = calc::simplify(&sub(a.clone(), b.clone()));
     let num = |e: &Expr| calc::evalf(e).num().map(|n| n.to_f64());
+    // a float is a binary number: it equals another number only when the two floats are the
+    // same, with no tolerance (0.1 + 0.2 in floats is not 0.3 in floats, as in the hardware)
+    if matches!(op, Op::Eq | Op::Ne)
+        && (crate::vcalc::has_float(&a) || crate::vcalc::has_float(&b))
+        && a.symbols().is_empty()
+        && b.symbols().is_empty()
+        && !a.contains_const_i()
+        && !b.contains_const_i()
+    {
+        if let (Some(x), Some(y)) = (num(&a), num(&b)) {
+            return Ok(Expr::Bool((x == y) == (op == Op::Eq)));
+        }
+    }
+    let d = calc::simplify(&sub(a.clone(), b.clone()));
     match op {
         Op::Eq | Op::Ne => {
             let same = if d.is_zero() {

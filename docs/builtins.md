@@ -610,7 +610,7 @@ Example: `det([a b; c d])`
 
 `[Q, R] = qr(A)`
 
-QR factorization A = Q*R: Gram-Schmidt on the columns of A gives Q with orthonormal columns (Q^T*Q = I), and R is upper triangular with R[i, j] = q_i . a_j. Exact (with square roots) for exact entries. The columns of A must be independent. Least squares A x = b becomes R x = Q^T b.
+QR factorization A = Q*R: Gram-Schmidt on the columns of A gives Q with orthonormal columns (Q^T*Q = I), and R is upper triangular with R[i, j] = q_i . a_j. Exact (with square roots) for exact entries; for floats (with at least as many rows as columns) Householder reflections, which keep Q orthogonal to rounding level even when the columns are nearly parallel, with R's diagonal positive as Gram-Schmidt gives it. The columns of A must be independent. Least squares A x = b becomes R x = Q^T b.
 
 Example: `[Q, R] = qr([1 1; 1 0; 0 1])`
 
@@ -648,7 +648,7 @@ Also found as `isposdef`.
 
 `cond(A)`
 
-Condition number: the largest singular value divided by the smallest (inf for a singular matrix). Solving A x = b can magnify relative errors in b by this factor.
+Condition number: the largest singular value divided by the smallest (inf when the smallest is exactly 0). Solving A x = b can magnify relative errors in b by this factor, so in floats expect to lose about log10(cond(A)) of the 16 digits. For a matrix with more rows than columns (a least-squares problem) it uses its column count of singular values. For floats it is the ratio of the values as computed, so a nearly singular float matrix gives a huge number (about 1e16 or more) rather than inf.
 
 Example: `cond([1 1; 1 1.0001])`
 

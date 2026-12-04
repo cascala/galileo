@@ -1025,8 +1025,14 @@ impl Figure {
         }
         let (width, height) = (640.0, 400.0);
         let b = self.bounds();
-        let (ml, mr, mt, mb) = (
-            60.0,
+        // the left margin makes room for the widest y tick label (about 7 px a character at 12 px),
+        // so a rotated y-axis label never runs over labels such as 1.00e-14
+        let ytl = if !self.axes { 0 } else {
+            let yt = if self.log_y { log_ticks(b.y0, b.y1) } else { ticks(b.y0, b.y1, 6) };
+            yt.iter().map(|&t| tick_label(t, self.log_y).chars().count()).max().unwrap_or(0)
+        };
+        let ml = if self.y_label.is_empty() { 60.0 } else { (30.0 + 7.0 * ytl as f64).max(60.0) };
+        let (mr, mt, mb) = (
             20.0,
             if self.title.is_empty() { 20.0 } else { 40.0 },
             44.0,

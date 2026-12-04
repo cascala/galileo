@@ -50,12 +50,27 @@ impl Session {
             "expm" => self.expm(args),
             "cond" => self.one_matrix(f, args).and_then(|a| {
                 let r = decomp::svd(&a)?;
-                let big = r.sigma.first().cloned().unwrap_or(Expr::zero());
-                let small = r.sigma.last().cloned().unwrap_or(Expr::zero());
                 let (m, n) = dims(&a);
                 let full = m == n;
-                if small.is_zero() || !full {
-                    self.note("The condition number σ_max/σ_min is infinite: the matrix is singular (or not square), so some direction is squashed to 0 and A x = b can't be solved stably.");
+                // numerically: the ratio of the singular values as computed, not as rounded for
+                // display, so an ill-conditioned matrix gets its large number (cond of the 12 by 12
+                // Hilbert matrix in floats is about 1.7e16), and inf only for an exact zero
+                if !r.exact && !r.raw.is_empty() {
+                    let (hi, lo) = (r.raw[0], r.raw[r.raw.len() - 1]);
+                    if lo > 0.0 {
+                        let c = Expr::float(hi / lo);
+                        self.note(format!(
+                            "Condition number = largest/smallest singular value = {}/{} (computed numerically). It bounds how much a relative error in b can grow in the solution of A x = b: you can lose about log10 of it in decimal digits.",
+                            show(&Expr::float(hi)), show(&Expr::float(lo))
+                        ));
+                        return Ok(c);
+                    }
+                }
+                let big = r.sigma.first().cloned().unwrap_or(Expr::zero());
+                let small = r.sigma.last().cloned().unwrap_or(Expr::zero());
+                let _ = full;
+                if small.is_zero() {
+                    self.note("The condition number σ_max/σ_min is infinite: the smallest singular value is 0 (the matrix is singular, or its columns are dependent), so some direction is squashed to 0 and A x = b can't be solved stably.");
                     return Ok(Expr::sym("inf"));
                 }
                 let c = decomp::rad(&crate::build::div(big.clone(), small.clone()));
@@ -249,6 +264,10 @@ impl Session {
     }
 
     fn qr_note(&mut self, a: &Mat, q: &Mat, r: &Mat) {
+        if decomp::has_float(a) && dims(a).0 >= dims(a).1 {
+            self.note("A = Q*R: Q has orthonormal columns (QᵀQ = I, here computed with Householder reflections, which stay orthogonal to rounding level) and R is upper triangular with R[i, j] = q_i · a_j. Least squares A x ≈ b becomes R x = Qᵀ b.");
+            return;
+        }
         if self.teaching() {
             let (_, c) = dims(a);
             let diag: Vec<Expr> = (0..c).map(|i| r[i][i].clone()).collect();

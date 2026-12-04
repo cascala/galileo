@@ -128,3 +128,59 @@ fn nonlinear_constraints() {
     close(&last("maximize(x*y*z, [x y z], [x + 2*y + 2*z <= 72, x >= 0, y >= 0, z >= 0], [1 1 1])"), &[24.0, 12.0, 12.0], 1e-9);
     close(&last("minimize(exp(x) + y^2, [x y], [x^2 + y^2 == 1])"), &[-1.0, 0.0], 1e-9);
 }
+
+// Floats are compared exactly, as the hardware does: no hidden tolerance
+#[test]
+fn float_equality_is_exact() {
+    assert_eq!(last("eval(0.1) + eval(0.2) == eval(0.3)"), "false");
+    assert_eq!(last("eval(0.1) + eval(0.2) - eval(0.3) == 0"), "false");
+    assert_eq!(last("eval(0.1) + eval(0.2) ~= eval(0.3)"), "true");
+    assert_eq!(last("eval(1/3)*3 == 1"), "true");
+    assert_eq!(last("s = 0; for k = 1:10, s = s + eval(0.1); end; s == 1"), "false");
+    // exact numbers and decimals keep exact equality
+    assert_eq!(last("0.1 + 0.2 == 0.3"), "true");
+    assert_eq!(last("sqrt(2)^2 == 2"), "true");
+}
+
+// cond uses the singular values as computed, so ill-conditioned float matrices get a
+// large finite number, and a least-squares (tall) matrix has a condition number too
+#[test]
+fn condition_numbers() {
+    let h = "hilb(n) := table(table(1/(i + j - 1), j, 1, n), i, 1, n); ";
+    let c12: f64 = last(&format!("{}cond(eval(hilb(12)))", h)).parse().unwrap();
+    assert!(c12 > 1e15 && c12 < 1e18, "{}", c12);
+    let c10: f64 = last(&format!("{}cond(eval(hilb(10)))", h)).parse().unwrap();
+    assert!((c10 / 1.6025e13 - 1.0).abs() < 0.01, "{}", c10);
+    let tall: f64 = last("V = table(table(t^j, j, 0, 8), t, table(k/20, k, 0, 20)); cond(eval(V))").parse().unwrap();
+    assert!((tall / 617386.67 - 1.0).abs() < 1e-3, "{}", tall);
+    assert_eq!(last("cond([1 2; 2 4])"), "inf");
+    // small singular values are not set to 0 in absolute terms
+    close(&last("svd(eval(1e-14*eye(2)))"), &[1e-14, 1e-14], 1e-12);
+}
+
+// qr of floats keeps Q orthogonal to rounding level (Householder), so least squares by QR
+// loses only about log10(cond) digits
+#[test]
+fn qr_in_floats() {
+    let r: f64 = last("V = eval(table(table(t^j, j, 0, 8), t, table(k/20, k, 0, 20))); [Q, R] = qr(V); norm(transpose(Q)*Q - eye(9))")
+        .parse()
+        .unwrap();
+    assert!(r < 1e-13, "{}", r);
+    let e: f64 = last("V = table(table(t^j, j, 0, 8), t, table(k/20, k, 0, 20)); Vf = eval(V); yf = eval(V*ones(9, 1)); [Q, R] = qr(Vf); norm(R \\ (transpose(Q)*yf) - ones(9, 1), inf)")
+        .parse()
+        .unwrap();
+    assert!(e < 1e-8, "{}", e);
+    // R has a positive diagonal and Q*R gives A back
+    let d: f64 = last("A = eval([1 1; 1 0; 0 1]); [Q, R] = qr(A); norm(Q*R - A)").parse().unwrap();
+    assert!(d < 1e-14, "{}", d);
+    assert_eq!(last("A = eval([1 1; 1 0; 0 1]); [Q, R] = qr(A); R(1, 1) > 0 && R(2, 2) > 0"), "true");
+    // exact entries keep the exact Gram-Schmidt factors
+    assert_eq!(last("[Q, R] = qr([1 1; 1 0; 0 1]); R(2, 2)"), "sqrt(6)/2");
+}
+
+// the kind of spline or interpolation can come from a variable
+#[test]
+fn method_names_in_variables() {
+    assert_eq!(last("kind = \"notaknot\"; spline([0 1 2 3], [0 1 8 27], 3/2, kind)"), "27/8");
+    assert_eq!(last("m = \"monotone\"; interp([0 1 2 3], [0 0 1 1], [1/2], m)"), last("interp([0 1 2 3], [0 0 1 1], [1/2], \"monotone\")"));
+}
