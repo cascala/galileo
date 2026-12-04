@@ -2079,6 +2079,34 @@ fn elementwise(a: &Expr, f: &dyn Fn(&Expr) -> Expr) -> R<Expr> {
     }
 }
 
+/// +1 or -1 for inf, -inf, 3*inf or a float infinity; None for anything else
+fn inf_sign(e: &Expr) -> Option<i8> {
+    let sign = |n: &crate::num::Number| if n.is_negative() { -1 } else { 1 };
+    match e {
+        Expr::Sym(s) if s == "inf" => Some(1),
+        Expr::Num(n) if !n.is_exact() && n.to_f64().is_infinite() => Some(sign(n)),
+        Expr::Mul(f) if f.len() == 2 && matches!(&f[1], Expr::Sym(s) if s == "inf") => match &f[0] {
+            Expr::Num(n) if !n.is_zero() => Some(sign(n)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// NaN for the forms with no value: 0/0, inf - inf, inf/inf and 0*inf
+/// (simplifying would give 0 or 1 for them, which hides the problem)
+fn undefined(op: Op, a: &Expr, b: &Expr) -> Option<Expr> {
+    let zero = |e: &Expr| matches!(e, Expr::Num(n) if n.is_zero());
+    let nan = match op {
+        Op::Add => matches!((inf_sign(a), inf_sign(b)), (Some(p), Some(q)) if p != q),
+        Op::Sub => matches!((inf_sign(a), inf_sign(b)), (Some(p), Some(q)) if p == q),
+        Op::Mul => (zero(a) && inf_sign(b).is_some()) || (inf_sign(a).is_some() && zero(b)),
+        Op::Div => (zero(a) && zero(b)) || (inf_sign(a).is_some() && inf_sign(b).is_some()),
+        _ => false,
+    };
+    nan.then(|| Expr::float(f64::NAN))
+}
+
 /// Arithmetic on scalars and matrices
 pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
     use Expr::Matrix as M;
@@ -2218,16 +2246,16 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
     Ok(match (op, a, b) {
         (Op::Tilde, _, _) => return Err("y ~ x is a model formula; use it inside fit(...) or anova(...)".into()),
         (Op::Add, M(x), M(y)) => M(linalg::zip(&x, &y, "sum", |p, q| {
-            add2(p.clone(), q.clone())
+            undefined(Op::Add, p, q).unwrap_or_else(|| add2(p.clone(), q.clone()))
         })?),
         (Op::Sub, M(x), M(y)) => M(linalg::zip(&x, &y, "difference", |p, q| {
-            sub(p.clone(), q.clone())
+            undefined(Op::Sub, p, q).unwrap_or_else(|| sub(p.clone(), q.clone()))
         })?),
         (Op::Add, M(x), s) | (Op::Add, s, M(x)) => {
-            M(linalg::map(&x, |p| add2(p.clone(), s.clone())))
+            M(linalg::map(&x, |p| undefined(Op::Add, p, &s).unwrap_or_else(|| add2(p.clone(), s.clone()))))
         }
-        (Op::Sub, M(x), s) => M(linalg::map(&x, |p| sub(p.clone(), s.clone()))),
-        (Op::Sub, s, M(x)) => M(linalg::map(&x, |p| sub(s.clone(), p.clone()))),
+        (Op::Sub, M(x), s) => M(linalg::map(&x, |p| undefined(Op::Sub, p, &s).unwrap_or_else(|| sub(p.clone(), s.clone())))),
+        (Op::Sub, s, M(x)) => M(linalg::map(&x, |p| undefined(Op::Sub, &s, p).unwrap_or_else(|| sub(s.clone(), p.clone())))),
         (Op::Mul, M(x), M(y)) => {
             let r = linalg::matmul(&x, &y)?;
             // a row times a column is a number (the dot product)
@@ -2237,10 +2265,10 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
                 M(r)
             }
         }
-        (Op::Mul, M(x), s) => M(linalg::map(&x, |p| mul2(p.clone(), s.clone()))),
-        (Op::Mul, s, M(x)) => M(linalg::map(&x, |p| mul2(s.clone(), p.clone()))),
+        (Op::Mul, M(x), s) => M(linalg::map(&x, |p| undefined(Op::Mul, p, &s).unwrap_or_else(|| mul2(p.clone(), s.clone())))),
+        (Op::Mul, s, M(x)) => M(linalg::map(&x, |p| undefined(Op::Mul, &s, p).unwrap_or_else(|| mul2(s.clone(), p.clone())))),
         (Op::Div, M(x), M(y)) => M(linalg::matmul(&x, &linalg::inverse(&y)?)?),
-        (Op::Div, M(x), s) => M(linalg::map(&x, |p| div(p.clone(), s.clone()))),
+        (Op::Div, M(x), s) => M(linalg::map(&x, |p| undefined(Op::Div, p, &s).unwrap_or_else(|| div(p.clone(), s.clone())))),
         (Op::Div, _, M(_)) => return Err("can't divide by a matrix; use inv(A)".into()),
         (Op::Solve, M(x), M(y))
             if (x.iter().chain(&y).flatten().any(crate::vcalc::has_float))
@@ -2293,6 +2321,7 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
             M(acc)
         }
         (Op::Pow, _, M(_)) => return Err("matrix exponents are not supported".into()),
+        (op @ (Op::Add | Op::Sub | Op::Mul | Op::Div), x, y) if undefined(op, &x, &y).is_some() => Expr::float(f64::NAN),
         (Op::Add, x, y) => add2(x, y),
         (Op::Sub, x, y) => sub(x, y),
         (Op::Mul, x, y) => mul2(x, y),

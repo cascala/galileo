@@ -334,6 +334,17 @@ galileo> isnan([2.5, NaN, 4])
 [0, 1, 0]
 ```
 
+The forms that have no value, `0/0`, `inf - inf`, `inf/inf` and `0*inf`, give `NaN` too, so a ratio
+with a zero start shows up as missing instead of passing for a number. Any other number divided
+by zero is an error.
+
+```galileo
+galileo> x = [0 1 2]; x ./ x
+[NaN, 1, 1]
+galileo> inf - inf
+NaN
+```
+
 A comparison with a variable that has no value waits for one: it stays as written, and so do
 `if(condition, a, b)`, `max` and `min` around it, until numbers come in. That is how a
 piecewise function is plotted or put in the right-hand side of an ODE:

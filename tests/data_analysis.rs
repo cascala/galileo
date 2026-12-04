@@ -89,6 +89,22 @@ fn nan_is_equal_to_nothing_and_in_no_order() {
 }
 
 #[test]
+fn forms_with_no_value_give_nan_not_zero() {
+    assert_eq!(one("0/0"), "NaN");
+    assert_eq!(one("0.0/0.0"), "NaN");
+    assert_eq!(one("inf - inf"), "NaN");
+    assert_eq!(one("inf/inf"), "NaN");
+    assert_eq!(one("0*inf"), "NaN");
+    // a ratio with a zero start: the missing entry shows, and the statistics see it
+    assert_eq!(one("x = [0 1]; x ./ x"), "[NaN, 1]");
+    assert_eq!(one("x = 0; x/x"), "NaN");
+    assert!(one("a = [0 2 4]; b = [0 1 2]; mean(a ./ b)").contains("dropnan"));
+    assert_eq!(one("a = [0 2 4]; b = [0 1 2]; mean(dropnan(a ./ b))"), "2");
+    // dividing anything else by zero is still an error
+    assert_eq!(one("1/0"), "ERROR division by zero");
+}
+
+#[test]
 fn statistics_refuse_missing_values_and_name_the_fix() {
     let e = one("x = [2.5, NaN, 4]; mean(x)");
     assert!(e.starts_with("ERROR mean: x has 1 missing value (NaN)") && e.contains("mean(dropnan(x))"), "{e}");
