@@ -202,3 +202,21 @@ fn errors_explain() {
         assert!(got.starts_with(want), "{} gave {}", code, got);
     }
 }
+
+#[test]
+fn layered_drawing_keeps_shortcuts_visible() {
+    // 1 -> 2 -> 3 -> 4 with shortcuts 1 -> 3 and 2 -> 4: no arrow may pass through a vertex
+    use galileo_rs::graph::{Graph, layout};
+    use galileo_rs::num::Number;
+    let mut g = Graph::numbered(4, true);
+    for (u, v) in [(0, 1), (1, 2), (2, 3), (0, 2), (1, 3)] {
+        g.add(u, v, Number::one()).unwrap();
+    }
+    let p = layout(&g);
+    for &(u, v) in &[(0usize, 2usize), (1, 3)] {
+        let w = u + 1;
+        let t = (p[w].1 - p[u].1) / (p[v].1 - p[u].1);
+        let x = p[u].0 + t * (p[v].0 - p[u].0);
+        assert!((p[w].0 - x).abs() >= 0.29, "vertex {} lies on the arrow {} -> {}: {:?}", w + 1, u + 1, v + 1, p);
+    }
+}
