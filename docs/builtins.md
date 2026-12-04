@@ -610,7 +610,7 @@ Example: `det([a b; c d])`
 
 `[Q, R] = qr(A)`
 
-QR factorization A = Q*R: Gram-Schmidt on the columns of A gives Q with orthonormal columns (Q^T*Q = I), and R is upper triangular with R[i, j] = q_i . a_j. Exact (with square roots) for exact entries. The columns of A must be independent. Least squares A x = b becomes R x = Q^T b.
+QR factorization A = Q*R: Gram-Schmidt on the columns of A gives Q with orthonormal columns (Q^T*Q = I), and R is upper triangular with R[i, j] = q_i . a_j. Exact (with square roots) for exact entries; for floats (with at least as many rows as columns) Householder reflections, which keep Q orthogonal to rounding level even when the columns are nearly parallel, with R's diagonal positive as Gram-Schmidt gives it. The columns of A must be independent. Least squares A x = b becomes R x = Q^T b.
 
 Example: `[Q, R] = qr([1 1; 1 0; 0 1])`
 
@@ -648,7 +648,7 @@ Also found as `isposdef`.
 
 `cond(A)`
 
-Condition number: the largest singular value divided by the smallest (inf for a singular matrix). Solving A x = b can magnify relative errors in b by this factor.
+Condition number: the largest singular value divided by the smallest (inf when the smallest is exactly 0). Solving A x = b can magnify relative errors in b by this factor, so in floats expect to lose about log10(cond(A)) of the 16 digits. For a matrix with more rows than columns (a least-squares problem) it uses its column count of singular values. For floats it is the ratio of the values as computed, so a nearly singular float matrix gives a huge number (about 1e16 or more) rather than inf.
 
 Example: `cond([1 1; 1 1.0001])`
 
@@ -886,9 +886,9 @@ Example: `plot(sin(x), cos(x), x, 0, 2*pi)`
 
 ### animate
 
-`animate(f, x, a, b, t, t0, t1[, frames]), animate(fx, fy, t, t0, t1[, frames]), animate(xs, ys)`
+`animate(f, x, a, b, t, t0, t1[, frames]), animate(fx, fy, t, t0, t1[, frames]), animate(xs, ys), animate(X, Y)`
 
-An animated plot with a play button and a time slider: the curve y = f(x, t) as t runs from t0 to t1 (a wave), a point moving along (fx(t), fy(t)) with its path, or a point moving through data such as a numeric solution. 60 frames unless given. On paper (SVG) later frames are drawn faintly under the first. Combine with show, label with legend, labels and title.
+An animated plot with a play button and a time slider: the curve y = f(x, t) as t runs from t0 to t1 (a wave), a point moving along (fx(t), fy(t)) with its path, or a point moving through data such as a numeric solution. 60 frames unless given. With matrices X and Y of the same size, one row per point and one column per moment, the points are joined in order at each moment and the last one leaves a trail: the rods of a pendulum or the arms of a linkage (put the fixed pivot in as a row of zeros). On paper (SVG) later frames are drawn faintly under the first. Combine with show, label with legend, labels and title.
 
 Example: `animate(sin(x - t), x, 0, 10, t, 0, 2*pi)`
 
@@ -1044,9 +1044,17 @@ Also found as `julia`.
 
 `contour(f, x, from, to, y, from, to) or contour(f, x, a, b, y, c, d, levels)`
 
-Level curves of f(x, y), colored from blue (low) to red (high). levels is a count (12) or a list of values ([0 1 4 9]). Combine with other plots using show.
+Level curves of f(x, y), colored from blue (low) to red (high); a single level is drawn in dark ink. levels is a count (12) or a list of values ([0 1 4 9]). Combine with other plots using show.
 
 Example: `contour(x^2 - y^2, x, -2, 2, y, -2, 2)`
+
+### heatmap
+
+`heatmap(M) or heatmap(M, x0, x1, y0, y1)`
+
+Draws a matrix of numbers as colored cells, blue for the smallest up to red for the largest; a cell without a number is grey. Row 1 is at the bottom (at y0) and the last row at the top (at y1), column 1 at x0 and the last column at x1, so M(i, j) computed at y = y_i and x = x_j lands where it belongs. Without the ranges, cells are numbered from 1. For maps over a grid of starting values or parameters.
+
+Example: `heatmap([1, 2, 3; 4, 5, 6; 7, 8, 9])`
 
 ### fieldplot
 
@@ -1855,6 +1863,22 @@ Facts about symbols that limits, integrals and simplification use: e^(-a t) -> 0
 Example: `assume(a > 0); int(exp(-a*x), x, 0, inf)`
 
 Also found as `forget`, `unassume`, `assumptions`.
+
+### crossings
+
+`crossings(rhs, unknowns, t, start, t0, t1, g) or with a last argument n (stop after n crossings)`
+
+Solves dy/dt = rhs like odesolve and returns the states where g, an expression in t and the unknowns, crosses zero going up: one row [t y1 y2 ...] per crossing, each located to about 13 digits by bisection on an accurate Runge-Kutta step (crossings are looked for every 0.02 units of t). With g = y1 the rows are a Poincaré section; with g = abs(y2) - pi the first row tells when a pendulum first goes over the top. No crossing gives the empty matrix [].
+
+Example: `crossings([v, -x], [x v], t, [1 0], 0, 20, x)`
+
+### lyapunov
+
+`lyapunov(rhs, unknowns, t, start, t0, t1) or with a last argument steps`
+
+The largest Lyapunov exponent of dy/dt = rhs along the solution from start: the rate at which two nearby solutions drift apart, like e^(λ t). The solution and a small displacement, moved along by the exact Jacobian of rhs, are integrated together, and the displacement is scaled back to length 1 after every step while the logarithms of its growth are added up. Positive means chaos; about zero or negative means regular motion. The note gives the doubling time of an error and the estimate over the first half of the time, to show whether it has settled.
+
+Example: `lyapunov([10*(y - x), x*(28 - z) - y, x*y - 8/3*z], [x y z], t, [1 1 1], 0, 50)`
 
 ## Differential geometry
 

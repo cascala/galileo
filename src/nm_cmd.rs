@@ -231,6 +231,18 @@ impl Session {
         Some(r)
     }
 
+    /// a method name given as text, typed ("spline") or held in a variable (kind = "spline")
+    fn method_arg(&mut self, n: &Node) -> Option<String> {
+        match n {
+            Node::Str(s) => Some(s.clone()),
+            Node::Ident(_) => match self.eval(n) {
+                Ok(Expr::Str(s)) => Some(s),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
     fn xy(&mut self, a: &Node, b: &Node, f: &str) -> R<(Vec<Number>, Vec<Number>)> {
         let xs = self.eval(a)?;
         let ys = self.eval(b)?;
@@ -265,7 +277,10 @@ impl Session {
         let usage = "usage: interp(xs, ys, t) or interp(xs, ys, t, method) with method \"linear\", \"nearest\", \"spline\" or \"monotone\"";
         let (a, b, t, method) = match args {
             [a, b, t] => (a, b, t, "linear".to_string()),
-            [a, b, t, Node::Str(m)] => (a, b, t, m.clone()),
+            [a, b, t, m] => match self.method_arg(m) {
+                Some(m) => (a, b, t, m),
+                None => return Err(usage.into()),
+            },
             _ => return Err(usage.into()),
         };
         let (x, y) = self.xy(a, b, "interp")?;
@@ -297,8 +312,8 @@ impl Session {
         let usage = "usage: spline(xs, ys) for the pieces in x, spline(xs, ys, t) for values at t, spline(xs, ys, var) for pieces in var; a last \"natural\" (default), \"notaknot\" or \"monotone\" picks the kind";
         let mut args = args.to_vec();
         let mut kind = "natural".to_string();
-        if let Some(Node::Str(s)) = args.last() {
-            kind = s.clone();
+        if let Some(s) = args.last().and_then(|n| self.method_arg(n)) {
+            kind = s;
             args.pop();
         }
         if !["natural", "notaknot", "monotone"].contains(&kind.as_str()) {
