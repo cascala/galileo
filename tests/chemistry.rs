@@ -84,3 +84,12 @@ fn two_exponentials_solve_by_logarithms() {
     let r = one("s = dsolve([d(A, t) == -k1*A, d(B, t) == k1*A - k2*B], [A, B], t, 0, [A0, 0]); tm = solve(d(s(2), t) == 0, t); eval(subs(subs(tm, k1, 2), k2, 1))");
     assert_eq!(r, "0.6931471805599453");
 }
+
+#[test]
+fn tiny_coefficients_are_kept() {
+    // the pH of water: h^2 = Kw used to give h = 0
+    assert_eq!(one("calc = \"eval\"; solve(h^2 == 1.0e-14, h)"), "[-1e-7, 1e-7]");
+    // 1e-8 M HCl with water's own ions: the double root 5e-9 was wrong
+    let r = one("calc = \"eval\"; r = solve(h^2 - 1.0e-8*h - 1.0e-14 == 0, h); -log10(r(2))");
+    assert!(r.starts_with("6.97"), "{}", r);
+}
