@@ -58,6 +58,8 @@ const UNITS: &[(&str, Scale, Dims, bool)] = &[
     ("Wb", Scale::Rat(1, 1), [2, 1, -2, -1, 0, 0], true),
     ("eV", Scale::Rat(1602176634, 10_000_000_000_000_000_000_000_000_000), [2, 1, -2, 0, 0, 0], true),
     ("L", Scale::Rat(1, 1000), [3, 0, 0, 0, 0, 0], true),
+    // molar concentration: 1 M = 1 mol/L (mM, uM, nM with prefixes)
+    ("M", Scale::Rat(1000, 1), [-3, 0, 0, 0, 0, 1], true),
     ("Wh", Scale::Rat(3600, 1), [2, 1, -2, 0, 0, 0], true),
     ("cal", Scale::Rat(4184, 1000), [2, 1, -2, 0, 0, 0], true),
     ("bar", Scale::Rat(100000, 1), [-1, 1, -2, 0, 0, 0], true),
@@ -389,7 +391,7 @@ pub fn add(a: &Expr, b: &Expr, subtract: bool) -> R<Option<Expr>> {
 
 /// a converted value: an exact fraction such as 250/9 becomes a decimal
 /// (27.78), integers stay exact
-fn decimal(c: Expr) -> Expr {
+pub(crate) fn decimal(c: Expr) -> Expr {
     match &c {
         Expr::Num(n) if n.is_exact() && !n.is_integer() => {
             // a terminating fraction stays an exact decimal (39/2 is 19.5), so that
@@ -440,15 +442,24 @@ const PRESSURE: Dims = [-1, 1, -2, 0, 0, 0];
 /// The unit already in the product is kept (kN stays kN); otherwise a prefix
 /// that puts a number between 1 and 1000.
 fn reduce(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
+    if u.len() < 2 {
+        return None;
+    }
+    // chemistry: a concentration times a volume is an amount (0.1 M*25 mL = 2.5 mmol),
+    // a rate constant times concentrations is a rate (L/(mol*s)*M = 1/s)
+    let chem = |n: &str| lookup(n).is_some_and(|(_, ud)| ud == N || ud == CONC || ud == VOLUME);
+    if (d == N || d == PER_TIME || d == RATE) && u.iter().any(|(n, _)| chem(n)) {
+        return reduce_chem(c, u, d);
+    }
+    if d == CONC && !u.iter().all(|(n, _)| chem(n) || lookup(n).is_some_and(|(_, ud)| ud == L)) {
+        return reduce_chem(c, u, d);
+    }
     let (family, prefixes): (&str, &[&str]) = match d {
         L => ("m", &["mm", "m", "km"]),
         FORCE => ("N", &["N", "kN", "MN", "GN"]),
         PRESSURE => ("Pa", &["Pa", "kPa", "MPa", "GPa"]),
         _ => return None,
     };
-    if u.len() < 2 {
-        return None;
-    }
     let is_force = |n: &str| lookup(n).is_some_and(|(_, ud)| ud == FORCE);
     let is_length = |n: &str| lookup(n).is_some_and(|(_, ud)| ud == L);
     if d == FORCE && u.iter().all(|(n, _)| is_force(n) || is_length(n)) {
@@ -481,6 +492,55 @@ fn reduce(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
         (None, None) => family.to_string(),
     };
     let tu: Units = vec![(target, Number::one())];
+    let k = build::mul(vec![si, build::pow(scale(&tu), Expr::int(-1))]);
+    Some(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)))
+}
+
+const CONC: Dims = [-3, 0, 0, 0, 0, 1];
+const VOLUME: Dims = [3, 0, 0, 0, 0, 0];
+const PER_TIME: Dims = [0, 0, -1, 0, 0, 0];
+const RATE: Dims = [-3, 0, -1, 0, 0, 1];
+
+/// an amount in nmol .. mol, a concentration in nM .. M (or the unit already in the
+/// product), a rate in s^-1 (or the time unit already in the product, min^-1)
+fn reduce_chem(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
+    let si = crate::calc::simplify(&build::mul(vec![c.clone(), scale(u)]));
+    let value = if si.symbols().is_empty() { Some(crate::numeric::value(&si)).filter(|v| v.is_finite()) } else { None };
+    let time = u.iter().map(|(n, _)| n.as_str()).find(|n| lookup(n).is_some_and(|(_, ud)| ud == T)).unwrap_or("s").to_string();
+    if d == RATE {
+        // a reaction rate: M/s (or M per the time unit in the product)
+        let tu: Units = vec![("M".to_string(), Number::one()), (time, Number::int(-1))];
+        let k = build::mul(vec![si, build::pow(scale(&tu), Expr::int(-1))]);
+        return Some(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)));
+    }
+    let (target, power): (String, i64) = if d == PER_TIME {
+        (time, -1)
+    } else {
+        let prefixes: &[&str] = if d == N {
+            &["nmol", "umol", "mmol", "mol"]
+        } else if d == VOLUME {
+            &["uL", "mL", "L"]
+        } else {
+            &["nM", "uM", "mM", "M"]
+        };
+        let kept = u.iter().map(|(n, _)| n.as_str()).find(|n| prefixes.contains(n));
+        match (kept, value) {
+            (Some(k), _) => (k.to_string(), 1),
+            (None, Some(v)) => {
+                let v = v.abs();
+                let mut pick = prefixes[0];
+                for p in prefixes {
+                    let (Scale::Rat(a, b), _) = lookup(p)? else { return None };
+                    if v * b as f64 / a as f64 >= 1.0 {
+                        pick = p;
+                    }
+                }
+                (pick.to_string(), 1)
+            }
+            (None, None) => (prefixes[prefixes.len() - 1].to_string(), 1),
+        }
+    };
+    let tu: Units = vec![(target, Number::int(power as i128))];
     let k = build::mul(vec![si, build::pow(scale(&tu), Expr::int(-1))]);
     Some(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)))
 }
@@ -652,6 +712,8 @@ pub fn from_base(e: &Expr) -> Expr {
             match split(&s) {
                 Some((c, u)) if !has_units(&c) => match dims(&u) {
                     Ok(d) if d == NONE => crate::calc::simplify(&build::mul2(c, scale(&u))),
+                    // a volume in uL, mL or L, a concentration in nM .. M (solve gives m^3, mol/m^3)
+                    Ok(d) if d == VOLUME || d == CONC => reduce_chem(&c, &u, d).unwrap_or(s.clone()),
                     Ok(d) => reduce(&c, &u, d).unwrap_or_else(|| {
                         // a named unit for other SI combinations: kg*m^2/s^2 is J, ...
                         named(&c, d).unwrap_or(s.clone())

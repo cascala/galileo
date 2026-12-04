@@ -727,7 +727,7 @@ galileo> [1 2 3] m
 
 The units are the SI ones, with the prefixes G, M, k, m, u (micro), n and p (and c for
 cm): m, g, s, A, K, mol, N, J, W, Wh, Pa, Hz, C, V, ohm, S (siemens), F, H, T, Wb, eV, L,
-cal and bar, with VA and var for apparent and reactive power; also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, the tonne t,
+cal and bar, with VA and var for apparent and reactive power, and the molar concentration M (1 M = 1 mol/L, so mM, uM, nM); also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, the tonne t,
 the pound-force lbf, kip (1000 lbf), psi and ksi, and the angles rad and deg.
 
 A length, force or pressure that comes out with a mix of units is given in one simple unit:
@@ -747,6 +747,20 @@ galileo> solve(P*L^3/(48*E*I) == 10 mm, P)
 galileo> convert(1 ksi, MPa)
 6.89475729316836 MPa
 ```
+In chemistry, a concentration times a volume comes out as an amount in mol (or mmol,
+umol, nmol), and a rate constant times concentrations as a rate in s^-1 (or per the
+time unit in the product). A concentration that comes out of a mix of other units is
+given in M, mM, uM or nM:
+
+```galileo
+galileo> c = 0.1 M;
+galileo> c*(25 mL)
+2.5 mmol
+galileo> k = 0.5 L/(mol*s);
+galileo> k*c
+0.05 s^-1
+```
+
 `const.c`, `const.G`, `const.g`, `const.h`, `const.hbar`, `const.k` (or `const.kB`), `const.NA`, `const.R`,
 `const.e`, `const.me`, `const.mp`, `const.eps0`, `const.mu0`, `const.sigma`, `const.Mearth`,
 `const.Rearth`, `const.Msun`, `const.Rsun` and `const.Mmoon` are physical constants with

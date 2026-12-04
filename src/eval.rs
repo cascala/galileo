@@ -242,6 +242,10 @@ impl Session {
                         if !crate::units::has_units(&c) && irrational(&c) {
                             return crate::build::mul2(eval_num(&c), crate::units::expr_of(&u));
                         }
+                        // a fraction, (25/974) mol: digits (a terminating one stays an exact decimal)
+                        if matches!(&c, Expr::Num(n) if n.is_exact() && !n.is_integer()) {
+                            return crate::build::mul2(crate::units::decimal(c), crate::units::expr_of(&u));
+                        }
                     }
                 }
                 if !v.symbols().is_empty() {

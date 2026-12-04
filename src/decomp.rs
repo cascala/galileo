@@ -310,6 +310,21 @@ fn charpoly_coeffs(a: &Mat) -> R<Vec<Expr>> {
 
 /// Distinct eigenvalues, exact (error when only numeric roots are found)
 pub fn exact_eigenvalues(a: &Mat, what: &str) -> R<Vec<Expr>> {
+    // a triangular matrix has its eigenvalues on the diagonal; with symbolic entries
+    // (rate constants k1, k2, ...) the quadratic formula would hide them in sqrt((k1 - k2)^2)
+    let n = a.len();
+    let lower = (0..n).all(|i| (i + 1..n).all(|j| is_zero(&a[i][j])));
+    let upper = (0..n).all(|i| (0..i).all(|j| is_zero(&a[i][j])));
+    if n > 0 && a.iter().all(|r| r.len() == n) && (lower || upper) {
+        let mut out: Vec<Expr> = vec![];
+        for i in 0..n {
+            let l = simplify(&a[i][i]);
+            if !out.iter().any(|d| is_zero(&sub(d.clone(), l.clone()))) {
+                out.push(l);
+            }
+        }
+        return Ok(out);
+    }
     let c = charpoly_coeffs(a)?;
     let roots = crate::cas::poly_roots(&c)?;
     let mut out: Vec<Expr> = vec![];
