@@ -1314,6 +1314,32 @@ pub fn layout(g: &Graph) -> Vec<(f64, f64)> {
                         pos[v] = ((j as f64 + 0.5) * width / k, -(l as f64) * 0.8);
                     }
                 }
+                // an arrow that skips layers must not run through a vertex in between
+                // (a chain 1 -> 2 -> 3 with a shortcut 1 -> 3 would hide the shortcut):
+                // push such a vertex sideways, a few passes
+                for _ in 0..4 {
+                    let mut moved = false;
+                    for e in &g.edges {
+                        let (lu, lv) = (level[e.u], level[e.v]);
+                        if lv <= lu + 1 {
+                            continue;
+                        }
+                        for w in 0..n {
+                            if w == e.u || w == e.v || level[w] <= lu || level[w] >= lv {
+                                continue;
+                            }
+                            let t = (pos[w].1 - pos[e.u].1) / (pos[e.v].1 - pos[e.u].1);
+                            let x = pos[e.u].0 + t * (pos[e.v].0 - pos[e.u].0);
+                            if (pos[w].0 - x).abs() < 0.3 {
+                                pos[w].0 = x + if pos[w].0 >= x { 0.6 } else { -0.6 };
+                                moved = true;
+                            }
+                        }
+                    }
+                    if !moved {
+                        break;
+                    }
+                }
                 return pos;
             }
         }

@@ -31,6 +31,12 @@ pub fn rk4(
     out
 }
 
+/// One accurate step of length h from (t, y): Runge-Kutta, split until the step and
+/// two half steps agree. None where the step cannot be resolved (a singularity).
+pub fn advance(f: &dyn Fn(f64, &[f64]) -> Vec<f64>, t: f64, y: &[f64], h: f64) -> Option<Vec<f64>> {
+    refine(f, t, y, h, 0)
+}
+
 /// One classical Runge-Kutta step
 fn step(f: &dyn Fn(f64, &[f64]) -> Vec<f64>, t: f64, y: &[f64], h: f64) -> Vec<f64> {
     let n = y.len();
