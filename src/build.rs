@@ -383,6 +383,16 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
             Mul(fs) if fs.iter().all(positive_constant) => {
                 return mul(fs.iter().map(|f| pow(f.clone(), e.clone())).collect());
             }
+            // with assume(m > 0, T > 0): (m/(2*pi*k*T))^(3/2) = m^(3/2)/((2*pi)^(3/2)*(k*T)^(3/2)),
+            // so that a Maxwell distribution integrates to 1
+            Mul(_) if crate::assume::any() && positive_by_assumption(&b) => {
+                let Mul(fs) = &b else { unreachable!() };
+                // the constant factors stay together: (1/2)^(1/2)*2^(1/2) would not cancel
+                let (cs, rest): (Vec<Expr>, Vec<Expr>) = fs.iter().cloned().partition(positive_constant);
+                let mut out = vec![pow(mul(cs), e.clone())];
+                out.extend(rest.into_iter().map(|f| pow(f, e.clone())));
+                return mul(out);
+            }
             _ => {}
         }
     } else if b.is_one() {
@@ -643,6 +653,17 @@ fn asin_known(x: &Expr) -> Option<Expr> {
     Some(mul(vec![k, pi()]))
 }
 
+/// x is positive because of an assumption on one of its symbols (not a bare constant)
+fn positive_by_assumption(x: &Expr) -> bool {
+    let assumed = |f: &Expr| matches!(f, Sym(n) if crate::assume::facts(n).sign == Some(1));
+    let base_assumed = |f: &Expr| assumed(f) || matches!(f, Pow(b, _) if assumed(b));
+    match x {
+        Mul(fs) => fs.iter().any(base_assumed) && fs.iter().all(|f| crate::assume::sign(f) == Some(1)),
+        Pow(b, _) => assumed(b),
+        _ => false,
+    }
+}
+
 pub fn func(f: Func, x: Expr) -> Expr {
     use Func::*;
     if let Num(n) = &x {
@@ -789,6 +810,17 @@ pub fn func(f: Func, x: Expr) -> Expr {
             if let Pow(b, e) = &x {
                 if **b == Const(Const::E) {
                     return (**e).clone();
+                }
+            }
+            // with assume(V > 0): log(2*V) = log(2) + log(V), log(V^3) = 3*log(V),
+            // so that log(2*V) - log(V) cancels to log(2)
+            if crate::assume::any() && positive_by_assumption(&x) {
+                match &x {
+                    Mul(fs) => return add(fs.iter().map(|f| func(Log, f.clone())).collect()),
+                    Pow(b, e) if e.num().is_some() && crate::build::gauss(e).is_none_or(|g| g.1.is_zero()) => {
+                        return mul2((**e).clone(), func(Log, (**b).clone()));
+                    }
+                    _ => {}
                 }
             }
         }

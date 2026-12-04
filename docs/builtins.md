@@ -2966,7 +2966,7 @@ Example: `s = poisson(0, 0, x, 0, 1, y, 0, 1, {top: sin(pi*x)}); pdeplot(s)`
 
 `pdeplot(s) or pdeplot(s, "animate" | "lines" | "map" | "surface")`
 
-Shows a result of heat, wave, laplace or poisson: an animation in time (the default for heat and wave), snapshots side by side, a color map (the default for laplace and poisson, with level curves) or a surface.
+Shows a result of heat, wave, laplace or poisson: an animation in time (the default for heat and wave), snapshots side by side, a color map (the default for laplace and poisson, with level curves) or a surface. Any record {x, y, u} works, such as {x: xs, y: ys, u: r.spins} for the spins of ising; a grid of only two values is drawn without level curves.
 
 Example: `pdeplot(heat(x*(1 - x), x, 0, 1, 0.2), "map")`
 

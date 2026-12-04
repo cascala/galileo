@@ -656,7 +656,14 @@ impl Session {
                     color: Some("#b40426".into()),
                     ..Default::default()
                 }];
-                if !timed {
+                // a grid of two values (Ising spins, a mask) is shown as plain colors
+                let two_valued = {
+                    let mut vals: Vec<f64> = u.iter().flatten().copied().filter(|v| v.is_finite()).collect();
+                    vals.sort_by(|p, q| p.total_cmp(q));
+                    vals.dedup();
+                    vals.len() <= 2
+                };
+                if !timed && !two_valued {
                     // level curves on top: z indexed [x][y]
                     let z: Vec<Vec<f64>> = (0..xs.len()).map(|i| (0..other.len()).map(|j| u[j][i]).collect()).collect();
                     let mut fin: Vec<f64> = u.iter().flatten().copied().filter(|v| v.is_finite()).collect();
@@ -674,6 +681,8 @@ impl Session {
                 fig.image = Some(Raster { w, h, rgb: px, x0: x0 - dx, x1: x1 + dx, y0: y0 - dy, y1: y1 + dy });
                 self.note(if timed {
                     "pdeplot: the whole history as colors, x across and time t upward; blue is low, red is high.".to_string()
+                } else if two_valued {
+                    "pdeplot: u(x, y) as colors, blue low and red high.".to_string()
                 } else {
                     "pdeplot: u(x, y) as colors, blue low and red high, with level curves on top.".to_string()
                 });

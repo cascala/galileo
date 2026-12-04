@@ -585,6 +585,43 @@ pub fn factor_poly(e: &Expr) -> Option<Expr> {
 
 // ---------- solving ----------
 
+/// c1 e^u1 + c2 e^u2 = 0, with c1, c2 free of x (the time a reaction intermediate peaks,
+/// k1 e^(-k1 t) = k2 e^(-k2 t)): u1 - u2 = log(-c2/c1), solved for x
+fn two_exponentials(n: &Expr, x: &str) -> Option<Vec<Expr>> {
+    let e = calc::expand(n);
+    let Add(v) = &e else { return None };
+    if v.len() != 2 {
+        return None;
+    }
+    let split = |t: &Expr| -> Option<(Expr, Expr)> {
+        let fs: Vec<Expr> = match t {
+            Mul(f) => f.clone(),
+            o => vec![o.clone()],
+        };
+        let mut arg = None;
+        let mut rest = vec![];
+        for f in fs {
+            match &f {
+                Pow(b, u) if **b == Const(Const::E) && u.contains_sym(x) => {
+                    if arg.is_some() {
+                        return None;
+                    }
+                    arg = Some((**u).clone());
+                }
+                o if o.contains_sym(x) => return None,
+                o => rest.push(o.clone()),
+            }
+        }
+        Some((mul(rest), arg?))
+    };
+    let (c1, u1) = split(&v[0])?;
+    let (c2, u2) = split(&v[1])?;
+    let g = sub(sub(u1, u2), func(Func::Log, simplify(&div(neg(c2), c1))));
+    let g = simplify(&g);
+    poly_coeffs(&calc::expand(&g), x)?;
+    solve(&g, x).ok()
+}
+
 /// Solve f = 0 for x
 pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
     let t = calc::together(f);
@@ -598,6 +635,11 @@ pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
         }
     }
     let cleared = d.contains_sym(x);
+    if poly_coeffs(&n, x).is_none() {
+        if let Some(r) = two_exponentials(&n, x) {
+            return Ok(r);
+        }
+    }
     let c = poly_coeffs(&n, x).ok_or_else(|| {
         format!(
             "solve: {} is not a polynomial in {}; try fsolve(f, {}, guess) for a numeric root",

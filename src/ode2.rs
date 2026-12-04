@@ -259,11 +259,23 @@ pub fn separable(r: &Expr, y: &str, x: &str, ic: Option<(&Expr, &Expr)>) -> R<(S
             return false;
         }
         let ds = crate::calc::deriv(s, x);
+        // parameters (a rate constant k, a start value A0) get sample positive values,
+        // so the check can run numerically
+        let mut params: Vec<String> = s.symbols();
+        for p in r.symbols().into_iter().chain(x0.symbols()).chain(y0.symbols()) {
+            if !params.contains(&p) {
+                params.push(p);
+            }
+        }
+        params.retain(|p| p != x && p != y);
+        let sample = |e: &Expr| {
+            params.iter().enumerate().fold(e.clone(), |e, (i, p)| subst(&e, p, &Expr::float(0.7 + 0.37 * i as f64)))
+        };
         [0.05, 0.1].iter().all(|h| {
             let xv = add2(x0.clone(), Expr::float(*h));
             let yv = subst(s, x, &xv);
-            let lhs = crate::numeric::value(&subst(&ds, x, &xv));
-            let rhs = crate::numeric::value(&subst(&subst(r, y, &yv), x, &xv));
+            let lhs = crate::numeric::value(&sample(&subst(&ds, x, &xv)));
+            let rhs = crate::numeric::value(&sample(&subst(&subst(r, y, &yv), x, &xv)));
             lhs.is_finite() && rhs.is_finite() && (lhs - rhs).abs() <= 1e-6 * (1.0 + rhs.abs())
         })
     };
