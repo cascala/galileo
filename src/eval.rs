@@ -105,6 +105,9 @@ pub struct Session {
     pub(crate) quiet_stmt: bool,
     pub(crate) in_loop: usize,
     pub(crate) in_proc: usize,
+    /// inside eval_hidden: a loop whose variables grow past this many terms stops
+    /// (a loop over a variable without a value can double its formula every round)
+    pub(crate) grow_limit: Option<usize>,
     /// with calc = "simplify", leave results as the arithmetic gives them
     /// instead of in simplify's form (used by tests of the arithmetic itself)
     pub(crate) tidy_only: bool,
@@ -292,6 +295,7 @@ impl Session {
             quiet_stmt: false,
             in_loop: 0,
             in_proc: 0,
+            grow_limit: None,
             tidy_only: false,
         }
     }
@@ -1985,10 +1989,50 @@ impl Session {
     }
 
     /// Evaluate with some names temporarily unbound
+    /// a stored variable used in n that holds Euler's number e, when e is one of
+    /// the unknowns: the stored e was meant as that unknown, but it was taken as
+    /// the constant when it was stored
+    fn frozen_e(&self, n: &Node, names: &[String]) -> Option<String> {
+        if !names.iter().any(|x| x == "e") || self.vars.get("e") != Some(&Expr::Const(Const::E)) {
+            return None;
+        }
+        fn bare_e(v: &Expr) -> bool {
+            match v {
+                Expr::Const(Const::E) => true,
+                // e^2 written for the unknown e; exp(-k*t) is fine
+                Expr::Pow(b, x) if **b == Expr::Const(Const::E) => x.is_number(),
+                Expr::Pow(a, b) => bare_e(a) || bare_e(b),
+                Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) | Expr::Held(_, v) => v.iter().any(bare_e),
+                Expr::Func(_, a) => bare_e(a),
+                Expr::Matrix(m) => m.iter().flatten().any(bare_e),
+                _ => false,
+            }
+        }
+        let mut ids = vec![];
+        all_idents(n, &mut ids);
+        ids.into_iter()
+            .filter(|id| id != "e" && !names.contains(id))
+            .find(|id| self.vars.get(id).is_some_and(bare_e))
+    }
+
+    /// true for the error of a loop stopped by grow_limit: the caller can then
+    /// run the expression at each point instead (plot, fsolve)
+    pub(crate) fn grew(e: &str) -> bool {
+        e.contains(GROWS)
+    }
+
     pub(crate) fn eval_hidden(&mut self, n: &Node, names: &[String]) -> R<Expr> {
+        if let Some(stored) = self.frozen_e(n, names) {
+            return Err(format!(
+                "e is an unknown here, but {s} was stored when e meant Euler's number (2.718...), so the e in {s} stays that number. Call the unknown something else, such as E or e1, and store {s} again with that name",
+                s = stored
+            ));
+        }
         let k = self.hidden.len();
         self.hidden.extend(names.iter().cloned());
+        let limit = self.grow_limit.replace(GROW_LIMIT);
         let r = self.eval(n);
+        self.grow_limit = limit;
         self.hidden.truncate(k);
         r
     }
@@ -2001,6 +2045,10 @@ impl Session {
             .ok_or_else(|| format!("{} is not a valid size", show(&v)))
     }
 }
+
+/// terms a loop's variable may have inside eval_hidden
+const GROW_LIMIT: usize = 20000;
+pub(crate) const GROWS: &str = "builds an ever larger formula";
 
 fn type_name(v: &Expr) -> String {
     match v {
@@ -2644,6 +2692,33 @@ fn expr_node(v: &Expr) -> R<Node> {
             },
             _ => Err(format!("cannot use {} in a function body", show(e))),
         },
+    }
+}
+
+/// every name used in n
+fn all_idents(n: &Node, out: &mut Vec<String>) {
+    let mut a = |m: &Node| all_idents(m, out);
+    match n {
+        Node::Ident(s) => out.push(s.clone()),
+        Node::Neg(x) | Node::Transpose(x) => a(x),
+        Node::Bin(_, x, y) => {
+            a(x);
+            a(y)
+        }
+        Node::Range(x, s, y) => {
+            a(x);
+            if let Some(s) = s {
+                a(s)
+            }
+            a(y)
+        }
+        Node::Call(_, args) | Node::List(args) => args.iter().for_each(a),
+        Node::Index(x, args) | Node::Pick(x, args) => {
+            a(x);
+            args.iter().for_each(a)
+        }
+        Node::Matrix(m) => m.iter().flatten().for_each(a),
+        _ => {}
     }
 }
 

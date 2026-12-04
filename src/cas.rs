@@ -804,6 +804,36 @@ pub fn fsolve(f: &Expr, x: &str, x0: f64) -> R<f64> {
     }
 }
 
+/// fsolve for a function given by a closure (a loop run at each point): Newton's
+/// method with the derivative from a central difference
+pub fn fsolve_with(x: &str, x0: f64, mut f: impl FnMut(f64) -> R<f64>) -> R<f64> {
+    let mut xv = x0;
+    for _ in 0..200 {
+        let fv = f(xv)?;
+        if !fv.is_finite() {
+            return Err(format!("fsolve: f is undefined at {} = {}", x, xv));
+        }
+        if fv == 0.0 {
+            return Ok(xv);
+        }
+        let h = 1e-6 * xv.abs().max(1.0);
+        let dv = (f(xv + h)? - f(xv - h)?) / (2.0 * h);
+        if dv == 0.0 || !dv.is_finite() {
+            return Err("fsolve: the derivative is zero; try another starting guess".into());
+        }
+        let step = fv / dv;
+        xv -= step;
+        if step.abs() <= 1e-13 * xv.abs().max(1.0) {
+            return Ok(xv);
+        }
+    }
+    if f(xv)?.abs() < 1e-9 {
+        Ok(xv)
+    } else {
+        Err("fsolve: no convergence; try another starting guess".into())
+    }
+}
+
 // ---------- limits ----------
 
 #[derive(Clone, Copy, Debug, PartialEq)]

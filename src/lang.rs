@@ -443,6 +443,26 @@ impl Session {
         r
     }
 
+    /// one round of a loop body, stopped when a variable grows past grow_limit
+    fn round(&mut self, b: &Block) -> R<Flow> {
+        let r = self.inner(b)?;
+        if let Some(limit) = self.grow_limit {
+            // a matrix counts by its largest entry: big symbolic matrices are fine
+            let big = |v: &Expr| match v {
+                Expr::Matrix(m) => m.iter().flatten().any(|x| x.size() > limit),
+                v => v.size() > limit,
+            };
+            if let Some((name, _)) = self.vars.iter().find(|(_, v)| big(v)) {
+                return Err(format!(
+                    "the loop {} for {}: a variable in it has no value, so each round works on a formula instead of a number",
+                    crate::eval::GROWS,
+                    name
+                ));
+            }
+        }
+        Ok(r)
+    }
+
     fn run_for(&mut self, var: &str, vals: &Node, body: &Block) -> R<Flow> {
         // a range is walked without building it: for k = 1:10^7
         if let Node::Range(a, step, b) = vals {
@@ -473,7 +493,7 @@ impl Session {
                         crate::eval::arith(Op::Mul, Expr::int(k as i128), s.clone())?,
                     )?;
                     self.set(var, v);
-                    match self.inner(body)? {
+                    match self.round(body)? {
                         Flow::Break => break,
                         Flow::Return(v) => return Ok(Flow::Return(v)),
                         _ => {}
@@ -499,7 +519,7 @@ impl Session {
         };
         for x in items {
             self.set(var, x);
-            match self.inner(body)? {
+            match self.round(body)? {
                 Flow::Break => break,
                 Flow::Return(v) => return Ok(Flow::Return(v)),
                 _ => {}
@@ -521,7 +541,7 @@ impl Session {
             if rounds > MAX_ROUNDS {
                 return Err("while: still running after 100 million rounds (does the condition ever become false?)".into());
             }
-            match self.inner(body)? {
+            match self.round(body)? {
                 Flow::Break => return Ok(Flow::Normal),
                 Flow::Return(v) => return Ok(Flow::Return(v)),
                 _ => {}
