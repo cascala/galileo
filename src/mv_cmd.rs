@@ -893,7 +893,7 @@ impl Session {
             .map(|(i, &lvl)| Series {
                 label: if name.len() <= 24 { format!("{} = {}", name, num(lvl)) } else { format!("level {}", num(lvl)) },
                 points: march(&xs, &ys, &z, lvl),
-                color: Some(ramp(if k > 1 { i as f64 / (k - 1) as f64 } else { 0.5 })),
+                color: Some(if k > 1 { ramp(i as f64 / (k - 1) as f64) } else { crate::plot::INK.to_string() }),
                 thin: true,
                 ..Default::default()
             })

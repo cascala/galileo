@@ -103,6 +103,7 @@ pub mod draw_cmd;
 pub mod dde;
 pub mod pde_cmd;
 pub mod cov_cmd;
+pub mod dyn_cmd;
 pub mod stats_cmd;
 pub mod cnum;
 pub mod laurent;
