@@ -567,7 +567,8 @@ galileo> ([1 2; 3 4]*[1; 1])(end)
 
 Ranges work the same way for strings and lists: with `s = "galileo"`, `s(1:4)` is
 `"gali"`, and a field of a record indexes like its value: `s.u(end)`. Comparisons such as
-`v > 25` work entry by entry and give 1 or 0. Such a mask, as long as the vector (1 or 0, or
+`v > 25` work entry by entry and give 1 or 0 (an entry with letters stays a relation, so
+`[x1; x2] >= 0` is the list of constraints `[x1 >= 0; x2 >= 0]`). Such a mask, as long as the vector (1 or 0, or
 `true`/`false`), keeps the entries marked 1; `find` turns it into positions. For a matrix,
 a mask of the same shape picks the marked entries, row by row. A full-length vector of 1s
 is read as a mask too, so it keeps every entry.

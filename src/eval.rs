@@ -2406,6 +2406,9 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
         let as01 = |r: R<Expr>| -> R<Expr> {
             match r? {
                 Expr::Bool(t) => Ok(Expr::int(t as i128)),
+                // letters in an entry: the entry stays a relation, x >= 0 for a vector x of
+                // names gives one relation per entry (constraints for minimize)
+                r @ Expr::Apply(..) => Ok(r),
                 _ => Err("comparisons in a matrix need numbers".into()),
             }
         };
@@ -2432,6 +2435,9 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
         let as01 = |r: R<Expr>| -> R<Expr> {
             match r? {
                 Expr::Bool(t) => Ok(Expr::int(t as i128)),
+                // letters in an entry: the entry stays a relation, x >= 0 for a vector x of
+                // names gives one relation per entry (constraints for minimize)
+                r @ Expr::Apply(..) => Ok(r),
                 _ => Err("comparisons in a matrix need numbers".into()),
             }
         };

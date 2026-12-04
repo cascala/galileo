@@ -602,8 +602,16 @@ impl Session {
     fn optimize(&mut self, max: bool, args: &[Node]) -> R<Expr> {
         let cmd = if max { "maximize" } else { "minimize" };
         let word = if max { "maximum" } else { "minimum" };
-        if args.len() >= 3 && crate::nm_cmd::is_constraints(&args[2]) {
-            return self.constrained(max, args);
+        if args.len() >= 3 && (crate::nm_cmd::is_constraints(&args[2]) || self.holds_constraints(&args[2])) {
+            let shape = self.var_shape(&args[1]);
+            let r = self.constrained(max, args)?;
+            // variables kept as a matrix of names (X = [x11 x12; x21 x22]): the answer has its shape
+            return Ok(match (shape, r) {
+                (Some((m, n)), Expr::Matrix(rows)) if rows.len() == 1 && rows[0].len() == m * n => {
+                    Expr::Matrix(rows[0].chunks(n).map(|c| c.to_vec()).collect())
+                }
+                (_, r) => r,
+            });
         }
         match args {
             [f, x, a, b] => {

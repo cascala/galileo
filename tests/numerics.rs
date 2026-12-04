@@ -109,6 +109,20 @@ fn vector_constraints() {
     // the variables can be a name holding a vector of names
     assert_eq!(last("x = [x1; x2; x3]; minimize([2 3 1]*x, x, [[1 1 1]*x >= 3, x >= 0, x <= [5; 5; 2]])"), "[1, 0, 2]");
     assert!(last("x = [a b]; minimize(a + b, x, [x >= [1 2 3]])").contains("1×3"));
+    // relations of a vector of names are relations entry by entry, and can be kept in a name
+    assert_eq!(last("x = [x1; x2]; x >= 0"), "[x1 >= 0;\n x2 >= 0]");
+    assert_eq!(last("cons = [x + 2*y <= 40, 3*x + 2*y <= 60, x >= 0, y >= 0]; maximize(30*x + 50*y, [x y], cons)"), "[10, 15]");
+    assert_eq!(last("x = [x1; x2; x3]; A = [1 1 1; 1 -1 0]; cons = [A*x >= [3; 1]; x >= 0; x <= [5; 5; 2]]; minimize([2 3 1]*x, x, cons)"), "[1, 0, 2]");
+    assert_eq!(last("x = [x1; x2]; base = x >= 0; minimize(x1 + x2, x, [base; x1 + x2 >= 2])"), "[2, 0]");
+    // a matrix of unknowns gives an answer of its shape (a transportation problem)
+    assert_eq!(
+        last("X = [x11 x12; x21 x22]; minimize(sum([1 3; 2 1] .* X), X, [X*[1; 1] <= [5; 5], ([1 1]*X).' >= [3; 4], X >= 0])"),
+        "[3, 0;\n 0, 4]"
+    );
+    // [u v] with u and v names holding names: all of them, in order
+    assert_eq!(last("u = [u1 u2]; v = [v1 v2]; minimize(u1 + 2*u2 + v1 + v2, [u v], [[u v] >= [1 2 3 4]])"), "[1, 2, 3, 4]");
+    // a start point is still a start point
+    assert_eq!(last("p = minimize(x^2 + y^2, [x y], [1 1]); round(p)"), "[0, 0]");
 }
 
 #[test]

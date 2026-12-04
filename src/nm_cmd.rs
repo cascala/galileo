@@ -120,6 +120,57 @@ fn relation_nodes(n: &Node) -> Option<Vec<&Node>> {
     }
 }
 
+/// the relations held by a value: a relation, or a vector or list of them, as
+/// (operator, left, right); entries that are already true (1) are left out
+pub(crate) fn value_relations(v: &Expr) -> Option<Vec<(String, Expr, Expr)>> {
+    let items: Vec<&Expr> = match v {
+        Expr::Matrix(m) => m.iter().flatten().collect(),
+        other => vec![other],
+    };
+    let mut out = vec![];
+    let mut any = false;
+    for e in items {
+        match e {
+            Expr::Apply(op, ab) if ab.len() == 2 && matches!(op.as_str(), "<=" | ">=" | "==" | "<" | ">") => {
+                out.push((op.clone(), ab[0].clone(), ab[1].clone()));
+                any = true;
+            }
+            Expr::Matrix(_) => out.extend(value_relations(e)?),
+            Expr::Bool(true) => {}
+            Expr::Num(n) if n.is_one() => {}
+            _ => return None,
+        }
+    }
+    (any || !out.is_empty()).then_some(out)
+}
+
+/// constraint texts for a note, with the entries of one vector relation listed together:
+/// "x >= 0 (entries 2, 3, 5)" instead of one item per entry
+fn group_entries<S: AsRef<str>>(texts: &[S]) -> String {
+    let mut out: Vec<(String, Vec<String>)> = vec![];
+    for t in texts {
+        let t = t.as_ref();
+        match t.rsplit_once(" (entry ") {
+            Some((base, k)) if k.ends_with(')') => {
+                let k = k.trim_end_matches(')').to_string();
+                match out.iter_mut().find(|(b, ks)| b == base && !ks.is_empty()) {
+                    Some((_, ks)) => ks.push(k),
+                    None => out.push((base.to_string(), vec![k])),
+                }
+            }
+            _ => out.push((t.to_string(), vec![])),
+        }
+    }
+    out.into_iter()
+        .map(|(b, ks)| match ks.len() {
+            0 => b,
+            1 => format!("{} (entry {})", b, ks[0]),
+            _ => format!("{} (entries {})", b, ks.join(", ")),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// whether the argument is a list of constraints such as [x + y <= 4, x >= 0]
 pub(crate) fn is_constraints(n: &Node) -> bool {
     relation_nodes(n).is_some()
@@ -437,14 +488,63 @@ impl Session {
 
     /// the variables of minimize: names such as [x y], or a name that holds a row or
     /// column of names (x = [x1 x2 x3]), so that many variables can be written once
-    pub(crate) fn var_names(&mut self, n: &Node, what: &str) -> R<Vec<String>> {
+    /// whether a minimize argument that is not written as relations holds them (a name
+    /// such as cons = [x + y <= 4, x >= 0]); a start point of numbers does not
+    pub(crate) fn holds_constraints(&mut self, n: &Node) -> bool {
+        if !matches!(n, Node::Ident(_) | Node::Matrix(_) | Node::List(_)) {
+            return false;
+        }
+        match self.eval(n) {
+            Ok(v) => value_relations(&v).is_some_and(|r| !r.is_empty()),
+            Err(_) => false,
+        }
+    }
+
+    /// the shape of variables kept in a name as a matrix of names, with at least two rows and columns
+    pub(crate) fn var_shape(&self, n: &Node) -> Option<(usize, usize)> {
         if let Node::Ident(k) = n {
             if let Some(Expr::Matrix(m)) = self.vars.get(k) {
-                let v: Vec<&Expr> = m.iter().flatten().collect();
-                if !v.is_empty() && v.iter().all(|e| matches!(e, Expr::Sym(_))) {
-                    return Ok(v.iter().map(|e| if let Expr::Sym(s) = e { s.clone() } else { unreachable!() }).collect());
+                let (r, c) = (m.len(), m.first().map_or(0, |r| r.len()));
+                if r > 1 && c > 1 && m.iter().flatten().all(|e| matches!(e, Expr::Sym(_))) {
+                    return Some((r, c));
                 }
             }
+        }
+        None
+    }
+
+    pub(crate) fn var_names(&mut self, n: &Node, what: &str) -> R<Vec<String>> {
+        // a name holding a vector or matrix of names stands for those names
+        let held = |s: &Session, k: &str| -> Option<Vec<String>> {
+            if let Some(Expr::Matrix(m)) = s.vars.get(k) {
+                let v: Vec<&Expr> = m.iter().flatten().collect();
+                if !v.is_empty() && v.iter().all(|e| matches!(e, Expr::Sym(_))) {
+                    return Some(v.iter().map(|e| if let Expr::Sym(s) = e { s.clone() } else { unreachable!() }).collect());
+                }
+            }
+            None
+        };
+        match n {
+            Node::Ident(k) => {
+                if let Some(v) = held(self, k) {
+                    return Ok(v);
+                }
+            }
+            // [u v] with u and v such names: all of them, in order
+            Node::Matrix(rows) => {
+                let items: Vec<&Node> = rows.iter().flatten().collect();
+                if items.iter().any(|x| matches!(x, Node::Ident(k) if held(self, k).is_some())) {
+                    let mut out = vec![];
+                    for x in items {
+                        match x {
+                            Node::Ident(k) => out.extend(held(self, k).unwrap_or_else(|| vec![k.clone()])),
+                            other => out.push(crate::commands::ident(other, what)?),
+                        }
+                    }
+                    return Ok(out);
+                }
+            }
+            _ => {}
         }
         names(n, what)
     }
@@ -465,8 +565,27 @@ impl Session {
         }
         let target = simplify(&if max { neg(fx.clone()) } else { fx.clone() });
         let mut rels = vec![];
-        for n in relation_nodes(cnode).unwrap() {
-            self.relations(n, &vs, &mut rels)?;
+        match relation_nodes(cnode) {
+            Some(ns) => {
+                for n in ns {
+                    self.relations(n, &vs, &mut rels)?;
+                }
+            }
+            None => {
+                // a name or expression holding relations: cons = [x + y <= 4, x >= 0]
+                let v = self.eval(cnode)?;
+                let rs = value_relations(&v).ok_or_else(|| format!("{}: the constraints must be relations such as x + y <= 4", cmd))?;
+                for (op, a, b) in rs {
+                    let text = format!("{} {} {}", crate::print::show(&a), op, crate::print::show(&b));
+                    let (g, eq) = match op.as_str() {
+                        "<=" => (sub(a, b), false),
+                        ">=" => (sub(b, a), false),
+                        "==" => (sub(a, b), true),
+                        _ => return Err("use <= or >= in constraints: with a strict inequality the minimum need not be attained".into()),
+                    };
+                    rels.push(Rel { g: simplify(&g), eq, text });
+                }
+            }
         }
         let start = match start {
             Some(s) => {
@@ -518,7 +637,7 @@ impl Session {
                     .filter(|(k, _)| !k.eq && k.a.iter().zip(x).fold(Number::zero(), |s, (a, b)| s.add(&a.mul(b))).sub(&k.b).is_zero())
                     .map(|(_, r)| r.text.as_str())
                     .collect();
-                if act.is_empty() { "none of the inequalities is tight there".into() } else { format!("tight constraints there: {}", act.join(", ")) }
+                if act.is_empty() { "none of the inequalities is tight there".into() } else { format!("tight constraints there: {}", group_entries(&act)) }
             };
             let assign = |p: &[Expr]| -> String {
                 vs.iter().zip(p).map(|(v, e)| format!("{} = {}", v, show(e))).collect::<Vec<_>>().join(", ")
@@ -685,7 +804,7 @@ impl Session {
             word,
             crate::num::fmt_float(round10(value)),
             vs.iter().zip(&pe).map(|(v, e)| format!("{} = {}", v, show(e))).collect::<Vec<_>>().join(", "),
-            if tight.is_empty() { "no constraint is tight there".to_string() } else { format!("tight constraints: {}", tight.join(", ")) },
+            if tight.is_empty() { "no constraint is tight there".to_string() } else { format!("tight constraints: {}", group_entries(&tight)) },
             if res.violation > 1e-12 * scale { format!(" The constraints hold to within {:.1e}.", res.violation) } else { String::new() },
             word
         ));
