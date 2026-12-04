@@ -120,6 +120,9 @@ impl Session {
         if let Some(r) = self.cov_call(f, args) {
             return r;
         }
+        if let Some(r) = self.dyn_call(f, args) {
+            return r;
+        }
         if let Some(r) = self.pde_call(f, args) {
             return r;
         }
@@ -540,6 +543,13 @@ impl Session {
                 ))))
             }
             2 => {
+                // matrices with a row per point: a linkage (pendulum rods), drawn joined
+                let (mx, my) = (self.eval(&args[0])?, self.eval(&args[1])?);
+                if let (Expr::Matrix(rx), Expr::Matrix(ry)) = (&mx, &my) {
+                    if rx.len() > 1 || ry.len() > 1 {
+                        return self.animate_linkage(rx, ry);
+                    }
+                }
                 let xs = self.numbers(&args[0], "animate")?;
                 let ys = self.numbers(&args[1], "animate")?;
                 if xs.len() != ys.len() || xs.len() < 2 {
@@ -557,6 +567,58 @@ impl Session {
             }
             _ => Err(usage.into()),
         }
+    }
+
+    /// animate(X, Y) with one row per point and one column per moment: at each moment
+    /// the points are joined in order (rods of a pendulum, arms of a linkage), and the
+    /// last point leaves a trail
+    fn animate_linkage(&mut self, rx: &[Vec<Expr>], ry: &[Vec<Expr>]) -> R<Expr> {
+        let bad = "animate(X, Y): X and Y are matrices of the same size, one row per point and one column per moment";
+        let num = |rows: &[Vec<Expr>]| -> R<Vec<Vec<f64>>> {
+            rows.iter()
+                .map(|r| r.iter().map(|x| x.num().or_else(|| crate::calc::evalf(x).num()).map(|v| v.to_f64()).ok_or_else(|| bad.to_string())).collect())
+                .collect()
+        };
+        let (xs, ys) = (num(rx)?, num(ry)?);
+        let k = xs.len();
+        let m = xs[0].len();
+        if ys.len() != k || m < 2 || xs.iter().chain(&ys).any(|r| r.len() != m) {
+            return Err(bad.into());
+        }
+        let at = |j: usize| -> Vec<(f64, f64)> { (0..k).map(|i| (xs[i][j], ys[i][j])).collect() };
+        let trail: Vec<(f64, f64)> = (0..m).map(|j| (xs[k - 1][j], ys[k - 1][j])).collect();
+        let step = m.div_ceil(300).max(1);
+        let picks: Vec<usize> = (0..m).step_by(step).collect();
+        let mut fig = Figure::new(
+            vec![
+                Series { label: "trail of the last point".into(), points: vec![trail[0]], thin: true, ..Default::default() },
+                Series { label: "the linkage".into(), points: at(0), ..Default::default() },
+                Series { label: "the points".into(), points: at(0), markers: true, ..Default::default() },
+            ],
+            "x",
+            "y",
+            true,
+        );
+        // the trail grows; the view stays put, fixed by the whole motion
+        let all: Vec<(f64, f64)> = xs.iter().flatten().copied().zip(ys.iter().flatten().copied()).collect();
+        let (x0, x1) = all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
+        let (y0, y1) = all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
+        let pad = 0.06 * (x1 - x0).max(y1 - y0).max(1e-9);
+        fig.window = Some((x0 - pad, x1 + pad, y0 - pad, y1 + pad));
+        fig.frames = picks
+            .iter()
+            .map(|&j| plot::Frame {
+                label: format!("moment {}", j + 1),
+                series: vec![(0, trail[j.saturating_sub(60 * step)..=j].to_vec()), (1, at(j)), (2, at(j))],
+            })
+            .collect();
+        self.note(format!(
+            "An animation of {} points joined in order, over {} moments ({} frames); the last point leaves a trail.",
+            k,
+            m,
+            picks.len()
+        ));
+        Ok(obj(Obj::Figure(fig)))
     }
 
     fn grid(

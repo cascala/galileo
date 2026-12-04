@@ -219,6 +219,11 @@ pub fn gramschmidt(a: &Mat) -> Mat {
 /// A = Q*R with orthonormal columns in Q and R upper triangular (reduced QR)
 pub fn qr(a: &Mat) -> R<(Mat, Mat)> {
     let (r, c) = dims(a);
+    // floats: Householder reflections, which keep Q orthogonal to rounding level whatever the
+    // condition of A (Gram-Schmidt in floats loses orthogonality as columns get nearly parallel)
+    if has_float(a) && r >= c {
+        return qr_householder(a);
+    }
     let cols: Vec<Vec<Expr>> = (0..c).map(|j| col(a, j)).collect();
     let (ws, which) = orthogonalize(&cols);
     if which.iter().any(|w| w.is_none()) {
@@ -237,6 +242,67 @@ pub fn qr(a: &Mat) -> R<(Mat, Mat)> {
         })
         .collect();
     Ok((from_cols(&qs, r), rm))
+}
+
+/// thin QR of a float matrix (rows >= columns) by Householder reflections; R gets a positive
+/// diagonal, as Gram-Schmidt gives it, and the entries are the floats as computed
+fn qr_householder(a: &Mat) -> R<(Mat, Mat)> {
+    let (m, n) = dims(a);
+    let mut w = to_f64(a).map_err(|e| format!("qr {}", e))?;
+    let mut vs: Vec<Vec<f64>> = vec![];
+    for k in 0..n {
+        let norm = (k..m).map(|i| w[i][k] * w[i][k]).sum::<f64>().sqrt();
+        if norm == 0.0 {
+            return Err(format!(
+                "qr: column {} is a combination of the columns before it; qr needs independent columns (gramschmidt(A) gives an orthonormal basis anyway)",
+                k + 1
+            ));
+        }
+        let alpha = if w[k][k] > 0.0 { -norm } else { norm };
+        let mut v: Vec<f64> = (0..m).map(|i| if i < k { 0.0 } else { w[i][k] }).collect();
+        v[k] -= alpha;
+        let vn = v.iter().map(|x| x * x).sum::<f64>();
+        if vn > 0.0 {
+            for j in k..n {
+                let d: f64 = (k..m).map(|i| v[i] * w[i][j]).sum::<f64>() * 2.0 / vn;
+                for i in k..m {
+                    w[i][j] -= d * v[i];
+                }
+            }
+        }
+        vs.push(v);
+    }
+    // Q = H_1 ... H_n applied to the first n columns of the identity
+    let mut q: Vec<Vec<f64>> = (0..m).map(|i| (0..n).map(|j| (i == j) as i32 as f64).collect()).collect();
+    for k in (0..n).rev() {
+        let v = &vs[k];
+        let vn = v.iter().map(|x| x * x).sum::<f64>();
+        if vn == 0.0 {
+            continue;
+        }
+        for j in 0..n {
+            let d: f64 = (k..m).map(|i| v[i] * q[i][j]).sum::<f64>() * 2.0 / vn;
+            for i in k..m {
+                q[i][j] -= d * v[i];
+            }
+        }
+    }
+    // signs: positive diagonal of R
+    for k in 0..n {
+        if w[k][k] < 0.0 {
+            for j in k..n {
+                w[k][j] = -w[k][j];
+            }
+            for row in q.iter_mut() {
+                row[k] = -row[k];
+            }
+        }
+    }
+    let qm: Mat = q.iter().map(|row| row.iter().map(|&x| Expr::float(x + 0.0)).collect()).collect();
+    let rm: Mat = (0..n)
+        .map(|i| (0..n).map(|j| if j < i { Expr::int(0) } else { Expr::float(w[i][j] + 0.0) }).collect())
+        .collect();
+    Ok((qm, rm))
 }
 
 /// Cholesky: A = L*L^T with L lower triangular and a positive diagonal.
@@ -699,6 +765,8 @@ pub struct Svd {
     pub v: Mat,
     pub sigma: Vec<Expr>,
     pub exact: bool,
+    /// the singular values as computed, before rounding for display (numeric svd only)
+    pub raw: Vec<f64>,
 }
 
 pub fn svd(a: &Mat) -> R<Svd> {
@@ -778,6 +846,7 @@ fn svd_exact(a: &Mat) -> Option<Svd> {
         v: from_cols(&vcols, n),
         sigma: sig[..m.min(n)].to_vec(),
         exact: true,
+        raw: vec![],
     })
 }
 
@@ -787,7 +856,7 @@ fn svd_numeric(a: &Mat) -> R<Svd> {
     if m < n {
         let t: Mat = transpose(a);
         let r = svd_numeric(&t)?;
-        return Ok(Svd { u: r.v, s: transpose(&r.s), v: r.u, sigma: r.sigma, exact: false });
+        return Ok(Svd { u: r.v, s: transpose(&r.s), v: r.u, sigma: r.sigma, exact: false, raw: r.raw });
     }
     // one-sided Jacobi on the columns
     let mut u = af.clone();
@@ -883,8 +952,14 @@ fn svd_numeric(a: &Mat) -> R<Svd> {
         u: fmat(&uf),
         s: fmat(&s),
         v: fmat(&vf),
-        sigma: sig[..n.min(m)].iter().map(|x| fmat(&[vec![x.0]])[0][0].clone()).collect(),
+        // rounded for display, and 0 only when tiny next to the largest one (not in absolute terms:
+        // svd(1e-14*eye(2)) is [1e-14, 1e-14])
+        sigma: sig[..n.min(m)]
+            .iter()
+            .map(|x| if x.0 < 1e-13 * big { Expr::int(0) } else { Expr::float(sig12(x.0)) })
+            .collect(),
         exact: false,
+        raw: sig[..n.min(m)].iter().map(|x| x.0).collect(),
     })
 }
 
