@@ -252,7 +252,11 @@ pub fn root_quadratic_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Opti
     // q = c2 (x + h)^2 + k
     let h = simplify(&div(c1.clone(), mul2(Expr::int(2), c2.clone())));
     let k = simplify(&sub(c0, div(pow(c1, Expr::int(2)), mul2(Expr::int(4), c2.clone()))));
-    let kv = numeric::value(&k);
+    // a symbolic coefficient decides its sign by the assumptions: with assume(a > 0),
+    // 1/(u^2 + a^2)^(3/2) is integrated by u = a sinh t
+    let by_sign = |e: &Expr, v: f64| if v.is_finite() { v } else { crate::assume::sign(e).map_or(f64::NAN, |s| s as f64) };
+    let v2 = by_sign(&c2, v2);
+    let kv = by_sign(&k, numeric::value(&k));
     if !v2.is_finite() || !kv.is_finite() || v2 == 0.0 || kv == 0.0 {
         return None;
     }

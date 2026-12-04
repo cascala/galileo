@@ -725,7 +725,7 @@ galileo> [1 2 3] m
 [1, 2, 3] m
 ```
 
-The units are the SI ones, with the prefixes G, M, k, m, u (micro), n and p (and c for
+The units are the SI ones, with the prefixes T, G, M, k, m, u (micro), n, p and f (and c for
 cm): m, g, s, A, K, mol, N, J, W, Wh, Pa, Hz, C, V, ohm, S (siemens), F, H, T, Wb, eV, L,
 cal and bar, with VA and var for apparent and reactive power; also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, the tonne t,
 the pound-force lbf, kip (1000 lbf), psi and ksi, and the angles rad and deg.
@@ -733,6 +733,7 @@ the pound-force lbf, kip (1000 lbf), psi and ksi, and the angles rad and deg.
 A length, force or pressure that comes out with a mix of units is given in one simple unit:
 a length in mm, m or km, a force or pressure in the force or pressure unit already in the
 product (kN stays kN), or else with the prefix that puts the number between 1 and 1000.
+A time made of other units (J/W, C/A) is given in seconds.
 An equation with quantities and unknowns stays an equation, and `solve` works in SI base
 units and gives the answer in a simple unit:
 
