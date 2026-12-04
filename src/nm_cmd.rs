@@ -686,11 +686,12 @@ impl Session {
                     let p = point(&x);
                     let v = value_at(self, &p);
                     let how = if info.convex {
-                        format!("f is convex, so the point that meets the optimality (KKT) conditions is the global {}", word)
+                        // maximize works on -f: f itself is concave
+                        format!("f is {}, so the point that meets the optimality (KKT) conditions is the global {}", if max { "concave" } else { "convex" }, word)
                     } else if info.proven {
-                        format!("f is not convex; the region is bounded, so Galileo compared every point that meets the optimality (KKT) conditions and took the best: the global {}", word)
+                        format!("f is not {}; the region is bounded, so Galileo compared every point that meets the optimality (KKT) conditions and took the best: the global {}", if max { "concave" } else { "convex" }, word)
                     } else {
-                        format!("f is not convex and the region is unbounded: this is the best point that meets the optimality (KKT) conditions, a local {}; f may be {} far away", word, if max { "larger" } else { "smaller" })
+                        format!("f is not {} and the region is unbounded: this is the best point that meets the optimality (KKT) conditions, a local {}; f may be {} far away", if max { "concave" } else { "convex" }, word, if max { "larger" } else { "smaller" })
                     };
                     self.note(format!(
                         "Quadratic program, solved exactly by checking the optimality (KKT) conditions on each set of tight constraints: the {} is f = {} at {}; {}. {}.",

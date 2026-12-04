@@ -129,6 +129,11 @@ fn vector_constraints() {
 fn quadratic_programs() {
     assert_eq!(last("minimize((x - 2)^2 + (y - 2)^2, [x y], [x + y <= 2])"), "[1, 1]");
     assert_eq!(last("minimize(x^2 + y^2, [x y], [x + y == 1])"), "[1/2, 1/2]");
+    // a maximized quadratic is concave, and the note says so
+    let mut s = Session::new();
+    let r = s.run_notes("maximize(-(x - 1)^2 - y^2, [x y], [x + y <= 0])");
+    let notes: String = r.last().map(|(_, _, n)| n.iter().map(|n| n.plain.clone()).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+    assert!(notes.contains("f is concave"), "{}", notes);
     // not convex, on a box: the best corner
     assert_eq!(last("maximize(x^2 + y^2, [x y], [0 <= x <= 1, 0 <= y <= 2])"), "[1, 2]");
     assert_eq!(last("minimize(x^2 - y, [x y], [x >= 0])"), "[]");
