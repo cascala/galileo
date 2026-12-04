@@ -388,17 +388,65 @@ impl Session {
             Op::Ge => ">=",
             _ => "==",
         }, crate::parser::source(r));
-        let (g, eq) = match op {
-            Op::Le => (sub(a, b), false),
-            Op::Ge => (sub(b, a), false),
-            Op::Eq => (sub(a, b), true),
+        let eq = match op {
+            Op::Le | Op::Ge => false,
+            Op::Eq => true,
             _ => return Err("use <= or >= in constraints: with a strict inequality the minimum need not be attained".into()),
         };
-        if !g.is_scalar() {
-            return Err(format!("the constraint {} must compare expressions, not matrices", text));
+        // a vector or matrix relation such as A*x <= b or x >= 0 holds entry by entry:
+        // one constraint per entry, a scalar side compared with every entry
+        let shape = |e: &Expr| match e {
+            Expr::Matrix(m) => Some((m.len(), m.first().map_or(0, |r| r.len()))),
+            _ => None,
+        };
+        let (sa, sb) = (shape(&a), shape(&b));
+        if !(a.is_scalar() || sa.is_some()) || !(b.is_scalar() || sb.is_some()) {
+            return Err(format!("the constraint {} must compare expressions", text));
         }
-        out.push(Rel { g: simplify(&g), eq, text });
+        let (pa, pb): (Vec<Expr>, Vec<Expr>) = match (sa, sb) {
+            (None, None) => (vec![a], vec![b]),
+            (Some(_), None) => {
+                let v = flat(a);
+                let k = v.len();
+                (v, vec![b; k])
+            }
+            (None, Some(_)) => {
+                let v = flat(b);
+                let k = v.len();
+                (vec![a; k], v)
+            }
+            (Some(x), Some(y)) => {
+                let (va, vb) = (flat(a), flat(b));
+                if va.len() != vb.len() || (x != y && x != (y.1, y.0)) {
+                    return Err(format!("the constraint {} compares a {}×{} matrix with a {}×{} one", text, x.0, x.1, y.0, y.1));
+                }
+                (va, vb)
+            }
+        };
+        let many = pa.len() > 1;
+        for (k, (a, b)) in pa.into_iter().zip(pb).enumerate() {
+            let g = match op {
+                Op::Ge => sub(b, a),
+                _ => sub(a, b),
+            };
+            let text = if many { format!("{} (entry {})", text, k + 1) } else { text.clone() };
+            out.push(Rel { g: simplify(&g), eq, text });
+        }
         Ok(())
+    }
+
+    /// the variables of minimize: names such as [x y], or a name that holds a row or
+    /// column of names (x = [x1 x2 x3]), so that many variables can be written once
+    pub(crate) fn var_names(&mut self, n: &Node, what: &str) -> R<Vec<String>> {
+        if let Node::Ident(k) = n {
+            if let Some(Expr::Matrix(m)) = self.vars.get(k) {
+                let v: Vec<&Expr> = m.iter().flatten().collect();
+                if !v.is_empty() && v.iter().all(|e| matches!(e, Expr::Sym(_))) {
+                    return Ok(v.iter().map(|e| if let Expr::Sym(s) = e { s.clone() } else { unreachable!() }).collect());
+                }
+            }
+        }
+        names(n, what)
     }
 
     /// minimize(f, vars, constraints) and minimize(f, vars, constraints, start)
@@ -410,7 +458,7 @@ impl Session {
             [f, v, c, s] => (f, v, c, Some(s)),
             _ => return Err(format!("usage: {}(f, [x y], [constraints]) or {}(f, [x y], [constraints], [x0 y0])", cmd, cmd)),
         };
-        let vs = names(vnode, &format!("{}: the variables", cmd))?;
+        let vs = self.var_names(vnode, &format!("{}: the variables", cmd))?;
         let fx = self.eval_hidden(fnode, &vs)?;
         if !fx.is_scalar() {
             return Err(format!("{}: f must be an expression", cmd));

@@ -102,6 +102,16 @@ fn linear_programs() {
 }
 
 #[test]
+fn vector_constraints() {
+    // A*x >= b and x >= 0 hold entry by entry (they used to be dropped silently)
+    assert_eq!(last("minimize(a + 2*b, [a b], [[a; b] >= 0, a + b >= 1])"), "[1, 0]");
+    assert_eq!(last("A = [6 4; 1 2]; maximize(5*p + 4*q, [p q], [A*[p; q] <= [24; 6], [p q] >= 0])"), "[3, 3/2]");
+    // the variables can be a name holding a vector of names
+    assert_eq!(last("x = [x1; x2; x3]; minimize([2 3 1]*x, x, [[1 1 1]*x >= 3, x >= 0, x <= [5; 5; 2]])"), "[1, 0, 2]");
+    assert!(last("x = [a b]; minimize(a + b, x, [x >= [1 2 3]])").contains("1×3"));
+}
+
+#[test]
 fn quadratic_programs() {
     assert_eq!(last("minimize((x - 2)^2 + (y - 2)^2, [x y], [x + y <= 2])"), "[1, 1]");
     assert_eq!(last("minimize(x^2 + y^2, [x y], [x + y == 1])"), "[1/2, 1/2]");
