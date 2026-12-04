@@ -329,6 +329,14 @@ impl Session {
         let val = match exact {
             Some(v) => v,
             None => {
+                let stray: Vec<String> = e.symbols().into_iter().filter(|s| *s != lag.x && s != "pi" && s != "e").collect();
+                if !stray.is_empty() {
+                    return Err(format!(
+                        "action: can't integrate {} symbolically; give values to {} to get a number",
+                        show(&e),
+                        stray.join(", ")
+                    ));
+                }
                 let (lo, hi) = (
                     evalf(&a).num().map(|n| n.to_f64()).ok_or("action: a must be a number")?,
                     evalf(&b).num().map(|n| n.to_f64()).ok_or("action: b must be a number")?,

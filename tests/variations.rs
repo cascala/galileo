@@ -48,6 +48,10 @@ fn euler_lagrange_equations() {
     close("eval(action(sqrt(1 + d(y, x)^2), y, x, x^2, 0, 1))", 1.4789428575445975, 1e-9);
     // a singular integrand at the start (sliding from rest): tanh-sinh quadrature
     close("action(sqrt((1 + d(y, x)^2)/(2*9.81*y)), y, x, 2*sqrt(x/pi), 0, pi)", 1.012865257486215, 1e-6);
+    // a free symbol in the path with no closed form is an error, not a silent 0
+    assert!(one("action(sqrt(1 + d(y, x)^2), y, x, x + t*x*(1 - x), 0, 1)").starts_with("ERROR action: can't integrate"));
+    // with a number for it, the bent path has a length
+    close("eval(action(sqrt(1 + d(y, x)^2), y, x, x + 0.5*x*(1 - x), 0, 1))", 1.4293, 1e-4);
 }
 
 #[test]
