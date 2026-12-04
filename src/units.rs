@@ -86,6 +86,7 @@ const UNITS: &[(&str, Scale, Dims, bool)] = &[
 ];
 
 const PREFIXES: &[(&str, i128, i128)] = &[
+    ("T", 1_000_000_000_000, 1),
     ("G", 1_000_000_000, 1),
     ("M", 1_000_000, 1),
     ("k", 1000, 1),
@@ -94,6 +95,7 @@ const PREFIXES: &[(&str, i128, i128)] = &[
     ("u", 1, 1_000_000),
     ("n", 1, 1_000_000_000),
     ("p", 1, 1_000_000_000_000),
+    ("f", 1, 1_000_000_000_000_000),
 ];
 
 /// (scale, dimensions) of a unit name, with an SI prefix (km, ms, MeV, uF)
@@ -436,7 +438,7 @@ pub fn tidy(e: Expr) -> Expr {
 const FORCE: Dims = [1, 1, -2, 0, 0, 0];
 const PRESSURE: Dims = [-1, 1, -2, 0, 0, 0];
 
-/// A length, force or pressure written with a mix of units: one simple unit.
+/// A length, force, pressure or time written with a mix of units: one simple unit.
 /// Forces written with force and length units (kN*m/m) stay as they are.
 /// kN*m^3/(GPa*m^4) is a length in mm, GPa*m^2 a force in kN or MN.
 /// The unit already in the product is kept (kN stays kN); otherwise a prefix
@@ -458,6 +460,8 @@ fn reduce(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
         L => ("m", &["mm", "m", "km"]),
         FORCE => ("N", &["N", "kN", "MN", "GN"]),
         PRESSURE => ("Pa", &["Pa", "kPa", "MPa", "GPa"]),
+        // J/W, C/A, ohm*F: a time in seconds
+        T => ("s", &["s"]),
         _ => return None,
     };
     let is_force = |n: &str| lookup(n).is_some_and(|(_, ud)| ud == FORCE);
