@@ -37,7 +37,7 @@ only want values, or `explain = "teach"` for step-by-step notes to show a learne
    variables, one idea per statement. Use names that have no value yet: a name that was
    assigned earlier in the session is replaced by its value (`d(y, t)` is `0` after `y = 2`).
 2. **Compute exactly first.** Keep fractions, roots and `pi` exact; call `eval(x)` (or
-   `eval(x, digits)`) only for the final number. Writing `0.5` is fine: decimals are exact too.
+   `eval(x, digits)`) only for the final number. Write `1/2`, not `0.5`, for exact work: a decimal is a float.
 3. **Check by a different route** before you rely on a result. See
    [references/checks.md](references/checks.md) for one check per kind of result:
    differentiate an antiderivative, substitute roots back, plug a solution into its

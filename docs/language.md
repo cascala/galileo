@@ -66,14 +66,15 @@ galileo> eval(5/4)
 1.25
 ```
 
-A number with a decimal point, like `0.5` or `1e-3`, is a decimal: an exact number written
-in decimal notation. `0.1` is exactly one tenth, so `0.1 + 0.2` is `0.3` and
-`0.1*x + 0.2*x == 0.3*x` is true. Decimals are exact everywhere until you call `eval`:
-`sin(0.5)` stays `sin(0.5)`, and `sqrt(0.1/3)` stays exact. A result that has no finite
-decimal form is an exact fraction, like `0.1/3`, which is `1/30`. Results worked out from
-decimals print as decimals where they can.
+A number with a decimal point, like `0.5` or `1e-3`, is a float: a 64-bit binary
+number with about 16 significant digits, as on a calculator. Arithmetic and functions of
+floats give floats at once: `sin(0.5)` is `0.479425538604203` and `sqrt(0.5)` is
+`0.7071067811865476`. A float is the nearest binary number to what you typed, so `0.1` is
+not exactly one tenth and `0.1 + 0.2 == 0.3` is false, although both sides print as `0.3`.
+For exact work, write fractions: `1/10 + 2/10 == 3/10` is true. Floats are contagious:
+anything combined with a float is a float, so `0.5 + 1/4` is `0.75`.
 
-`eval` is the one step that gives digits: `eval(x)` gives 64-bit floats, about 16 digits,
+`eval` turns exact values into digits: `eval(x)` gives 64-bit floats, about 16 digits,
 and `eval(x, digits)` gives as many significant digits as you ask for, up to 100000.
 With fewer digits than a float holds (16 or fewer), only the display is rounded: the value
 keeps float precision, so `eval(2/3, 3)` shows `0.667` but `eval(2/3, 3)*1000000` is
@@ -83,29 +84,17 @@ value is a many-digit decimal, and arithmetic with it keeps the smaller digit co
 Arithmetic on floats runs as usual, and a float absorbs the exact constants it meets:
 `eval(0.3)*sqrt(7)` and `eval(0.5) + pi` are floats, while `eval(0.3)*x` keeps the symbol.
 
-`exactdigits` sets a limit on exactness, for speed. It is 38 by default: a result from
-decimals that needs more than 38 digits (written out, or in the numerator or denominator of
-a fraction) becomes a float, so a loop that multiplies decimals thousands of times stays fast.
-The limit also covers roots of sums with decimals in them: once the numbers in such a root
-have more than 38 digits together, the root becomes a float, so a loop like
-`k = 0.3*k^(1/3) + 0.9*k` does not build ever deeper radicals. `exactdigits = inf` removes the
-limit, and `exactdigits = 0` makes every decimal a float. Functions of such constants
-follow the same rule, so a loop like `x = x + 0.1*cos(x*0.5)` does not nest ever deeper
-cosines.
-
 ```galileo
 galileo> 0.5 + 1/4
 0.75
-galileo> 0.1 + 0.2 - 0.3
-0.0
-galileo> 1e20 + 1
-100000000000000000001.0
-galileo> 0.1/3
-1/30
+galileo> 0.1 + 0.2 == 0.3
+false
+galileo> 1/10 + 2/10 == 3/10
+true
 galileo> sin(0.5)
-sin(0.5)
-galileo> eval(sin(0.5))
 0.479425538604203
+galileo> exp(0.9)
+2.45960311115695
 galileo> eval(pi, 30)
 3.14159265358979323846264338328
 galileo> eval(2/3, 3)
@@ -172,7 +161,7 @@ galileo> 1/3 + 2/6
 2/3
 galileo> 0.1*x + 0.2*x
 0.3*x
-galileo> sqrt(0.5)
+galileo> sqrt(1/2)
 sqrt(2)/2
 galileo> calc = "eval";
 galileo> 1/3 + 2/6
@@ -736,7 +725,7 @@ galileo> [1 2 3] m
 
 The units are the SI ones, with the prefixes T, G, M, k, m, u (micro), n, p and f (and c for
 cm): m, g, s, A, K, mol, N, J, W, Wh, Pa, Hz, C, V, ohm, S (siemens), F, H, T, Wb, eV, L,
-cal and bar, with VA and var for apparent and reactive power, and the molar concentration M (1 M = 1 mol/L, so mM, uM, nM); also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, the tonne t,
+cal and bar, with VA and var for apparent and reactive power, and the molar concentration M (1 M = 1 mol/L, so mM, uM, nM), the dalton Da (atomic mass unit, kDa for proteins); also min, h, day, yr, atm, lb, ft, inch, mi, mph, AU, ly, the tonne t,
 the pound-force lbf, kip (1000 lbf), psi and ksi, and the angles rad and deg.
 
 A length, force or pressure that comes out with a mix of units is given in one simple unit:
@@ -772,7 +761,7 @@ galileo> k*c
 ```
 
 `const.c`, `const.G`, `const.g`, `const.h`, `const.hbar`, `const.k` (or `const.kB`), `const.NA`, `const.R`,
-`const.e`, `const.me`, `const.mp`, `const.eps0`, `const.mu0`, `const.sigma`, `const.Mearth`,
+`const.e`, `const.me`, `const.mp`, `const.u` (atomic mass unit), `const.eps0`, `const.mu0`, `const.sigma`, `const.Mearth`,
 `const.Rearth`, `const.Msun`, `const.Rsun` and `const.Mmoon` are physical constants with
 their units, and `dimension(q)` names the dimension of a quantity.
 
@@ -797,8 +786,6 @@ galileo> dimension(const.G)
 "length^3/(mass*time^2)"
 galileo> h = 10 m;
 galileo> convert(sqrt(2*h/const.g))
-(200*sqrt(10/196133)) s
-galileo> eval(ans)
 1.4280869812290344 s
 ```
 

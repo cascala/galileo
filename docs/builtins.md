@@ -32,14 +32,6 @@ How results of what you type are shown. calc = "simplify" (the default) works ar
 
 Example: `calc = "off"`
 
-### exactdigits
-
-`exactdigits = 38, exactdigits = inf, exactdigits = 0`
-
-Decimals are exact numbers written in decimal notation: 0.1 is exactly one tenth, so 0.1 + 0.2 - 0.3 is 0.0 and 0.1*x + 0.2*x == 0.3*x is true, and they stay exact until eval (sin(0.5) stays sin(0.5)). A result with no finite decimal form is an exact fraction: 0.1/3 is 1/30. exactdigits is a limit for speed: with exactdigits = 20, a result that needs more than 20 digits (written out as a decimal, or in the numerator or denominator of a fraction) becomes a 64-bit float (about 16 digits). The default is 38 digits, so long loops on decimals stay fast; The limit also covers roots of sums with decimals: once the numbers inside such a root have more digits together than exactdigits, the root is a float, so k = 0.3*k^(1/3) + 0.9*k in a loop stays fast. exactdigits = inf means no limit, and exactdigits = 0 makes every decimal a float.
-
-Example: `exactdigits = 10`
-
 ### who
 
 `who`
@@ -302,9 +294,9 @@ Example: `factor(x^4 + 4)`
 
 ### subs
 
-`subs(expr, x, value)`
+`subs(expr, x, value), subs(expr, [x, y], [a, b])`
 
-Replaces the variable x by a value. x can also be an expression that occurs in expr, such as a derivative: subs(m*d(x, t)^2/2, d(x, t), v) gives m*v^2/2.
+Replaces the variable x by a value. x can also be an expression that occurs in expr, such as a derivative: subs(m*d(x, t)^2/2, d(x, t), v) gives m*v^2/2. With a list of variables and a list of values, all are replaced at once, so subs(x - y, [x, y], [y, x]) gives y-x.
 
 Example: `subs(x^2 + 1, x, 3)`
 
@@ -672,7 +664,7 @@ Example: `[P, J] = jordan([2 1; 0 2])`
 
 `expm(A) or expm(A, t)`
 
-Matrix exponential e^A = I + A + A^2/2! + ..., or e^(A t) with a symbol t: exact from the Jordan form (complex eigenvalues a +- bi give e^(a t) cos(b t) and e^(a t) sin(b t)); when the eigenvalues have no exact form, from the inverse Laplace transform of (s I - A)^-1 with numeric poles. With a number or a variable that has a value as the second argument, e^(A T) at that time (expm(A, 0.1), T = 0.1; expm(A, T)). Numeric for decimal entries. x(t) = expm(A, t)*x0 solves d(x, t) = A x with x(0) = x0.
+Matrix exponential e^A = I + A + A^2/2! + ..., or e^(A t) with a symbol t: exact from the Jordan form (complex eigenvalues a +- bi give e^(a t) cos(b t) and e^(a t) sin(b t)); when the eigenvalues have no exact form, from the inverse Laplace transform of (s I - A)^-1 with numeric poles. With a number or a variable that has a value as the second argument, e^(A T) at that time (expm(A, 0.1), T = 0.1; expm(A, T)). Numeric for decimal entries, complex ones included (expm(-i*H, 0.5)). x(t) = expm(A, t)*x0 solves d(x, t) = A x with x(0) = x0.
 
 Example: `expm([0 -1; 1 0], t)`
 
@@ -962,7 +954,7 @@ Also found as `xlabel`, `ylabel`, `zlabel`, `labels`.
 
 `legend(p, "first", "second", ...)`
 
-A copy of plot p with new names for its curves in the legend.
+A copy of plot p with new names for its curves in the legend. For a contour plot one name labels all levels: legend(contour(...), "V") shows V = 1, V = 2, ...
 
 Example: `legend(show(plot(sin(x), x, 0, pi), plot(cos(x), x, 0, pi)), "sine", "cosine")`
 
@@ -1060,11 +1052,19 @@ Example: `heatmap([1, 2, 3; 4, 5, 6; 7, 8, 9])`
 
 `fieldplot([P Q], x, from, to, y, from, to) or with a last argument n (arrows per side, default 15)`
 
-Arrows of a vector field in the plane; lengths relative to the longest arrow. vectorfield is the same.
+Arrows of a vector field in the plane; lengths relative to the longest arrow. A last argument "unit" draws every arrow with one length, showing direction only, which keeps fields that are much stronger in some places readable. vectorfield is the same.
 
 Example: `fieldplot([-y, x], x, -2, 2, y, -2, 2)`
 
 Also found as `vectorfield`.
+
+### fieldlines
+
+`fieldlines([P Q], x, from, to, y, from, to), fieldlines([P Q], x, from, to, y, from, to, starts)`
+
+Field lines of a vector field in the plane: curves that follow the field, traced both ways from each start point until they leave the window or reach a source or sink (where the field turns around, as at a point charge). starts is a matrix with one start point [x y] per row, or a number n for an n by n grid of starts (default 6).
+
+Example: `fieldlines([x, y]/(x^2 + y^2), x, -2, 2, y, -2, 2, [0.3 0; 0 0.3; -0.3 0; 0 -0.3])`
 
 ## Language
 
@@ -1856,9 +1856,9 @@ Also found as `dirac`, `sign`.
 
 ### assume
 
-`assume(a > 0), assume(a < 0), assume(n, integer), assume(n, integer, positive); forget(a); assumptions`
+`assume(a > 0), assume(a < 0), assume(x, real), assume(n, integer), assume(n, integer, positive); forget(a); assumptions`
 
-Facts about symbols that limits, integrals and simplification use: e^(-a t) -> 0 as t -> inf when a > 0, sqrt(a^2) = a, sin(n pi) = 0 and cos(n pi) = (-1)^n for an integer n. forget(a) removes them, forget() removes all, assumptions lists them.
+Facts about symbols that limits, integrals and simplification use: e^(-a t) -> 0 as t -> inf when a > 0, sqrt(a^2) = a, sin(n pi) = 0 and cos(n pi) = (-1)^n for an integer n, and abs(f)^2 = f^2 when f is real (assume(x, real), or any sign or integer assumption, makes x real). forget(a) removes them, forget() removes all, assumptions lists them.
 
 Example: `assume(a > 0); int(exp(-a*x), x, 0, inf)`
 
@@ -2386,7 +2386,7 @@ Also found as `erfc`, `erfi`.
 
 `zeta(s)`
 
-Riemann zeta function, the sum of 1/k^s for s > 1, continued to all s except 1. Exact at even numbers (zeta(2) = pi^2/6) and at 0 and negative whole numbers (zeta(-1) = -1/12).
+Riemann zeta function, the sum of 1/k^s for s > 1, continued to all s except 1. Exact at even numbers (zeta(2) = pi^2/6) and at 0 and negative whole numbers (zeta(-1) = -1/12). eval(zeta(n), digits) gives many digits at whole numbers n >= 2 (eval(zeta(3), 30)).
 
 Example: `zeta(4)`
 
@@ -2753,6 +2753,22 @@ Also found as `threej`, `sixj`.
 The hydrogen wave function psi_nlm = R_nl(r) Y_l^m(theta, phi), with r in Bohr radii (n >= 1, 0 <= l < n, -l <= m <= l), normalized so the integral of |psi|^2 r^2 sin(theta) over all space is 1. Its energy is -13.6 eV/n^2.
 
 Example: `hydrogen(2, 1, 0)`
+
+### schrodinger
+
+`schrodinger(V, x, a, b), schrodinger(V, x, a, b, N)`
+
+Energy levels and wavefunctions of a particle in the potential V(x) between walls at x = a and x = b (hbar = m = 1), from the matrix of -1/2 psi'' + V psi on N grid points (default 200). Gives a record: x the grid points, E the energies from the lowest up, psi the wavefunctions in columns (sum of |psi|^2 h is 1, each starting with a positive lobe) and H the matrix, for evolve.
+
+Example: `s = schrodinger(x^2/2, x, -8, 8, 300); s.E(1:4)`
+
+### evolve
+
+`evolve(psi0, H, t), evolve(psi0, s, t)`
+
+The state psi0 after time t, psi(t) = e^(-i H t) psi0 (hbar = 1), for a real symmetric matrix H or the record s from schrodinger. psi0 is written in the eigenvectors of H and each part turns at its own rate e^(-i E t). With a list of times, one row per time.
+
+Example: `evolve([1; 0], [0 1; 1 0], pi/2)`
 
 ## Graphs
 

@@ -280,11 +280,15 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
     // an integral float exponent means the same as the exact integer: x^2.0 = x^2
     let e = match e {
         Num(Number::Float(f)) if f.fract() == 0.0 && f.abs() < 9.0e15 => Expr::int(f as i128),
-        // an exact decimal exponent is the exact number it is: x^0.5 = x^(1/2)
-        Num(n) if n.is_xd() => Num(n.to_exact()),
         other => other,
     };
     if crate::assume::any() {
+        // |x|^2 = x^2 for a real x
+        if let (Func(Func::Abs, a), Some(k)) = (&b, e.num()) {
+            if k.is_integer() && k.as_int().is_some_and(|k| k % 2 == 0) && crate::assume::is_real(a) {
+                return pow((**a).clone(), e.clone());
+            }
+        }
         // (a^2)^(1/2) = a for a > 0
         if let Pow(bb, e1) = &b {
             if crate::assume::sign(bb) == Some(1) {
@@ -315,10 +319,6 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
             Num(bn) => {
                 if let Some(r) = bn.pow(&en) {
                     return Num(r);
-                }
-                // an exact decimal works as the exact number it is: sqrt(0.5) = sqrt(2)/2
-                if bn.is_xd() || en.is_xd() {
-                    return pow(Num(bn.to_exact()), Num(en.to_exact()));
                 }
                 // pull perfect powers out of roots: 8^(1/2) = 2*2^(1/2)
                 if let (&Number::Rat(n, d), &Number::Rat(p, q)) = (bn, &en) {
@@ -424,11 +424,6 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
         }
     }
     if let Num(en) = &e {
-        if !en.is_integer() {
-            if let Some(f) = root_as_float(&b, &e) {
-                return f;
-            }
-        }
         // a float exponent of a constant, or a constant power of a float
         if is_float(en) {
             if let Some(v) = constant_float(&b).map(|x| x.powf(en.to_f64())).filter(|v| v.is_finite()) {
@@ -670,7 +665,8 @@ fn asin_known(x: &Expr) -> Option<Expr> {
 /// a symbol assumed positive, or a power of one
 fn assumed_positive_factor(f: &Expr) -> bool {
     let assumed = |f: &Expr| matches!(f, Sym(n) if crate::assume::facts(n).sign == Some(1));
-    assumed(f) || matches!(f, Pow(b, x) if assumed(b) && x.is_number())
+    // also powers of sums known to be positive: (u*v + 1)^-2 with u, v > 0
+    assumed(f) || matches!(f, Pow(b, x) if x.is_number() && (assumed(b) || (!b.symbols().is_empty() && crate::assume::sign(b) == Some(1))))
 }
 
 fn positive_by_assumption(x: &Expr) -> bool {
@@ -690,9 +686,6 @@ pub fn func(f: Func, x: Expr) -> Expr {
             let v = n.to_f64();
             return Expr::float(f.apply(v));
         }
-    }
-    if let Some(v) = func_as_float(f, &x) {
-        return v;
     }
     // sin(acos(x)) = sqrt(1 - x^2) and friends
     if let Func(g, inner) = &x {
@@ -936,44 +929,4 @@ fn is_float(n: &Number) -> bool {
     matches!(n, Number::Float(_))
 }
 
-/// how many digits the numbers in e have together (numerators and denominators)
-fn digit_size(e: &Expr) -> u64 {
-    match e {
-        Num(n) => n.big().map_or(0, |r| (r.numer().bits() + r.denom().bits()) * 30103 / 100000 + 2),
-        Add(v) | Mul(v) => v.iter().map(digit_size).sum(),
-        Pow(a, b) => digit_size(a) + digit_size(b),
-        Func(_, a) => digit_size(a),
-        _ => 0,
-    }
-}
 
-/// a function of a constant with decimals in it, once its numbers have more
-/// digits together than exactdigits allows, is a float, as for roots below: so a
-/// loop such as x = x + 0.1*cos(x*t) does not nest cosines ever deeper
-fn func_as_float(f: Func, x: &Expr) -> Option<Expr> {
-    let k = crate::num::exact_digits();
-    if k == crate::num::NO_LIMIT || matches!(x, Num(_)) || !real_constant(x) || !crate::calc::has_decimal(x) {
-        return None;
-    }
-    if k > 0 && digit_size(x) <= k as u64 {
-        return None;
-    }
-    let v = f.apply(crate::numeric::value(x));
-    v.is_finite().then(|| Expr::float(v))
-}
-
-/// a root of a constant with decimals in it, once its numbers have more
-/// digits together than exactdigits allows, is a float: the exactdigits limit
-/// extended from numbers to radical expressions, so loops such as
-/// k = 0.3*k^(1/3) + 0.9*k do not build ever deeper radicals
-fn root_as_float(b: &Expr, e: &Expr) -> Option<Expr> {
-    let k = crate::num::exact_digits();
-    if k == crate::num::NO_LIMIT || matches!(b, Num(_)) || !real_constant(b) || !crate::calc::has_decimal(b) {
-        return None;
-    }
-    if k > 0 && digit_size(b) <= k as u64 {
-        return None;
-    }
-    let v = crate::numeric::value(b).powf(e.num()?.to_f64());
-    v.is_finite().then(|| Expr::float(v))
-}

@@ -57,6 +57,8 @@ const UNITS: &[(&str, Scale, Dims, bool)] = &[
     ("T", Scale::Rat(1, 1), [0, 1, -2, -1, 0, 0], true),
     ("Wb", Scale::Rat(1, 1), [2, 1, -2, -1, 0, 0], true),
     ("eV", Scale::Rat(1602176634, 10_000_000_000_000_000_000_000_000_000), [2, 1, -2, 0, 0, 0], true),
+    // dalton (atomic mass unit), 1/12 of the mass of a carbon-12 atom; kDa with prefixes
+    ("Da", Scale::Rat(166053906892, 100_000_000_000_000_000_000_000_000_000_000_000_000), M, true),
     ("L", Scale::Rat(1, 1000), [3, 0, 0, 0, 0, 0], true),
     // molar concentration: 1 M = 1 mol/L (mM, uM, nM with prefixes)
     ("M", Scale::Rat(1000, 1), [-3, 0, 0, 0, 0, 1], true),
@@ -396,12 +398,6 @@ pub fn add(a: &Expr, b: &Expr, subtract: bool) -> R<Option<Expr>> {
 pub(crate) fn decimal(c: Expr) -> Expr {
     match &c {
         Expr::Num(n) if n.is_exact() && !n.is_integer() => {
-            // a terminating fraction stays an exact decimal (39/2 is 19.5), so that
-            // later arithmetic has no binary rounding: 1.35*(19.5 kN/m) is 26.325 kN/m
-            let xd = n.to_xd();
-            if xd.is_xd() {
-                return Expr::Num(xd);
-            }
             // otherwise 15 significant digits: 1 eV = 1.602176634e-19 J, without float noise
             let f = n.to_f64();
             Expr::float(format!("{:.14e}", f).parse().unwrap_or(f))
@@ -757,6 +753,7 @@ pub const CONSTANTS: &[(&str, &str, &str, &str)] = &[
     ("e", "1.602176634e-19", "C", "elementary charge"),
     ("me", "9.1093837139e-31", "kg", "electron mass"),
     ("mp", "1.67262192595e-27", "kg", "proton mass"),
+    ("u", "1.66053906892e-27", "kg", "atomic mass unit (dalton), 1/12 of the mass of a carbon-12 atom"),
     ("eps0", "8.8541878188e-12", "F/m", "vacuum permittivity"),
     ("mu0", "1.25663706127e-6", "N/A^2", "vacuum permeability"),
     ("sigma", "5.670374419e-8", "W/(m^2*K^4)", "Stefan-Boltzmann constant"),

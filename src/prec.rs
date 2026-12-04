@@ -283,6 +283,36 @@ fn atan(x: &Fx) -> R<Fx> {
     Ok(sum.double(k))
 }
 
+/// zeta(s) for a whole number s >= 2, by Borwein's alternating series:
+/// zeta(s) = -1/(d_n (1 - 2^(1-s))) * sum over k < n of (-1)^k (d_k - d_n)/(k+1)^s,
+/// with d_k = n * sum over i <= k of (n+i-1)! 4^i/((n-i)! (2i)!), error below 3/(3+sqrt 8)^n
+fn zeta_int(s: u64, p: u64) -> Fx {
+    let n = (p as f64 * 0.394) as u64 + 10;
+    // u_i = n (n+i-1)! 4^i/((n-i)! (2i)!), all whole numbers
+    let mut d = Vec::with_capacity(n as usize + 1);
+    let (mut u, mut acc) = (BigInt::one(), BigInt::zero());
+    for i in 0..=n {
+        acc += &u;
+        d.push(acc.clone());
+        if i < n {
+            u = u * BigInt::from(4 * (n + i)) * BigInt::from(n - i) / (BigInt::from(2 * i + 1) * BigInt::from(2 * i + 2));
+        }
+    }
+    let dn = d[n as usize].clone();
+    let mut sum = BigInt::zero();
+    for k in 0..n {
+        let t = ((&d[k as usize] - &dn) << p) / num_traits::pow(BigInt::from(k + 1), s as usize);
+        if k % 2 == 0 {
+            sum += t;
+        } else {
+            sum -= t;
+        }
+    }
+    let two = one(s - 1);
+    let v = -(sum * &two) / (dn * (two - BigInt::one()));
+    Fx { v, p }
+}
+
 fn value(e: &Expr, p: u64) -> R<Fx> {
     let one = || Fx::int(1, p);
     Ok(match e {
@@ -397,6 +427,12 @@ fn value(e: &Expr, p: u64) -> R<Fx> {
             }
         }
         Expr::Sym(s) => return Err(format!("{} has no value", s)),
+        Expr::Apply(f, args) if f == "zeta" && args.len() == 1 => {
+            match args[0].num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int()) {
+                Some(k) if (2..=100_000).contains(&k) => zeta_int(k as u64, p),
+                _ => return Err("zeta is computed to many digits at whole numbers 2, 3, 4, ...".into()),
+            }
+        }
         Expr::Apply(f, _) => {
             return Err(format!("{} is not computed to many digits yet", f));
         }

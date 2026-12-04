@@ -500,13 +500,56 @@ fn pythagoras(e: &Expr, sin_to_cos: bool) -> Expr {
 /// a finite decimal form print as decimals.
 pub fn simplify_target(e: &Expr) -> Expr {
     // tan(x) beside sin(x) or cos(x): also try it as sin(x)/cos(x), and keep the shorter result
-    match tan_with_sin_cos(e) {
+    let r = match tan_with_sin_cos(e) {
         Some(t) => {
             let (a, b) = (simplify_target_as_written(e), simplify_target_as_written(&t));
             if cost(&b) < cost(&a) { b } else { a }
         }
         None => simplify_target_as_written(e),
+    };
+    quotients_to_tan(&r)
+}
+
+/// sin(x)^k/cos(x)^k as tan(x)^k and sinh(x)^k/cosh(x)^k as tanh(x)^k, inside products
+pub fn quotients_to_tan(e: &Expr) -> Expr {
+    use crate::expr::Func as F;
+    let e = e.map_children(&mut |c| quotients_to_tan(c));
+    let Mul(v) = &e else { return e };
+    // (function, argument, power) of each factor
+    let part = |x: &Expr| -> Option<(F, Expr, Number)> {
+        match x {
+            Func(f, a) => Some((*f, (**a).clone(), Number::one())),
+            Pow(b, k) => match (&**b, k.num()) {
+                (Func(f, a), Some(k)) if k.is_exact() => Some((*f, (**a).clone(), k.clone())),
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+    let parts: Vec<Option<(F, Expr, Number)>> = v.iter().map(part).collect();
+    let mut used = vec![false; v.len()];
+    let mut out = vec![];
+    for i in 0..v.len() {
+        let Some((f, a, k)) = &parts[i] else { continue };
+        let (den, t) = match f {
+            F::Sin => (F::Cos, F::Tan),
+            F::Sinh => (F::Cosh, F::Tanh),
+            _ => continue,
+        };
+        let partner = (0..v.len()).find(|&j| {
+            !used[j] && matches!(&parts[j], Some((g, b, m)) if *g == den && b == a && m.add(k).is_zero())
+        });
+        if let Some(j) = partner {
+            used[i] = true;
+            used[j] = true;
+            out.push(crate::build::pow(crate::build::func(t, a.clone()), Num(k.clone())));
+        }
     }
+    if out.is_empty() {
+        return e;
+    }
+    out.extend(v.iter().zip(&used).filter(|(_, u)| !**u).map(|(x, _)| x.clone()));
+    crate::build::mul(out)
 }
 
 fn simplify_target_as_written(e: &Expr) -> Expr {
@@ -550,7 +593,7 @@ fn no_root_denominators(e: &Expr) -> Expr {
             let r = if *h == half.neg() && r.is_exact() && !r.is_zero() { r.recip().unwrap() } else { r.clone() };
             let h = if h.is_negative() { half.clone() } else { h.clone() };
             if h == half && r.is_exact() && !r.is_integer() && !r.is_negative() {
-                if let (Some(n), Some(d)) = (r.to_exact().numer(), r.to_exact().denom()) {
+                if let (Some(n), Some(d)) = (r.numer(), r.denom()) {
                     if let Some(nd) = n.checked_mul(d) {
                         return mul(vec![
                             Num(crate::num::Number::rat(1, d).unwrap()),
@@ -566,7 +609,7 @@ fn no_root_denominators(e: &Expr) -> Expr {
 
 pub fn has_decimal(e: &Expr) -> bool {
     match e {
-        Num(n) => n.is_xd(),
+        Num(n) => !n.is_exact(),
         Add(v) | Mul(v) | Apply(_, v) => v.iter().any(has_decimal),
         Pow(a, b) => has_decimal(a) || has_decimal(b),
         Func(_, a) => has_decimal(a),
@@ -576,10 +619,10 @@ pub fn has_decimal(e: &Expr) -> bool {
     }
 }
 
-/// exact fractions with a finite decimal form, written as decimals
+/// exact fractions as floats, in a result worked out from floats
 pub fn decimals(e: &Expr) -> Expr {
     match e {
-        Num(n) if n.is_exact() && !n.is_integer() => Num(n.to_xd()),
+        Num(n) if n.is_exact() && !n.is_integer() => Expr::float(n.to_f64()),
         Num(_) | Bool(_) | Str(_) | Obj(_) | Sym(_) | Const(_) => e.clone(),
         // exponents stay as they are: x^(1/2), not x^0.5
         Pow(b, x) if **b != Const(Const::E) => crate::build::pow(decimals(b), (**x).clone()),

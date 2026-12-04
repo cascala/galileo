@@ -126,6 +126,9 @@ impl Session {
         if let Some(r) = self.pde_call(f, args) {
             return r;
         }
+        if let Some(r) = self.schrod_call(f, args) {
+            return r;
+        }
         if let Some(r) = self.stoch_call(f, args) {
             return r;
         }

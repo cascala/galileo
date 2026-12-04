@@ -49,7 +49,7 @@ fn markov_chains_exact() {
         let code = format!("{} {} {}", P, G, code);
         assert_eq!(one(&code), want, "{}", code);
     }
-    assert_eq!(one("stationary([0.9 0.1; 0.5 0.5])"), "[5/6, 1/6]");
+    assert_eq!(one("stationary([9/10 1/10; 1/2 1/2])"), "[5/6, 1/6]");
     let d = one("eval(stationary([0.9 0.1; 0.5 0.5]))");
     assert!(d.starts_with("[0.833333"), "{}", d);
 }

@@ -63,13 +63,16 @@ false
 
 ## Exact numbers, decimals and digits
 
-Fractions, roots and constants stay exact. A decimal such as `0.1` is exact too. `eval`
-gives digits: about 16 by default, or as many as you ask for.
+Whole numbers, fractions, roots and constants stay exact. A decimal such as `0.1` is a
+64-bit float, so `0.1 + 0.2 == 0.3` is false while `1/10 + 2/10 == 3/10` is true; write
+fractions for exact work. `eval` gives digits: about 16 by default, or as many as you ask for.
 
 ```galileo
-galileo> 0.1 + 0.2
-0.3
-galileo> 2.0^0.5
+galileo> 1/10 + 2/10 == 3/10
+true
+galileo> 0.1 + 0.2 == 0.3
+false
+galileo> 2^(1/2)
 sqrt(2)
 galileo> eval(2^0.5)
 1.4142135623730951

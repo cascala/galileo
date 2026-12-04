@@ -36,7 +36,7 @@ impl Session {
     }
 
     fn assume_cmd(&mut self, args: &[Node]) -> R<Expr> {
-        let usage = "usage: assume(a > 0), assume(a < 0), assume(n, integer) or assume(n, integer, positive)";
+        let usage = "usage: assume(a > 0), assume(a < 0), assume(x, real), assume(n, integer) or assume(n, integer, positive)";
         let first = args.first().ok_or(usage)?;
         match first {
             Node::Bin(op @ (Op::Gt | Op::Lt | Op::Ge | Op::Le), a, b) => {
@@ -66,9 +66,10 @@ impl Session {
                 for fl in flags {
                     match fl.as_str() {
                         "integer" => assume::set_integer(n),
+                        "real" => assume::set_real(n),
                         "positive" => assume::set_sign(n, 1),
                         "negative" => assume::set_sign(n, -1),
-                        _ => return Err(format!("assume: unknown property {}; use integer, positive or negative", fl)),
+                        _ => return Err(format!("assume: unknown property {}; use real, integer, positive or negative", fl)),
                     }
                 }
             }

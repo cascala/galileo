@@ -732,7 +732,41 @@ fn fmul(a: &[Vec<f64>], b: &[Vec<f64>]) -> Vec<Vec<f64>> {
 
 /// e^A numerically: scaling and squaring with a Taylor series
 pub fn expm_numeric(a: &Mat) -> R<Mat> {
-    let a = to_f64(a).map_err(|e| format!("expm {}", e))?;
+    let a = match to_f64(a) {
+        Ok(a) => a,
+        Err(e) => return expm_complex_numeric(a).ok_or_else(|| format!("expm {}", e)),
+    };
+    Ok(fmat(&expm_f64(&a)))
+}
+
+/// e^A for a matrix of complex numbers A = X + iY, from the real matrix
+/// [X -Y; Y X], whose exponential is [Re -Im; Im Re] of e^A
+fn expm_complex_numeric(a: &Mat) -> Option<Mat> {
+    let n = a.len();
+    let c: Vec<Vec<crate::cnum::C>> = a.iter().map(|r| r.iter().map(|x| crate::cnum::ceval(x, &[])).collect::<Option<_>>()).collect::<Option<_>>()?;
+    let mut big = vec![vec![0.0; 2 * n]; 2 * n];
+    for i in 0..n {
+        for j in 0..n {
+            let z = c[i][j];
+            big[i][j] = z.re;
+            big[i + n][j + n] = z.re;
+            big[i][j + n] = -z.im;
+            big[i + n][j] = z.im;
+        }
+    }
+    let e = expm_f64(&big);
+    let z = |re: f64, im: f64| {
+        if im == 0.0 {
+            Expr::float(re)
+        } else {
+            crate::build::add2(Expr::float(re), crate::build::mul2(Expr::float(im), Expr::Const(crate::expr::Const::I)))
+        }
+    };
+    Some((0..n).map(|i| (0..n).map(|j| z(e[i][j], e[i + n][j])).collect()).collect())
+}
+
+/// e^A by scaling and squaring
+fn expm_f64(a: &[Vec<f64>]) -> Vec<Vec<f64>> {
     let n = a.len();
     let nrm = a.iter().map(|r| r.iter().map(|x| x.abs()).sum::<f64>()).fold(0.0, f64::max);
     let mut s = 0;
@@ -754,7 +788,7 @@ pub fn expm_numeric(a: &Mat) -> R<Mat> {
     for _ in 0..s {
         sum = fmul(&sum, &sum);
     }
-    Ok(fmat(&sum))
+    sum
 }
 
 // ---------- singular value decomposition ----------

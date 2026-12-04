@@ -4,15 +4,11 @@
 //! size limit: small ones use i128, larger ones switch to big integers
 //! automatically and never become floats.
 //!
-//! Decimal literals are exact decimals (Xd): `0.1` is exactly 1/10, so
-//! `0.1 + 0.2 - 0.3` is 0. An exact decimal is an exact number that prints
-//! as a decimal: everything stays exact until eval (sqrt(0.5) is sqrt(2)/2,
-//! sin(0.5) stays sin(0.5)). A result without a finite decimal form is an
-//! exact fraction (0.1/3 is 1/30). The setting `exactdigits` (no limit by
-//! default) can turn decimals with more digits than that in their numerator
-//! or denominator into 64-bit floats, and `exactdigits = 0` makes every
-//! decimal a float. Floats are contagious: anything combined with a float
-//! is a float.
+//! Decimal literals are 64-bit floats: `0.1` is the float nearest one
+//! tenth, so `0.1 + 0.2 == 0.3` is false, while `1/10 + 2/10 == 3/10` is
+//! true. Floats are contagious: anything combined with a float is a float.
+//! A decimal literal with more digits than a float holds is a many-digit
+//! decimal (Dec), inexact like a float.
 
 use num_bigint::BigInt;
 use num_rational::BigRational;
@@ -25,146 +21,6 @@ use std::rc::Rc;
 /// Results with more bits than this stay symbolic (2^(10^9) is not expanded).
 pub const MAX_BITS: u64 = 1 << 22;
 
-thread_local! {
-    static EXACT_DIGITS: std::cell::Cell<u32> = const { std::cell::Cell::new(DEFAULT_DIGITS) };
-}
-
-/// `exactdigits` starts at 38: results from decimals with more digits become floats
-pub const DEFAULT_DIGITS: u32 = 38;
-
-/// `exactdigits = inf`: decimals are never turned into floats
-pub const NO_LIMIT: u32 = u32::MAX;
-
-/// How many digits the numerator and denominator of an exact decimal may
-/// have before it becomes a float (0: decimals are floats)
-pub fn exact_digits() -> u32 {
-    EXACT_DIGITS.with(|c| c.get())
-}
-
-/// Sets `exactdigits` (NO_LIMIT for no limit)
-pub fn set_exact_digits(d: u32) {
-    EXACT_DIGITS.with(|c| c.set(d));
-}
-
-/// 10^k as i128 (k <= 38)
-fn ten_i128(k: u32) -> i128 {
-    10i128.pow(k)
-}
-
-/// How many digits n/d (d = 2^a 5^b) has written out as a decimal, leading
-/// zeros after the point included (0.0025 and 12.5 have 3); None if too many
-fn decimal_digits(n: i128, d: i128) -> Option<u32> {
-    let (mut a, mut b, mut e) = (0u32, 0u32, d);
-    while e % 2 == 0 {
-        e /= 2;
-        a += 1;
-    }
-    while e % 5 == 0 {
-        e /= 5;
-        b += 1;
-    }
-    let m = a.max(b);
-    let scaled = n.unsigned_abs().checked_mul(10u128.checked_pow(m)? / d as u128)?;
-    let int_digits = if scaled == 0 { 1 } else { scaled.ilog10() + 1 };
-    Some(int_digits.max(m))
-}
-
-/// decimal_digits for a big exact decimal
-fn big_decimal_digits(r: &BigRational) -> u64 {
-    let (mut a, mut b, mut e) = (0u64, 0u64, r.denom().clone());
-    let (two, five) = (BigInt::from(2), BigInt::from(5));
-    while (&e % &two).is_zero() {
-        e /= &two;
-        a += 1;
-    }
-    while (&e % &five).is_zero() {
-        e /= &five;
-        b += 1;
-    }
-    let m = a.max(b);
-    let scaled = r.numer().abs() * (ten_pow(m as u32) / r.denom());
-    (scaled.to_string().len() as u64).max(m)
-}
-
-/// whether n/d (lowest terms) has a finite decimal form: d = 2^a 5^b
-fn terminating(mut d: i128) -> bool {
-    while d % 2 == 0 {
-        d /= 2;
-    }
-    while d % 5 == 0 {
-        d /= 5;
-    }
-    d == 1
-}
-
-/// n/d (d > 0, in lowest terms) as an exact decimal; an exact fraction when
-/// it has no finite decimal form (0.1/3 is 1/30), and a float when it has
-/// more digits than `exactdigits` allows
-fn xd(n: i128, d: i128) -> Number {
-    let k = exact_digits();
-    if k == 0 {
-        return Float(rat_f64(n, d));
-    }
-    if k <= 38 {
-        let lim = ten_i128(k);
-        if n.unsigned_abs() >= lim as u128 || d >= lim {
-            return Float(rat_f64(n, d));
-        }
-    }
-    if !terminating(d) {
-        return Rat(n, d);
-    }
-    if k <= 38 && decimal_digits(n, d).is_none_or(|m| m > k) {
-        return Float(rat_f64(n, d));
-    }
-    Xd(n, d)
-}
-
-/// an exact rational as an exact decimal (or a float when too large)
-fn xd_big(r: BigRational) -> Number {
-    if let (Some(n), Some(d)) = (r.numer().to_i128(), r.denom().to_i128()) {
-        return xd(n, d);
-    }
-    let k = exact_digits();
-    if k == 0 {
-        return Float(big_f64(&r));
-    }
-    if k != NO_LIMIT {
-        let lim = ten_pow(k);
-        if r.numer().abs() >= lim || *r.denom() >= lim {
-            return Float(big_f64(&r));
-        }
-    }
-    if !big_terminating(r.denom()) {
-        return norm(r);
-    }
-    if k != NO_LIMIT && big_decimal_digits(&r) > k as u64 {
-        return Float(big_f64(&r));
-    }
-    XdBig(Rc::new(r))
-}
-
-fn big_terminating(d: &BigInt) -> bool {
-    let mut d = d.clone();
-    let (two, five) = (BigInt::from(2), BigInt::from(5));
-    while (&d % &two).is_zero() {
-        d /= &two;
-    }
-    while (&d % &five).is_zero() {
-        d /= &five;
-    }
-    d.is_one()
-}
-
-/// n/d rounded once to the nearest f64
-fn rat_f64(n: i128, d: i128) -> f64 {
-    const M: u128 = 1 << 53;
-    if n.unsigned_abs() <= M && d as u128 <= M {
-        n as f64 / d as f64
-    } else {
-        big_f64(&BigRational::new_raw(BigInt::from(n), BigInt::from(d)))
-    }
-}
 
 fn big_f64(r: &BigRational) -> f64 {
     r.to_f64().unwrap_or_else(|| {
@@ -188,21 +44,6 @@ fn big_f64(r: &BigRational) -> f64 {
     })
 }
 
-/// a + b, a * b with i128 n/d pairs in lowest terms (None on overflow)
-fn rat_add(a: i128, b: i128, c: i128, d: i128) -> Option<(i128, i128)> {
-    let g = gcd(b, d);
-    let l = (b / g).checked_mul(d)?;
-    let n = a.checked_mul(l / b)?.checked_add(c.checked_mul(l / d)?)?;
-    let g2 = gcd(n, l).max(1);
-    Some((n / g2, l / g2))
-}
-fn rat_mul(a: i128, b: i128, c: i128, d: i128) -> Option<(i128, i128)> {
-    let g1 = gcd(a, d).max(1);
-    let g2 = gcd(c, b).max(1);
-    let n = (a / g1).checked_mul(c / g2)?;
-    let m = (b / g2).checked_mul(d / g1)?;
-    Some((n, m))
-}
 
 /// gcd, quick when one side is small: num-integer's binary gcd takes about
 /// one step per bit of the big side, so gcd(1, 100000!) took seconds
@@ -261,13 +102,6 @@ pub enum Number {
     /// literal: the value rounded to that many significant digits. Inexact,
     /// like a float; arithmetic keeps the smaller number of digits.
     Dec(Rc<BigRational>, u32),
-    /// an exact decimal: a decimal literal, or + - * / of them, holding the
-    /// exact value numerator/denominator (denominator > 0, lowest terms).
-    /// Inexact as far as symbolic work goes (it prints as a decimal and
-    /// functions give decimal values), but its arithmetic is exact.
-    Xd(i128, i128),
-    /// an exact decimal too large for i128
-    XdBig(Rc<BigRational>),
 }
 
 use Number::*;
@@ -523,11 +357,6 @@ impl Number {
                 return Some(Number::from_bigint(n));
             }
         }
-        if exact_digits() > 0 {
-            if let Some(r) = decimal_value(t) {
-                return Some(xd_big(r));
-            }
-        }
         if let Some((r, d)) = long_decimal(t) {
             return Some(Dec(Rc::new(r), d));
         }
@@ -547,34 +376,11 @@ impl Number {
         }
     }
 
-    /// whether this is an exact decimal
-    pub fn is_xd(&self) -> bool {
-        matches!(self, Xd(..) | XdBig(_))
-    }
-
-    /// an exact decimal as the plain exact number with its value (others unchanged)
-    pub fn to_exact(&self) -> Number {
-        match self {
-            Xd(n, d) => Rat(*n, *d),
-            XdBig(r) => norm((**r).clone()),
-            _ => self.clone(),
-        }
-    }
-
     /// the value of a float: numeric functions evaluate these directly
     pub fn decimal(&self) -> Option<f64> {
         match self {
             Float(f) => Some(*f),
             _ => None,
-        }
-    }
-
-    /// an exact decimal with the same value as this exact number (others unchanged)
-    pub fn to_xd(&self) -> Number {
-        match self {
-            Rat(n, d) => xd(*n, *d),
-            Big(r) => xd_big((**r).clone()),
-            _ => self.clone(),
         }
     }
 
@@ -593,45 +399,19 @@ impl Number {
         Some(f(self.rational()?, o.rational()?).map(|r| dec(r, d)))
     }
 
-    /// arithmetic where an exact decimal takes part and the other side is an
-    /// exact number or exact decimal: the exact result, as an exact decimal
-    /// (or a float when it has too many digits)
-    fn xd_op(
-        &self,
-        o: &Number,
-        small: fn(i128, i128, i128, i128) -> Option<(i128, i128)>,
-        big: fn(BigRational, BigRational) -> BigRational,
-    ) -> Option<Number> {
-        if !(self.is_xd() || o.is_xd()) || !self.is_exact() || !o.is_exact() {
-            return None;
-        }
-        let pair = |n: &Number| match n {
-            Rat(a, b) | Xd(a, b) => Some((*a, *b)),
-            _ => None,
-        };
-        if let (Some((a, b)), Some((c, d))) = (pair(self), pair(o)) {
-            if let Some((n, m)) = small(a, b, c, d) {
-                return Some(xd(n, m));
-            }
-        }
-        Some(xd_big(big(self.big()?, o.big()?)))
-    }
-
     /// the exact value as a big rational (None for floats)
     pub fn big(&self) -> Option<BigRational> {
         match self {
             Rat(n, d) => Some(BigRational::new_raw(BigInt::from(*n), BigInt::from(*d))),
             Big(r) => Some((**r).clone()),
-            Xd(n, d) => Some(BigRational::new_raw(BigInt::from(*n), BigInt::from(*d))),
-            XdBig(r) => Some((**r).clone()),
             Float(_) | Dec(..) => None,
         }
     }
     /// the exact integer value, of any size
     pub fn as_bigint(&self) -> Option<BigInt> {
         match self {
-            Rat(n, 1) | Xd(n, 1) => Some(BigInt::from(*n)),
-            Big(r) | XdBig(r) if r.is_integer() => Some(r.numer().clone()),
+            Rat(n, 1) => Some(BigInt::from(*n)),
+            Big(r) if r.is_integer() => Some(r.numer().clone()),
             _ => None,
         }
     }
@@ -642,8 +422,6 @@ impl Number {
             Big(r) => big_f64(r),
             Float(f) => *f,
             Dec(r, _) => Big(r.clone()).to_f64(),
-            Xd(n, d) => rat_f64(*n, *d),
-            XdBig(r) => big_f64(r),
         }
     }
     pub fn is_exact(&self) -> bool {
@@ -652,56 +430,53 @@ impl Number {
     pub fn is_zero(&self) -> bool {
         match self {
             Rat(n, _) => *n == 0,
-            Big(_) | XdBig(_) => false,
+            Big(_) => false,
             Float(f) => *f == 0.0,
             Dec(r, _) => r.is_zero(),
-            Xd(n, _) => *n == 0,
         }
     }
     pub fn is_one(&self) -> bool {
         match self {
             Rat(n, d) => *n == 1 && *d == 1,
-            Big(_) | XdBig(_) => false,
+            Big(_) => false,
             Float(f) => *f == 1.0,
             Dec(r, _) => r.is_one(),
-            Xd(n, d) => *n == 1 && *d == 1,
         }
     }
     pub fn is_minus_one(&self) -> bool {
         match self {
             Rat(n, d) => *n == -1 && *d == 1,
-            Big(_) | XdBig(_) => false,
+            Big(_) => false,
             Float(f) => *f == -1.0,
             Dec(r, _) => (-(**r).clone()).is_one(),
-            Xd(n, d) => *n == -1 && *d == 1,
         }
     }
     pub fn is_negative(&self) -> bool {
         match self {
-            Rat(n, _) | Xd(n, _) => *n < 0,
-            Big(r) | Dec(r, _) | XdBig(r) => r.is_negative(),
+            Rat(n, _) => *n < 0,
+            Big(r) | Dec(r, _) => r.is_negative(),
             Float(f) => *f < 0.0,
         }
     }
     pub fn is_integer(&self) -> bool {
         match self {
-            Rat(_, d) | Xd(_, d) => *d == 1,
-            Big(r) | Dec(r, _) | XdBig(r) => r.is_integer(),
+            Rat(_, d) => *d == 1,
+            Big(r) | Dec(r, _) => r.is_integer(),
             Float(f) => f.fract() == 0.0 && f.is_finite(),
         }
     }
     /// Exact integer value, if this is an exact integer that fits in i128
     pub fn as_int(&self) -> Option<i128> {
         match self {
-            Rat(n, 1) | Xd(n, 1) => Some(*n),
+            Rat(n, 1) => Some(*n),
             _ => None,
         }
     }
     pub fn numer(&self) -> Option<i128> {
-        if let Rat(n, _) | Xd(n, _) = self { Some(*n) } else { None }
+        if let Rat(n, _) = self { Some(*n) } else { None }
     }
     pub fn denom(&self) -> Option<i128> {
-        if let Rat(_, d) | Xd(_, d) = self { Some(*d) } else { None }
+        if let Rat(_, d) = self { Some(*d) } else { None }
     }
 
     pub fn neg(&self) -> Number {
@@ -713,11 +488,6 @@ impl Number {
             Big(r) => norm(-(**r).clone()),
             Float(f) => Float(-f),
             Dec(r, d) => Dec(Rc::new(-(**r).clone()), *d),
-            Xd(n, d) => match n.checked_neg() {
-                Some(m) => Xd(m, *d),
-                None => xd_big(-BigRational::new_raw(BigInt::from(*n), BigInt::from(*d))),
-            },
-            XdBig(r) => xd_big(-(**r).clone()),
         }
     }
     pub fn abs(&self) -> Number {
@@ -738,9 +508,6 @@ impl Number {
         }
         if matches!(o, Dec(..)) && self.is_exact() && self.is_zero() {
             return o.clone();
-        }
-        if let Some(r) = self.xd_op(o, rat_add, |x, y| x + y) {
-            return r;
         }
         if let (Rat(a, b), Rat(c, d)) = (self, o) {
             let (a, b, c, d) = (*a, *b, *c, *d);
@@ -779,9 +546,6 @@ impl Number {
         }
         if matches!(o, Dec(..)) && self.is_exact() && self.is_one() {
             return o.clone();
-        }
-        if let Some(r) = self.xd_op(o, rat_mul, |x, y| x * y) {
-            return r;
         }
         if let (Rat(a, b), Rat(c, d)) = (self, o) {
             let (a, b, c, d) = (*a, *b, *c, *d);
@@ -829,16 +593,6 @@ impl Number {
             Dec(r, _) if r.is_zero() => None,
             Dec(r, d) if *d < FLOAT_DIGITS => Some(Float(1.0 / big_f64(r))),
             Dec(r, d) => Some(dec(r.recip(), *d)),
-            Xd(0, _) => None,
-            Xd(n, d) => Some(if *n < 0 {
-                match (d.checked_neg(), n.checked_neg()) {
-                    (Some(a), Some(b)) => xd(a, b),
-                    _ => xd_big(BigRational::new_raw(BigInt::from(*d), BigInt::from(*n))),
-                }
-            } else {
-                xd(*d, *n)
-            }),
-            XdBig(r) => Some(xd_big(r.recip())),
         }
     }
     pub fn div(&self, o: impl Borrow<Number>) -> Option<Number> {
@@ -858,15 +612,6 @@ impl Number {
             let p = num_traits::pow(r.abs(), k.unsigned_abs() as usize);
             let p = if r.is_negative() && k % 2 != 0 { -p } else { p };
             return Some(dec(if k < 0 { p.recip() } else { p }, *d));
-        }
-        // an exact decimal to an exact power: the exact result, as a decimal
-        if self.is_xd() || e.is_xd() {
-            if !self.is_exact() || !e.is_exact() {
-                let r = self.to_f64().powf(e.to_f64());
-                return if r.is_nan() { None } else { Some(Float(r)) };
-            }
-            let r = self.to_exact().pow(e.to_exact())?;
-            return Some(if self.is_xd() { r.to_xd() } else { r });
         }
         if !self.is_exact() || !e.is_exact() {
             let r = self.to_f64().powf(e.to_f64());
@@ -945,8 +690,6 @@ impl PartialEq for Number {
             (Big(a), Big(b)) => a == b,
             (Float(a), Float(b)) => a == b,
             (Dec(a, p), Dec(b, q)) => a == b && p == q,
-            (Xd(a, b), Xd(c, d)) => a == c && b == d,
-            (XdBig(a), XdBig(b)) => a == b,
             _ => false, // 1 and 1.0 are different expressions
         }
     }
@@ -989,46 +732,6 @@ fn sig_digits(s: &str) -> usize {
     if s.contains('.') { d.len() } else { d.trim_end_matches('0').len() }
 }
 
-/// An exact decimal as text: the shortest float text when that reads back as
-/// the same value (0.1, 1e-12, 2.5), all its digits when it is a terminating
-/// decimal with more digits than a float shows, and the nearest float's text
-/// otherwise (1/30 as 0.03333333333333333)
-fn fmt_xd(r: &BigRational) -> String {
-    let f = big_f64(r);
-    let s = fmt_float(f);
-    if f.is_finite() && decimal_value(&s).is_some_and(|v| v == *r) {
-        return s;
-    }
-    // terminating: d = 2^a 5^b
-    let (two, five) = (BigInt::from(2), BigInt::from(5));
-    let mut m = r.denom().clone();
-    let (mut twos, mut fives) = (0u32, 0u32);
-    while (&m % &two).is_zero() {
-        m /= &two;
-        twos += 1;
-    }
-    while (&m % &five).is_zero() {
-        m /= &five;
-        fives += 1;
-    }
-    if !m.is_one() {
-        return format!("{}/{}", r.numer(), r.denom());
-    }
-    let k = twos.max(fives);
-    // n/d = n * (10^k/d) / 10^k
-    let scaled = r.numer() * (ten_pow(k) / r.denom());
-    let neg = scaled.is_negative();
-    let digits = scaled.abs().to_string();
-    let k = k as usize;
-    let (ip, fp) = if digits.len() > k {
-        (digits[..digits.len() - k].to_string(), digits[digits.len() - k..].to_string())
-    } else {
-        ("0".to_string(), format!("{}{}", "0".repeat(k - digits.len()), digits))
-    };
-    let fp = fp.trim_end_matches('0');
-    format!("{}{}.{}", if neg { "-" } else { "" }, ip, if fp.is_empty() { "0" } else { fp })
-}
-
 impl fmt::Display for Number {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -1038,8 +741,6 @@ impl fmt::Display for Number {
             Big(r) => write!(f, "{}/{}", r.numer(), r.denom()),
             Float(x) => write!(f, "{}", fmt_float(*x)),
             Dec(r, d) => write!(f, "{}", fmt_dec(r, *d)),
-            Xd(n, d) => write!(f, "{}", fmt_xd(&BigRational::new_raw(BigInt::from(*n), BigInt::from(*d)))),
-            XdBig(r) => write!(f, "{}", fmt_xd(r)),
         }
     }
 }

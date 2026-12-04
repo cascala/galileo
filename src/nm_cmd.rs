@@ -43,7 +43,7 @@ fn numbers_of(e: Expr, f: &str) -> R<Vec<Number>> {
 /// a float as the exact rational with the same binary value
 fn exact(n: &Number) -> Number {
     if n.is_exact() {
-        return n.to_exact();
+        return n.clone();
     }
     match n {
         Number::Dec(r, _) => Number::from_big((**r).clone()),
@@ -55,7 +55,6 @@ fn exact(n: &Number) -> Number {
 #[derive(Clone, Copy, Default)]
 struct Style {
     float: bool,
-    decimal: bool,
 }
 
 impl Style {
@@ -73,15 +72,11 @@ impl Style {
     fn see(&mut self, n: &Number) {
         if !n.is_exact() {
             self.float = true;
-        } else if n.is_xd() {
-            self.decimal = true;
         }
     }
     fn show(&self, n: &Number) -> Expr {
         if self.float {
             Expr::float(n.to_f64())
-        } else if self.decimal {
-            Expr::Num(n.to_xd())
         } else {
             Expr::Num(n.clone())
         }

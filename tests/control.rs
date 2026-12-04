@@ -38,7 +38,7 @@ fn eig_of_decimal_matrices_is_numeric() {
     );
     assert_eq!(one("eig(eval([0 1 0; 0 0 1; -6 -11 -6]))"), "[-3.0, -2.0, -1.0]");
     // from a matrix exponential at a time step
-    assert_eq!(one("A = [0 1; -4 -1]; eig(eval(expm(A, 0.2)))"), "[0.837818666679-0.341746448177*i, 0.837818666679+0.341746448177*i]");
+    assert_eq!(one("A = [0 1; -4 -1]; eig(eval(expm(A, 0.2)))"), "[0.83781866668-0.341746448177*i, 0.83781866668+0.341746448177*i]");
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn ilaplace_with_cubic_denominators_and_decimals() {
 fn expm_with_a_value_and_real_forms() {
     // T has a value: e^(A T) at that time, not e^(A t) with a symbol T
     assert_eq!(one("T = 1/5; expm([0 1; 0 0], T)"), "[1, 1/5; 0, 1]");
-    assert_eq!(one("T = 0.1; eval(expm([0 1; -4 -1], T))"), "[0.9807143081604139, 0.09452953778697103; -0.3781181511478841, 0.8861847703734429]");
+    assert_eq!(one("T = 0.1; eval(expm([0 1; -4 -1], T))"), "[0.98071430816, 0.094529537787; -0.378118151148, 0.886184770373]");
     // complex eigenvalues with an irrational imaginary part: cos and sin, no i
     let e = one("expm([0 1; -4 -1], t)");
     assert!(!e.contains('i') || !e.contains("*i"), "{}", e);
@@ -167,7 +167,7 @@ fn polynomial_roots_and_coefficients() {
 #[test]
 fn digital_filters_and_phases() {
     assert_eq!(one("dfilter([1 1]/2, 1, [1 2 3 4])"), "[1/2, 3/2, 5/2, 7/2]");
-    assert_eq!(one("dfilter(1, [1 -0.5], [1 0 0 0])"), "[1, 0.5, 0.25, 0.125]");
+    assert_eq!(one("dfilter(1, [1 -1/2], [1 0 0 0])"), "[1, 1/2, 1/4, 1/8]");
     assert_eq!(one("dfilter(1, [1 -0.5], eval([1 0 0 0]))"), "[1.0, 0.5, 0.25, 0.125]");
     assert_eq!(one("unwrap([170 -170 -150], 360)"), "[170.0, 190.0, 210.0]");
     assert_eq!(one("argmax([3 9 2 9])"), "2");

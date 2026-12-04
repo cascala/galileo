@@ -494,12 +494,11 @@ impl Session {
         // exact data: exact normal equations; decimals come back as decimals
         let all: Vec<&Expr> = d.cols.iter().flatten().chain(d.y.iter()).collect();
         let exact = all.iter().all(|e| exact_of(e).is_some());
-        let decimal = exact && all.iter().any(|e| e.num().is_some_and(|n| n.is_xd()));
         let xf: Vec<Vec<f64>> = (0..n).map(|i| d.cols.iter().map(|c| f64_of(&c[i])).collect()).collect();
         let yf: Vec<f64> = d.y.iter().map(f64_of).collect();
         let coefs: Vec<Expr> = if exact {
-            let x: Vec<Vec<Number>> = (0..n).map(|i| d.cols.iter().map(|c| exact_of(&c[i]).unwrap().to_exact()).collect()).collect();
-            let y: Vec<Number> = d.y.iter().map(|e| exact_of(e).unwrap().to_exact()).collect();
+            let x: Vec<Vec<Number>> = (0..n).map(|i| d.cols.iter().map(|c| exact_of(&c[i]).unwrap()).collect()).collect();
+            let y: Vec<Number> = d.y.iter().map(|e| exact_of(e).unwrap()).collect();
             let mut m = vec![vec![Number::zero(); p]; p];
             let mut b = vec![Number::zero(); p];
             for (row, yi) in x.iter().zip(&y) {
@@ -518,7 +517,7 @@ impl Session {
                     if digits && !c.is_integer() {
                         Expr::float(c.to_f64())
                     } else {
-                        Expr::Num(if decimal { c.to_xd() } else { c })
+                        Expr::Num(c)
                     }
                 })
                 .collect()
@@ -884,8 +883,8 @@ impl Session {
         md.push("F compares the variation a term explains with the variation left over; p is the chance of an F this large if the term had no effect.".into());
         let md = md.join("\n");
         self.note2(crate::teach::plain(&md), md);
-        // decimal data: the table in decimals (an exact decimal over 3 has no finite decimal form)
-        let decimals = self.calc_mode() == "eval" || d.y.iter().chain(d.cols.iter().flatten()).any(|e| e.num().is_some_and(|n| n.is_xd()));
+        // with calc = "eval": the table in digits
+        let decimals = self.calc_mode() == "eval";
         if decimals {
             for v in [&mut sss, &mut mss, &mut fs] {
                 for e in v.iter_mut() {

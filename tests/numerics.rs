@@ -156,8 +156,9 @@ fn float_equality_is_exact() {
     assert_eq!(last("eval(0.1) + eval(0.2) ~= eval(0.3)"), "true");
     assert_eq!(last("eval(1/3)*3 == 1"), "true");
     assert_eq!(last("s = 0; for k = 1:10, s = s + eval(0.1); end; s == 1"), "false");
-    // exact numbers and decimals keep exact equality
-    assert_eq!(last("0.1 + 0.2 == 0.3"), "true");
+    // decimals are floats; fractions keep exact equality
+    assert_eq!(last("0.1 + 0.2 == 0.3"), "false");
+    assert_eq!(last("1/10 + 2/10 == 3/10"), "true");
     assert_eq!(last("sqrt(2)^2 == 2"), "true");
 }
 

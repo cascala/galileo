@@ -266,33 +266,26 @@ fn small_coefficients_are_kept() {
 }
 
 #[test]
-fn exact_decimals() {
-    // a decimal is an exact number written in decimal notation
-    assert_eq!(last("0.1*x + 0.2*x == 0.3*x"), "true");
+fn decimals_are_floats() {
+    // a decimal is a 64-bit float; fractions are exact
+    assert_eq!(last("0.1 + 0.2 == 0.3"), "false");
+    assert_eq!(last("1/10 + 2/10 == 3/10"), "true");
+    // binary noise is hidden in the display
     assert_eq!(last("0.1 + 0.2"), "0.3");
-    assert_eq!(last("0.1 + 0.2 - 0.3"), "0.0");
-    assert_eq!(last("0.1/3"), "1/30");
-    assert_eq!(last("1.5/7"), "3/14");
-    assert_eq!(last("simplify(sqrt(0.1/3))"), "sqrt(30)/30");
-    assert_eq!(last("(0.1/3)*3"), "1/10");
-    assert_eq!(last("solve(3*x == 0.1, x)"), "1/30");
     assert_eq!(last("0.1/4"), "0.025");
-    assert_eq!(last("1e20 + 1"), "100000000000000000001.0");
-    assert_eq!(last("sqrt(0.25)"), "0.5");
-    assert_eq!(last("simplify(sqrt(0.5))"), "0.5*sqrt(2)");
-    assert_eq!(last("sin(0.5)"), "sin(0.5)");
-    // eval gives digits
-    assert_eq!(last("eval(exp(1.0))"), "2.718281828459045");
-    assert_eq!(last("eval(0.1/3)"), "0.03333333333333333");
+    assert_eq!(last("0.5 + 1/4"), "0.75");
+    assert_eq!(last("sin(0.5)"), "0.479425538604203");
+    assert_eq!(last("exp(0.9)"), "2.45960311115695");
+    assert_eq!(last("sqrt(0.5)"), "0.7071067811865476");
+    assert_eq!(last("0.5*x + 0.25*x"), "0.75*x");
+    assert_eq!(last("solve(4*x == 0.1, x)"), "0.025");
+    // functions of decimals inside a user function are floats too
+    assert_eq!(last("function y = f(x)\n y = exp(-(x - 0.3)^2);\nend\nf(0.5)"), "0.9607894391523232");
     assert_eq!(last("x^2.0"), "x^2");
     // small coefficients are still kept
     assert_eq!(last("x^3 == x^3 + 1e-12*x^5"), "x^3 == 1e-12*x^5+x^3");
-    // exactdigits: a limit after which decimals become floats
-    assert_eq!(last("exactdigits"), "38");
-    // floats past the limit; binary noise is hidden in the display
-    assert_eq!(last("exactdigits = 0; 0.1 + 0.2"), "0.3");
-    assert_eq!(last("exactdigits = 3; 0.001*0.1"), "0.0001");
-    assert!(shown("exactdigits = -1").iter().any(|l| l.contains("whole number of digits")));
+    // the old setting is gone: the name is a plain symbol
+    assert_eq!(last("exactdigits"), "exactdigits");
 }
 
 #[test]
@@ -306,13 +299,16 @@ fn held_input() {
     assert_eq!(h("2*3"), "2*3");
     assert_eq!(h("x + x"), "x+x");
     assert_eq!(h("simplify(x + x)"), "2*x");
-    assert_eq!(h("0.1/3"), "0.1/3");
-    assert_eq!(h("simplify(0.1/3)"), "1/30");
+    assert_eq!(h("1/30 + 1/30"), "1/30+1/30");
+    assert_eq!(h("simplify(1/30 + 1/30)"), "1/15");
+    // float arithmetic runs at once
+    assert_eq!(h("0.1/4"), "0.025");
     assert_eq!(h("0.1*x + 0.2*x"), "0.1*x+0.2*x");
     assert_eq!(h("simplify(0.1*x + 0.2*x)"), "0.3*x");
-    assert_eq!(h("0.1*x + 0.2*x == 0.3*x"), "true");
-    assert_eq!(h("sqrt(0.5)"), "sqrt(0.5)");
-    assert_eq!(h("simplify(sqrt(0.5))"), "0.5*sqrt(2)");
+    assert_eq!(h("1/10*x + 2/10*x == 3/10*x"), "true");
+    assert_eq!(h("sqrt(1/2)"), "sqrt(1/2)");
+    assert_eq!(h("simplify(sqrt(1/2))"), "sqrt(2)/2");
+    assert_eq!(h("sqrt(0.5)"), "0.7071067811865476");
     assert_eq!(h("sin(0)"), "sin(0)");
     assert_eq!(h("(x+1)^2"), "(x+1)^2");
     assert_eq!(h("-x^2"), "-x^2");
@@ -322,7 +318,7 @@ fn held_input() {
     assert_eq!(h("a = 1/3 + 2/6; a*3"), "(1/3+2/6)*3");
     assert_eq!(h("a = 1/3 + 2/6; simplify(a*3)"), "2");
     // commands simplify their input
-    assert_eq!(h("inv([0.1 0.2; 0.3 0.5])"), "[-50,  20;\n  30, -10]");
+    assert_eq!(h("inv([1/10 2/10; 3/10 5/10])"), "[-50,  20;\n  30, -10]");
     assert_eq!(h("diff(x^3 + 1/3, x)"), "3*x^2");
     // float arithmetic runs straight away
     assert_eq!(h("eval(pi)*2"), "6.283185307179586");

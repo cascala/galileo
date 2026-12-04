@@ -53,7 +53,7 @@ fn solve_gives_volumes_and_concentrations_in_lab_units() {
 #[test]
 fn eval_gives_digits_for_quantities() {
     // used to stay (25/974) mol
-    assert_eq!(one("calc = \"eval\"; (1.5 g)/(58.44 g/mol)"), "0.0256673511293634 mol");
+    assert_eq!(one("calc = \"eval\"; (1.5 g)/(58.44 g/mol)"), "0.02566735112936345 mol");
     // a terminating decimal stays exact
     assert_eq!(one("calc = \"eval\"; (39 kN)/2"), "19.5 kN");
 }

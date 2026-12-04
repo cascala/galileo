@@ -111,7 +111,7 @@ fn wrap(s: (String, u8), min: u8) -> String {
 fn num_prec(n: &Number) -> u8 {
     if n.is_negative() {
         P_ADD
-    } else if !n.is_integer() && n.is_exact() && !n.is_xd() {
+    } else if !n.is_integer() && n.is_exact() {
         P_MUL
     } else {
         P_ATOM
@@ -330,7 +330,7 @@ fn fmt_mul(e: &Expr) -> (String, u8) {
                 ds.push(r.denom().to_string());
             }
         }
-        Number::Float(_) | Number::Dec(..) | Number::Xd(..) | Number::XdBig(_) => {
+        Number::Float(_) | Number::Dec(..) => {
             if !coeff.is_one() || numer.is_empty() {
                 ns.push(coeff.to_string())
             }

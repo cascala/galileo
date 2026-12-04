@@ -25,7 +25,7 @@ fn one(code: &str) -> String {
 fn float_formulas_keep_full_precision() {
     // coefficients used to be rounded to 12 digits inside formulas
     assert_eq!(one("calc = \"eval\"; f = 0.1*x + 0.2; subs(f, x, 1)"), "0.3");
-    assert_eq!(one("calc = \"eval\"; [150.00000000000023; 1]"), "[150.0; 1.0]");
+    assert_eq!(one("calc = \"eval\"; [150.00000000000023; 1]"), "[150.0; 1]");
 }
 
 #[test]

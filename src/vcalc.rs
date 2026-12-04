@@ -9,6 +9,7 @@ use crate::cas;
 use crate::eval::R;
 use crate::expr::{Expr, Func};
 use crate::numeric;
+use crate::num::Number;
 use crate::ratfun::tidy;
 
 
@@ -238,11 +239,43 @@ const MAX_SOLUTIONS: usize = 200;
 
 /// Real roots of a polynomial in x with numeric coefficients: exact when the
 /// solver finds them, else floats
+/// squares taken out of square roots: sqrt(4*E^2*m) as 2*E*sqrt(m); for a root of
+/// a polynomial this is used only when the result is still a root (as with a pair +-r)
+fn squares_out_of_roots(e: &Expr) -> Expr {
+    let e = e.map_children(&mut |c| squares_out_of_roots(c));
+    let Expr::Pow(b, k) = &e else { return e };
+    if k.num() != Number::rat(1, 2) {
+        return e;
+    }
+    let Expr::Mul(fs) = &**b else { return e };
+    let (mut out, mut rest) = (vec![], vec![]);
+    for f in fs {
+        match f {
+            Expr::Pow(s, n) if n.num().and_then(|n| n.as_int()).is_some_and(|n| n > 0 && n % 2 == 0) => {
+                out.push(pow((**s).clone(), Expr::int(n.num().unwrap().as_int().unwrap() / 2)))
+            }
+            Expr::Num(c) if !c.is_negative() && c.is_exact() => match pow(f.clone(), Expr::Num(Number::rat(1, 2).unwrap())) {
+                r @ Expr::Num(_) => out.push(r),
+                _ => rest.push(f.clone()),
+            },
+            _ => rest.push(f.clone()),
+        }
+    }
+    if out.is_empty() {
+        return e;
+    }
+    out.push(pow(mul(rest), Expr::Num(Number::rat(1, 2).unwrap())));
+    mul(out)
+}
+
 fn real_roots(p: &Expr, x: &str) -> Vec<Expr> {
     if let Ok(rs) = cas::solve(p, x) {
+        let tidy: Vec<Expr> = rs.iter().map(|r| clean(&squares_out_of_roots(r))).collect();
+        let rs = if tidy != rs && tidy.iter().all(|r| cas::is_zero(&simplify(&subst(p, x, r)))) { tidy } else { rs };
         let reals: Vec<Expr> = rs
             .into_iter()
-            .filter(|r| r.symbols().is_empty() && real_value(r).is_some())
+            // roots with parameters in them (k/sqrt(m)) are kept when they hold no i
+            .filter(|r| if r.symbols().is_empty() { real_value(r).is_some() } else { !r.contains_const_i() })
             .map(|r| if r.size() > 80 { Expr::float(numeric::value(&r)) } else { r })
             .collect();
         return reals;

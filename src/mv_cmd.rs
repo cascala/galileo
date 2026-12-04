@@ -82,6 +82,7 @@ impl Session {
             "lagrange" => self.lagrange(args),
             "contour" => self.contour(args),
             "fieldplot" | "vectorfield" => self.fieldplot(args),
+            "fieldlines" => self.fieldlines(args),
             _ => return None,
         };
         Some(r)
@@ -913,6 +914,12 @@ impl Session {
     }
 
     fn fieldplot(&mut self, args: &[Node]) -> R<Expr> {
+        // a last argument "unit": every arrow the same length, showing direction only
+        let unit = matches!(args.last(), Some(Node::Str(s)) if s == "unit");
+        let args = if unit { &args[..args.len() - 1] } else { args };
+        if matches!(args.last(), Some(Node::Str(_))) {
+            return Err("fieldplot: the last argument can be \"unit\" (arrows of one length)".into());
+        }
         let (f, x, a, b, y, c, d, k) = match args {
             [f, x, a, b, y, c, d] => (f, x, a, b, y, c, d, None),
             [f, x, a, b, y, c, d, k] => (f, x, a, b, y, c, d, Some(k)),
@@ -949,6 +956,16 @@ impl Session {
         let mut pts = vec![];
         let nan = (f64::NAN, f64::NAN);
         for (px, py, u, v) in vecs {
+            // unit arrows: 0.7 of a cell long whatever the strength
+            let (u, v, scale) = if unit {
+                let l = (u / dx).hypot(v / dy);
+                if l == 0.0 {
+                    continue;
+                }
+                (u / l, v / l, 0.7)
+            } else {
+                (u, v, scale)
+            };
             let (ex, ey) = (px + u * scale, py + v * scale);
             if (u * scale / dx).hypot(v * scale / dy) < 0.02 {
                 continue;
@@ -975,7 +992,107 @@ impl Session {
             thin: true,
             ..Default::default()
         };
-        self.note("Each arrow shows the field at the middle of its cell: its direction, and its length relative to the longest arrow.");
+        self.note(if unit {
+            "Each arrow shows the direction of the field at the middle of its cell; all arrows have one length, so weak regions stay readable."
+        } else {
+            "Each arrow shows the field at the middle of its cell: its direction, and its length relative to the longest arrow."
+        });
+        Ok(obj(Obj::Figure(Figure::new(vec![s], &xn, &yn, true))))
+    }
+
+    /// fieldlines([P Q], x, from, to, y, from, to) or with a matrix of start points
+    /// (one [x y] per row) or a number n (an n by n grid of starts): the curves that
+    /// follow the field, traced both ways from each start
+    fn fieldlines(&mut self, args: &[Node]) -> R<Expr> {
+        let usage = "usage: fieldlines([P Q], x, from, to, y, from, to) or with start points [x1 y1; x2 y2; ...] (or n for an n by n grid) last";
+        let (f, x, a, b, y, c, d, st) = match args {
+            [f, x, a, b, y, c, d] => (f, x, a, b, y, c, d, None),
+            [f, x, a, b, y, c, d, s] => (f, x, a, b, y, c, d, Some(s)),
+            _ => return Err(usage.into()),
+        };
+        let (xn, yn, x0, x1, y0, y1, e) = self.grid_args("fieldlines", f, x, a, b, y, c, d)?;
+        let comps = flat(e.clone());
+        if comps.len() != 2 {
+            return Err("fieldlines needs a field with two components [P Q]".into());
+        }
+        let grid = |n: usize| -> Vec<(f64, f64)> {
+            let mut v = vec![];
+            for i in 0..n {
+                for j in 0..n {
+                    v.push((x0 + (i as f64 + 0.5) * (x1 - x0) / n as f64, y0 + (j as f64 + 0.5) * (y1 - y0) / n as f64));
+                }
+            }
+            v
+        };
+        let starts: Vec<(f64, f64)> = match st {
+            None => grid(6),
+            Some(s) => match self.eval(s)? {
+                Expr::Matrix(m) if m.iter().all(|r| r.len() == 2) => m
+                    .iter()
+                    .map(|r| Ok((numeric::value(&r[0]), numeric::value(&r[1]))))
+                    .collect::<R<Vec<_>>>()?,
+                v => match v.num().and_then(|n| n.as_int()) {
+                    Some(n) if (1..=30).contains(&n) => grid(n as usize),
+                    _ => return Err(format!("fieldlines: the start points are a matrix with one [x y] per row, or a number n; {}", usage)),
+                },
+            },
+        };
+        if starts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()) {
+            return Err("fieldlines: the start points must be numbers".into());
+        }
+        let cp = numeric::compile(&comps[0], &[&xn, &yn]);
+        let cq = numeric::compile(&comps[1], &[&xn, &yn]);
+        // direction of the field, in units scaled so both axes count the same
+        let (sx, sy) = (x1 - x0, y1 - y0);
+        let dir = |p: (f64, f64)| -> Option<(f64, f64)> {
+            let (u, v) = (run(&cp, &[p.0, p.1]) / sx, run(&cq, &[p.0, p.1]) / sy);
+            let l = u.hypot(v);
+            (l.is_finite() && l > 0.0).then(|| (u / l, v / l))
+        };
+        let h = 0.004;
+        let trace = |p0: (f64, f64), sign: f64| -> Vec<(f64, f64)> {
+            let mut out = vec![p0];
+            let (mut px, mut py) = (p0.0, p0.1);
+            let mut last: Option<(f64, f64)> = None;
+            for _ in 0..1500 {
+                let k = |p: (f64, f64)| dir(p).map(|(u, v)| (sign * u, sign * v));
+                let Some(k1) = k((px, py)) else { break };
+                let Some(k2) = k((px + h / 2.0 * k1.0 * sx, py + h / 2.0 * k1.1 * sy)) else { break };
+                let Some(k3) = k((px + h / 2.0 * k2.0 * sx, py + h / 2.0 * k2.1 * sy)) else { break };
+                let Some(k4) = k((px + h * k3.0 * sx, py + h * k3.1 * sy)) else { break };
+                let (du, dv) = ((k1.0 + 2.0 * k2.0 + 2.0 * k3.0 + k4.0) / 6.0, (k1.1 + 2.0 * k2.1 + 2.0 * k3.1 + k4.1) / 6.0);
+                // the direction turned around: a source or sink (a charge) was reached
+                if let Some(l) = last {
+                    if l.0 * k1.0 + l.1 * k1.1 < 0.0 || k1.0 * k4.0 + k1.1 * k4.1 < 0.0 {
+                        break;
+                    }
+                }
+                last = Some(k1);
+                px += h * du * sx;
+                py += h * dv * sy;
+                if px < x0 || px > x1 || py < y0 || py > y1 {
+                    break;
+                }
+                out.push((px, py));
+            }
+            out
+        };
+        let nan = (f64::NAN, f64::NAN);
+        let mut pts = vec![];
+        for &p in &starts {
+            let mut back = trace(p, -1.0);
+            back.reverse();
+            pts.extend(back);
+            pts.extend(trace(p, 1.0).into_iter().skip(1));
+            pts.push(nan);
+        }
+        let s = Series {
+            label: label(f, &e),
+            points: pts,
+            thin: true,
+            ..Default::default()
+        };
+        self.note("Field lines: each curve follows the direction of the field, traced both ways from its start point until it leaves the window or ends at a source or sink, where the field turns around. Where lines crowd together the field is strong.");
         Ok(obj(Obj::Figure(Figure::new(vec![s], &xn, &yn, true))))
     }
 }

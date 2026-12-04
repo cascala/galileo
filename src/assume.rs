@@ -12,6 +12,8 @@ pub struct Facts {
     /// Some(1) positive, Some(-1) negative
     pub sign: Option<i32>,
     pub integer: bool,
+    /// assume(x, real): x takes real values only
+    pub real: bool,
 }
 
 thread_local! {
@@ -36,6 +38,34 @@ pub fn set_integer(name: &str) {
     FACTS.with(|f| f.borrow_mut().entry(name.to_string()).or_default().integer = true);
 }
 
+pub fn set_real(name: &str) {
+    FACTS.with(|f| f.borrow_mut().entry(name.to_string()).or_default().real = true);
+}
+
+/// whether e takes real values only: numbers, pi and e, symbols assumed real (or with a
+/// sign, or integer), and sums, products, whole powers and real functions of those
+pub fn is_real(e: &Expr) -> bool {
+    match e {
+        Expr::Num(_) => true,
+        Expr::Const(c) => *c != Const::I,
+        Expr::Sym(s) => {
+            let f = facts(s);
+            f.real || f.sign.is_some() || f.integer
+        }
+        Expr::Add(v) | Expr::Mul(v) => v.iter().all(is_real),
+        Expr::Pow(b, k) => {
+            let whole = k.num().is_some_and(|n| n.is_integer());
+            is_real(b) && is_real(k) && (whole || sign(b) == Some(1))
+        }
+        Expr::Func(f, a) => match f {
+            Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Asinh | Func::Abs => is_real(a),
+            Func::Log => is_real(a) && sign(a) == Some(1),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 pub fn facts(name: &str) -> Facts {
     FACTS.with(|f| f.borrow().get(name).copied().unwrap_or_default())
 }
@@ -58,6 +88,9 @@ pub fn list() -> Vec<String> {
                 }
                 if x.integer {
                     v.push(format!("{} integer", n));
+                }
+                if x.real && x.sign.is_none() && !x.integer {
+                    v.push(format!("{} real", n));
                 }
                 v
             })

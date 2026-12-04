@@ -61,7 +61,6 @@ fn apply_name(f: &str) -> String {
 pub fn number(n: Number) -> String {
     match n {
         Number::Dec(..) => n.to_string(),
-        Number::Xd(..) | Number::XdBig(_) => n.to_string(),
         Number::Big(ref r) if r.is_integer() => r.numer().to_string(),
         Number::Big(ref r) => {
             let a = r.numer();
@@ -346,7 +345,7 @@ fn fmt_mul(e: &Expr) -> (String, u8) {
         ),
         Number::Big(ref r) if r.is_integer() => (r.numer().to_string(), None),
         Number::Big(ref r) => (r.numer().to_string(), Some(r.denom().to_string())),
-        Number::Float(_) | Number::Dec(..) | Number::Xd(..) | Number::XdBig(_) => (number(coeff), None),
+        Number::Float(_) | Number::Dec(..) => (number(coeff), None),
     };
     let join = |fs: &[Expr], lead: Option<String>| -> String {
         let mut parts: Vec<String> = lead.into_iter().collect();

@@ -72,7 +72,7 @@ fn complex_digits_round_and_indexing() {
     assert_eq!(one("round(2.6 + 1.2*i)"), "3+i");
     assert_eq!(one("eig([2 1; 1 2])(2)"), "3");
     assert_eq!(one("function v = sq(n)\n v = (1:n).^2;\nend\nsq(5)(2:3)"), "[4, 9]");
-    assert_eq!(one("A = [1 1e-9; 0 1]; b = [1; 1]; for k = 1:3\n x = A\\b;\nend\nx(2)"), "1");
+    assert_eq!(one("A = [1 1e-9; 0 1]; b = [1; 1]; for k = 1:3\n x = A\\b;\nend\nx(2)"), "1.0");
     assert!(one("w = 100*pi; trigexpand(cos(w*t)*cos(w*t - p))").contains("cos(p)"));
     assert_eq!(one("trigexpand(cos(30*x))"), "cos(30*x)");
 }

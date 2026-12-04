@@ -12,6 +12,7 @@ pub mod signal;
 pub mod specfun;
 pub mod quantum;
 pub mod quantum_cmd;
+pub mod schrod_cmd;
 pub mod algext;
 pub mod algfactor;
 pub mod auri_families;

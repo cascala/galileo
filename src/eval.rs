@@ -131,8 +131,6 @@ pub(crate) fn builtins() -> BTreeMap<String, Expr> {
     v.insert("NaN".into(), Expr::float(f64::NAN));
     v.insert("explain".into(), explain_default());
     v.insert("calc".into(), Expr::Str("simplify".into()));
-    crate::num::set_exact_digits(crate::num::DEFAULT_DIGITS);
-    v.insert("exactdigits".into(), Expr::int(38));
     v
 }
 
@@ -245,7 +243,7 @@ impl Session {
                         if !crate::units::has_units(&c) && irrational(&c) {
                             return crate::build::mul2(eval_num(&c), crate::units::expr_of(&u));
                         }
-                        // a fraction, (25/974) mol: digits (a terminating one stays an exact decimal)
+                        // a fraction, (25/974) mol: digits
                         if matches!(&c, Expr::Num(n) if n.is_exact() && !n.is_integer()) {
                             return crate::build::mul2(crate::units::decimal(c), crate::units::expr_of(&u));
                         }
@@ -629,7 +627,7 @@ impl Session {
                 Ok(Output::Value(v))
             }
             Stmt::Assign(name, n) => {
-                let setting = matches!(name.as_str(), "calc" | "explain" | "exactdigits");
+                let setting = matches!(name.as_str(), "calc" | "explain");
                 let v = if self.holding() && !setting { self.eval_held(n)? } else { self.eval(n)? };
                 let v = if setting { v } else { self.finish(n, v) };
                 if name == "simplify" {
@@ -643,16 +641,6 @@ impl Session {
                 }
                 if name == "explain" {
                     check_explain(&v)?;
-                }
-                if name == "exactdigits" {
-                    let k = match &v {
-                        Expr::Sym(s) if s == "inf" => Some(crate::num::NO_LIMIT),
-                        _ => v.num().and_then(|k| k.as_int()).and_then(|k| u32::try_from(k).ok()).filter(|k| *k < 1_000_000),
-                    };
-                    match k {
-                        Some(k) => crate::num::set_exact_digits(k),
-                        None => return Err("exactdigits is a whole number of digits (0: decimals are floats) or inf (no limit)".into()),
-                    }
                 }
                 self.note_report(&v);
                 self.set(name, v.clone());
@@ -1576,6 +1564,38 @@ impl Session {
                 arity(3)?;
                 let e = self.eval(&args[0])?;
                 let v = self.eval(&args[2])?;
+                // subs(f, [x, y], [1, 2]): all at once, so subs(f, [x, y], [y, x]) swaps
+                if let Node::Matrix(rows) = &args[1] {
+                    let names: Vec<&Node> = rows.iter().flatten().collect();
+                    let vals: Vec<Expr> = match &v {
+                        Expr::Matrix(m) => m.iter().flatten().cloned().collect(),
+                        other => vec![other.clone()],
+                    };
+                    if vals.len() != names.len() {
+                        return Err(format!("subs(expr, [x, y, ...], [a, b, ...]): {} names but {} values", names.len(), vals.len()));
+                    }
+                    let mut r = e;
+                    let mut held = vec![];
+                    for (k, n) in names.iter().enumerate() {
+                        let target = match n {
+                            Node::Ident(x) => Expr::Sym(x.clone()),
+                            other => self.eval(other)?,
+                        };
+                        let tmp = Expr::Sym(format!("\u{1}subs{}", k));
+                        r = match &target {
+                            Expr::Sym(x) => calc::subst(&r, x, &tmp),
+                            Expr::Num(_) | Expr::Matrix(_) | Expr::Obj(_) | Expr::Str(_) | Expr::Bool(_) => {
+                                return Err("subs(expr, [x, y], [a, b]): each x must be a variable name or an expression such as d(y, t)".into())
+                            }
+                            t => calc::subst_expr(&r, t, &tmp),
+                        };
+                        held.push(format!("\u{1}subs{}", k));
+                    }
+                    for (x, val) in held.iter().zip(&vals) {
+                        r = calc::subst(&r, x, val);
+                    }
+                    return Ok(r);
+                }
                 let x = match &args[1] {
                     Node::Ident(n) => n.clone(),
                     // subs(E, d(x, t), 3), subs(f, y(t), 1), subs(f, sin(x), s): replace a subexpression

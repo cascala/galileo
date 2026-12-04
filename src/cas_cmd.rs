@@ -1608,8 +1608,20 @@ impl Session {
                         }
                     }
                     "legend" => {
-                        for (s, t) in g.series.iter_mut().zip(&texts) {
-                            s.label = t.clone();
+                        // a contour plot (labels "f = 1", "f = 2", ...) with one name: "name = 1", ...
+                        let split = |l: &str| l.rsplit_once(" = ").map(|(a, b)| (a.to_string(), b.to_string())).or_else(|| l.strip_prefix("level ").map(|b| ("level".to_string(), b.to_string())));
+                        let prefix = |l: &str| split(l).map(|p| p.0);
+                        let first = g.series.first().and_then(|s| prefix(&s.label));
+                        let contour = g.series.len() > 1 && first.is_some() && g.series.iter().all(|s| prefix(&s.label) == first);
+                        if texts.len() == 1 && contour {
+                            for s in g.series.iter_mut() {
+                                let level = split(&s.label).map(|p| p.1).unwrap_or_default();
+                                s.label = format!("{} = {}", texts[0], level);
+                            }
+                        } else {
+                            for (s, t) in g.series.iter_mut().zip(&texts) {
+                                s.label = t.clone();
+                            }
                         }
                     }
                     _ => return Err("zlabel needs a 3D plot".into()),
@@ -1982,6 +1994,14 @@ fn replace_apply(e: &Expr, name: &str, arg: &Expr, by: &Expr) -> Expr {
 }
 
 pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> R<Expr> {
+    // factors free of x come out in front: the integral of f(theta)*g(r) over r is f(theta) times that of g(r)
+    if let Expr::Mul(v) = fx {
+        let (outside, inside): (Vec<Expr>, Vec<Expr>) = v.iter().cloned().partition(|f| !f.contains_sym(x));
+        if !inside.is_empty() && outside.iter().any(|f| !f.symbols().is_empty()) {
+            let g = definite(&mul(inside), x, a, b, depth)?;
+            return Ok(simplify(&mul2(mul(outside), g)));
+        }
+    }
     if let Some(g) = gamma_integral(fx, x, a, b) {
         return Ok(g);
     }
