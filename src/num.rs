@@ -703,18 +703,20 @@ pub fn fmt_float(f: f64) -> String {
         return if f > 0.0 { "Inf".into() } else { "-Inf".into() };
     }
     let a = f.abs();
-    if a != 0.0 && !(1e-5..1e16).contains(&a) {
-        let s = format!("{:e}", f);
-        return s;
-    }
-    let mut s = format!("{}", f);
-    // binary rounding noise: 0.1 + 0.2 shows as 0.3, 0.35000000000000003 as 0.35
-    // (a value with 16 or 17 digits whose 15-digit rounding is short)
+    let sci = a != 0.0 && !(1e-5..1e16).contains(&a);
+    let show = |x: f64| if sci { format!("{:e}", x) } else { format!("{}", x) };
+    let mut s = show(f);
+    // binary rounding noise: 0.1 + 0.2 shows as 0.3, 0.35000000000000003 as 0.35, and
+    // 574.10 - 531.54 as 42.56 (a value with 16 or 17 digits whose rounding to 15
+    // digits is short, or to 14 digits when that moves it by a few units in the last place)
     if sig_digits(&s) >= 16 {
-        if let Ok(r) = format!("{:.14e}", f).parse::<f64>() {
-            let t = format!("{}", r);
-            if sig_digits(&t) <= 12 {
-                s = t;
+        for k in [14, 13] {
+            if let Ok(r) = format!("{:.*e}", k, f).parse::<f64>() {
+                let t = show(r);
+                if sig_digits(&t) <= 12 && (k == 14 || (r - f).abs() <= 4e-15 * a) {
+                    s = t;
+                    break;
+                }
             }
         }
     }
@@ -727,6 +729,8 @@ pub fn fmt_float(f: f64) -> String {
 
 /// significant digits in a plain decimal text
 fn sig_digits(s: &str) -> usize {
+    // the mantissa only: 1.5e-18 has 2
+    let s = s.split(['e', 'E']).next().unwrap_or(s);
     let d: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
     let d = d.trim_start_matches('0');
     if s.contains('.') { d.len() } else { d.trim_end_matches('0').len() }
