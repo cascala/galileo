@@ -129,6 +129,8 @@ pub(crate) fn builtins() -> BTreeMap<String, Expr> {
     v.insert("false".into(), Expr::Bool(false));
     // a missing value: what read makes of an empty or NA cell, and how it prints
     v.insert("NaN".into(), Expr::float(f64::NAN));
+    // a float that overflowed (1e308*10) prints as Inf and reads back as the same float
+    v.insert("Inf".into(), Expr::float(f64::INFINITY));
     v.insert("explain".into(), explain_default());
     v.insert("calc".into(), Expr::Str("simplify".into()));
     v

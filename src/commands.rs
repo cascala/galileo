@@ -268,6 +268,34 @@ impl Session {
                         return Ok(Expr::float(a.to_f64().atan2(b.to_f64())));
                     }
                 }
+                // exact real numbers (1, sqrt(3), pi): the exact angle of the point (x, y), in (-pi, pi]
+                let real = |e: &Expr| e.symbols().is_empty() && !e.contains_const_i() && !crate::vcalc::has_float(e);
+                if real(&y) && real(&x) {
+                    let sign = |e: &Expr| -> Option<f64> {
+                        if crate::calc::simplify(e).is_zero() {
+                            return Some(0.0);
+                        }
+                        crate::calc::evalf(e).num().map(|n| n.to_f64()).filter(|v| v.is_finite())
+                    };
+                    if let (Some(yv), Some(xv)) = (sign(&y), sign(&x)) {
+                        if xv == 0.0 && yv == 0.0 {
+                            return Err("atan2(0, 0): the point (0, 0) has no angle".into());
+                        }
+                        let pi = Expr::Const(crate::expr::Const::Pi);
+                        let half = crate::build::div(pi.clone(), Expr::int(2));
+                        if xv == 0.0 {
+                            return Ok(if yv > 0.0 { half } else { crate::build::neg(half) });
+                        }
+                        let t = crate::calc::simplify(&Expr::Func(crate::expr::Func::Atan, Box::new(crate::build::div(y.clone(), x.clone()))));
+                        return Ok(if xv > 0.0 {
+                            t
+                        } else if yv >= 0.0 {
+                            crate::calc::simplify(&crate::build::add2(t, pi))
+                        } else {
+                            crate::calc::simplify(&crate::build::sub(t, pi))
+                        });
+                    }
+                }
                 Ok(Expr::Apply("atan2".into(), vec![y, x]))
             }
             _ if geometry::NAMED.contains(&f) => {

@@ -1018,7 +1018,8 @@ fn poly_geo_sum(f: &Expr, k: &str, a0: i128) -> R<Option<Expr>> {
             continue;
         }
         let rv = numeric::value(&r);
-        if rv.is_finite() && (rv.abs() > 1.0 || rv.abs() == 1.0 && p >= -1) {
+        // on the unit circle, k^p r^k with p = -1 still converges when r != 1 (alternating harmonic series)
+        if rv.is_finite() && (rv.abs() > 1.0 || rv.abs() == 1.0 && (p >= 0 || p == -1 && rv == 1.0)) {
             return Err("sum: the series diverges (its terms do not shrink fast enough)".into());
         }
         if a0 <= 0 && p < 0 {

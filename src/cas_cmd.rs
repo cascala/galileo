@@ -600,7 +600,13 @@ impl Session {
             return Err("usage: solve(f, x) solves f = 0; solve([f1 f2], [x y]) solves a linear system; A \\ b solves A*x = b".into());
         };
         let xs = names(x, "solve: the unknowns")?;
+        // a == b goes in as a - b: an equation whose two sides differ by a constant, as
+        // x/(x-1) == 1/(x-1), would otherwise turn into false before solve sees it
+        let f = &eq_as_difference(f);
         let fx = self.eval_hidden(f, &xs)?;
+        if let Expr::Bool(_) = fx {
+            return Err("solve: the equation was decided (true or false) before solving; give it as typed, such as solve(x/(x-1) == 1/(x-1), x), or as one side minus the other".into());
+        }
         // quantities: solve in SI base units, give the answer in simple units
         if crate::units::has_units(&fx) {
             let base = crate::units::to_base(&fx);
@@ -2158,4 +2164,14 @@ fn zero_powers(e: &Expr, out: &mut Vec<Expr>) -> Expr {
         }
     }
     e.map_children(&mut |c| zero_powers(c, out))
+}
+
+/// a == b as a - b (also entry by entry in [eq1, eq2] and {eq1, eq2}), for solve
+pub(crate) fn eq_as_difference(n: &Node) -> Node {
+    match n {
+        Node::Bin(Op::Eq, l, r) => Node::Bin(Op::Sub, l.clone(), r.clone()),
+        Node::Matrix(rows) => Node::Matrix(rows.iter().map(|r| r.iter().map(eq_as_difference).collect()).collect()),
+        Node::List(v) => Node::List(v.iter().map(eq_as_difference).collect()),
+        other => other.clone(),
+    }
 }

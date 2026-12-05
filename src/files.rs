@@ -483,7 +483,8 @@ fn latex_of(v: &Expr) -> R<String> {
         Expr::Obj(o) if as_list(v).is_none() && as_record(v).is_none() => {
             Err(format!("latex: a {} has no LaTeX form", o.kind()))
         }
-        Expr::Str(s) => Ok(format!("\\text{{{}}}", s.replace('\\', "\\textbackslash{}").replace(['{', '}'], ""))),
+        // one escape for strings everywhere: _ ^ & % $ # { } ~ \\ as text
+        Expr::Str(_) => Ok(crate::latex::latex(v)),
         _ => {
             if let Some(l) = as_list(v) {
                 let parts: R<Vec<String>> = l.iter().map(latex_of).collect();

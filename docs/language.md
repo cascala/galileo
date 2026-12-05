@@ -342,6 +342,16 @@ galileo> inf - inf
 NaN
 ```
 
+A decimal computation that grows past the largest float (about `1.8e308`) gives `Inf` (or `-Inf`),
+the float infinity, which reads back as itself:
+
+```galileo
+galileo> 1e308*10
+Inf
+galileo> Inf > 1e308
+true
+```
+
 A comparison with a variable that has no value waits for one: it stays as written, and so do
 `if(condition, a, b)`, `max` and `min` around it, until numbers come in. That is how a
 piecewise function is plotted or put in the right-hand side of an ODE:

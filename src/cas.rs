@@ -1268,6 +1268,18 @@ pub fn limit(e: &Expr, x: &str, p: &Point) -> R<Expr> {
                 let l = lim_top(e, x, &Point::At(pa.clone(), Side::Left));
                 let r = lim_top(e, x, &Point::At(pa, Side::Right));
                 if let (Some(l), Some(r)) = (l, r) {
+                    // the two one-sided limits agree: that is the limit
+                    match (&l, &r) {
+                        (L::Inf, L::Inf) => return Ok(infinity(1)),
+                        (L::NInf, L::NInf) => return Ok(infinity(-1)),
+                        (L::F(a), L::F(b)) => {
+                            let (a, b) = (tidy(a), tidy(b));
+                            if a == b && !(a.symbols().is_empty() && !numeric::value(&a).is_finite() && !matches!(a, Num(_))) {
+                                return Ok(a);
+                            }
+                        }
+                        _ => {}
+                    }
                     let show = |l: L| match l {
                         L::F(v) => crate::print::show(&tidy(&v)),
                         L::Inf => "inf".into(),
@@ -2214,7 +2226,11 @@ pub fn quad(f: &dyn Fn(f64) -> f64, a: f64, b: f64) -> R<f64> {
             return Ok(v);
         }
         let m = (a + b) / 2.0;
-        Ok(rec(f, a, m, tol / 2.0, depth + 1, evals)? + rec(f, m, b, tol / 2.0, depth + 1, evals)?)
+        // the share of the tolerance stops halving near rounding level: at an integrable
+        // singularity such as log(x^9 + 1) at x = -1 it would otherwise shrink faster than
+        // the error and use up every evaluation
+        let t = (tol / 2.0).max(1e-16);
+        Ok(rec(f, a, m, t, depth + 1, evals)? + rec(f, m, b, t, depth + 1, evals)?)
     }
     let mut evals = 0;
     rec(f, a, b, 1e-11, 0, &mut evals)
@@ -2288,6 +2304,11 @@ pub fn range_product(lo: i128, hi: i128) -> num_bigint::BigInt {
 }
 
 pub fn binomial(n: i128, k: i128) -> Expr {
+    // a negative top: binomial(n, k) = n (n-1) ... (n-k+1)/k! = (-1)^k binomial(k-n-1, k)
+    if n < 0 && k >= 0 {
+        let b = binomial(k - n - 1, k);
+        return if k % 2 == 0 { b } else { neg(b) };
+    }
     if k < 0 || k > n {
         return Expr::zero();
     }

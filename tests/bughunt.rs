@@ -1,0 +1,87 @@
+//! Wrong answers and unreadable output found in the bug hunt of 2026-12-05.
+
+use galileo_rs::Output;
+use galileo_rs::eval::Session;
+use galileo_rs::print::show;
+
+fn one(code: &str) -> String {
+    let mut s = Session::new();
+    let mut last = String::new();
+    for r in s.run(code) {
+        last = match r {
+            Ok(Output::Value(v)) => show(&v),
+            Ok(o) => format!("{:?}", o),
+            Err(e) => format!("ERROR {}", e),
+        };
+    }
+    last
+}
+
+#[test]
+fn two_sided_limit_when_both_sides_agree() {
+    // was "the limit does not exist (from the left 0, from the right 0)"
+    assert_eq!(one("limit(x*log(x), x, 0)"), "0");
+    assert_eq!(one("limit(x^x, x, 0)"), "1");
+    assert!(one("limit(1/x, x, 0)").starts_with("ERROR limit: the limit does not exist"));
+    assert_eq!(one("limit(1/x^2, x, 0)"), "inf");
+}
+
+#[test]
+fn alternating_harmonic_series_converges() {
+    // was "the series diverges"
+    assert_eq!(one("sum((-1)^k/k, k, 1, inf)"), "-log(2)");
+    assert_eq!(one("sum((-1)^(k+1)/k, k, 1, inf)"), "log(2)");
+    assert!(one("sum(1/k, k, 1, inf)").contains("diverges"));
+    assert!(one("sum((-1)^k*k, k, 1, inf)").contains("diverges"));
+}
+
+#[test]
+fn solve_equation_whose_sides_differ_by_a_constant() {
+    // x/(x-1) == 1/(x-1) turned into false before solve saw it, and false read as 0 = 0
+    assert_eq!(one("solve(x/(x-1) == 1/(x-1), x)"), "ERROR no solution");
+    assert_eq!(one("solve((x-1)/(x-1) == 1, x)"), "ERROR every value is a solution");
+    assert_eq!(one("solve([x/(x-1) == 1/(x-1) + y, x == 2], [x, y])"), "[2, 1]");
+    // a value already decided is refused, not solved as 0 = 0 or 1 = 0
+    assert!(one("eq = (x/(x-1) == 1/(x-1)); solve(eq, x)").starts_with("ERROR solve: the equation was decided"));
+}
+
+#[test]
+fn binomial_with_a_negative_top() {
+    // binomial(n, k) = n (n-1) ... (n-k+1)/k!, was 0 for n < 0
+    assert_eq!(one("binomial(-1, 2)"), "1");
+    assert_eq!(one("binomial(-3, 3)"), "-10");
+    assert_eq!(one("binomial(-2, -1)"), "0");
+    assert_eq!(one("binomial(5, 7)"), "0");
+}
+
+#[test]
+fn atan2_of_exact_numbers() {
+    // was left as atan2(0, -1)
+    assert_eq!(one("atan2(0, -1)"), "pi");
+    assert_eq!(one("atan2(-1, -1)"), "-3*pi/4");
+    assert_eq!(one("atan2(1, 0)"), "pi/2");
+    assert_eq!(one("atan2(-sqrt(3), 1)"), "-pi/3");
+    assert!(one("atan2(0, 0)").starts_with("ERROR"));
+    assert_eq!(one("atan2(y, x)"), "atan2(y, x)");
+}
+
+#[test]
+fn float_overflow_reads_back() {
+    // Inf was printed but read back as an unknown, so Inf - Inf gave 0
+    assert_eq!(one("1e308*10"), "Inf");
+    assert_eq!(one("Inf - Inf"), "NaN");
+    assert_eq!(one("Inf > 1e308"), "true");
+    assert_eq!(one("-Inf < 0"), "true");
+}
+
+#[test]
+fn latex_escapes_a_string() {
+    assert_eq!(one("latex(\"a_b & 50%\")"), "\\text{a\\_b \\& 50\\%}");
+}
+
+#[test]
+fn integral_with_log_singularity_at_an_end() {
+    // log(x^9 + 1) is -inf at x = -1 but integrable; was "does not seem to converge"
+    let v = one("integrate(log(x^9 + 1), x, -1, 2)");
+    assert!(v.starts_with("3.49229122934"), "{}", v);
+}
