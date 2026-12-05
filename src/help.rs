@@ -467,7 +467,7 @@ pub const ENTRIES: &[Entry] = &[
         "transpose",
         "Matrices",
         "A', A.' or transpose(A)",
-        "Transpose of a matrix. A' is the conjugate transpose (complex entries are conjugated); A.' and transpose(A) only swap rows and columns. For a derivative use d(y, t).",
+        "Transpose of a matrix. A' is the conjugate transpose: a number is conjugated and a letter becomes conj(x), since a letter is complex unless assumed real (use A.' or transpose(A), which only swap rows and columns, when the entries are real). For a derivative use d(y, t).",
         "[1 2; 3 4]'"
     ),
     e!(

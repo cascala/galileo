@@ -3386,13 +3386,10 @@ fn complex_evalf(e: &Expr) -> Expr {
     }
 }
 
-/// Complex conjugate, treating symbols as real: i becomes -i
+/// Complex conjugate of a matrix entry (for A', bras, norm): a letter is complex, so its
+/// conjugate stays conj(x) unless it is assumed real; i becomes -i
 pub(crate) fn conj_expr(e: &Expr) -> Expr {
-    match e {
-        Expr::Num(_) | Expr::Sym(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Obj(_) => e.clone(),
-        Expr::Const(crate::expr::Const::I) => crate::build::neg(e.clone()),
-        _ => e.map_children(&mut |c| conj_expr(c)),
-    }
+    crate::calc::simplify(&crate::extra_cmd::conjugate(e))
 }
 
 /// eval(x, n): the many-digit decimals in v (computed to at least float

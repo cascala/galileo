@@ -162,3 +162,13 @@ fn a_free_symbol_is_complex() {
     assert_eq!(one("assume(z, real)\nconj(z)"), "z");
     assert_eq!(one("assume(z, real)\nimag(z)"), "0");
 }
+
+#[test]
+fn conjugate_transpose_conjugates_symbolic_entries() {
+    // a letter is complex, so A' conjugates it; .' is the plain transpose
+    assert_eq!(one("[a, b; c, d]'"), "[conj(a), conj(c);\n conj(b), conj(d)]");
+    assert_eq!(one("[a, b; c, d].'"), "[a, c;\n b, d]");
+    assert_eq!(one("[1, i; 2, 3]'"), "[ 1, 2;\n -i, 3]");
+    // once assumed real, A' and A.' agree
+    assert_eq!(one("assume(a, real); assume(b, real)\n[a; b]'"), "[a, b]");
+}
