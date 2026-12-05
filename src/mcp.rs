@@ -18,6 +18,9 @@
 //! * files: the worker has no access to the disk. Its files live in memory, unless
 //!   `--dir` names a folder: then that folder is the worker's "/" and the only place
 //!   it can read or write.
+//!
+//! With `--http ADDRESS` the same server speaks MCP's Streamable HTTP transport
+//! instead (see `http.rs`), with one session, and one worker, per connected client.
 
 use crate::display::{Shown, shown};
 use crate::eval::{Output, Session, comment_notes};
@@ -31,6 +34,8 @@ use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+mod http;
 
 const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -281,20 +286,40 @@ struct Options {
     timeout: f64,
     memory_mb: u64,
     dir: Option<PathBuf>,
+    /// --http: the address to serve Streamable HTTP on, instead of stdio
+    http: Option<String>,
+    /// --sessions: most sessions kept at once (HTTP)
+    sessions: usize,
+    /// --idle: seconds after which an unused session is closed (HTTP)
+    idle: f64,
+    /// --allow-origin: browser origins allowed to call (HTTP)
+    origins: Vec<String>,
 }
 
 const USAGE: &str = "usage: galileo mcp [--dir FOLDER] [--timeout SECONDS] [--memory MB]\n\
+\x20      galileo mcp --http [HOST:]PORT [--sessions N] [--idle SECONDS] [--allow-origin URL] ...\n\
 \n  Serves the Model Context Protocol on stdin/stdout, for AI assistants.\n\
 \x20 --dir FOLDER       the folder Galileo may read and write (seen as /); without it,\n\
 \x20                    files live in memory and the disk is out of reach\n\
 \x20 --timeout SECONDS  time limit for one execute (default 30)\n\
-\x20 --memory MB        memory limit for the engine (default 2048, at least 1024)";
+\x20 --memory MB        memory limit for the engine (default 2048, at least 1024)\n\
+\n  With --http, serves MCP over Streamable HTTP at http://HOST:PORT/mcp instead, one\n\
+\x20 session (and engine process) per client; GET /health answers ok. A bare PORT\n\
+\x20 listens on 127.0.0.1 only; use 0.0.0.0:PORT in a container. Put it behind HTTPS.\n\
+\x20 --sessions N       most sessions at once; the least recently used is closed (default 16)\n\
+\x20 --idle SECONDS     close a session unused this long (default 1800)\n\
+\x20 --allow-origin URL a browser origin allowed to call (repeatable); requests that\n\
+\x20                    carry any other Origin header are refused";
 
 fn options(args: &[String]) -> Result<Options, String> {
     let mut o = Options {
         timeout: 30.0,
         memory_mb: 2048,
         dir: None,
+        http: None,
+        sessions: 16,
+        idle: 1800.0,
+        origins: vec![],
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -328,6 +353,29 @@ fn options(args: &[String]) -> Result<Options, String> {
                 }
                 o.dir = Some(d);
             }
+            "--http" => {
+                let a = val()?;
+                o.http = Some(if a.chars().all(|c| c.is_ascii_digit()) {
+                    format!("127.0.0.1:{}", a)
+                } else {
+                    a
+                });
+            }
+            "--sessions" => {
+                o.sessions = val()?
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| *n >= 1)
+                    .ok_or("--sessions takes a whole number, at least 1")?
+            }
+            "--idle" => {
+                o.idle = val()?
+                    .parse::<f64>()
+                    .ok()
+                    .filter(|t| *t > 0.0)
+                    .ok_or("--idle takes a positive number of seconds")?
+            }
+            "--allow-origin" => o.origins.push(val()?.trim_end_matches('/').to_string()),
             other => return Err(format!("unknown option {}\n{}", other, USAGE)),
         }
     }
@@ -354,6 +402,8 @@ pub fn main(args: &[String]) -> i32 {
     };
     if worker {
         run_worker(&o);
+    } else if o.http.is_some() {
+        return http::serve(o);
     } else {
         serve(o);
     }

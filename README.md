@@ -231,6 +231,27 @@ links are not followed):
 claude mcp add galileo -- docker run -i --rm -v "$PWD:/work" cascala/galileo mcp --dir /work
 ```
 
+### On a server, over HTTP
+
+For assistants that cannot start a program on your computer (claude.ai in a browser, the
+phone and tablet apps), run the server somewhere they can reach and add its address as a
+custom connector. `--http` serves MCP's Streamable HTTP transport at `/mcp`:
+
+```
+docker run -d --rm -p 8080:8080 cascala/galileo mcp --http 0.0.0.0:8080
+```
+
+Each client gets its own session and its own engine process, so clients never see each
+other's variables. `--sessions N` (default 16) caps how many are kept, closing the least
+recently used one to make room, and `--idle SECONDS` (default 1800) closes unused ones.
+`GET /health` answers `ok`, for health checks. The time, memory and file limits above apply
+to every session. Requests from web pages are refused unless their origin is listed with
+`--allow-origin`. A bare port (`--http 8080`) listens on this computer only.
+
+The server speaks plain HTTP and checks nobody: put it behind HTTPS and sign-in (a reverse
+proxy or an ingress) before you open it to the internet. [`deploy/galileo-mcp.yaml`](deploy/galileo-mcp.yaml)
+runs it on Kubernetes.
+
 ### The Galileo skill
 
 [`skills/galileo`](skills/galileo/SKILL.md) is an [agent skill](https://agentskills.io): a
@@ -358,6 +379,7 @@ GALILEO_BLESS=1 cargo test --test reference
 | `src/latex.rs`, `src/display.rs` | LaTeX and notebook MIME bundles |
 | `src/kernel.rs` | `galileo --kernel` protocol |
 | `src/mcp.rs` | `galileo mcp`: the Model Context Protocol server for AI assistants, and its sandboxed engine process |
+| `src/mcp/http.rs` | `galileo mcp --http`: the same server over Streamable HTTP, one session per client |
 | `src/wasm.rs` | WebAssembly entry points for the browser |
 
 ## Citing Galileo

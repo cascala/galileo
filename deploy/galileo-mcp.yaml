@@ -1,0 +1,50 @@
+# Galileo's MCP server over HTTP on Kubernetes (microk8s or any other).
+#   kubectl apply -f deploy/galileo-mcp.yaml
+# It serves http://<service>:8080/mcp inside the cluster. Put HTTPS and sign-in in
+# front of it (an Ingress with TLS) before you open it to the internet: the server
+# itself checks nobody.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: galileo-mcp
+spec:
+  # One replica: sessions live in the server's memory, so a client must keep
+  # talking to the same pod.
+  replicas: 1
+  selector:
+    matchLabels: { app: galileo-mcp }
+  template:
+    metadata:
+      labels: { app: galileo-mcp }
+    spec:
+      containers:
+        - name: galileo
+          image: cascala/galileo:latest
+          args: ["mcp", "--http", "0.0.0.0:8080", "--sessions", "8", "--timeout", "60"]
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /health, port: 8080 }
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 30
+          resources:
+            requests: { cpu: 250m, memory: 256Mi }
+            # each session's engine may use up to --memory (2048 MB); the pod limit
+            # caps them all together
+            limits: { cpu: "2", memory: 4Gi }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532   # distroless "nonroot"
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: galileo-mcp
+spec:
+  selector: { app: galileo-mcp }
+  ports:
+    - port: 8080
+      targetPort: 8080

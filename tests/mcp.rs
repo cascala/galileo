@@ -178,3 +178,163 @@ fn files_stay_in_memory_or_in_the_folder() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+// ---------------------------------------------------------------- over HTTP
+
+struct HttpServer {
+    child: Child,
+    port: u16,
+}
+
+impl HttpServer {
+    fn start(args: &[&str]) -> HttpServer {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_galileo"))
+            .args(["mcp", "--http", "127.0.0.1:0"])
+            .args(args)
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut err = BufReader::new(child.stderr.take().unwrap());
+        let mut line = String::new();
+        err.read_line(&mut line).unwrap();
+        // "galileo mcp: serving MCP at http://127.0.0.1:PORT/mcp"
+        let port = line
+            .rsplit(':')
+            .next()
+            .and_then(|p| p.trim().strip_suffix("/mcp"))
+            .and_then(|p| p.parse().ok())
+            .unwrap_or_else(|| panic!("{}", line));
+        // keep draining the request log
+        std::thread::spawn(move || for _ in err.lines() {});
+        HttpServer { child, port }
+    }
+
+    /// (status, headers, body) of one request on a fresh connection
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> (u16, String, String) {
+        use std::io::Read;
+        let mut s = std::net::TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        let mut req = format!(
+            "{} {} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n",
+            method,
+            path,
+            body.len()
+        );
+        for (k, v) in headers {
+            req.push_str(&format!("{}: {}\r\n", k, v));
+        }
+        req.push_str("\r\n");
+        req.push_str(body);
+        s.write_all(req.as_bytes()).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        let (head, body) = out.split_once("\r\n\r\n").unwrap();
+        let status = head[9..12].parse().unwrap();
+        (status, head.to_string(), body.to_string())
+    }
+
+    fn initialize(&self) -> String {
+        let (st, head, body) = self.send("POST", "/mcp", &[], r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#);
+        assert_eq!(st, 200, "{}", body);
+        assert!(
+            body.contains("\"protocolVersion\":\"2025-11-25\""),
+            "{}",
+            body
+        );
+        head.lines()
+            .find_map(|l| l.strip_prefix("Mcp-Session-Id: "))
+            .unwrap()
+            .to_string()
+    }
+
+    fn exec(&self, sid: &str, code: &str) -> (u16, String) {
+        let body = format!(
+            r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{{"name":"execute","arguments":{{"code":{}}}}}}}"#,
+            Json::Str(code.into()).dump()
+        );
+        let (st, _, b) = self.send("POST", "/mcp", &[("Mcp-Session-Id", sid)], &body);
+        (st, b)
+    }
+}
+
+impl Drop for HttpServer {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn http_sessions() {
+    let srv = HttpServer::start(&["--sessions", "2"]);
+    assert_eq!(srv.send("GET", "/health", &[], "").0, 200);
+    let a = srv.initialize();
+    let b = srv.initialize();
+    assert_ne!(a, b);
+    // a notification gets 202 and no body
+    let (st, _, body) = srv.send(
+        "POST",
+        "/mcp",
+        &[("Mcp-Session-Id", &a)],
+        r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+    );
+    assert_eq!((st, body.as_str()), (202, ""));
+    // each session keeps its own variables
+    srv.exec(&a, "x = 3");
+    let (st, body) = srv.exec(&a, "x + 7");
+    assert_eq!(st, 200);
+    assert!(body.contains(r#""text":"10""#), "{}", body);
+    let (_, body) = srv.exec(&b, "x + 7");
+    assert!(body.contains(r#""text":"x+7""#), "{}", body);
+    // no session, unknown session, a third session pushes out the least recently used (b)
+    assert_eq!(
+        srv.send(
+            "POST",
+            "/mcp",
+            &[],
+            r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#
+        )
+        .0,
+        400
+    );
+    assert_eq!(srv.exec("0123", "1").0, 404);
+    srv.exec(&a, "1");
+    let _c = srv.initialize();
+    assert_eq!(srv.exec(&b, "1").0, 404);
+    assert_eq!(srv.exec(&a, "x").0, 200);
+    // web pages from other origins are refused; GET /mcp is not offered
+    assert_eq!(
+        srv.send("POST", "/mcp", &[("Origin", "https://example.com")], "{}")
+            .0,
+        403
+    );
+    assert_eq!(srv.send("GET", "/mcp", &[], "").0, 405);
+    // DELETE closes the session
+    assert_eq!(
+        srv.send("DELETE", "/mcp", &[("Mcp-Session-Id", &a)], "").0,
+        200
+    );
+    assert_eq!(srv.exec(&a, "x").0, 404);
+}
+
+#[test]
+fn http_allowed_origin_and_time_limit() {
+    let srv = HttpServer::start(&["--allow-origin", "https://example.com", "--timeout", "2"]);
+    assert_eq!(
+        srv.send("GET", "/health", &[("Origin", "https://example.com")], "")
+            .0,
+        200
+    );
+    let a = srv.initialize();
+    srv.exec(&a, "y = 5");
+    let (st, body) = srv.exec(&a, "k = 0\nwhile k >= 0\n  k = k + 1\nend");
+    assert_eq!(st, 200);
+    assert!(body.contains(r#""status":"timeout""#), "{}", body);
+    let (_, body) = srv.exec(&a, "y");
+    assert!(body.contains(r#""text":"5""#), "{}", body);
+}
