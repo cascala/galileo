@@ -17,7 +17,12 @@
 //! says), and sessions unused for `--idle` seconds are closed. A request that carries
 //! an `Origin` header not listed with `--allow-origin` is refused, against DNS
 //! rebinding from web pages.
+//!
+//! With a password (`--password-file` or `GALILEO_MCP_PASSWORD`) every `/mcp` request
+//! needs an OAuth access token, which `auth.rs` hands out after sign-in. Without one
+//! the server only starts on a local address, unless `--no-auth` is given.
 
+use super::auth::{Auth, Reply};
 use super::{Json, Options, PROTOCOLS, Server, obj, s};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
@@ -41,11 +46,13 @@ struct State {
     o: Options,
     sessions: Mutex<HashMap<String, Arc<Session>>>,
     connections: AtomicUsize,
+    auth: Option<Auth>,
 }
 
 struct Request {
     method: String,
     path: String,
+    query: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
@@ -104,6 +111,10 @@ impl Response {
 fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
+        201 => "Created",
+        302 => "Found",
+        401 => "Unauthorized",
+        429 => "Too Many Requests",
         202 => "Accepted",
         400 => "Bad Request",
         403 => "Forbidden",
@@ -171,7 +182,8 @@ fn read_request(r: &mut impl BufRead) -> Result<Option<Request>, u16> {
     if !version.starts_with("HTTP/1.") {
         return Err(400);
     }
-    let path = target.split('?').next().unwrap_or("").to_string();
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let (path, query) = (path.to_string(), query.to_string());
     let mut headers = vec![];
     loop {
         let l = read_line(r, &mut budget)?.ok_or(400u16)?;
@@ -184,6 +196,7 @@ fn read_request(r: &mut impl BufRead) -> Result<Option<Request>, u16> {
     let mut req = Request {
         method: method.to_string(),
         path,
+        query,
         headers,
         body: vec![],
     };
@@ -317,11 +330,72 @@ fn answer(reply: Option<Json>) -> Response {
     }
 }
 
+/// The address clients reach this server at, without a trailing /
+fn base_url(state: &State, req: &Request) -> String {
+    if let Some(u) = &state.o.url {
+        return u.clone();
+    }
+    let proto = req
+        .header("X-Forwarded-Proto")
+        .and_then(|p| p.split(',').next())
+        .map_or("http", str::trim);
+    let host = req
+        .header("X-Forwarded-Host")
+        .or(req.header("Host"))
+        .unwrap_or("localhost");
+    format!("{}://{}", proto, host)
+}
+
+fn from_reply(r: Reply) -> Response {
+    let mut headers = vec![("Content-Type", r.content_type.to_string())];
+    headers.extend(r.headers);
+    Response {
+        status: r.status,
+        headers,
+        body: r.body.into_bytes(),
+    }
+}
+
+/// The sign-in endpoints, when a password is set
+fn sign_in(auth: &Auth, base: &str, req: &Request) -> Option<Response> {
+    let body = || String::from_utf8_lossy(&req.body).into_owned();
+    Some(from_reply(match (req.method.as_str(), req.path.as_str()) {
+        (
+            "GET",
+            "/.well-known/oauth-protected-resource" | "/.well-known/oauth-protected-resource/mcp",
+        ) => auth.resource_metadata(base),
+        (
+            "GET",
+            "/.well-known/oauth-authorization-server"
+            | "/.well-known/oauth-authorization-server/mcp",
+        ) => auth.server_metadata(base),
+        ("POST", "/register") => auth.register(&body()),
+        ("GET", "/authorize") => auth.authorize_page(&req.query),
+        ("POST", "/authorize") => auth.authorize_submit(&body()),
+        ("POST", "/token") => auth.token(&body()),
+        _ => return None,
+    }))
+}
+
 fn handle(state: &State, req: &Request) -> Response {
-    if let Some(origin) = req.header("Origin") {
-        let origin = origin.trim_end_matches('/');
-        if !state.o.origins.iter().any(|o| o == origin || o == "*") {
-            return Response::text(403, "origin not allowed (see galileo mcp --allow-origin)");
+    if let Some(auth) = &state.auth {
+        if let Some(r) = sign_in(auth, &base_url(state, req), req) {
+            return r;
+        }
+    }
+    if req.path == "/mcp" {
+        if let Some(origin) = req.header("Origin") {
+            let origin = origin.trim_end_matches('/');
+            if !state.o.origins.iter().any(|o| o == origin || o == "*") {
+                return Response::text(403, "origin not allowed (see galileo mcp --allow-origin)");
+            }
+        }
+        if let Some(auth) = &state.auth
+            && !auth.allows(req.header("Authorization"))
+        {
+            let mut r = Response::rpc_error(401, -32001, "sign-in required");
+            r.headers.push(auth.challenge(&base_url(state, req)));
+            return r;
         }
     }
     match (req.method.as_str(), req.path.as_str()) {
@@ -433,6 +507,32 @@ pub(super) fn serve(o: Options) -> i32 {
         eprintln!("galileo mcp: {}", e);
         return 1;
     }
+    let password = match &o.password_file {
+        Some(f) => match std::fs::read_to_string(f) {
+            Ok(t) => Some(t.lines().next().unwrap_or("").to_string()),
+            Err(e) => {
+                eprintln!("galileo mcp: --password-file {}: {}", f.display(), e);
+                return 1;
+            }
+        },
+        None => std::env::var("GALILEO_MCP_PASSWORD").ok(),
+    };
+    let password = password.filter(|p| !p.is_empty());
+    if password.as_ref().is_some_and(|p| p.chars().count() < 12) {
+        eprintln!("galileo mcp: the password needs at least 12 characters");
+        return 1;
+    }
+    let local =
+        addr.starts_with("127.") || addr.starts_with("localhost:") || addr.starts_with("[::1]:");
+    if password.is_none() && !local && !o.no_auth {
+        eprintln!(
+            "galileo mcp: refusing to serve {} without sign-in: set a password with \
+             --password-file or GALILEO_MCP_PASSWORD, or pass --no-auth",
+            addr
+        );
+        return 2;
+    }
+    let auth = password.map(|p| Auth::new(&p, o.redirects.clone()));
     let listener = match TcpListener::bind(&addr) {
         Ok(l) => l,
         Err(e) => {
@@ -442,10 +542,19 @@ pub(super) fn serve(o: Options) -> i32 {
     };
     let shown = listener.local_addr().map(|a| a.to_string()).unwrap_or(addr);
     eprintln!("galileo mcp: serving MCP at http://{}/mcp", shown);
+    eprintln!(
+        "galileo mcp: sign-in {}",
+        if auth.is_some() {
+            "with a password"
+        } else {
+            "off"
+        }
+    );
     let state = Arc::new(State {
         o,
         sessions: Mutex::new(HashMap::new()),
         connections: AtomicUsize::new(0),
+        auth,
     });
     let reaper = state.clone();
     std::thread::spawn(move || {

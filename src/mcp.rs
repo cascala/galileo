@@ -35,6 +35,7 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+mod auth;
 mod http;
 
 const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -294,6 +295,14 @@ struct Options {
     idle: f64,
     /// --allow-origin: browser origins allowed to call (HTTP)
     origins: Vec<String>,
+    /// --password-file: the sign-in password (HTTP); GALILEO_MCP_PASSWORD also works
+    password_file: Option<PathBuf>,
+    /// --no-auth: serve without sign-in on a non-local address
+    no_auth: bool,
+    /// --url: the public address clients use, e.g. https://galileo.example.com
+    url: Option<String>,
+    /// --redirect: extra OAuth redirect addresses allowed
+    redirects: Vec<String>,
 }
 
 const USAGE: &str = "usage: galileo mcp [--dir FOLDER] [--timeout SECONDS] [--memory MB]\n\
@@ -309,7 +318,13 @@ const USAGE: &str = "usage: galileo mcp [--dir FOLDER] [--timeout SECONDS] [--me
 \x20 --sessions N       most sessions at once; the least recently used is closed (default 16)\n\
 \x20 --idle SECONDS     close a session unused this long (default 1800)\n\
 \x20 --allow-origin URL a browser origin allowed to call (repeatable); requests that\n\
-\x20                    carry any other Origin header are refused";
+\x20                    carry any other Origin header are refused\n\
+\n  Sign-in (OAuth 2.1, as claude.ai connectors and Claude Code expect), with one password:\n\
+\x20 --password-file F  the password is the first line of F (or set GALILEO_MCP_PASSWORD)\n\
+\x20 --url URL          the public address, e.g. https://galileo.example.com (default:\n\
+\x20                    from the X-Forwarded-Proto and Host headers)\n\
+\x20 --redirect URL     another allowed sign-in redirect (Claude's and loopback ones are)\n\
+\x20 --no-auth          allow serving a non-local address without a password";
 
 fn options(args: &[String]) -> Result<Options, String> {
     let mut o = Options {
@@ -320,6 +335,10 @@ fn options(args: &[String]) -> Result<Options, String> {
         sessions: 16,
         idle: 1800.0,
         origins: vec![],
+        password_file: None,
+        no_auth: false,
+        url: None,
+        redirects: vec![],
     };
     let mut it = args.iter();
     while let Some(a) = it.next() {
@@ -376,6 +395,10 @@ fn options(args: &[String]) -> Result<Options, String> {
                     .ok_or("--idle takes a positive number of seconds")?
             }
             "--allow-origin" => o.origins.push(val()?.trim_end_matches('/').to_string()),
+            "--password-file" => o.password_file = Some(PathBuf::from(val()?)),
+            "--no-auth" => o.no_auth = true,
+            "--url" => o.url = Some(val()?.trim_end_matches('/').to_string()),
+            "--redirect" => o.redirects.push(val()?),
             other => return Err(format!("unknown option {}\n{}", other, USAGE)),
         }
     }

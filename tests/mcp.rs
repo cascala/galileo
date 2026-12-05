@@ -188,7 +188,16 @@ struct HttpServer {
 
 impl HttpServer {
     fn start(args: &[&str]) -> HttpServer {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_galileo"))
+        HttpServer::start_with(args, None)
+    }
+
+    fn start_with(args: &[&str], password: Option<&str>) -> HttpServer {
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_galileo"));
+        cmd.env_remove("GALILEO_MCP_PASSWORD");
+        if let Some(p) = password {
+            cmd.env("GALILEO_MCP_PASSWORD", p);
+        }
+        let mut child = cmd
             .args(["mcp", "--http", "127.0.0.1:0"])
             .args(args)
             .stderr(Stdio::piped())
@@ -337,4 +346,156 @@ fn http_allowed_origin_and_time_limit() {
     assert!(body.contains(r#""status":"timeout""#), "{}", body);
     let (_, body) = srv.exec(&a, "y");
     assert!(body.contains(r#""text":"5""#), "{}", body);
+}
+
+fn header<'a>(head: &'a str, name: &str) -> &'a str {
+    head.lines()
+        .find_map(|l| {
+            let (k, v) = l.split_once(": ")?;
+            k.eq_ignore_ascii_case(name).then_some(v)
+        })
+        .unwrap_or("")
+}
+
+fn field(body: &str, key: &str) -> String {
+    Json::parse(body)
+        .unwrap()
+        .get(key)
+        .and_then(Json::as_str)
+        .unwrap()
+        .to_string()
+}
+
+#[test]
+fn http_needs_a_password_off_this_computer() {
+    let out = Command::new(env!("CARGO_BIN_EXE_galileo"))
+        .args(["mcp", "--http", "0.0.0.0:0"])
+        .env_remove("GALILEO_MCP_PASSWORD")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("without sign-in"));
+}
+
+#[test]
+fn http_sign_in_with_a_password() {
+    let srv = HttpServer::start_with(
+        &["--url", "https://galileo.example.com"],
+        Some("correct horse battery"),
+    );
+    // no token: 401 pointing at the metadata
+    let (st, head, _) = srv.send(
+        "POST",
+        "/mcp",
+        &[],
+        r#"{"jsonrpc":"2.0","id":1,"method":"ping"}"#,
+    );
+    assert_eq!(st, 401);
+    assert!(header(&head, "WWW-Authenticate").contains(
+        r#"resource_metadata="https://galileo.example.com/.well-known/oauth-protected-resource""#
+    ));
+    let (_, _, meta) = srv.send("GET", "/.well-known/oauth-protected-resource", &[], "");
+    assert_eq!(field(&meta, "resource"), "https://galileo.example.com/mcp");
+    let (_, _, meta) = srv.send("GET", "/.well-known/oauth-authorization-server", &[], "");
+    assert_eq!(
+        field(&meta, "token_endpoint"),
+        "https://galileo.example.com/token"
+    );
+    assert!(meta.contains(r#""code_challenge_methods_supported":["S256"]"#));
+
+    // register: Claude's callback is fine, a stranger's is not
+    let (st, _, _) = srv.send(
+        "POST",
+        "/register",
+        &[],
+        r#"{"redirect_uris":["https://evil.example/cb"]}"#,
+    );
+    assert_eq!(st, 400);
+    let (st, _, reg) = srv.send(
+        "POST",
+        "/register",
+        &[],
+        r#"{"client_name":"Claude","redirect_uris":["https://claude.ai/api/mcp/auth_callback"]}"#,
+    );
+    assert_eq!(st, 201);
+    let client = field(&reg, "client_id");
+
+    // the password page, then the password (RFC 7636 appendix B verifier and challenge)
+    let query = format!(
+        "response_type=code&client_id={}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback\
+&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=xyz",
+        client
+    );
+    let (st, _, page) = srv.send("GET", &format!("/authorize?{}", query), &[], "");
+    assert_eq!(st, 200);
+    assert!(page.contains("type=\"password\"") && page.contains("claude.ai"));
+    let (st, _, _) = srv.send(
+        "POST",
+        "/authorize",
+        &[],
+        &format!("{}&password=nope", query),
+    );
+    assert_eq!(st, 401);
+    let (st, head, _) = srv.send(
+        "POST",
+        "/authorize",
+        &[],
+        &format!("{}&password=correct+horse+battery", query),
+    );
+    assert_eq!(st, 302);
+    let to = header(&head, "Location");
+    assert!(
+        to.starts_with("https://claude.ai/api/mcp/auth_callback?code="),
+        "{}",
+        to
+    );
+    assert!(to.ends_with("&state=xyz"));
+    let code = to.split("code=").nth(1).unwrap().split('&').next().unwrap();
+
+    // a wrong verifier is refused; the right one gives tokens
+    let swap = |verifier: &str| {
+        format!(
+            "grant_type=authorization_code&code={}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&client_id={}&code_verifier={}",
+            code, client, verifier
+        )
+    };
+    let (st, _, body) = srv.send("POST", "/token", &[], &swap("wrong"));
+    assert_eq!((st, field(&body, "error").as_str()), (400, "invalid_grant"));
+    let (st, _, body) = srv.send(
+        "POST",
+        "/token",
+        &[],
+        &swap("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+    );
+    assert_eq!(st, 200, "{}", body);
+    let access = field(&body, "access_token");
+    let refresh = field(&body, "refresh_token");
+
+    // the token opens /mcp; a refresh gives a new one
+    let bearer = format!("Bearer {}", access);
+    let (st, _, _) = srv.send("POST", "/mcp", &[("Authorization", &bearer)], r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}"#);
+    assert_eq!(st, 200);
+    let (st, _, _) = srv.send(
+        "POST",
+        "/mcp",
+        &[("Authorization", &format!("{}x", bearer))],
+        "{}",
+    );
+    assert_eq!(st, 401);
+    let (st, _, body) = srv.send(
+        "POST",
+        "/token",
+        &[],
+        &format!("grant_type=refresh_token&refresh_token={}", refresh),
+    );
+    assert_eq!(st, 200);
+    assert!(!field(&body, "access_token").is_empty());
+    // an access token is not a refresh token
+    let (st, _, _) = srv.send(
+        "POST",
+        "/token",
+        &[],
+        &format!("grant_type=refresh_token&refresh_token={}", access),
+    );
+    assert_eq!(st, 400);
 }

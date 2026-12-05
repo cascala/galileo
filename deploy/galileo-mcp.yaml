@@ -1,8 +1,11 @@
 # Galileo's MCP server over HTTP on Kubernetes (microk8s or any other).
+#
+#   kubectl create secret generic galileo-mcp --from-literal=password='a long password'
 #   kubectl apply -f deploy/galileo-mcp.yaml
-# It serves http://<service>:8080/mcp inside the cluster. Put HTTPS and sign-in in
-# front of it (an Ingress with TLS) before you open it to the internet: the server
-# itself checks nobody.
+#
+# It serves http://<service>:8080/mcp inside the cluster, with sign-in by that password.
+# Put an Ingress with TLS in front, set --url below to its public address, and add
+# https://<that address>/mcp as a custom connector in claude.ai.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -20,7 +23,12 @@ spec:
       containers:
         - name: galileo
           image: cascala/galileo:latest
-          args: ["mcp", "--http", "0.0.0.0:8080", "--sessions", "8", "--timeout", "60"]
+          args: ["mcp", "--http", "0.0.0.0:8080", "--url", "https://galileo.example.com",
+                 "--sessions", "8", "--timeout", "60"]
+          env:
+            - name: GALILEO_MCP_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: galileo-mcp, key: password }
           ports:
             - containerPort: 8080
           readinessProbe:

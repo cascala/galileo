@@ -235,22 +235,38 @@ claude mcp add galileo -- docker run -i --rm -v "$PWD:/work" cascala/galileo mcp
 
 For assistants that cannot start a program on your computer (claude.ai in a browser, the
 phone and tablet apps), run the server somewhere they can reach and add its address as a
-custom connector. `--http` serves MCP's Streamable HTTP transport at `/mcp`:
+custom connector. `--http` serves MCP's Streamable HTTP transport at `/mcp`, and a password
+turns on sign-in:
 
 ```
-docker run -d --rm -p 8080:8080 cascala/galileo mcp --http 0.0.0.0:8080
+echo 'a long password of your own' > password.txt
+docker run -d --rm -p 8080:8080 -v "$PWD/password.txt:/password.txt:ro" cascala/galileo \
+  mcp --http 0.0.0.0:8080 --password-file /password.txt --url https://galileo.example.com
 ```
+
+Put it behind HTTPS (a reverse proxy or an ingress), then in claude.ai open Settings >
+Connectors, add a custom connector with the address `https://galileo.example.com/mcp`, and
+type the password on the page that opens. The connector then works on the web, the desktop
+app and the phone and tablet apps. Claude Code connects the same way:
+`claude mcp add --transport http galileo https://galileo.example.com/mcp`.
+
+Sign-in is OAuth 2.1 as MCP clients expect it (discovery, client registration, PKCE),
+with one password (at least 12 characters, from `--password-file` or the
+`GALILEO_MCP_PASSWORD` variable). Only Claude's sign-in callbacks and addresses on the
+client's own computer may receive a sign-in; `--redirect URL` allows another. Tokens
+last an hour and renew themselves for 30 days; they are signed with a key made from the
+password, so they survive a restart and changing the password signs everyone out. Wrong
+passwords are slowed down. `--url` is the public address; without it the server reads it
+from the `X-Forwarded-Proto` and `Host` headers your proxy sends. Without a password the
+server only listens on this computer, unless you pass `--no-auth`.
 
 Each client gets its own session and its own engine process, so clients never see each
 other's variables. `--sessions N` (default 16) caps how many are kept, closing the least
 recently used one to make room, and `--idle SECONDS` (default 1800) closes unused ones.
 `GET /health` answers `ok`, for health checks. The time, memory and file limits above apply
-to every session. Requests from web pages are refused unless their origin is listed with
-`--allow-origin`. A bare port (`--http 8080`) listens on this computer only.
-
-The server speaks plain HTTP and checks nobody: put it behind HTTPS and sign-in (a reverse
-proxy or an ingress) before you open it to the internet. [`deploy/galileo-mcp.yaml`](deploy/galileo-mcp.yaml)
-runs it on Kubernetes.
+to every session. Requests from web pages to `/mcp` are refused unless their origin is
+listed with `--allow-origin`. [`deploy/galileo-mcp.yaml`](deploy/galileo-mcp.yaml) runs it
+on Kubernetes.
 
 ### The Galileo skill
 
@@ -380,6 +396,7 @@ GALILEO_BLESS=1 cargo test --test reference
 | `src/kernel.rs` | `galileo --kernel` protocol |
 | `src/mcp.rs` | `galileo mcp`: the Model Context Protocol server for AI assistants, and its sandboxed engine process |
 | `src/mcp/http.rs` | `galileo mcp --http`: the same server over Streamable HTTP, one session per client |
+| `src/mcp/auth.rs` | Sign-in for `--http`: OAuth 2.1 with one password, signed tokens, SHA-256 |
 | `src/wasm.rs` | WebAssembly entry points for the browser |
 
 ## Citing Galileo
