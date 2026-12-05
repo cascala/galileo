@@ -286,13 +286,16 @@ impl Session {
                         if xv == 0.0 {
                             return Ok(if yv > 0.0 { half } else { crate::build::neg(half) });
                         }
-                        let t = crate::calc::simplify(&Expr::Func(crate::expr::Func::Atan, Box::new(crate::build::div(y.clone(), x.clone()))));
+                        let at = |n: Expr, d: Expr| crate::calc::simplify(&crate::build::func(crate::expr::Func::Atan, crate::calc::simplify(&crate::build::div(n, d))));
+                        // left half-plane: pi - atan(y/|x|) above the axis, atan(|y|/|x|) - pi below,
+                        // with a positive ratio so that exact angles such as atan(1/sqrt(3)) = pi/6 are found
+                        let nx = crate::build::neg(x.clone());
                         return Ok(if xv > 0.0 {
-                            t
+                            at(y.clone(), x.clone())
                         } else if yv >= 0.0 {
-                            crate::calc::simplify(&crate::build::add2(t, pi))
+                            crate::calc::simplify(&crate::build::sub(pi, at(y.clone(), nx)))
                         } else {
-                            crate::calc::simplify(&crate::build::sub(t, pi))
+                            crate::calc::simplify(&crate::build::sub(at(crate::build::neg(y.clone()), nx), pi))
                         });
                     }
                 }

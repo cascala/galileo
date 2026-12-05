@@ -801,7 +801,7 @@ pub fn func(f: Func, x: Expr) -> Expr {
             if x == sqrt(Expr::int(3)) {
                 return mul(vec![rat(1, 3), pi()]);
             }
-            if x == mul(vec![rat(1, 3), sqrt(Expr::int(3))]) {
+            if x == mul(vec![rat(1, 3), sqrt(Expr::int(3))]) || x == pow(Expr::int(3), rat(-1, 2)) {
                 return mul(vec![rat(1, 6), pi()]);
             }
         }

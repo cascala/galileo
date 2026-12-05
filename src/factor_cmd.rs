@@ -472,7 +472,7 @@ impl Session {
         let (ps, cs) = af::factor_partial(n);
         if ps.is_empty() {
             return Err(format!(
-                "could not find a factor of this {}-digit number in reasonable time",
+                "could not find a factor of this {}-digit number in reasonable time; algfactor(n, 50) searches longer",
                 digits(n)
             ));
         }

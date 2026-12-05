@@ -63,6 +63,9 @@ fn atan2_of_exact_numbers() {
     assert_eq!(one("atan2(-sqrt(3), 1)"), "-pi/3");
     assert!(one("atan2(0, 0)").starts_with("ERROR"));
     assert_eq!(one("atan2(y, x)"), "atan2(y, x)");
+    assert_eq!(one("atan2(1, -sqrt(3))"), "5*pi/6");
+    assert_eq!(one("atan2(-1, -sqrt(3))"), "-5*pi/6");
+    assert_eq!(one("atan2(3, -4)"), "pi-atan(3/4)");
 }
 
 #[test]
@@ -84,4 +87,9 @@ fn integral_with_log_singularity_at_an_end() {
     // log(x^9 + 1) is -inf at x = -1 but integrable; was "does not seem to converge"
     let v = one("integrate(log(x^9 + 1), x, -1, 2)");
     assert!(v.starts_with("3.49229122934"), "{}", v);
+}
+
+#[test]
+fn factor_gives_up_with_a_pointer_to_algfactor() {
+    assert!(one("factor(2^128 + 1)").ends_with("algfactor(n, 50) searches longer"));
 }
