@@ -1318,6 +1318,87 @@ impl Session {
                 } as i128))
             })(),
             "polydiv" => self.polydiv(args),
+            "all" | "any" => (|| {
+                let [a] = args else {
+                    return Err(format!("{}(v) takes 1 argument: a row, column or matrix of true/false or 1/0", f));
+                };
+                let v = self.eval(a)?;
+                let items: Vec<Expr> = match &v {
+                    Expr::Matrix(m) => m.iter().flatten().cloned().collect(),
+                    other => crate::lang::as_list(other).cloned().unwrap_or_else(|| vec![other.clone()]),
+                };
+                let mut bits = vec![];
+                for x in &items {
+                    bits.push(match x {
+                        Expr::Bool(b) => *b,
+                        Expr::Num(n) => !n.is_zero(),
+                        other => return Err(format!("{}: {} is neither true/false nor a number", f, show(other))),
+                    });
+                }
+                Ok(Expr::Bool(if f == "all" { bits.iter().all(|b| *b) } else { bits.iter().any(|b| *b) }))
+            })(),
+            "setdiff" | "intersect" | "union" => (|| {
+                let [a, b] = args else {
+                    return Err(format!("{}(a, b) takes 2 arguments", f));
+                };
+                let flat = |v: Expr| -> Vec<Expr> {
+                    match v {
+                        Expr::Matrix(m) => m.into_iter().flatten().collect(),
+                        other => crate::lang::as_list(&other).cloned().unwrap_or_else(|| vec![other]),
+                    }
+                };
+                let (xa, xb) = (flat(self.eval(a)?), flat(self.eval(b)?));
+                let mut out: Vec<Expr> = vec![];
+                let push = |x: &Expr, out: &mut Vec<Expr>| {
+                    if !out.contains(x) {
+                        out.push(x.clone());
+                    }
+                };
+                match f {
+                    "setdiff" => xa.iter().filter(|x| !xb.contains(x)).for_each(|x| push(x, &mut out)),
+                    "intersect" => xa.iter().filter(|x| xb.contains(x)).for_each(|x| push(x, &mut out)),
+                    _ => xa.iter().chain(xb.iter()).for_each(|x| push(x, &mut out)),
+                }
+                // numbers come out sorted, as sets are usually written
+                if out.iter().all(|x| x.num().is_some_and(|n| n.is_exact())) {
+                    out.sort_by(|x, y| x.num().unwrap().cmp_value(&y.num().unwrap()));
+                }
+                Ok(Expr::Matrix(vec![out]))
+            })(),
+            "bezout" => (|| {
+                let [a, b] = args else {
+                    return Err("bezout(a, b) takes 2 whole numbers".into());
+                };
+                let int = |e: Expr| -> R<num_bigint::BigInt> {
+                    e.num().and_then(|n| n.as_bigint()).ok_or_else(|| format!("bezout needs whole numbers, got {}", show(&e)))
+                };
+                let (a0, b0) = (int(self.eval(a)?)?, int(self.eval(b)?)?);
+                use num_traits::{Signed, Zero};
+                // extended Euclid: r = s*a + t*b at every step
+                let (mut r0, mut r1) = (a0.clone(), b0.clone());
+                let (mut s0, mut s1) = (num_bigint::BigInt::from(1), num_bigint::BigInt::from(0));
+                let (mut t0, mut t1) = (num_bigint::BigInt::from(0), num_bigint::BigInt::from(1));
+                while !r1.is_zero() {
+                    let q = &r0 / &r1;
+                    let r2 = &r0 - &q * &r1;
+                    let s2 = &s0 - &q * &s1;
+                    let t2 = &t0 - &q * &t1;
+                    r0 = std::mem::replace(&mut r1, r2);
+                    s0 = std::mem::replace(&mut s1, s2);
+                    t0 = std::mem::replace(&mut t1, t2);
+                }
+                if r0.is_negative() {
+                    r0 = -r0;
+                    s0 = -s0;
+                    t0 = -t0;
+                }
+                self.note(format!(
+                    "bezout: gcd({}, {}) = {} = ({})*{} + ({})*{}, from Euclid's algorithm run backwards.",
+                    a0, b0, r0, s0, a0, t0, b0
+                ));
+                let big = |n: num_bigint::BigInt| Expr::Num(crate::num::Number::from_bigint(n));
+                Ok(Expr::Matrix(vec![vec![big(r0), big(s0), big(t0)]]))
+            })(),
             _ => return None,
         };
         Some(r)

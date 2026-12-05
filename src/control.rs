@@ -453,9 +453,12 @@ pub fn round12(x: f64) -> f64 {
 
 use crate::expr::{Const, Expr};
 
-/// a complex number as an expression, rounded to 12 significant digits
+/// a complex number as an expression, at full precision (the display hides
+/// float noise); a part below 1e-13 of the other is rounding noise and is 0
 pub fn cexpr(r: C) -> Expr {
-    let (re, im) = (round12(r.0), round12(r.1));
+    let scale = r.0.abs().max(r.1.abs());
+    let clean = |x: f64| if x.abs() < 1e-13 * scale { 0.0 } else { x };
+    let (re, im) = (clean(r.0), clean(r.1));
     if im == 0.0 {
         Expr::float(re)
     } else if re == 0.0 {

@@ -111,6 +111,8 @@ pub struct Session {
     /// with calc = "simplify", leave results as the arithmetic gives them
     /// instead of in simplify's form (used by tests of the arithmetic itself)
     pub(crate) tidy_only: bool,
+    /// the coefficients of the last fit, in the order of its note, for [a, b] = fit(...)
+    pub(crate) fit_coefs: Vec<(String, Expr)>,
 }
 
 impl Default for Session {
@@ -297,6 +299,7 @@ impl Session {
             in_proc: 0,
             grow_limit: None,
             tidy_only: false,
+            fit_coefs: vec![],
         }
     }
 
@@ -609,9 +612,32 @@ impl Session {
                 self.command_call(f, args)?;
                 Ok(Output::Nothing)
             }
+            // clear(x, f): forget these variables and functions, keep the rest
+            Stmt::Expr(Node::Call(f, args))
+                if f == "clear" && !args.is_empty() && args.iter().all(|a| matches!(a, Node::Ident(_))) =>
+            {
+                for a in args {
+                    if let Node::Ident(n) = a {
+                        if ["calc", "explain", "pi", "e", "i", "inf", "NaN", "Inf"].contains(&n.as_str()) {
+                            return Err(format!("clear: {} can't be cleared", n));
+                        }
+                        let had = self.vars.remove(n).is_some() | self.funcs.remove(n).is_some() | self.procs.remove(n).is_some();
+                        if !had {
+                            return Err(format!("clear: {} has no value and is no function", n));
+                        }
+                    }
+                }
+                Ok(Output::Nothing)
+            }
             Stmt::Expr(Node::Call(f, args)) if self.procs.contains_key(f) => {
                 self.calls += 1;
-                let r = self.call_proc(f, args);
+                let r = match self.call_proc(f, args) {
+                    Err(e) => match self.call_entrywise(f, args) {
+                        Some(r) => r.map(Some),
+                        None => Err(e),
+                    },
+                    ok => ok,
+                };
                 self.calls -= 1;
                 match r? {
                     Some(v) => {
@@ -685,8 +711,73 @@ impl Session {
                     Node::Call(f, args) if crate::la_cmd::is_multi(f) => {
                         self.la_multi(f, args, names.len()).unwrap()?
                     }
+                    // [a, b] = fit(...): the fitted coefficients, in the order the note lists them
+                    Node::Call(f, _) if f == "fit" => {
+                        self.fit_coefs.clear();
+                        let r = self.eval(n)?;
+                        let named = std::mem::take(&mut self.fit_coefs);
+                        // names that are the fit's parameters get their own values, in any order
+                        let by_name: Option<Vec<Expr>> =
+                            names.iter().map(|k| named.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())).collect();
+                        let c = match by_name {
+                            Some(c) => c,
+                            None if named.is_empty() => unpack_items(&r).unwrap_or_default(),
+                            None => named.into_iter().map(|(_, v)| v).collect(),
+                        };
+                        if c.len() != names.len() {
+                            return Err(format!("{} names on the left, but the fit has {} coefficients", names.len(), c.len()));
+                        }
+                        c
+                    }
+                    // [m, k] = max(v) / min(v): the value and its position
+                    Node::Call(f, args) if (f == "max" || f == "min") && args.len() == 1 && names.len() == 2 => {
+                        let v = self.eval(&args[0])?;
+                        let items = unpack_items(&v).ok_or_else(|| format!("[m, k] = {}(v) needs a row or a column", f))?;
+                        if items.is_empty() {
+                            return Err(format!("{}: no values", f));
+                        }
+                        let mut best = 0;
+                        let mut bv = calc::evalf(&items[0]).num().map(|n| n.to_f64()).ok_or_else(|| format!("{} needs real numbers", f))?;
+                        for (k, x) in items.iter().enumerate().skip(1) {
+                            let y = calc::evalf(x).num().map(|n| n.to_f64()).ok_or_else(|| format!("{} needs real numbers, got {}", f, show(x)))?;
+                            if (f == "max" && y > bv) || (f == "min" && y < bv) {
+                                best = k;
+                                bv = y;
+                            }
+                        }
+                        vec![items[best].clone(), Expr::int(best as i128 + 1)]
+                    }
                     _ => {
-                        return Err("only lu, eig, qr, svd and jordan return several values".into());
+                        // unpacking: a row, column or list with one entry per name; a matrix
+                        // (such as several solutions of a system) with one column per name
+                        let v = self.eval(n)?;
+                        let k = names.len();
+                        match &v {
+                            Expr::Matrix(m) if m.len() > 1 && m[0].len() > 1 => {
+                                if m[0].len() != k {
+                                    return Err(format!(
+                                        "{} names on the left, but the matrix on the right has {} columns",
+                                        k,
+                                        m[0].len()
+                                    ));
+                                }
+                                (0..k).map(|j| Expr::Matrix(m.iter().map(|r| vec![r[j].clone()]).collect())).collect()
+                            }
+                            _ => {
+                                let items = unpack_items(&v).ok_or_else(|| {
+                                    format!("[a, b] = ... unpacks a row, a column or a list; {} is none of these", show(&v))
+                                })?;
+                                if items.len() != k {
+                                    return Err(format!(
+                                        "{} names on the left, but the right side has {} entr{}",
+                                        k,
+                                        items.len(),
+                                        if items.len() == 1 { "y" } else { "ies" }
+                                    ));
+                                }
+                                items
+                            }
+                        }
                     }
                 };
                 let pairs: Vec<(String, Expr)> = names.iter().cloned().zip(vals).collect();
@@ -790,13 +881,15 @@ impl Session {
                 Ok(Output::Text(text))
             }
             "clear" => {
-                // clear removes variables and functions; the calc setting stays
-                let keep = self.vars.get("calc").cloned();
+                // clear removes variables and functions; the calc and explain settings stay
+                let keep: Vec<(String, Expr)> = ["calc", "explain"]
+                    .iter()
+                    .filter_map(|k| self.vars.get(*k).map(|v| (k.to_string(), v.clone())))
+                    .collect();
                 self.vars = builtins();
-                if let Some(v) = keep {
-                    self.vars.insert("calc".into(), v);
-                }
+                self.vars.extend(keep);
                 self.funcs.clear();
+                self.procs.clear();
                 Ok(Output::Nothing)
             }
             "exit" | "quit" => Ok(Output::Exit),
@@ -1247,7 +1340,15 @@ impl Session {
                 }
                 let m = match target {
                     Expr::Matrix(m) => m,
-                    Expr::Obj(o) => return crate::commands::index_obj(&o, &ix),
+                    // a component of a metric or tensor: names given values since count
+                    Expr::Obj(o) => {
+                        let c = crate::commands::index_obj(&o, &ix)?;
+                        if matches!(c, Expr::Obj(_)) {
+                            return Ok(c);
+                        }
+                        let r = self.resolve(&c, &mut vec![]);
+                        return Ok(if r == c { c } else { calc::simplify(&r) });
+                    }
                     // a scalar is a 1x1 matrix: x[0] and x[0,0] are x
                     v if v.is_scalar() && ix.iter().all(|&k| k == 0) && ix.len() <= 2 => {
                         return Ok(v);
@@ -1286,6 +1387,17 @@ impl Session {
     }
 
     fn call(&mut self, f: &str, args: &[Node]) -> R<Expr> {
+        // a variable that holds a row of names, X = [x1 y1 x2 y2], stands for those
+        // names where a command wants them: odedata(f, X, t, ...), scatter(T, X)
+        let spelled;
+        let args: &[Node] = if !self.vars.contains_key(f) && !self.funcs.contains_key(f) && !self.procs.contains_key(f)
+            && args.iter().any(|a| self.names_held(a).is_some())
+        {
+            spelled = args.iter().map(|a| self.names_held(a).unwrap_or_else(|| a.clone())).collect::<Vec<_>>();
+            &spelled
+        } else {
+            args
+        };
         let arity = |n: usize| -> R<()> {
             if args.len() == n {
                 Ok(())
@@ -1298,13 +1410,12 @@ impl Session {
                 ))
             }
         };
-        if self.procs.contains_key(f) {
-            return self
-                .call_proc(f, args)?
-                .ok_or_else(|| format!("{} gives no value", f));
-        }
-        if self.funcs.contains_key(f) {
-            return self.call_user(f, args);
+        if self.procs.contains_key(f) || self.funcs.contains_key(f) {
+            let r = self.call_either(f, args);
+            return match r {
+                Err(e) => self.call_entrywise(f, args).unwrap_or(Err(e)),
+                ok => ok,
+            };
         }
         // v(k) and s.u(k) read in place, without copying the whole vector
         if !matches!(self.vars.get(f), Some(Expr::Held(..))) {
@@ -1524,11 +1635,39 @@ impl Session {
                         .filter(|&k| (1..=100_000).contains(&k))
                         .ok_or("eval(x, digits): digits is a whole number from 1 to 100000")?;
                     // a quantity: its number to that many digits, with its units
-                    if crate::units::has_units(&a) && !matches!(a, Expr::Matrix(_)) {
-                        if let Some((c, u)) = crate::units::split(&a).filter(|(c, _)| !crate::units::has_units(c)) {
-                            let c = crate::prec::eval_digits(&c, (d as u32).max(crate::num::FLOAT_DIGITS))?;
-                            return Ok(build::mul2(shown_digits(&c, d as u32), crate::units::expr_of(&u)));
+                    let quantity = |a: &Expr| -> Option<R<Expr>> {
+                        if !crate::units::has_units(a) {
+                            return None;
                         }
+                        let (c, u) = crate::units::split(a).filter(|(c, _)| !crate::units::has_units(c))?;
+                        Some(match &c {
+                            // [755.03, 652.4] Hz: each number, the units once
+                            Expr::Matrix(m) => m
+                                .iter()
+                                .map(|r| r.iter().map(|x| crate::prec::eval_digits(x, (d as u32).max(crate::num::FLOAT_DIGITS)).map(|v| shown_digits(&v, d as u32))).collect::<R<Vec<_>>>())
+                                .collect::<R<Vec<_>>>()
+                                .map(|m| build::mul2(Expr::Matrix(m), crate::units::expr_of(&u))),
+                            _ => crate::prec::eval_digits(&c, (d as u32).max(crate::num::FLOAT_DIGITS))
+                                .map(|c| build::mul2(shown_digits(&c, d as u32), crate::units::expr_of(&u))),
+                        })
+                    };
+                    if let Expr::Matrix(m) = &a {
+                        if m.iter().flatten().any(crate::units::has_units) {
+                            let mut out = vec![];
+                            for r in m {
+                                let mut row = vec![];
+                                for x in r {
+                                    row.push(match quantity(x) {
+                                        Some(v) => v?,
+                                        None => shown_digits(&crate::prec::eval_digits(x, (d as u32).max(crate::num::FLOAT_DIGITS))?, d as u32),
+                                    });
+                                }
+                                out.push(row);
+                            }
+                            return Ok(Expr::Matrix(out));
+                        }
+                    } else if let Some(v) = quantity(&a) {
+                        return v;
                     }
                     let v = crate::prec::eval_digits(&a, (d as u32).max(crate::num::FLOAT_DIGITS))?;
                     return Ok(shown_digits(&v, d as u32));
@@ -1599,6 +1738,12 @@ impl Session {
                     return Ok(r);
                 }
                 let x = match &args[1] {
+                    // subs(w, i, m): the imaginary unit is a constant, not a name
+                    Node::Ident(n) if n == "i" && self.lookup("i") == Expr::Const(crate::expr::Const::I) => {
+                        // w = re + im*i (symbols count as real), then i -> value
+                        let (re, im) = crate::extra_cmd::tidy_parts(&e)?;
+                        return Ok(calc::simplify(&build::add2(re, build::mul2(im, v))));
+                    }
                     Node::Ident(n) => n.clone(),
                     // subs(E, d(x, t), 3), subs(f, y(t), 1), subs(f, sin(x), s): replace a subexpression
                     other => {
@@ -1658,6 +1803,13 @@ impl Session {
             }
             "det" => {
                 arity(1)?;
+                // the determinant of a metric's components g_ab
+                if let Expr::Obj(o) = self.eval(&args[0])? {
+                    if let crate::expr::Obj::Metric(g) = &*o {
+                        self.note("det of a metric: the determinant of its components g_ab; sqrt(abs(det(g))) is the volume factor.");
+                        return Ok(calc::simplify(&linalg::det(&g.g)?));
+                    }
+                }
                 let m = self.matrix_arg(&args[0], "det")?;
                 if let Some(r) = crate::fmat::ring_of(&m)? {
                     let a = crate::fmat::lift(&m, &r)?;
@@ -1798,6 +1950,75 @@ impl Session {
     }
 
     /// f(a, b) for a user-defined f: the body evaluated with the parameters bound
+    /// [x1 y1 ...] as a node when `a` is a variable that holds a row (or column) of
+    /// two or more names that have no value
+    fn names_held(&self, a: &Node) -> Option<Node> {
+        let Node::Ident(v) = a else { return None };
+        if self.hidden.iter().any(|h| h == v) {
+            return None;
+        }
+        let Some(Expr::Matrix(m)) = self.vars.get(v) else { return None };
+        let items: Vec<&Expr> = m.iter().flatten().collect();
+        if items.len() < 2 || !(m.len() == 1 || m.iter().all(|r| r.len() == 1)) {
+            return None;
+        }
+        let names: Option<Vec<Node>> = items
+            .iter()
+            .map(|x| match x {
+                Expr::Sym(n) if !self.vars.contains_key(n) => Some(Node::Ident(n.clone())),
+                _ => None,
+            })
+            .collect();
+        Some(Node::Matrix(vec![names?]))
+    }
+
+    fn call_either(&mut self, f: &str, args: &[Node]) -> R<Expr> {
+        if self.procs.contains_key(f) {
+            return self.call_proc(f, args)?.ok_or_else(|| format!("{} gives no value", f));
+        }
+        self.call_user(f, args)
+    }
+
+    /// A user function that fails on a row or a column (f(x) := x^2 on
+    /// [1 2 3]) is applied entry by entry: one result per entry, in the same
+    /// shape. None when no argument is such a vector.
+    fn call_entrywise(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
+        let mut vals = vec![];
+        for a in args {
+            vals.push(self.eval(a).ok()?);
+        }
+        let shape = |v: &Expr| match v {
+            Expr::Matrix(m) if m.len() == 1 && m[0].len() > 1 => Some((true, m[0].len())),
+            Expr::Matrix(m) if m.len() > 1 && m.iter().all(|r| r.len() == 1) => Some((false, m.len())),
+            _ => None,
+        };
+        let shapes: Vec<Option<(bool, usize)>> = vals.iter().map(shape).collect();
+        let (row, n) = shapes.iter().flatten().next().copied()?;
+        if shapes.iter().flatten().any(|s| s.1 != n) {
+            return None;
+        }
+        let mut out = vec![];
+        for k in 0..n {
+            let mut nodes = vec![];
+            for (v, s) in vals.iter().zip(&shapes) {
+                let x = match (v, s) {
+                    (Expr::Matrix(m), Some((true, _))) => m[0][k].clone(),
+                    (Expr::Matrix(m), Some((false, _))) => m[k][0].clone(),
+                    _ => v.clone(),
+                };
+                nodes.push(match expr_node(&x) {
+                    Ok(n) => n,
+                    Err(e) => return Some(Err(e)),
+                });
+            }
+            match self.call_either(f, &nodes) {
+                Ok(y) => out.push(y),
+                Err(_) => return None,
+            }
+        }
+        Some(Ok(Expr::Matrix(if row { vec![out] } else { out.into_iter().map(|y| vec![y]).collect() })))
+    }
+
     fn call_user(&mut self, f: &str, args: &[Node]) -> R<Expr> {
         let mut vals = vec![];
         for a in args {
@@ -3265,4 +3486,16 @@ pub fn shorten_error(e: &str) -> String {
         i += 1;
     }
     out
+}
+
+/// the entries of a row, a column or a list, for [a, b] = ... and [m, k] = max(v)
+fn unpack_items(v: &Expr) -> Option<Vec<Expr>> {
+    if let Some(l) = crate::lang::as_list(v) {
+        return Some(l.clone());
+    }
+    match v {
+        Expr::Matrix(m) if m.len() == 1 => Some(m[0].clone()),
+        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => Some(m.iter().map(|r| r[0].clone()).collect()),
+        _ => None,
+    }
 }

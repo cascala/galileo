@@ -215,7 +215,15 @@ galileo> f
 3*x
 ```
 
-`who` lists the variables you defined, and `clear` removes them all.
+`who` lists the variables you defined, and `clear` removes them all; `clear(a2, f)` removes
+only the names given, so they are plain symbols again.
+
+```galileo
+galileo> a2 = 3;
+galileo> clear(a2)
+galileo> a2 + 1
+a2+1
+```
 
 A name that is not a command, used as a function of variables (`y(t)`, `rho(t)`,
 `mass(r)`), is an undefined function. A one-letter name, or a letter followed by digits or
@@ -442,7 +450,8 @@ galileo> deriv(g(t), t)
 2*t
 ```
 
-Longer functions are blocks closed by `end`. Their variables are their own. A function
+Longer functions are blocks closed by `end`. What they assign is their own; they read the
+variables of the session that they name (and that the functions they call name). A function
 `function name(a, b)` returns with `return value`; a function written as
 `function out = name(a, b)` returns the value of `out` when it ends.
 
@@ -460,6 +469,17 @@ galileo> function r = steps(n)
 ...> end
 galileo> steps(27)
 111
+```
+
+A function that fails on a row or a column is applied entry by entry, giving one result
+per entry: with `g(x) := x^2 + 1` above, `g([1 2 3])` is `[2, 5, 10]`. A square matrix
+stays a matrix: `g([1 1; 0 1])` squares the matrix.
+
+```galileo
+galileo> g(x) := x^2 + 1
+g(x) := x^2+1
+galileo> g([1 2 3])
+[2, 5, 10]
 ```
 
 ## Matrices and vectors
@@ -578,7 +598,10 @@ Ranges work the same way for strings and lists: with `s = "galileo"`, `s(1:4)` i
 `[x1; x2] >= 0` is the list of constraints `[x1 >= 0; x2 >= 0]`). Such a mask, as long as the vector (1 or 0, or
 `true`/`false`), keeps the entries marked 1; `find` turns it into positions. For a matrix,
 a mask of the same shape picks the marked entries, row by row. A full-length vector of 1s
-is read as a mask too, so it keeps every entry.
+is read as a mask too, so it keeps every entry. A mask that marks one entry gives that
+entry itself, a number rather than a vector of one, so `s(s > 0)` is the positive root.
+Likewise a variable that holds one value can be indexed as a vector of one: `r(1)` and
+`r(end)` are `r`.
 
 ```galileo
 galileo> v = [10 20 30 40 50];
@@ -591,6 +614,8 @@ galileo> v([true false true false false])
 galileo> A = [1 2 3; 4 5 6; 7 8 9];
 galileo> A(A > 4)
 [5, 6, 7, 8, 9]
+galileo> v(v > 45)
+50
 ```
 
 Assigning to several positions takes one value for all of them, or as many values as there
@@ -630,9 +655,20 @@ galileo> A(1, :) = []
  7, 9]
 ```
 
-A command that returns several values hands them out with `[a, b] = ...`:
+`[a, b] = ...` hands out several values: the entries of a row, a column or a list, one per
+name; the columns of a matrix with more rows (such as several solutions of a system); the
+results of `lu`, `eig`, `qr`, `svd` and `jordan`; the value and the position of the largest
+(or smallest) entry with `[m, k] = max(v)`; and the coefficients of a fit, `[a, b] = fit(...)`
+(by name when the names are the fit's parameters, else in the order of its table).
 
 ```galileo
+galileo> s = solve(x^4 == x, x);
+galileo> [l, u] = sort(s(imag(s) == 0))
+l = 0
+u = 1
+galileo> [m, k] = max([3 7 2])
+m = 7
+k = 2
 galileo> [Q, R] = qr([3 0; 4 5]);
 galileo> R
 [5, 4;

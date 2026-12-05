@@ -525,6 +525,7 @@ impl Session {
             let c = ols_f64(&xf, &yf).ok_or("fit: the terms are linearly dependent (one is a combination of the others)")?;
             c.into_iter().map(Expr::float).collect()
         };
+        self.fit_coefs = d.names.iter().cloned().zip(coefs.iter().cloned()).collect();
         let cf: Vec<f64> = coefs.iter().map(f64_of).collect();
         // statistics in floats
         let fitted: Vec<f64> = xf.iter().map(|r| r.iter().zip(&cf).map(|(a, b)| a * b).sum()).collect();
@@ -649,6 +650,7 @@ impl Session {
         let md = lines.join("\n");
         self.note2(crate::teach::plain(&md), md);
         let coefs: Vec<Expr> = b.iter().map(|v| Expr::float(*v)).collect();
+        self.fit_coefs = d.names.iter().cloned().zip(coefs.iter().cloned()).collect();
         if d.factor {
             return Ok(crate::lang::record(d.names.iter().cloned().zip(coefs).collect()));
         }
@@ -787,6 +789,7 @@ impl Session {
         lines.push(format!("Residual standard error {} on {} degrees of freedom. The standard errors come from the linearized model at the estimate; another start can find another local minimum.", fmt(s2.sqrt()), n - p));
         let md = lines.join("\n");
         self.note2(crate::teach::plain(&md), md);
+        self.fit_coefs = names.iter().cloned().zip(b.iter().map(|v| Expr::float(*v))).collect();
         let mut out = model;
         for (k, v) in names.iter().zip(&b) {
             out = crate::calc::subst(&out, k, &Expr::float(*v));

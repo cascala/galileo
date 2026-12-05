@@ -44,11 +44,11 @@ Also found as `whos`.
 
 ### clear
 
-`clear`
+`clear, clear(x, f)`
 
-Removes all variables you defined.
+clear removes all variables and functions you defined; the calc and explain settings stay. clear(x, f) removes only the variables and functions named, so x is a plain symbol again.
 
-Example: `clear`
+Example: `x = 3; clear(x); x + 1`
 
 ### eval
 
@@ -258,13 +258,13 @@ Also found as `ceil`, `round`.
 
 ### mod
 
-`mod(a, b), gcd(a, b), lcm(a, b), gcd(f, g, p)`
+`mod(a, b), gcd(a, b), lcm(a, b), gcd(f, g, p), bezout(a, b)`
 
-Remainder of a / b (with the sign of b), greatest common divisor, least common multiple. gcd of two polynomials in one variable gives their monic greatest common divisor over the rationals (Euclid's algorithm), or modulo a prime p with gcd(f, g, p).
+Remainder of a / b (with the sign of b), greatest common divisor, least common multiple. bezout(a, b) gives [g, s, t] with g = gcd(a, b) = s*a + t*b (the extended Euclidean algorithm). gcd of two polynomials in one variable gives their monic greatest common divisor over the rationals (Euclid's algorithm), or modulo a prime p with gcd(f, g, p).
 
 Example: `mod(17, 5)`
 
-Also found as `gcd`, `lcm`.
+Also found as `gcd`, `bezout`, `lcm`.
 
 ## Algebra
 
@@ -320,7 +320,7 @@ Example: `fsolve(cos(x) - x, x, 1)`
 
 `coeff(p, x, n), degree(p, x)`
 
-Coefficient of x^n in the polynomial p, and the degree of p in x.
+Coefficient of x^n in the polynomial p, and the degree of p in x. x may also be an expression: coeff(3*cos(phi) + 2, cos(phi), 1) is 3, and coeff(law, x^(3/2), 1) takes the constant out of a formula such as best(d) gives.
 
 Example: `coeff((x+1)^3, x, 2)`
 
@@ -592,9 +592,9 @@ Example: `A = [a b; c d]; inv(A)`
 
 ### det
 
-`det(A)`
+`det(A), det(g)`
 
-Determinant.
+Determinant. For a metric g, the determinant of its components g_ab.
 
 Example: `det([a b; c d])`
 
@@ -710,9 +710,9 @@ Example: `[2 1; 1 3] \ [3; 5]`
 
 ### trace
 
-`trace(A), size(A)`
+`trace(A), size(A), size(A, k)`
 
-Sum of the diagonal entries; size gives [rows columns].
+Sum of the diagonal entries; size gives [rows columns], size(A, 1) the rows and size(A, 2) the columns.
 
 Example: `trace([1 2; 3 4])`
 
@@ -839,6 +839,16 @@ The number of rows or columns of a table; length is the number of entries of a l
 Example: `rows(generate([2 3 1]))`
 
 Also found as `cols`.
+
+### all
+
+`all(v), any(v), setdiff(a, b), intersect(a, b), union(a, b)`
+
+all is true when every entry of v is true (or not 0), any when at least one is: all(A*x <= b) checks every constraint. setdiff keeps the entries of a that are not in b, intersect the entries in both, union the entries in either, each entry once (numbers sorted): setdiff(1:6, fixed) gives the free positions.
+
+Example: `setdiff(1:6, [2 5])`
+
+Also found as `any`, `setdiff`, `intersect`, `union`.
 
 ### rref
 
@@ -1736,7 +1746,7 @@ Also found as `randn`, `randint`, `randbin`, `randpois`.
 
 `normpdf(x, mu, sigma), normcdf(x, mu, sigma), norminv(p, mu, sigma); binopdf(k, n, p), binocdf; poisspdf(k, lambda), poisscdf; tpdf(x, df), tcdf, tinv(p, df); chi2pdf(x, df), chi2cdf, chi2inv`
 
-Probability distributions: pdf is the density or probability P(X = k), cdf is P(X <= x), inv is the inverse of the cdf. mu = 0 and sigma = 1 when left out. Densities with a symbol for x are formulas you can plot and integrate; binomial and Poisson probabilities are exact for exact inputs.
+Probability distributions: pdf is the density or probability P(X = k), cdf is P(X <= x), inv is the inverse of the cdf. mu = 0 and sigma = 1 when left out. Densities with a symbol for x are formulas you can plot and integrate; binomial and Poisson probabilities are exact for exact inputs. A vector in any argument gives one value per entry: tinv(0.975, [4 9 29]).
 
 Example: `binopdf(3, 10, 1/2)`
 

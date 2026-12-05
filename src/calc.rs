@@ -561,7 +561,7 @@ fn simplify_target_as_written(e: &Expr) -> Expr {
     if crate::units::has_units(e) {
         return simplify(e);
     }
-    let e = &no_root_denominators(&cancel_ratios(e));
+    let e = &no_root_denominators(&cancel_ratios(&inner_parts(e)));
     let steps = crate::steps::has_steps(e, None);
     let sifted;
     let e = if steps {
@@ -579,6 +579,67 @@ fn simplify_target_as_written(e: &Expr) -> Expr {
     }
 }
 
+/// the simplified form of a part when it is no bigger (sin(t)^2 + cos(t)^2 is 1,
+/// but (u^2 - 1)*(v^2 - 1) stays a product rather than four expanded terms)
+fn smaller(a: &Expr) -> Expr {
+    if matches!(a, Num(_) | Const(_) | Sym(_)) {
+        return a.clone();
+    }
+    let s = simplify_target(a);
+    if cost(&s) <= cost(a) { s } else { inner_parts(a) }
+}
+
+/// Simplify inside what the normal form treats as a whole: the argument of a
+/// function and the base of a root (sqrt(sin(t)^2 + cos(t)^2) = 1). Also: the
+/// absolute value of a real constant (abs(sqrt(3) - 2) = 2 - sqrt(3)), and
+/// cos, sin of atan(q) and of atan(q)/2 for a number q (cos(atan(4/3)/2) = 2/sqrt(5)).
+fn inner_parts(e: &Expr) -> Expr {
+    use crate::expr::Func as F;
+    match e {
+        Func(f, a) => {
+            let a = smaller(a);
+            if *f == F::Abs && a.symbols().is_empty() && !matches!(a, Num(_)) {
+                if let Some(v) = evalf(&a).num().map(|n| n.to_f64()).filter(|v| v.is_finite() && *v != 0.0) {
+                    return if v > 0.0 { a } else { simplify(&crate::build::neg(a)) };
+                }
+            }
+            if matches!(f, F::Cos | F::Sin) && a.symbols().is_empty() {
+                // atan(q), or atan(q)/2
+                let (q, half) = match &a {
+                    Func(F::Atan, q) => (Some((**q).clone()), false),
+                    Mul(v) if v.len() == 2 => match (&v[0], &v[1]) {
+                        (Num(h), Func(F::Atan, q)) if *h == crate::num::Number::rat(1, 2).unwrap() => (Some((**q).clone()), true),
+                        _ => (None, false),
+                    },
+                    _ => (None, false),
+                };
+                if let Some(q) = q {
+                    let one = Expr::one();
+                    let r = crate::build::sqrt(add2(one.clone(), crate::build::pow(q.clone(), Expr::int(2))));
+                    let c = div(one.clone(), r.clone()); // cos(atan(q))
+                    let out = match (f, half) {
+                        (F::Cos, false) => c,
+                        (F::Sin, false) => div(q.clone(), r),
+                        // half the angle: atan(q)/2 lies in (-pi/4, pi/4), so cos > 0 and sin has the sign of q
+                        (F::Cos, true) => crate::build::sqrt(div(add2(one, c), Expr::int(2))),
+                        _ => {
+                            let sign = evalf(&q).num().map(|n| n.to_f64()).unwrap_or(0.0);
+                            let s = crate::build::sqrt(div(sub(one, c), Expr::int(2)));
+                            if sign < 0.0 { crate::build::neg(s) } else { s }
+                        }
+                    };
+                    return simplify(&out);
+                }
+            }
+            crate::build::func(*f, a)
+        }
+        Pow(b, p) if !p.num().is_some_and(|n| n.is_integer()) && matches!(**b, Add(_) | Mul(_) | Pow(..) | Func(..)) => {
+            crate::build::pow(smaller(b), inner_parts(p))
+        }
+        _ => e.map_children(&mut |c| inner_parts(c)),
+    }
+}
+
 /// factorial(n + 2)/factorial(n) = (n + 1)(n + 2), everywhere in e
 fn cancel_ratios(e: &Expr) -> Expr {
     let inner = e.map_children(&mut |x| cancel_ratios(x));
@@ -590,8 +651,13 @@ fn no_root_denominators(e: &Expr) -> Expr {
     if let Pow(b, x) = e {
         if let (Num(r), Num(h)) = (&**b, &**x) {
             let half = crate::num::Number::rat(1, 2).unwrap();
-            let r = if *h == half.neg() && r.is_exact() && !r.is_zero() { r.recip().unwrap() } else { r.clone() };
+            let flipped = *h == half.neg() && r.is_exact() && !r.is_zero();
+            let r = if flipped { r.recip().unwrap() } else { r.clone() };
             let h = if h.is_negative() { half.clone() } else { h.clone() };
+            // 1/sqrt(1/3) = sqrt(3)
+            if flipped && r.is_integer() && !r.is_negative() {
+                return crate::build::pow(Num(r), Num(half));
+            }
             if h == half && r.is_exact() && !r.is_integer() && !r.is_negative() {
                 if let (Some(n), Some(d)) = (r.numer(), r.denom()) {
                     if let Some(nd) = n.checked_mul(d) {

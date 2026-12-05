@@ -814,7 +814,7 @@ pub fn fsolve(f: &Expr, x: &str, x0: f64) -> R<f64> {
             let h = 1e-7 * xv.abs().max(1.0);
             dv = (numeric::run(&fc, &[xv + h]) - fv) / h;
             if dv == 0.0 || !dv.is_finite() {
-                return Err("fsolve: the derivative is zero; try another starting guess".into());
+                return Err(flat_slope(x, x0, xv, fv));
             }
         }
         let step = fv / dv;
@@ -828,6 +828,18 @@ pub fn fsolve(f: &Expr, x: &str, x0: f64) -> R<f64> {
         Ok(xv)
     } else {
         Err("fsolve: no convergence; try another starting guess".into())
+    }
+}
+
+/// why Newton's method stopped where f is flat
+fn flat_slope(x: &str, x0: f64, xv: f64, fv: f64) -> String {
+    if xv == x0 {
+        format!("fsolve: f is flat at the guess {} = {} (slope 0), so Newton's method has no direction; try another guess", x, x0)
+    } else {
+        format!(
+            "fsolve: Newton's method wandered from the guess {} = {} to {} = {}, where f = {} is flat (slope 0), without finding a root; try a guess closer to the root (plot f to see where it crosses 0)",
+            x, x0, x, crate::print::show(&Expr::float(xv)), crate::print::show(&Expr::float(fv))
+        )
     }
 }
 
@@ -846,7 +858,7 @@ pub fn fsolve_with(x: &str, x0: f64, mut f: impl FnMut(f64) -> R<f64>) -> R<f64>
         let h = 1e-6 * xv.abs().max(1.0);
         let dv = (f(xv + h)? - f(xv - h)?) / (2.0 * h);
         if dv == 0.0 || !dv.is_finite() {
-            return Err("fsolve: the derivative is zero; try another starting guess".into());
+            return Err(flat_slope(x, x0, xv, fv));
         }
         let step = fv / dv;
         xv -= step;
@@ -2239,7 +2251,36 @@ pub fn quad(f: &dyn Fn(f64) -> f64, a: f64, b: f64) -> R<f64> {
 /// numeric integral, with infinite ends allowed
 pub fn nintegrate(f: &Expr, x: &str, a: f64, b: f64) -> R<f64> {
     let c = numeric::compile(f, &[x]);
-    let g = |t: f64| numeric::run(&c, &[t]);
+    let raw = |t: f64| numeric::run(&c, &[t]);
+    // Toward an infinite end, a product such as exp(z)*normpdf(z) overflows to
+    // inf*0 long after it has become negligible. Walk out along that end: if the
+    // integrand has fallen below 1e-100 by the time it stops being a number, the
+    // rest of the tail counts as 0. A growing integrand still fails.
+    let cut = |dir: f64, from: f64| -> Option<f64> {
+        let mut last = f64::INFINITY;
+        let mut prev = from;
+        let mut step = 1.0;
+        while step < 1e7 {
+            let t = from + dir * step;
+            let v = raw(t);
+            if !v.is_finite() {
+                // from the last point where it was still a (tiny) number
+                return (last < 1e-100).then_some(prev);
+            }
+            last = v.abs();
+            prev = t;
+            step *= 1.5;
+        }
+        None
+    };
+    let lo = if a.is_finite() { None } else { cut(-1.0, if b.is_finite() { b } else { 0.0 }) };
+    let hi = if b.is_finite() { None } else { cut(1.0, if a.is_finite() { a } else { 0.0 }) };
+    let g = |t: f64| {
+        if lo.is_some_and(|l| t <= l) || hi.is_some_and(|h| t >= h) {
+            return 0.0;
+        }
+        raw(t)
+    };
     if a > b {
         return nintegrate(f, x, b, a).map(|v| -v);
     }

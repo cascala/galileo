@@ -95,11 +95,12 @@ fn functions() {
         last("a = 5;\nfunction r = g(x)\n  a = 100;\n  r = x + 1;\nend\ng(1); a"),
         "5"
     );
-    // a name it never set is a symbol, as everywhere in Galileo
+    // it reads the session's variables (Joris 2026-12-05), and a name nobody set is a symbol
     assert_eq!(
         last("function r = h(x)\n  r = a + x;\nend\na = 1; h(2)"),
-        "a+2"
+        "3"
     );
+    assert_eq!(last("function r = h(x)\n  r = b + x;\nend\nh(2)"), "b+2");
     // recursion
     assert_eq!(
         last(

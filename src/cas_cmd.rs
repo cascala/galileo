@@ -1055,6 +1055,15 @@ impl Session {
     }
 
     fn unary(&mut self, f: &str, args: &[Node]) -> R<Expr> {
+        if let ("size", [a, k]) = (f, args) {
+            // size(A, 1) rows, size(A, 2) columns
+            let k = self.eval(k)?.num().and_then(|k| k.as_int()).filter(|k| *k == 1 || *k == 2).ok_or("size(A, k): k is 1 (rows) or 2 (columns)")?;
+            let (r, c) = match self.eval(a)? {
+                Expr::Matrix(m) => (m.len(), m.first().map_or(0, |r| r.len())),
+                _ => (1, 1),
+            };
+            return Ok(Expr::int(if k == 1 { r } else { c } as i128));
+        }
         if let ("round", [a, d]) = (f, args) {
             // round(x, d): d decimals, entry by entry
             let v = self.eval(a)?;
@@ -1503,6 +1512,24 @@ impl Session {
         let [p, x, n] = args else {
             return Err("usage: coeff(p, x, n): the coefficient of x^n in p".into());
         };
+        // coeff(law, cos(phi), 1), coeff(fit, exp(-t), 1): the coefficient of a subexpression
+        if !matches!(x, Node::Ident(_)) {
+            let target = self.eval(x)?;
+            if matches!(target, Expr::Num(_) | Expr::Matrix(_) | Expr::Obj(_) | Expr::Str(_) | Expr::Bool(_)) {
+                return Err("coeff(p, x, n): x must be a variable name or an expression such as cos(phi)".into());
+            }
+            let v = self.eval(p)?;
+            let n = exact_int(&self.eval(n)?).filter(|k| *k >= 0).ok_or("coeff: n must be a whole number")? as usize;
+            let t = "coeff_term_";
+            let w = simplify(&crate::calc::subst_expr(&v, &target, &Expr::Sym(t.into())));
+            let c = cas::poly_coeffs(&w, t)
+                .ok_or_else(|| format!("coeff: {} is not a polynomial in {}", show(&v), show(&target)))?;
+            let c = c.get(n).map(simplify).unwrap_or_else(Expr::zero);
+            if c.symbols().iter().any(|s| s == t) {
+                return Err(format!("coeff: {} is not a polynomial in {}", show(&v), show(&target)));
+            }
+            return Ok(c);
+        }
         let x = name(x, "coeff: x")?;
         let v = self.eval_hidden(p, std::slice::from_ref(&x))?;
         let n = self.eval(n)?;

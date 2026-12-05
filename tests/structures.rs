@@ -104,7 +104,7 @@ fn generalized_eigenvalues() {
 fn large_exact_matrices_get_numeric_eigenvalues() {
     // used to run out of memory on the exact characteristic polynomial
     let r = one("eig([1 2 3 4 5; 6 7 8 9 10; 1 0 0 2 1; 3 3 1 0 0; 0 1 0 1 9])");
-    assert_eq!(r, "[-2.15645091494, -1.5453927368, -0.537393931712, 6.73889193073, 14.5003456527]");
+    assert_eq!(r, "[-2.1564509149438402, -1.54539273680248, -0.537393931711666, 6.7388919307306265, 14.50034565272736]");
 }
 
 #[test]

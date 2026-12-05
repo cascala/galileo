@@ -122,6 +122,8 @@ struct Pick {
     /// a mask the shape of a whole matrix (rows, columns): ks then count the
     /// entries row by row
     grid: Option<(usize, usize)>,
+    /// picked by a mask such as v > 0: one marked entry gives the entry itself
+    mask: bool,
 }
 
 /// 0/1 (or true/false) entries of a mask: None when some entry is neither
@@ -575,6 +577,23 @@ impl Session {
         if let Some(x) = self.vars.get("explain") {
             scope.insert("explain".into(), x.clone());
         }
+        // the function sees the variables of the session that its body (or a
+        // function it may call) names; what it assigns stays its own
+        let mut names = std::collections::BTreeSet::new();
+        idents_block(&p.body, &mut names);
+        for (_, body) in self.funcs.values() {
+            idents(body, &mut names);
+        }
+        for q in self.procs.values() {
+            idents_block(&q.body, &mut names);
+        }
+        for n in &names {
+            if !scope.contains_key(n) && n != "end" && n != "ans" {
+                if let Some(v) = self.vars.get(n) {
+                    scope.insert(n.clone(), v.clone());
+                }
+            }
+        }
         for (k, v) in p.params.iter().zip(vals) {
             scope.insert(k.clone(), v);
         }
@@ -616,7 +635,7 @@ impl Session {
         for (k, a) in args.iter().enumerate() {
             let n = *dims.get(k).unwrap_or(&0);
             if matches!(a, Node::Ident(c) if c == ":") {
-                out.push(Pick { ks: (0..n as i128).collect(), one: false, grid: None });
+                out.push(Pick { ks: (0..n as i128).collect(), one: false, grid: None, mask: false });
                 continue;
             }
             self.vars
@@ -632,7 +651,7 @@ impl Session {
                         let bits = mask_bits(&m.iter().flatten().cloned().collect::<Vec<_>>())
                             .ok_or_else(|| format!("{}: a position is a number or a vector", what))?;
                         let ks = (0..bits.len() as i128).filter(|&i| bits[i as usize]).collect();
-                        return Ok(Pick { ks, one: false, grid: Some((m.len(), m[0].len())) });
+                        return Ok(Pick { ks, one: false, grid: Some((m.len(), m[0].len())), mask: true });
                     }
                     Expr::Matrix(_) => {
                         return Err(format!("{}: a position is a number or a vector", what))
@@ -640,7 +659,7 @@ impl Session {
                     _ => as_list(&v).cloned(),
                 };
                 match items {
-                    None => Ok(Pick { ks: vec![shift(whole(&v, what)?)], one: true, grid: None }),
+                    None => Ok(Pick { ks: vec![shift(whole(&v, what)?)], one: true, grid: None, mask: false }),
                     Some(xs) if !xs.is_empty() && xs.iter().all(|x| matches!(x, Expr::Bool(_))) => {
                         if xs.len() != n {
                             return Err(format!(
@@ -653,20 +672,20 @@ impl Session {
                         let ks = (0..n as i128)
                             .filter(|&i| matches!(xs[i as usize], Expr::Bool(true)))
                             .collect();
-                        Ok(Pick { ks, one: false, grid: None })
+                        Ok(Pick { ks, one: false, grid: None, mask: true })
                     }
                     // a vector of 0s and 1s as long as the positions, such as v > 0, is a mask
                     Some(xs) if n > 0 && xs.len() == n && mask_bits(&xs).is_some() => {
                         let bits = mask_bits(&xs).unwrap();
                         let ks = (0..n as i128).filter(|&i| bits[i as usize]).collect();
-                        Ok(Pick { ks, one: false, grid: None })
+                        Ok(Pick { ks, one: false, grid: None, mask: true })
                     }
                     Some(xs) => {
                         let ks = xs
                             .iter()
                             .map(|x| whole(x, what).map(shift))
                             .collect::<R<Vec<_>>>()?;
-                        Ok(Pick { ks, one: false, grid: None })
+                        Ok(Pick { ks, one: false, grid: None, mask: false })
                     }
                 }
             });
@@ -720,6 +739,21 @@ impl Session {
         }
         let dims = {
             let v = self.var_ref(name)?;
+            // a single value is a vector of one: r = solve(...) with one root, then r(1) or r(end)
+            if args.len() == 1 && v.is_scalar() && !matches!(v, Expr::Obj(_) | Expr::Bool(_)) {
+                let saved = self.vars.insert("end".into(), Expr::one());
+                let k = self.eval(&args[0]);
+                match saved {
+                    Some(s) => self.vars.insert("end".into(), s),
+                    None => self.vars.remove("end"),
+                };
+                return Some(match k {
+                    Ok(k) if k.num().is_some_and(|n| n.is_one()) => Ok(self.lookup(name)),
+                    Ok(k) if k.num().is_some() => Err(format!("{}: position {} is outside 1..1 ({} holds one value)", name, show(&k), name)),
+                    Ok(_) => return None,
+                    Err(e) => Err(e),
+                });
+            }
             if !(matches!(v, Expr::Matrix(_) | Expr::Str(_)) || as_list(v).is_some()) {
                 return None;
             }
@@ -736,6 +770,11 @@ impl Session {
         };
         Some(match r {
             Ok(x) if crate::eval::has_held(&x) => self.lower(&x),
+            // names given values after the vector was made count, as they do for L itself
+            Ok(x) if !matches!(x, Expr::Num(_) | Expr::Str(_) | Expr::Bool(_) | Expr::Obj(_)) => {
+                let base = name.split('.').next().unwrap_or(name).to_string();
+                Ok(self.resolve(&x, &mut vec![base]))
+            }
             r => r,
         })
     }
@@ -806,11 +845,14 @@ impl Session {
                             ));
                         }
                         let flat: Vec<Expr> = m.iter().flatten().cloned().collect();
+                        if ks.len() == 1 {
+                            return Ok(flat[ks[0] as usize].clone());
+                        }
                         Ok(Expr::Matrix(vec![ks.iter().map(|&k| flat[k as usize].clone()).collect()]))
                     }
                     [p] if r == 1 => {
                         let ks = all(p, c)?;
-                        if p.one {
+                        if p.one || (p.mask && ks.len() == 1) {
                             Ok(m[0][ks[0]].clone())
                         } else {
                             Ok(sub(&[0], &ks))
@@ -818,7 +860,7 @@ impl Session {
                     }
                     [p] if c == 1 => {
                         let ks = all(p, r)?;
-                        if p.one {
+                        if p.one || (p.mask && ks.len() == 1) {
                             Ok(m[ks[0]][0].clone())
                         } else if ks.is_empty() {
                             Ok(Expr::Matrix(vec![vec![]]))
@@ -1422,5 +1464,67 @@ impl Session {
     /// queue the results of statements run inside blocks; see the module docs
     pub(crate) fn take_emitted(&mut self) -> Vec<(Output, Vec<Note>)> {
         std::mem::take(&mut self.emitted)
+    }
+}
+
+/// every name a node uses
+fn idents(n: &Node, out: &mut std::collections::BTreeSet<String>) {
+    match n {
+        Node::Ident(s) => {
+            out.insert(s.clone());
+        }
+        Node::Num(_) | Node::Str(_) => {}
+        Node::Neg(a) | Node::Transpose(a) => idents(a, out),
+        Node::Bin(_, a, b) => {
+            idents(a, out);
+            idents(b, out);
+        }
+        Node::Range(a, s, b) => {
+            idents(a, out);
+            if let Some(s) = s {
+                idents(s, out);
+            }
+            idents(b, out);
+        }
+        Node::Call(f, args) => {
+            out.insert(f.clone());
+            args.iter().for_each(|a| idents(a, out));
+        }
+        Node::Index(a, args) | Node::Pick(a, args) => {
+            idents(a, out);
+            args.iter().for_each(|a| idents(a, out));
+        }
+        Node::Matrix(m) => m.iter().flatten().for_each(|a| idents(a, out)),
+        Node::List(l) => l.iter().for_each(|a| idents(a, out)),
+        Node::Record(r) => r.iter().for_each(|(_, a)| idents(a, out)),
+    }
+}
+
+/// every name the statements of a block use
+fn idents_block(b: &Block, out: &mut std::collections::BTreeSet<String>) {
+    for (st, _) in b {
+        match st {
+            Stmt::Expr(n) | Stmt::Assign(_, n) | Stmt::MultiAssign(_, n) | Stmt::Define(_, _, n) => idents(n, out),
+            Stmt::For(_, n, b) | Stmt::While(n, b) => {
+                idents(n, out);
+                idents_block(b, out);
+            }
+            Stmt::If(branches, other) => {
+                for (c, b) in branches {
+                    idents(c, out);
+                    idents_block(b, out);
+                }
+                if let Some(b) = other {
+                    idents_block(b, out);
+                }
+            }
+            Stmt::Function(_, _, _, b) => idents_block(b, out),
+            Stmt::Return(Some(n)) => idents(n, out),
+            Stmt::SetIndex(_, args, _, n) => {
+                args.iter().for_each(|a| idents(a, out));
+                idents(n, out);
+            }
+            Stmt::Command(..) | Stmt::Break | Stmt::Continue | Stmt::Return(None) => {}
+        }
     }
 }

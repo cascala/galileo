@@ -452,6 +452,20 @@ impl Session {
         if let Some(w) = words(&v) {
             return self.describe_words(f, w);
         }
+        // running totals of anything that adds, complex numbers and symbols too
+        if f == "cumsum" {
+            let items = flat(v.clone());
+            if items.iter().any(|x| x.num().is_none()) {
+                let mut acc = Expr::zero();
+                let mut out = vec![];
+                for e in items {
+                    acc = simplify(&add2(acc, e));
+                    out.push(acc.clone());
+                }
+                let column = matches!(&v, Expr::Matrix(m) if m.len() > 1 && m.iter().all(|r| r.len() == 1));
+                return Ok(if column { Expr::Matrix(out.into_iter().map(|x| vec![x]).collect()) } else { row(out) });
+            }
+        }
         // exact values such as sqrt(2) or 2^(1/3) sort by size and stay exact
         if f == "sort" {
             let items = flat(v.clone());
@@ -722,8 +736,8 @@ impl Session {
 
     fn dist_cmd(&mut self, f: &str, args: &[Node]) -> R<Expr> {
         let vals: Vec<Expr> = args.iter().map(|a| self.eval(a)).collect::<R<_>>()?;
-        // a matrix first argument: apply entry by entry, with one note
-        if let Some(Expr::Matrix(m)) = vals.first() {
+        // a matrix argument (any one, such as tinv(0.975, [4 9 29])): apply entry by entry, with one note
+        if let Some((j, Expr::Matrix(m))) = vals.iter().enumerate().find(|(_, v)| matches!(v, Expr::Matrix(_))) {
             let m = m.clone();
             let mut first = true;
             let mut out = Vec::with_capacity(m.len());
@@ -731,7 +745,7 @@ impl Session {
                 let mut r = Vec::with_capacity(row.len());
                 for x in row {
                     let mut v = vals.clone();
-                    v[0] = x.clone();
+                    v[j] = x.clone();
                     let keep = self.notes.len();
                     r.push(self.dist_vals(f, v)?);
                     if !first {
