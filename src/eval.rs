@@ -1375,7 +1375,8 @@ impl Session {
                 self.calls -= 1;
                 let r = r?;
                 // a result worked out from decimals reads as decimals where it can
-                if f != "eval" && args.iter().any(|a| self.node_has_decimal(a)) {
+                // (min, max, sort and unique only pick or reorder: 1/3 among decimals stays 1/3)
+                if !matches!(f.as_str(), "eval" | "min" | "max" | "sort" | "unique") && args.iter().any(|a| self.node_has_decimal(a)) {
                     calc::decimals(&r)
                 } else {
                     r

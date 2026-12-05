@@ -1168,7 +1168,7 @@ Example: `x = []; for k = 1:5, x(k) = k^2; end; x`
 
 `real(z), imag(z), conj(z), abs(z), arg(z)`
 
-Real part, imaginary part, complex conjugate, modulus |z| and argument (angle) of z. Variables count as real. A quantity keeps its units: conj((3 + 4*i) ohm) is (3 - 4*i) ohm, abs of it is 5 ohm.
+Real part, imaginary part, complex conjugate, modulus |z| and argument (angle) of z. A variable is complex unless assumed real, so conj(z) and real(z) stay symbolic until assume(z, real); conj(x + i*y) is conj(x) - i*conj(y). A quantity keeps its units: conj((3 + 4*i) ohm) is (3 - 4*i) ohm, abs of it is 5 ohm.
 
 Example: `arg(1 + i)`
 

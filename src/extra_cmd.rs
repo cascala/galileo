@@ -220,6 +220,34 @@ pub fn has_i(e: &Expr) -> bool {
     }
 }
 
+/// every free symbol takes real values, so real/imag/conj can be worked out (units peeled already)
+pub fn splittable(e: &Expr) -> bool {
+    e.symbols().iter().all(|s| crate::assume::is_real(&Expr::sym(s)))
+}
+
+/// symbolic complex conjugate: it distributes over sums, products and whole powers, flips i,
+/// leaves a real part unchanged, and keeps conj(z) for a free complex symbol z
+pub fn conjugate(e: &Expr) -> Expr {
+    if crate::assume::is_real(e) {
+        return e.clone();
+    }
+    match e {
+        Expr::Const(Const::I) => neg(Expr::Const(Const::I)),
+        Expr::Add(v) => add(v.iter().map(conjugate).collect()),
+        Expr::Mul(v) => mul(v.iter().map(conjugate).collect()),
+        Expr::Pow(b, k) if **b == Expr::Const(Const::E) => pow(Expr::Const(Const::E), conjugate(k)),
+        Expr::Pow(b, k) if !has_i(k) && k.num().is_some_and(|n| n.is_integer()) => {
+            pow(conjugate(b), (**k).clone())
+        }
+        // entire functions commute with conjugation: conj(sin(z)) = sin(conj(z))
+        Expr::Func(f @ (Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Tanh), a) => {
+            func(*f, conjugate(a))
+        }
+        Expr::Apply(g, v) if g == "conj" && v.len() == 1 => v[0].clone(),
+        _ => Expr::Apply("conj".into(), vec![e.clone()]),
+    }
+}
+
 fn cmul(a: (Expr, Expr), b: (Expr, Expr)) -> (Expr, Expr) {
     (
         sub(
@@ -230,7 +258,7 @@ fn cmul(a: (Expr, Expr), b: (Expr, Expr)) -> (Expr, Expr) {
     )
 }
 
-/// (real part, imaginary part), treating every variable as real
+/// (real part, imaginary part); callers ensure every variable is real (see splittable)
 pub fn parts(e: &Expr) -> R<(Expr, Expr)> {
     if !has_i(e) {
         return Ok((e.clone(), Expr::zero()));
@@ -1667,6 +1695,18 @@ impl Session {
                         }
                     });
                 }
+            }
+            // a free complex symbol: conj flips i symbolically, the rest stay as written
+            if !splittable(z) {
+                let held = |name: &str| simplify(&Expr::Apply(name.into(), vec![z.clone()]));
+                return Ok(match f {
+                    "conj" => simplify(&conjugate(z)),
+                    "real" => held("real"),
+                    "imag" => held("imag"),
+                    "arg" => held("arg"),
+                    "rect" => z.clone(),
+                    _ => row(vec![held("abs"), held("arg")]),
+                });
             }
             let (re, im) = tidy_parts(z)?;
             Ok(match f {

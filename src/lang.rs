@@ -119,6 +119,8 @@ fn dims_of(v: &Expr) -> (usize, usize) {
 struct Pick {
     ks: Vec<i128>,
     one: bool,
+    /// came from a bare `:` (all positions); A(:) on a 2D matrix then flattens to a column
+    colon: bool,
     /// a mask the shape of a whole matrix (rows, columns): ks then count the
     /// entries row by row
     grid: Option<(usize, usize)>,
@@ -635,7 +637,7 @@ impl Session {
         for (k, a) in args.iter().enumerate() {
             let n = *dims.get(k).unwrap_or(&0);
             if matches!(a, Node::Ident(c) if c == ":") {
-                out.push(Pick { ks: (0..n as i128).collect(), one: false, grid: None, mask: false });
+                out.push(Pick { ks: (0..n as i128).collect(), one: false, grid: None, mask: false, colon: true });
                 continue;
             }
             self.vars
@@ -651,7 +653,7 @@ impl Session {
                         let bits = mask_bits(&m.iter().flatten().cloned().collect::<Vec<_>>())
                             .ok_or_else(|| format!("{}: a position is a number or a vector", what))?;
                         let ks = (0..bits.len() as i128).filter(|&i| bits[i as usize]).collect();
-                        return Ok(Pick { ks, one: false, grid: Some((m.len(), m[0].len())), mask: true });
+                        return Ok(Pick { ks, one: false, grid: Some((m.len(), m[0].len())), mask: true, colon: false });
                     }
                     Expr::Matrix(_) => {
                         return Err(format!("{}: a position is a number or a vector", what))
@@ -659,7 +661,7 @@ impl Session {
                     _ => as_list(&v).cloned(),
                 };
                 match items {
-                    None => Ok(Pick { ks: vec![shift(whole(&v, what)?)], one: true, grid: None, mask: false }),
+                    None => Ok(Pick { ks: vec![shift(whole(&v, what)?)], one: true, grid: None, mask: false, colon: false }),
                     Some(xs) if !xs.is_empty() && xs.iter().all(|x| matches!(x, Expr::Bool(_))) => {
                         if xs.len() != n {
                             return Err(format!(
@@ -672,20 +674,20 @@ impl Session {
                         let ks = (0..n as i128)
                             .filter(|&i| matches!(xs[i as usize], Expr::Bool(true)))
                             .collect();
-                        Ok(Pick { ks, one: false, grid: None, mask: true })
+                        Ok(Pick { ks, one: false, grid: None, mask: true, colon: false })
                     }
                     // a vector of 0s and 1s as long as the positions, such as v > 0, is a mask
                     Some(xs) if n > 0 && xs.len() == n && mask_bits(&xs).is_some() => {
                         let bits = mask_bits(&xs).unwrap();
                         let ks = (0..n as i128).filter(|&i| bits[i as usize]).collect();
-                        Ok(Pick { ks, one: false, grid: None, mask: true })
+                        Ok(Pick { ks, one: false, grid: None, mask: true, colon: false })
                     }
                     Some(xs) => {
                         let ks = xs
                             .iter()
                             .map(|x| whole(x, what).map(shift))
                             .collect::<R<Vec<_>>>()?;
-                        Ok(Pick { ks, one: false, grid: None, mask: false })
+                        Ok(Pick { ks, one: false, grid: None, mask: false, colon: false })
                     }
                 }
             });
@@ -837,6 +839,11 @@ impl Session {
                     )
                 };
                 match &ps[..] {
+                    // A(:) flattens the whole matrix to one column, read row by row
+                    [p] if p.colon && r > 1 && c > 1 => {
+                        let flat: Vec<Expr> = m.iter().flatten().cloned().collect();
+                        Ok(Expr::Matrix(flat.into_iter().map(|e| vec![e]).collect()))
+                    }
                     [Pick { grid: Some(g), ks, .. }] => {
                         if *g != (r, c) {
                             return Err(format!(

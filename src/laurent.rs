@@ -502,7 +502,12 @@ impl Session {
         }
         let z = add2(Expr::Sym("zre_".into()), mul2(Expr::Const(Const::I), Expr::Sym("zim_".into())));
         let old = self.vars.insert(x.to_string(), z);
+        // the real and imaginary parts of z are real, so conj/real/imag resolve to them
+        crate::assume::set_real("zre_");
+        crate::assume::set_real("zim_");
         let r = self.eval(f);
+        crate::assume::forget("zre_");
+        crate::assume::forget("zim_");
         match old {
             Some(v) => self.vars.insert(x.to_string(), v),
             None => self.vars.remove(x),

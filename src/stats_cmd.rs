@@ -467,11 +467,15 @@ impl Session {
             }
         }
         // exact values such as sqrt(2) or 2^(1/3) sort by size and stay exact
-        if f == "sort" {
+        if f == "sort" || f == "unique" {
             let items = flat(v.clone());
             let symbolic = items.iter().any(|x| x.num().is_none());
             let has_float = items.iter().any(|x| x.num().is_some_and(|n| !n.is_exact()));
-            if symbolic && !has_float {
+            let has_exact = items.iter().any(|x| x.num().is_some_and(|n| n.is_exact()));
+            // NaN (a missing value) sorts to the end: let the normal path handle it
+            let has_nan = items.iter().any(|x| x.num().is_some_and(|n| !n.is_exact() && n.to_f64().is_nan()));
+            // sorting only reorders: sqrt(2) stays sqrt(2), and 1/3 among decimals stays 1/3
+            if !has_nan && (symbolic && f == "sort" || has_float && (has_exact || symbolic)) {
                 let mut keyed = vec![];
                 for x in items {
                     let k = evalf(&x).num().map(|n| n.to_f64()).ok_or_else(|| {
@@ -480,6 +484,9 @@ impl Session {
                     keyed.push((k, x));
                 }
                 keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
+                if f == "unique" {
+                    keyed.dedup_by(|a, b| a.0 == b.0);
+                }
                 return Ok(row(keyed.into_iter().map(|p| p.1).collect()));
             }
         }

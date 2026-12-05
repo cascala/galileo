@@ -603,6 +603,12 @@ impl Session {
         // a == b goes in as a - b: an equation whose two sides differ by a constant, as
         // x/(x-1) == 1/(x-1), would otherwise turn into false before solve sees it
         let f = &eq_as_difference(f);
+        // divisors as typed, before evaluation cancels them: x^2/x = 0 excludes x = 0
+        let excluded = self
+            .eval_held(f)
+            .map(|h| held_divisors(&h))
+            .unwrap_or_default();
+        let excluded: Vec<Expr> = excluded.iter().filter_map(|d| self.lower(d).ok()).collect();
         let fx = self.eval_hidden(f, &xs)?;
         if let Expr::Bool(_) = fx {
             return Err("solve: the equation was decided (true or false) before solving; give it as typed, such as solve(x/(x-1) == 1/(x-1), x), or as one side minus the other".into());
@@ -614,13 +620,13 @@ impl Session {
                 Expr::Matrix(m) => Expr::Matrix(m.into_iter().map(|r| r.into_iter().map(|e| crate::eval::equation_lhs(&e)).collect()).collect()),
                 e => crate::eval::equation_lhs(&e),
             };
-            let r = self.solve_values(base, &xs)?;
+            let r = self.solve_values_excl(base, &xs, &excluded)?;
             return Ok(crate::units::from_base(&r));
         }
-        self.solve_values(fx, &xs)
+        self.solve_values_excl(fx, &xs, &excluded)
     }
 
-    fn solve_values(&mut self, fx: Expr, xs: &[String]) -> R<Expr> {
+    fn solve_values_excl(&mut self, fx: Expr, xs: &[String], excluded: &[Expr]) -> R<Expr> {
         let eqs: Vec<Expr> = match fx {
             Expr::Matrix(m) => m
                 .into_iter()
@@ -630,8 +636,15 @@ impl Session {
             e => vec![crate::eval::equation_lhs(&e)],
         };
         if eqs.len() == 1 && xs.len() == 1 {
+            let x = &xs[0];
+            let allowed = |v: &Expr| {
+                !excluded.iter().any(|d| d.contains_sym(x) && cas::is_zero(&simplify(&crate::calc::subst(d, x, v))))
+            };
             crate::radicals::begin();
-            let r = cas::solve(&eqs[0], &xs[0]);
+            let r = cas::solve(&eqs[0], &xs[0]).map(|rs| {
+                let (keep, drop): (Vec<Expr>, Vec<Expr>) = rs.into_iter().partition(|v| allowed(v));
+                (keep, drop)
+            });
             let traces = crate::radicals::take();
             if r.is_ok() {
                 if let Some(md) = crate::radicals::notes(&traces, &xs[0], self.teaching()) {
@@ -647,7 +660,16 @@ impl Session {
                     return t.map(row);
                 }
             }
-            return r.map(row);
+            return match r {
+                Ok((keep, _)) if !keep.is_empty() => Ok(row(keep)),
+                Ok((_, drop)) if !drop.is_empty() => Err(format!(
+                    "no solution: {} would make a denominator zero, so {} not allowed",
+                    drop.iter().map(crate::print::show).collect::<Vec<_>>().join(", "),
+                    if drop.len() == 1 { "it is" } else { "they are" }
+                )),
+                Ok(_) => Err("no solution".into()),
+                Err(e) => Err(e),
+            };
         }
         match cas::solve_linear(&eqs, &xs) {
             Ok(v) => {
@@ -2191,6 +2213,30 @@ fn zero_powers(e: &Expr, out: &mut Vec<Expr>) -> Expr {
         }
     }
     e.map_children(&mut |c| zero_powers(c, out))
+}
+
+/// divisor sub-expressions of a held expression (b in a/b, base in a^(-n)), for domain checks
+pub(crate) fn held_divisors(e: &Expr) -> Vec<Expr> {
+    use crate::expr::Hop;
+    let mut out = vec![];
+    fn walk(e: &Expr, out: &mut Vec<Expr>) {
+        match e {
+            Expr::Held(Hop::Div | Hop::EDiv, v) if v.len() == 2 => {
+                out.push(v[1].clone());
+                v.iter().for_each(|c| walk(c, out));
+            }
+            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 && v[1].is_negative_term() => {
+                out.push(v[0].clone());
+                v.iter().for_each(|c| walk(c, out));
+            }
+            Expr::Held(_, v) => v.iter().for_each(|c| walk(c, out)),
+            Expr::Pow(b, p) if p.is_negative_term() => out.push((**b).clone()),
+            Expr::Add(v) | Expr::Mul(v) => v.iter().for_each(|c| walk(c, out)),
+            _ => {}
+        }
+    }
+    walk(e, &mut out);
+    out
 }
 
 /// a == b as a - b (also entry by entry in [eq1, eq2] and {eq1, eq2}), for solve

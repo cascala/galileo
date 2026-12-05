@@ -541,7 +541,8 @@ galileo> v(end + 1) = 40
 
 A position can also be a range or a vector of positions, which picks several at once. A lone
 `:` stands for every position, so `A(:, j)` is column `j` and `A(i, :)` is row `i`. One
-position of a matrix picks rows.
+position of a matrix picks rows, and `A(:)` stacks every entry into one column, read row by
+row.
 
 ```galileo
 galileo> v = [10 20 30 40 50];

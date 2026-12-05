@@ -121,3 +121,44 @@ fn algfactor_splits_large_factors_through_ecm() {
     assert!(m101.contains("341117531003194129"), "{m101}");
     assert!(!m101.contains("composite"), "{m101}");
 }
+
+#[test]
+fn min_max_sort_keep_fractions_exact() {
+    // sorting or picking only reorders: 1/3 among decimals stays 1/3
+    assert_eq!(one("min([1/3, 0.5])"), "1/3");
+    assert_eq!(one("max(1/3, 0.5)"), "0.5");
+    assert_eq!(one("sort([1/3, 0.5, 1/2])"), "[1/3, 0.5, 1/2]");
+    assert_eq!(one("unique([1/2, 0.5, 1/3])"), "[1/3, 1/2]");
+}
+
+#[test]
+fn solve_excludes_points_outside_the_domain() {
+    // x^2/x = 0 has no solution: x = 0 is outside the domain (together would reduce it to x)
+    assert!(one("solve(x^2/x == 0, x)").starts_with("ERROR no solution"));
+    assert!(one("solve(x^3/x^2 == 0, x)").starts_with("ERROR no solution"));
+    assert_eq!(one("solve((x^2-1)/(x-1) == 0, x)"), "-1");
+    assert_eq!(one("solve((x+1)/x^2 == 0, x)"), "-1");
+    assert_eq!(one("solve(x^2 - 2 == 0, x)"), "[-sqrt(2), sqrt(2)]");
+}
+
+#[test]
+fn colon_flattens_a_matrix_to_a_column() {
+    assert_eq!(one("A = [1, 2; 3, 4]; A(:)"), "[1;\n 2;\n 3;\n 4]");
+    assert_eq!(one("A = [1, 2; 3, 4]; sum(A(:))"), "10");
+    // a vector's (:) is unchanged; one index still picks a row
+    assert_eq!(one("A = [1, 2; 3, 4]; A(2)"), "[3, 4]");
+}
+
+#[test]
+fn a_free_symbol_is_complex() {
+    // a letter is complex unless assumed real: conj, real, imag stay symbolic
+    assert_eq!(one("conj(z)"), "conj(z)");
+    assert_eq!(one("imag(z)"), "imag(z)");
+    assert_eq!(one("z*conj(z)"), "z*conj(z)");
+    assert_eq!(one("conj(x + i*y)"), "conj(x)-i*conj(y)");
+    assert_eq!(one("conj(conj(z))"), "z");
+    assert_eq!(one("conj(2 + 3*i)"), "2-3*i");
+    // once assumed real, the old behaviour returns
+    assert_eq!(one("assume(z, real)\nconj(z)"), "z");
+    assert_eq!(one("assume(z, real)\nimag(z)"), "0");
+}
