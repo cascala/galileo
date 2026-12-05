@@ -93,3 +93,22 @@ fn integral_with_log_singularity_at_an_end() {
 fn factor_gives_up_with_a_pointer_to_algfactor() {
     assert!(one("factor(2^128 + 1)").ends_with("algfactor(n, 50) searches longer"));
 }
+
+#[test]
+fn algfactor_splits_large_factors_through_ecm() {
+    // Speeding up factoring (2026-12-05): Pollard rho's budget no longer grows
+    // without bound with effort, since past ~12-digit factors the elliptic
+    // curve method is faster. algfactor(2^128 + 1, 50) went from ~77s to ~8s.
+    // These numbers have no rho-reachable small factor, so they exercise the
+    // ECM path (and the <=120-bit factorize path's ECM fallback, which 2^101-1
+    // needs). Before, 2^101 - 1 came back as an unsplit 31-digit composite.
+    let f7 = one("algfactor(2^128 + 1, 50)");
+    assert!(f7.contains("59649589127497217"), "{f7}");
+    assert!(f7.contains("5704689200685129054721"), "{f7}");
+    assert!(!f7.contains("composite"), "{f7}");
+
+    let m101 = one("algfactor(2^101 - 1, 50)");
+    assert!(m101.contains("7432339208719"), "{m101}");
+    assert!(m101.contains("341117531003194129"), "{m101}");
+    assert!(!m101.contains("composite"), "{m101}");
+}

@@ -12,6 +12,17 @@ pub use small::primes_upto;
 /// the number of 64-bit limbs of n (about a second of work)
 const BIG_RHO_WORK: u64 = 5_000_000;
 
+/// Rho's budget is scaled by effort, but only up to this cap. Rho's expected
+/// cost to find a prime factor p is about sqrt(p) multiplications regardless of
+/// effort, so a bigger budget only lets it reach slightly larger factors. Past
+/// about 12 digits the elliptic curve method finds the factor faster (measured
+/// crossover), and effort above 1 is only ever set inside algfactor, where ECM
+/// runs right after rho. So letting rho's budget grow without bound there just
+/// burns time on factors it will lose to ECM anyway (tens of seconds at effort
+/// 50 on a number whose smallest factor is 17 digits). Capping hands those off
+/// to ECM promptly. Plain factor runs at effort 1, so this never changes it.
+const RHO_EFFORT_CAP: u64 = 2;
+
 static EFFORT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// Scale the work rho and p - 1 may spend on a large number (1 = about a second)
@@ -138,6 +149,22 @@ pub fn pollard_rho(n: &BigInt) -> Option<BigInt> {
     pollard_rho_pow(n, 2)
 }
 
+/// Lenstra's ECM after p - 1 and rho have failed: 4*effort random curves, with
+/// the stage-1 bound B1 growing with effort (2000, then 11000 from effort 5,
+/// 50000 from effort 50). Rho reaches about 12-digit factors cheaply; ECM takes
+/// over from there and scales to 20 digits and beyond.
+pub fn ecm_factor(n: &BigInt) -> Option<BigInt> {
+    let e = effort();
+    let b1 = if e >= 50 {
+        50_000
+    } else if e >= 5 {
+        11_000
+    } else {
+        2_000
+    };
+    crate::groups::ecm(n, 4 * e.min(10_000), b1).map(|(p, _)| p)
+}
+
 /// Pollard–Brent rho with the walk x -> x^k + c. When every prime factor p
 /// of n has p = 1 (mod k), the walk takes only (p - 1)/k values mod p, so the
 /// repeat comes about sqrt(k) times sooner (Brent and Pollard, 1981).
@@ -153,7 +180,7 @@ pub fn pollard_rho_pow(n: &BigInt, k: u64) -> Option<BigInt> {
     } else {
         (64 - k.leading_zeros() as u64) + k.count_ones() as u64 - 1
     };
-    let mut budget = BIG_RHO_WORK.saturating_mul(effort()) / limbs(n);
+    let mut budget = BIG_RHO_WORK.saturating_mul(effort().min(RHO_EFFORT_CAP)) / limbs(n);
     for c in 1..20u32 {
         let c = BigInt::from(c);
         let f = |x: &BigInt| {
@@ -296,7 +323,10 @@ pub fn factorize(n: &BigInt) -> Result<Vec<(BigInt, u32)>, String> {
             let mut found = primes.clone();
             found.sort();
             let found: Vec<String> = found.iter().map(|p| p.to_string()).collect();
-            let d = pollard_pm1(&m).or_else(|| pollard_rho(&m)).ok_or_else(|| {
+            let d = pollard_pm1(&m)
+                .or_else(|| pollard_rho(&m))
+                .or_else(|| ecm_factor(&m))
+                .ok_or_else(|| {
                 let digits = m.to_string().len();
                 if found.is_empty() {
                     format!("could not find a factor of this {}-digit number in reasonable time", digits)
