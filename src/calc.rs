@@ -586,7 +586,30 @@ fn smaller(a: &Expr) -> Expr {
         return a.clone();
     }
     let s = simplify_target(a);
-    if cost(&s) <= cost(a) { s } else { inner_parts(a) }
+    // only when it gets smaller without bringing in a fraction (tan(s)^2 + 1 stays,
+    // rather than becoming 1/cos(s)^2)
+    let fraction = |e: &Expr| {
+        let mut any = false;
+        fn walk(e: &Expr, any: &mut bool) {
+            if let Pow(_, p) = e {
+                if p.num().is_some_and(|n| n.is_negative()) {
+                    *any = true;
+                }
+            }
+            if let Num(n) = e {
+                if n.is_exact() && !n.is_integer() {
+                    *any = true;
+                }
+            }
+            e.map_children(&mut |c| {
+                walk(c, any);
+                c.clone()
+            });
+        }
+        walk(e, &mut any);
+        any
+    };
+    if cost(&s) <= cost(a) && (!fraction(&s) || fraction(a)) { s } else { inner_parts(a) }
 }
 
 /// Simplify inside what the normal form treats as a whole: the argument of a
@@ -634,10 +657,28 @@ fn inner_parts(e: &Expr) -> Expr {
             crate::build::func(*f, a)
         }
         Pow(b, p) if !p.num().is_some_and(|n| n.is_integer()) && matches!(**b, Add(_) | Mul(_) | Pow(..) | Func(..)) => {
-            crate::build::pow(smaller(b), inner_parts(p))
+            // a root of a sum stays a root of a sum rather than a root of a fraction
+            // (sqrt(sin(s)^2/cos(s)^2 + 1) is not written sqrt(1/cos(s)^2))
+            let s = smaller(b);
+            let s = if matches!(**b, Add(_)) && has_negative_power(&s) { inner_parts(b) } else { s };
+            crate::build::pow(s, inner_parts(p))
         }
         _ => e.map_children(&mut |c| inner_parts(c)),
     }
+}
+
+fn has_negative_power(e: &Expr) -> bool {
+    if let Pow(_, p) = e {
+        if p.num().is_some_and(|n| n.is_negative()) {
+            return true;
+        }
+    }
+    let mut any = false;
+    e.map_children(&mut |c| {
+        any |= has_negative_power(c);
+        c.clone()
+    });
+    any
 }
 
 /// factorial(n + 2)/factorial(n) = (n + 1)(n + 2), everywhere in e

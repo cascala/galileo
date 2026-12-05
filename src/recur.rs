@@ -287,7 +287,7 @@ pub fn rsolve(eq: &Expr, a: &str, n: &str, starts: Option<(i128, Vec<Expr>)>) ->
             for (c, v) in cs.iter().zip(sol) {
                 y = subst(&y, c, &simplify(&v[0]));
             }
-            tidy(&y)
+            drop_float_noise(&tidy(&y))
         }
         _ => y,
     };
@@ -474,4 +474,26 @@ fn first_order(coef: &[Expr], n: &str, lo: i128, starts: Option<&(i128, Vec<Expr
         Some(v) => Ok((simplify(&mul2(v, prod)), vec![])),
         None => Ok((mul2(Expr::sym("C1"), simplify(&prod)), vec!["C1".into()])),
     }
+}
+
+/// A sum with decimal coefficients loses the terms whose coefficient is
+/// rounding noise (below 1e-12 of the largest): 3.6e-15*r^n*sin(n*t) next to 25.0
+fn drop_float_noise(e: &Expr) -> Expr {
+    let Expr::Add(v) = e else { return e.clone() };
+    let coef = |t: &Expr| -> Option<f64> {
+        match t {
+            Expr::Num(n) if !n.is_exact() => Some(n.to_f64().abs()),
+            Expr::Mul(f) => f.iter().find_map(|x| x.num().filter(|n| !n.is_exact()).map(|n| n.to_f64().abs())),
+            _ => None,
+        }
+    };
+    let big = v.iter().filter_map(coef).fold(0.0, f64::max);
+    if big == 0.0 {
+        return e.clone();
+    }
+    let kept: Vec<Expr> = v.iter().filter(|t| coef(t).is_none_or(|c| c >= 1e-12 * big)).cloned().collect();
+    if kept.len() == v.len() {
+        return e.clone();
+    }
+    crate::build::add(kept)
 }
