@@ -36,6 +36,10 @@ fn unpacking_hands_out_entries_columns_and_fit_coefficients() {
     // a nonlinear fit's parameters by name, in any order
     let k = last("t = [0 1 2 3]; c = [10 6.1 3.6 2.2]; [k, A] = fit(c ~ A*exp(-k*t)); round(k, 3)");
     assert_eq!(k, "0.505");
+    // later, from the variable holding the fitted formula
+    assert_eq!(last("x = [1 2 3 4]; y = [3 5 7 10]; f = fit(y ~ x); g = 2*x; [c0, c1] = f; c1"), "23/10");
+    let k = last("t = [0 1 2 3]; c = [10 6.1 3.6 2.2]; fo = fit(c ~ A*exp(-k*t)); [A0, k0] = fo; round(k0, 3)");
+    assert_eq!(k, "0.505");
 }
 
 #[test]

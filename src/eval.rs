@@ -113,6 +113,8 @@ pub struct Session {
     pub(crate) tidy_only: bool,
     /// the coefficients of the last fit, in the order of its note, for [a, b] = fit(...)
     pub(crate) fit_coefs: Vec<(String, Expr)>,
+    /// fitted formulas and their named coefficients, newest last
+    pub(crate) fits: Vec<(Expr, Vec<(String, Expr)>)>,
 }
 
 impl Default for Session {
@@ -300,6 +302,7 @@ impl Session {
             grow_limit: None,
             tidy_only: false,
             fit_coefs: vec![],
+            fits: vec![],
         }
     }
 
@@ -713,21 +716,13 @@ impl Session {
                     }
                     // [a, b] = fit(...): the fitted coefficients, in the order the note lists them
                     Node::Call(f, _) if f == "fit" => {
-                        self.fit_coefs.clear();
                         let r = self.eval(n)?;
                         let named = std::mem::take(&mut self.fit_coefs);
-                        // names that are the fit's parameters get their own values, in any order
-                        let by_name: Option<Vec<Expr>> =
-                            names.iter().map(|k| named.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())).collect();
-                        let c = match by_name {
-                            Some(c) => c,
-                            None if named.is_empty() => unpack_items(&r).unwrap_or_default(),
-                            None => named.into_iter().map(|(_, v)| v).collect(),
-                        };
-                        if c.len() != names.len() {
-                            return Err(format!("{} names on the left, but the fit has {} coefficients", names.len(), c.len()));
+                        if named.is_empty() {
+                            unpack_items(&r).unwrap_or_default()
+                        } else {
+                            fit_values(names, named)?
                         }
-                        c
                     }
                     // [m, k] = max(v) / min(v): the value and its position
                     Node::Call(f, args) if (f == "max" || f == "min") && args.len() == 1 && names.len() == 2 => {
@@ -762,6 +757,11 @@ impl Session {
                                     ));
                                 }
                                 (0..k).map(|j| Expr::Matrix(m.iter().map(|r| vec![r[j].clone()]).collect())).collect()
+                            }
+                            // a variable holding a fitted formula: its coefficients
+                            _ if unpack_items(&v).is_none() && self.fits.iter().any(|(e, _)| *e == v) => {
+                                let named = self.fits.iter().rev().find(|(e, _)| *e == v).unwrap().1.clone();
+                                fit_values(names, named)?
                             }
                             _ => {
                                 let items = unpack_items(&v).ok_or_else(|| {
@@ -3489,6 +3489,21 @@ pub fn shorten_error(e: &str) -> String {
 }
 
 /// the entries of a row, a column or a list, for [a, b] = ... and [m, k] = max(v)
+/// [a, b] = a fit: names that are the fit's parameters get their own values, in any
+/// order; other names take the coefficients in the order the fit's note lists them
+fn fit_values(names: &[String], named: Vec<(String, Expr)>) -> Result<Vec<Expr>, String> {
+    let by_name: Option<Vec<Expr>> =
+        names.iter().map(|k| named.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())).collect();
+    let c = match by_name {
+        Some(c) => c,
+        None => named.into_iter().map(|(_, v)| v).collect(),
+    };
+    if c.len() != names.len() {
+        return Err(format!("{} names on the left, but the fit has {} coefficients", names.len(), c.len()));
+    }
+    Ok(c)
+}
+
 fn unpack_items(v: &Expr) -> Option<Vec<Expr>> {
     if let Some(l) = crate::lang::as_list(v) {
         return Some(l.clone());

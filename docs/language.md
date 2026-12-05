@@ -658,8 +658,9 @@ galileo> A(1, :) = []
 `[a, b] = ...` hands out several values: the entries of a row, a column or a list, one per
 name; the columns of a matrix with more rows (such as several solutions of a system); the
 results of `lu`, `eig`, `qr`, `svd` and `jordan`; the value and the position of the largest
-(or smallest) entry with `[m, k] = max(v)`; and the coefficients of a fit, `[a, b] = fit(...)`
-(by name when the names are the fit's parameters, else in the order of its table).
+(or smallest) entry with `[m, k] = max(v)`; and the coefficients of a fit, `[a, b] = fit(...)`, or later from the variable that holds
+the fitted formula, `f = fit(...); [a, b] = f` (by name when the names are the fit's
+parameters, else in the order of its table).
 
 ```galileo
 galileo> s = solve(x^4 == x, x);

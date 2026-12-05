@@ -267,7 +267,21 @@ enum Kind {
 impl Session {
     pub(crate) fn models_call(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
         Some(match f {
-            "fit" => self.fit_cmd(args),
+            "fit" => {
+                self.fit_coefs.clear();
+                let r = self.fit_cmd(args);
+                // remember the coefficients of this fitted formula, so [a, b] = f unpacks them later
+                if let Ok(v) = &r {
+                    if !self.fit_coefs.is_empty() {
+                        self.fits.retain(|(e, _)| e != v);
+                        self.fits.push((v.clone(), self.fit_coefs.clone()));
+                        if self.fits.len() > 64 {
+                            self.fits.remove(0);
+                        }
+                    }
+                }
+                r
+            }
             "anova" => self.anova_cmd(args),
             "survival" => self.survival_cmd(args),
             _ => return None,

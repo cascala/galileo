@@ -23,20 +23,22 @@ examples are transcripts (`explain = "off"`) and run as tests.
 ## Pick results out of a list or a matrix
 
 `solve` returns a row of roots, possibly complex. Keep the real ones with a mask, sort
-them from low to high, and name the ends:
+them from low to high, and unpack the ends into names with `[l, u] = ...`:
 
 ```galileo
 galileo> s = solve(x^4 == x, x)
 [0, 1, (-1-sqrt(3)*i)/2, (-1+sqrt(3)*i)/2]
-galileo> r = sort(s(imag(s) == 0))
-[0, 1]
-galileo> l = r(1)
-0
-galileo> u = r(end)
-1
+galileo> [l, u] = sort(s(imag(s) == 0))
+l = 0
+u = 1
 galileo> integrate(sqrt(x) - x^2, x, l, u)
 1/3
 ```
+
+Unpacking works on any row, column or list (`[vl, vg] = sol`), on the columns of a matrix
+of solutions, on `[m, k] = max(v)` (the largest value and its position) and on a fit, at
+once or later from its variable (`f = fit(y ~ x, d)`, then `[b0, b1] = f`). A mask that
+keeps one entry gives that entry itself, so `s(s > 0)` is the one positive root.
 
 `factor(n)` returns rows `[prime, exponent]`, so the primes are column 1:
 
@@ -46,10 +48,9 @@ galileo> n = nextprime(10^9)*nextprime(2*10^9)
 galileo> F = factor(n)
 [1000000007, 1;
  2000000011, 1]
-galileo> p = F(1, 1)
-1000000007
-galileo> q = F(2, 1)
-2000000011
+galileo> [p, q] = F(:, 1)
+p = 1000000007
+q = 2000000011
 galileo> phi = (p - 1)*(q - 1)
 2000000022000000060
 ```
@@ -61,7 +62,7 @@ phi = (1000000007 - 1)*(2000000011 - 1)
 ```
 
 The same goes for other results: `v = eig(A)` then `v(1)`, `S = summary(x)` then `S(3)` for
-the median, a fit's coefficients from its variable, a chosen generator from `primroot(p)`
+the median, a fit's coefficients unpacked from its variable, a chosen generator from `primroot(p)`
 rather than the number it printed.
 
 ## Name repeated numbers

@@ -54,8 +54,8 @@ only want values, or `explain = "teach"` for step-by-step notes to show a learne
 Code you show (an answer, a lesson, a report) must read as one calculation:
 
 - **Chain results, never retype them.** Take a later step's input from the variable that
-  holds the earlier result: `F = factor(n)` then `p = F(1, 1)`; `s = solve(...)` then
-  `r = sort(s(imag(s) == 0))`, `l = r(1)`, `u = r(end)`. Never copy a printed value back in.
+  holds the earlier result: `F = factor(n)` then `[p, q] = F(:, 1)`; `s = solve(...)` then
+  `[l, u] = sort(s(imag(s) == 0))`. Never copy a printed value back in.
 - **Name any number used three times or more** (a rate, a sample size, a plot range), once.
 - **Define every name before it is used**, in a line the reader sees.
 
