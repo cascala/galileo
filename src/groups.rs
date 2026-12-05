@@ -63,39 +63,107 @@ pub fn pm1(n: &BigInt, b: u64) -> (Option<BigInt>, BigInt) {
 
 // ---------- Lenstra's elliptic curve method (Montgomery curves, Suyama) ----------
 
-/// x-only Montgomery ladder point (X : Z)
+/// Montgomery reduction (REDC) for a fixed odd modulus n. ECM's inner loop is
+/// almost all modular multiplications, and `a*b mod n` by bignum division is
+/// the slow part. Here values are kept in Montgomery form a~ = a*R mod n, with
+/// R = 2^shift just above n; the reduction then needs one multiply and a shift
+/// by R (dropping low words) in place of the division. mul of two Montgomery
+/// values gives the Montgomery form of their product.
+struct Mont {
+    n: BigInt,
+    nprime: BigInt, // -n^{-1} mod R
+    r2: BigInt,     // R^2 mod n, to convert into Montgomery form
+    shift: u64,     // R = 1 << shift
+    mask: BigInt,   // R - 1
+}
+
+impl Mont {
+    fn new(n: &BigInt) -> Mont {
+        // R a power of two above n (word-aligned), so gcd(R, n) = 1 for odd n
+        let shift = n.bits().div_ceil(64) * 64;
+        let r = BigInt::one() << shift;
+        let ninv = crate::numtheory::modinv(n, &r).expect("odd modulus is invertible mod 2^k");
+        let nprime = (&r - ninv).mod_floor(&r);
+        let r2 = (&r * &r).mod_floor(n);
+        Mont {
+            n: n.clone(),
+            nprime,
+            r2,
+            shift,
+            mask: &r - 1u32,
+        }
+    }
+
+    /// t*R^{-1} mod n, for 0 <= t < n*R (so < 2n before the final subtract)
+    fn redc(&self, t: &BigInt) -> BigInt {
+        let m = ((t & &self.mask) * &self.nprime) & &self.mask;
+        let u = (t + m * &self.n) >> self.shift;
+        if u >= self.n {
+            u - &self.n
+        } else {
+            u
+        }
+    }
+
+    fn mul(&self, a: &BigInt, b: &BigInt) -> BigInt {
+        self.redc(&(a * b))
+    }
+
+    fn to_mont(&self, a: &BigInt) -> BigInt {
+        self.redc(&(a.mod_floor(&self.n) * &self.r2))
+    }
+
+    fn add(&self, a: &BigInt, b: &BigInt) -> BigInt {
+        let s = a + b;
+        if s >= self.n {
+            s - &self.n
+        } else {
+            s
+        }
+    }
+
+    fn sub(&self, a: &BigInt, b: &BigInt) -> BigInt {
+        if a >= b {
+            a - b
+        } else {
+            a + &self.n - b
+        }
+    }
+}
+
+/// x-only Montgomery ladder point (X : Z), coordinates in Montgomery form
 #[derive(Clone)]
 struct Pt(BigInt, BigInt);
 
-fn xdbl(p: &Pt, a24: &BigInt, n: &BigInt) -> Pt {
-    let s = (&p.0 + &p.1) % n;
-    let d = (&p.0 - &p.1).mod_floor(n);
-    let s2 = &s * &s % n;
-    let d2 = &d * &d % n;
-    let t = (&s2 - &d2).mod_floor(n);
-    let x = &s2 * &d2 % n;
-    let z = &t * ((&d2 + a24 * &t) % n) % n;
+fn xdbl(p: &Pt, a24: &BigInt, m: &Mont) -> Pt {
+    let s = m.add(&p.0, &p.1);
+    let d = m.sub(&p.0, &p.1);
+    let s2 = m.mul(&s, &s);
+    let d2 = m.mul(&d, &d);
+    let t = m.sub(&s2, &d2);
+    let x = m.mul(&s2, &d2);
+    let z = m.mul(&t, &m.add(&d2, &m.mul(a24, &t)));
     Pt(x, z)
 }
 
-fn xadd(p: &Pt, q: &Pt, diff: &Pt, n: &BigInt) -> Pt {
-    let u = ((&p.0 - &p.1).mod_floor(n) * ((&q.0 + &q.1) % n)) % n;
-    let v = ((&p.0 + &p.1) % n * (&q.0 - &q.1).mod_floor(n)) % n;
-    let s = (&u + &v) % n;
-    let d = (&u - &v).mod_floor(n);
-    Pt(&diff.1 * (&s * &s % n) % n, &diff.0 * (&d * &d % n) % n)
+fn xadd(p: &Pt, q: &Pt, diff: &Pt, m: &Mont) -> Pt {
+    let u = m.mul(&m.sub(&p.0, &p.1), &m.add(&q.0, &q.1));
+    let v = m.mul(&m.add(&p.0, &p.1), &m.sub(&q.0, &q.1));
+    let s = m.add(&u, &v);
+    let d = m.sub(&u, &v);
+    Pt(m.mul(&diff.1, &m.mul(&s, &s)), m.mul(&diff.0, &m.mul(&d, &d)))
 }
 
-fn ladder(p: &Pt, k: u64, a24: &BigInt, n: &BigInt) -> Pt {
+fn ladder(p: &Pt, k: u64, a24: &BigInt, m: &Mont) -> Pt {
     let mut r0 = p.clone();
-    let mut r1 = xdbl(p, a24, n);
+    let mut r1 = xdbl(p, a24, m);
     for i in (0..63 - k.leading_zeros()).rev() {
         if (k >> i) & 1 == 1 {
-            r0 = xadd(&r1, &r0, p, n);
-            r1 = xdbl(&r1, a24, n);
+            r0 = xadd(&r1, &r0, p, m);
+            r1 = xdbl(&r1, a24, m);
         } else {
-            r1 = xadd(&r0, &r1, p, n);
-            r0 = xdbl(&r0, a24, n);
+            r1 = xadd(&r0, &r1, p, m);
+            r0 = xdbl(&r0, a24, m);
         }
     }
     r0
@@ -117,6 +185,7 @@ pub fn ecm(n: &BigInt, curves: u64, b1: u64) -> Option<(BigInt, u64)> {
     }
     let b2 = b1 * 25;
     let ps = primes_upto(b2 as usize);
+    let mont = Mont::new(n);
     let mut rng = Rng(0x9E3779B97F4A7C15 ^ n.to_u64_digits().1.first().copied().unwrap_or(1));
     for c in 1..=curves {
         let sigma = BigInt::from(6 + rng.next() % 1_000_000_000);
@@ -136,13 +205,15 @@ pub fn ecm(n: &BigInt, curves: u64, b1: u64) -> Option<(BigInt, u64)> {
         }
         let inv = crate::numtheory::modinv(&den, n)?;
         let a24 = num * inv % n;
-        let mut q = Pt(x0, z0);
+        // into Montgomery form for the hot stage-1 and stage-2 loops
+        let a24 = mont.to_mont(&a24);
+        let mut q = Pt(mont.to_mont(&x0), mont.to_mont(&z0));
         for &p in ps.iter().take_while(|&&p| p <= b1) {
             let mut pk = p;
             while pk.saturating_mul(p) <= b1 {
                 pk *= p;
             }
-            q = ladder(&q, pk, &a24, n);
+            q = ladder(&q, pk, &a24, &mont);
         }
         let g = q.1.gcd(n);
         if !g.is_one() {
@@ -164,23 +235,23 @@ pub fn ecm(n: &BigInt, curves: u64, b1: u64) -> Option<(BigInt, u64)> {
         let half = d / 2;
         // baby[j] = [j]Q for j = 0..=half; [0]Q is the identity (1 : 0).
         let mut baby: Vec<Pt> = Vec::with_capacity(half as usize + 1);
-        baby.push(Pt(BigInt::one(), BigInt::zero()));
+        baby.push(Pt(mont.to_mont(&BigInt::one()), BigInt::zero()));
         baby.push(q.clone());
         if half >= 2 {
-            baby.push(xdbl(&q, &a24, n));
+            baby.push(xdbl(&q, &a24, &mont));
             for j in 2..half as usize {
                 // [j+1]Q = [j]Q + [1]Q, difference [j-1]Q
-                let next = xadd(&baby[j], &q, &baby[j - 1], n);
+                let next = xadd(&baby[j], &q, &baby[j - 1], &mont);
                 baby.push(next);
             }
         }
-        let qd = ladder(&q, d, &a24, n); // the giant step [D]Q
+        let qd = ladder(&q, d, &a24, &mont); // the giant step [D]Q
         let kmin = (b1 / d).max(1);
         // g_cur = [k*D]Q, g_prev = [(k-1)*D]Q, advanced lazily as m grows
-        let mut g_prev = ladder(&q, (kmin - 1) * d, &a24, n);
-        let mut g_cur = ladder(&q, kmin * d, &a24, n);
+        let mut g_prev = ladder(&q, (kmin - 1) * d, &a24, &mont);
+        let mut g_cur = ladder(&q, kmin * d, &a24, &mont);
         let mut k_cur = kmin;
-        let mut acc = BigInt::one();
+        let mut acc = mont.to_mont(&BigInt::one());
         let mut count = 0u64;
         let mut hit: Option<BigInt> = None;
         for &m in ps[ps.partition_point(|&p| p <= b1)..].iter() {
@@ -189,18 +260,18 @@ pub fn ecm(n: &BigInt, curves: u64, b1: u64) -> Option<(BigInt, u64)> {
             }
             let k = (m + half) / d; // nearest giant index: |m - k*D| <= D/2
             while k_cur < k {
-                let next = xadd(&g_cur, &qd, &g_prev, n);
+                let next = xadd(&g_cur, &qd, &g_prev, &mont);
                 g_prev = std::mem::replace(&mut g_cur, next);
                 k_cur += 1;
             }
             let j = (m as i64 - (k * d) as i64).unsigned_abs() as usize;
             let b = &baby[j];
             // cross difference X(kD)*Z(j) - X(j)*Z(kD)
-            let f = (&g_cur.0 * &b.1 - &b.0 * &g_cur.1).mod_floor(n);
+            let f = mont.sub(&mont.mul(&g_cur.0, &b.1), &mont.mul(&b.0, &g_cur.1));
             if f.is_zero() {
                 continue; // would wipe the product with no information
             }
-            acc = acc * f % n;
+            acc = mont.mul(&acc, &f);
             count += 1;
             if count % 200 == 0 {
                 let g = acc.gcd(n);
