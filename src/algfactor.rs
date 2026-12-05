@@ -1242,19 +1242,9 @@ fn split_known(m: &BigInt, d: u64) -> Option<BigInt> {
         .or_else(|| ecm_effort(m))
 }
 
-/// Lenstra's ECM after rho has failed: 4*effort curves, with B1 growing with
-/// effort (2000, then 11000 from effort 5, 50000 from effort 50). Rho finds
-/// factors of up to about 15 digits; ECM reaches 20 and more.
+/// Lenstra's ECM after p - 1 and rho have failed (see numtheory::ecm_factor).
 fn ecm_effort(m: &BigInt) -> Option<BigInt> {
-    let e = nt::effort();
-    let b1 = if e >= 50 {
-        50_000
-    } else if e >= 5 {
-        11_000
-    } else {
-        2_000
-    };
-    crate::groups::ecm(m, 4 * e.min(10_000), b1).map(|(p, _)| p)
+    nt::ecm_factor(m)
 }
 
 // ---------- polynomials in several variables ----------

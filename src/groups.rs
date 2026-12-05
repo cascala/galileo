@@ -101,9 +101,16 @@ fn ladder(p: &Pt, k: u64, a24: &BigInt, n: &BigInt) -> Pt {
     r0
 }
 
-/// Lenstra's ECM, stage 1 with bound b1 plus a stage 2 for one more prime
-/// up to 25*b1, on `curves` random Suyama curves. Returns a proper factor and
-/// the number of curves used.
+/// Giant-step size D for stage 2: even, near sqrt(2*b2), so that the baby
+/// table (D/2 points) and the giant walk (b2/D steps) cost about the same.
+fn stage2_giant_step(b2: u64) -> u64 {
+    let d = ((2.0 * b2 as f64).sqrt() as u64).max(4);
+    d + (d & 1) // round up to even
+}
+
+/// Lenstra's ECM, stage 1 with bound b1 plus a baby-step/giant-step stage 2
+/// catching one more prime up to 25*b1, on `curves` random Suyama curves.
+/// Returns a proper factor and the number of curves used.
 pub fn ecm(n: &BigInt, curves: u64, b1: u64) -> Option<(BigInt, u64)> {
     if n.is_even() {
         return Some((BigInt::from(2), 0));
@@ -144,37 +151,66 @@ pub fn ecm(n: &BigInt, curves: u64, b1: u64) -> Option<(BigInt, u64)> {
             }
             continue;
         }
-        // stage 2: walk R = [m]Q over odd m from b1 to b2 with one addition per
-        // step ([m + 2]Q = [m]Q + [2]Q, difference [m - 2]Q), and multiply up the
-        // Z coordinate at each prime m: Z = 0 mod p exactly when [m]Q is the
-        // identity mod p, that is when the curve's order mod p is b1-smooth
-        // apart from one prime m.
-        let q2 = xdbl(&q, &a24, n);
-        let m0 = if b1 % 2 == 0 { b1 + 1 } else { b1 + 2 };
-        let mut prev = ladder(&q, m0 - 2, &a24, n);
-        let mut cur = ladder(&q, m0, &a24, n);
+        // stage 2 (baby-step / giant-step): Q has had its b1-smooth part killed.
+        // A prime m in (b1, b2] divides the curve's order mod a factor exactly
+        // when [m]Q is the identity there. Write m = k*D - j or k*D + j with
+        // 0 <= j <= D/2; then [m]Q = O  <=>  [k*D]Q = +-[j]Q, which on x-only
+        // coordinates reads X(kD)*Z(j) - X(j)*Z(kD) = 0 mod that factor. So we
+        // precompute the baby points [j]Q for j <= D/2 and step the giant point
+        // [k*D]Q in D-sized jumps; each prime then costs two multiplies rather
+        // than a point addition. The old continuation did one addition for every
+        // odd number up to b2 (~b2/2 per curve); this does ~2*sqrt(b2).
+        let d = stage2_giant_step(b2);
+        let half = d / 2;
+        // baby[j] = [j]Q for j = 0..=half; [0]Q is the identity (1 : 0).
+        let mut baby: Vec<Pt> = Vec::with_capacity(half as usize + 1);
+        baby.push(Pt(BigInt::one(), BigInt::zero()));
+        baby.push(q.clone());
+        if half >= 2 {
+            baby.push(xdbl(&q, &a24, n));
+            for j in 2..half as usize {
+                // [j+1]Q = [j]Q + [1]Q, difference [j-1]Q
+                let next = xadd(&baby[j], &q, &baby[j - 1], n);
+                baby.push(next);
+            }
+        }
+        let qd = ladder(&q, d, &a24, n); // the giant step [D]Q
+        let kmin = (b1 / d).max(1);
+        // g_cur = [k*D]Q, g_prev = [(k-1)*D]Q, advanced lazily as m grows
+        let mut g_prev = ladder(&q, (kmin - 1) * d, &a24, n);
+        let mut g_cur = ladder(&q, kmin * d, &a24, n);
+        let mut k_cur = kmin;
         let mut acc = BigInt::one();
-        let mut pi = ps.partition_point(|&p| p < m0);
-        let mut m = m0;
         let mut count = 0u64;
-        while m <= b2 && pi < ps.len() {
-            if ps[pi] == m {
-                acc = acc * &cur.1 % n;
-                pi += 1;
-                count += 1;
-                if count % 200 == 0 {
-                    let g = acc.gcd(n);
-                    if !g.is_one() {
-                        break;
-                    }
+        let mut hit: Option<BigInt> = None;
+        for &m in ps[ps.partition_point(|&p| p <= b1)..].iter() {
+            if m > b2 {
+                break;
+            }
+            let k = (m + half) / d; // nearest giant index: |m - k*D| <= D/2
+            while k_cur < k {
+                let next = xadd(&g_cur, &qd, &g_prev, n);
+                g_prev = std::mem::replace(&mut g_cur, next);
+                k_cur += 1;
+            }
+            let j = (m as i64 - (k * d) as i64).unsigned_abs() as usize;
+            let b = &baby[j];
+            // cross difference X(kD)*Z(j) - X(j)*Z(kD)
+            let f = (&g_cur.0 * &b.1 - &b.0 * &g_cur.1).mod_floor(n);
+            if f.is_zero() {
+                continue; // would wipe the product with no information
+            }
+            acc = acc * f % n;
+            count += 1;
+            if count % 200 == 0 {
+                let g = acc.gcd(n);
+                if !g.is_one() {
+                    hit = Some(g);
+                    break;
                 }
             }
-            let next = xadd(&cur, &q2, &prev, n);
-            prev = cur;
-            cur = next;
-            m += 2;
         }
-        let g = acc.gcd(n);
+        let g = hit.unwrap_or_else(|| acc.gcd(n));
         if !g.is_one() && &g != n {
             return Some((g, c));
         }
