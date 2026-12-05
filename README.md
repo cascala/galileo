@@ -265,8 +265,7 @@ other's variables. `--sessions N` (default 16) caps how many are kept, closing t
 recently used one to make room, and `--idle SECONDS` (default 1800) closes unused ones.
 `GET /health` answers `ok`, for health checks. The time, memory and file limits above apply
 to every session. Requests from web pages to `/mcp` are refused unless their origin is
-listed with `--allow-origin`. [`deploy/galileo-mcp.yaml`](deploy/galileo-mcp.yaml) runs it
-on Kubernetes.
+listed with `--allow-origin`.
 
 ### The Galileo skill
 
