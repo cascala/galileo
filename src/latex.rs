@@ -198,8 +198,8 @@ fn fmt(e: &Expr) -> (String, u8) {
         Const(Const::E) => ("e".into(), P_ATOM),
         Const(Const::I) => ("i".into(), P_ATOM),
         Bool(b) => (format!("\\mathrm{{{}}}", b), P_ATOM),
-        Str(s) => (format!("\\text{{{}}}", s), P_ATOM),
-        Obj(o) => (format!("\\text{{{}}}", o.text().replace(['{', '}'], "")), P_ATOM),
+        Str(s) => (format!("\\text{{{}}}", text_escape(s)), P_ATOM),
+        Obj(o) => (format!("\\text{{{}}}", text_escape(&o.text())), P_ATOM),
         Matrix(_) => (latex(e), P_ATOM),
         Func(Func::Abs, a) => (format!("\\left|{}\\right|", fmt(a).0), P_ATOM),
         Func(f, a) => (
@@ -448,4 +448,28 @@ mod tests {
         assert_eq!(tex("1/(r-r_s)"), "\\frac{1}{r - r_{s}}");
         assert_eq!(name("phi''"), "\\ddot{\\phi}");
     }
+    #[test]
+    fn escapes_strings() {
+        assert_eq!(tex("\"iter(x^2 + 1, a_b)\""), "\\text{iter(x\\textasciicircum{}2 + 1, a\\_b)}");
+        assert_eq!(tex("\"50% & {x}\""), "\\text{50\\% \\& \\{x\\}}");
+    }
+}
+
+/// Escape a string for LaTeX text mode (inside \text{...}), so that characters such as
+/// ^ and _ in a string do not break the formula.
+fn text_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\textbackslash{}"),
+            '^' => out.push_str("\\textasciicircum{}"),
+            '~' => out.push_str("\\textasciitilde{}"),
+            '{' | '}' | '_' | '#' | '$' | '%' | '&' => {
+                out.push('\\');
+                out.push(c);
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
