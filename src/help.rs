@@ -1251,7 +1251,7 @@ pub const ENTRIES: &[Entry] = &[
         "tally",
         "Statistics",
         "tally(x), sort(x), unique(x), numel(x), cumsum(x), diffs(x), vector(L)",
-        "tally lists the distinct values (first row) and how often each occurs (second row); sort sorts; unique gives the distinct values in increasing order; numel counts; cumsum gives running totals; diffs gives the differences x(k+1) - x(k) of neighbouring entries, one fewer than x has; vector(L) turns a list of numbers into a row vector. For a column of words (a list of strings) sort and unique go in alphabetical order and tally gives the record {value, count}. Comparisons such as x < 2 or names == \"Gentoo\" work entry by entry, giving 1 or 0, so sum(x < 2) counts.",
+        "tally lists the distinct values (first row) and how often each occurs (second row); sort sorts from low to high, and exact values such as sqrt(2) stay exact (keep the real roots of solve first: sort(r(imag(r) == 0))); unique gives the distinct values in increasing order; numel counts; cumsum gives running totals; diffs gives the differences x(k+1) - x(k) of neighbouring entries, one fewer than x has; vector(L) turns a list of numbers into a row vector. For a column of words (a list of strings) sort and unique go in alphabetical order and tally gives the record {value, count}. Comparisons such as x < 2 or names == \"Gentoo\" work entry by entry, giving 1 or 0, so sum(x < 2) counts.",
         "tally([1 3 3 2 3 1])"
     ),
     e!(

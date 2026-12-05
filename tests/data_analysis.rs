@@ -223,3 +223,12 @@ fn errors_show_long_values_cut_short() {
     assert!(short.contains("(2000 entries)"), "{short}");
     assert_eq!(galileo_rs::eval::shorten_error("x is not defined"), "x is not defined");
 }
+
+#[test]
+fn sort_keeps_exact_roots_exact() {
+    assert_eq!(one("sort(solve(x^2 == 2, x))"), "[-sqrt(2), sqrt(2)]");
+    assert_eq!(one("sort([sqrt(3), 1, pi, -2/3])"), "[-2/3, 1, sqrt(3), pi]");
+    // the real roots of x^4 = x, low to high, as bounds of an integral
+    assert_eq!(one("s = solve(x^4 == x, x); r = sort(s(imag(s) == 0)); integrate(sqrt(x) - x^2, x, r(1), r(end))"), "1/3");
+    assert!(one("sort(solve(x^3 == 2, x))").starts_with("ERROR sort needs real numbers"));
+}

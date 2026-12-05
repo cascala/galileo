@@ -132,12 +132,13 @@ fn skill_examples_show_what_the_skill_says() {
         "SKILL.md: description at most 1024 characters, no < or >"
     );
     let mut wrong = vec![];
-    for rel in [
-        "skills/galileo/references/syntax.md",
-        "skills/galileo/references/checks.md",
-        "skills/galileo/references/topics.md",
+    for (rel, min) in [
+        ("skills/galileo/references/syntax.md", 5),
+        ("skills/galileo/references/checks.md", 5),
+        ("skills/galileo/references/topics.md", 5),
+        ("skills/galileo/references/style.md", 3),
     ] {
-        wrong.extend(wrong_examples(rel, 5));
+        wrong.extend(wrong_examples(rel, min));
     }
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n\n"));
 }

@@ -452,6 +452,23 @@ impl Session {
         if let Some(w) = words(&v) {
             return self.describe_words(f, w);
         }
+        // exact values such as sqrt(2) or 2^(1/3) sort by size and stay exact
+        if f == "sort" {
+            let items = flat(v.clone());
+            let symbolic = items.iter().any(|x| x.num().is_none());
+            let has_float = items.iter().any(|x| x.num().is_some_and(|n| !n.is_exact()));
+            if symbolic && !has_float {
+                let mut keyed = vec![];
+                for x in items {
+                    let k = evalf(&x).num().map(|n| n.to_f64()).ok_or_else(|| {
+                        format!("sort needs real numbers, got {}; keep the real ones first, as in r(imag(r) == 0)", show(&x))
+                    })?;
+                    keyed.push((k, x));
+                }
+                keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(Ordering::Equal));
+                return Ok(row(keyed.into_iter().map(|p| p.1).collect()));
+            }
+        }
         if f == "unique" {
             let d = self.data_of(v, a, f)?;
             let s = d.sorted().exprs();
