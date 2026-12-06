@@ -268,32 +268,44 @@ fn squares_out_of_roots(e: &Expr) -> Expr {
     mul(out)
 }
 
-fn real_roots(p: &Expr, x: &str) -> Vec<Expr> {
+/// the largest root formula with parameters in it that elimination carries on with: past
+/// this (a quartic in L whose coefficients hold r), substituting and checking take minutes
+const MAX_SYMBOLIC_ROOT: usize = 400;
+
+/// the largest equation, after a root is put back in, that elimination still solves
+const MAX_BACK_SUBSTITUTED: usize = 1500;
+
+/// None when a root with parameters in it is too large to work with
+fn real_roots(p: &Expr, x: &str) -> Option<Vec<Expr>> {
     if let Ok(rs) = cas::solve(p, x) {
+        if rs.iter().any(|r| !r.symbols().is_empty() && r.size() > MAX_SYMBOLIC_ROOT) {
+            return None;
+        }
         let tidy: Vec<Expr> = rs.iter().map(|r| clean(&squares_out_of_roots(r))).collect();
         let rs = if tidy != rs && tidy.iter().all(|r| cas::is_zero(&simplify(&subst(p, x, r)))) { tidy } else { rs };
         let reals: Vec<Expr> = rs
             .into_iter()
             // roots with parameters in them (k/sqrt(m)) are kept when they hold no i
             .filter(|r| if r.symbols().is_empty() { real_value(r).is_some() } else { !r.contains_const_i() })
-            .map(|r| if r.size() > 80 { Expr::float(numeric::value(&r)) } else { r })
+            // a long numeric radical as its value; one with parameters in it has no value
+            .map(|r| if r.size() > 80 && r.symbols().is_empty() { Expr::float(numeric::value(&r)) } else { r })
             .collect();
-        return reals;
+        return Some(reals);
     }
     let Some(c) = cas::poly_coeffs(p, x) else {
-        return vec![];
+        return Some(vec![]);
     };
     let cf: Vec<f64> = c.iter().map(numeric::value).collect();
     if cf.iter().any(|v| !v.is_finite()) {
-        return vec![];
+        return Some(vec![]);
     }
     let scale = cf.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-    cas::numeric_roots(&cf)
+    Some(cas::numeric_roots(&cf)
         .into_iter()
         .filter(|(re, im)| im.abs() <= 1e-9 * (1.0 + re.abs()))
         .map(|(re, _)| Expr::float(re))
         .filter(|_| scale > 0.0)
-        .collect()
+        .collect())
 }
 
 /// all eqs vanish (numerically) at the point
@@ -568,7 +580,7 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
         let mut others = vars.clone();
         others.remove(k);
         let mut out = vec![];
-        for r in real_roots(e, v) {
+        for r in real_roots(e, v)? {
             let rest: Vec<Expr> = eqs
                 .iter()
                 .enumerate()
@@ -628,12 +640,23 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
         else {
             continue;
         };
-        for r in real_roots(p, &v) {
+        // a long radical put back into the equations (the Kerr ISCO with a = 9/10 gives
+        // thousands of terms) makes solving for v take minutes: give up, numeric solving works
+        if p.size() > MAX_BACK_SUBSTITUTED {
+            return None;
+        }
+        for r in real_roots(p, &v)? {
             let mut full = s.clone();
             full.insert(k, r);
             let mut names = others.clone();
             names.insert(k, v.clone());
-            if satisfies(&eqs, &names, &full) {
+            // parameters left in the point (M in r = 6*M) have no numeric value: check those symbolically
+            let ok = if full.iter().any(|x| !x.symbols().is_empty()) {
+                satisfies_family(&eqs, &names, &full)
+            } else {
+                satisfies(&eqs, &names, &full)
+            };
+            if ok {
                 push_unique(&mut out, full);
             }
         }
@@ -867,8 +890,9 @@ pub fn hessian_at(f: &Expr, vars: &[String], point: &[f64]) -> Vec<Vec<f64>> {
 }
 
 /// The sentence for notes when some solutions have free unknowns
-pub fn family_note(sols: &[Vec<Expr>]) -> &'static str {
-    if sols.iter().any(|s| s.iter().any(|x| !x.symbols().is_empty())) {
+pub fn family_note(sols: &[Vec<Expr>], vars: &[String]) -> &'static str {
+    // a parameter in a row (M in r = 6*M) is not a free unknown; only the unknowns count
+    if sols.iter().any(|s| s.iter().any(|x| vars.iter().any(|v| x.contains_sym(v)))) {
         " A row that still contains an unknown is a whole family of solutions: that unknown can take any value (for example [y, y] means every point with x = y)."
     } else {
         ""

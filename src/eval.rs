@@ -416,7 +416,14 @@ impl Session {
             Err(e) => vec![(Err(format!("parse error: {}", e)), false, vec![])],
             Ok(stmts) => {
                 let mut out = vec![];
-                for (s, quiet) in stmts {
+                let later: Vec<Option<String>> = stmts
+                    .iter()
+                    .map(|(s, _)| match s {
+                        Stmt::Expr(n) | Stmt::Assign(_, n) => Some(crate::parser::source(n)),
+                        _ => None,
+                    })
+                    .collect();
+                for (k, (s, quiet)) in stmts.into_iter().enumerate() {
                     if let Some(file) = script_file(&s) {
                         // a script's statements show their results as if typed here
                         let res = self.load_file(file);
@@ -429,7 +436,12 @@ impl Session {
                         }
                         continue;
                     }
-                    let (r, notes) = self.exec_notes(&s);
+                    let (r, mut notes) = self.exec_notes(&s);
+                    if r.is_ok() {
+                        if let Some(n) = self.dropped_plot_copy(&s, quiet, &later[k + 1..]) {
+                            notes.push(Note { plain: n.clone(), markdown: n });
+                        }
+                    }
                     let stop = matches!(r, Ok(Output::Exit)) || (stop_on_error && r.is_err());
                     for (o, n) in self.take_emitted() {
                         out.push((Ok(o), false, n));
@@ -442,6 +454,34 @@ impl Session {
                 out
             }
         }
+    }
+
+    /// title(p, "...") (or legend, labels, window, ...) gives a new plot and leaves p as it
+    /// was: a note when that copy is dropped, either hidden by `;` or followed by a later
+    /// statement that uses p again, which still has no title
+    fn dropped_plot_copy(&self, s: &Stmt, quiet: bool, later: &[Option<String>]) -> Option<String> {
+        let Stmt::Expr(Node::Call(f, args)) = s else { return None };
+        let Some(Node::Ident(p)) = args.first() else { return None };
+        let copy = ["title", "xlabel", "ylabel", "zlabel", "labels", "legend", "window", "logx", "logy"];
+        if !copy.contains(&f.as_str()) || !self.vars.contains_key(p) || self.funcs.contains_key(f) || self.procs.contains_key(f) {
+            return None;
+        }
+        let uses = |src: &str| {
+            src.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == p)
+        };
+        if !quiet && !later.iter().flatten().any(|src| uses(src)) {
+            return None;
+        }
+        Some(format!(
+            "{f} gives a new plot and leaves {p} unchanged, so {p} still has no {what}. Assign the copy: {p} = {f}({p}, ...); or nest the calls: title(legend(show(p1, p2), \"a\", \"b\"), \"Title\").",
+            what = match f.as_str() {
+                "title" => "title",
+                "legend" => "legend names",
+                "window" => "new window",
+                "logx" | "logy" => "log axis",
+                _ => "axis labels",
+            }
+        ))
     }
 
     /// Run a script file, statement by statement, as if its lines were typed in:

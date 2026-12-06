@@ -954,9 +954,9 @@ Example: `show(plot(sin(x), x, 0, pi), plot(cos(x), x, 0, pi))`
 
 `title(p, "text"), xlabel(p, "text"), ylabel(p, "text"), zlabel(p, "text"), labels(p, "x", "y" (, "z"))`
 
-A copy of plot p with a title or axis labels.
+A copy of plot p with a title or axis labels. Plots are values and p itself is not changed, so assign the copy (p = title(p, "text")) or nest the calls: title(legend(show(p1, p2), "a", "b"), "text"). There are no title or legend options inside plot(...).
 
-Example: `labels(plot(sin(t), t, 0, 10), "time t", "position")`
+Example: `p = plot(sin(t), t, 0, 10); p = title(p, "A sine"); labels(p, "time t", "position")`
 
 Also found as `xlabel`, `ylabel`, `zlabel`, `labels`.
 
@@ -964,7 +964,7 @@ Also found as `xlabel`, `ylabel`, `zlabel`, `labels`.
 
 `legend(p, "first", "second", ...)`
 
-A copy of plot p with new names for its curves in the legend. For a contour plot one name labels all levels: legend(contour(...), "V") shows V = 1, V = 2, ...
+A copy of plot p with new names for its curves in the legend, one name per curve in the order they were drawn; p itself is not changed, so assign the copy (p = legend(p, ...)). For a contour plot one name labels all levels: legend(contour(...), "V") shows V = 1, V = 2, ...
 
 Example: `legend(show(plot(sin(x), x, 0, pi), plot(cos(x), x, 0, pi)), "sine", "cosine")`
 

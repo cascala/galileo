@@ -339,6 +339,17 @@ fn content(terms: &[Expr]) -> Expr {
 }
 
 /// Put a sum over a common denominator and cancel common factors
+/// together, also inside the factors of a product: -(1 - 2*r/(r^2 + 1)) as
+/// -(r^2 - 2*r + 1)/(r^2 + 1), so its numerator and denominator can be read off
+pub fn together_factors(e: &Expr) -> Expr {
+    match e {
+        Mul(fs) if fs.iter().any(|f| matches!(f, Add(_))) => {
+            mul(fs.iter().map(|f| if matches!(f, Add(_)) { together(f) } else { f.clone() }).collect())
+        }
+        _ => together(e),
+    }
+}
+
 pub fn together(e: &Expr) -> Expr {
     let terms = match e {
         Add(t) => t.clone(),

@@ -501,7 +501,7 @@ impl Session {
             "Critical points are where every partial derivative is 0 (grad f = 0); Galileo solved {} and lists the real solutions, one per row.",
             g.iter().map(|e| format!("{} = 0", show(&crate::ratfun::tidy(e)))).collect::<Vec<_>>().join(", ")
         );
-        note.push_str(vcalc::family_note(&pts));
+        note.push_str(vcalc::family_note(&pts, &vs));
         if !lines.is_empty() {
             note.push_str(&format!(" The second-derivative test (classify) says:\n\n{}", lines.join("\n")));
         } else {
@@ -843,7 +843,7 @@ impl Session {
             system,
             if lines.is_empty() { "(no real solutions)".to_string() } else { lines.join("\n") }
         );
-        note.push_str(vcalc::family_note(&pts));
+        note.push_str(vcalc::family_note(&pts, &vs));
         note.push_str("\n\nOn a closed and bounded constraint (a circle, an ellipse) the largest of these values is the maximum and the smallest the minimum. λ tells how fast the best value changes when the constraint is relaxed.");
         self.note(note);
         if pts.len() == 1 {

@@ -149,3 +149,30 @@ galileo> convert(60 mi/h, m/s)
 galileo> 3 m + 2 s
 Error: can't add 3 m and 2 s: length and time are different dimensions
 ```
+
+## Plots are values
+
+A plot is a value like a number: store it, overlay plots with `show`, and add a title,
+axis labels or legend names with `title`, `labels` and `legend`. These return a new plot
+and leave the old one as it was, so assign the result (or nest the calls). There are no
+title or legend options inside `plot(...)`. `legend` takes one name per curve, in the
+order the curves were drawn.
+
+```galileo
+galileo> p = plot(sin(x), x, 0, pi);
+galileo> q = plot(cos(x), x, 0, pi);
+galileo> both = legend(show(p, q), "sine", "cosine");
+galileo> both = title(labels(both, "x", "y"), "Two waves");
+galileo> plot(sin(x), x, 0, pi, "title", "A sine")
+Error: usage: plot(f, x), plot(f1, f2, ..., x, from, to), or plot(xs, ys) for two lists
+```
+
+An expression stored while the plot variable had a value was worked out at that value:
+after `s = 9/10`, `r = 1 + sqrt(1 - s^2)` is a number and plots as a flat line. Write the
+formula inside the `plot` call, define a function `r(s) := ...`, or use a fresh name.
+
+## Systems that are too large to solve exactly
+
+`solve` on a polynomial system eliminates unknowns one at a time. When that grows too large
+it says so instead of running for minutes; then solve numerically from a guess with
+`fsolve`, and check the numbers against a closed form if you know one.

@@ -371,6 +371,31 @@ fn complex_expr(r: (f64, f64)) -> Expr {
     }
 }
 
+/// sqrt of a sum with a square integer content taken out: sqrt(4*M^2 - 4*a^2) is
+/// 2*sqrt(M^2 - a^2), so (2*M + sqrt(4*M^2 - 4*a^2))/2 tidies to M + sqrt(M^2 - a^2)
+fn sqrt_square_content(d: Expr) -> Expr {
+    let Add(ts) = &d else { return sqrt(d) };
+    let mut g: i128 = 0;
+    for t in ts {
+        let (c, _) = t.coeff_and_rest();
+        let Some(n) = (if c.is_exact() { c.as_int() } else { None }) else { return sqrt(d) };
+        g = num_integer::Integer::gcd(&g, &n.abs());
+    }
+    let (mut k, mut f) = (1i128, 2i128);
+    while f * f <= g {
+        while g % (f * f) == 0 {
+            k *= f;
+            g /= f * f;
+        }
+        f += 1;
+    }
+    if k == 1 {
+        return sqrt(d);
+    }
+    let inner = crate::calc::expand(&div(d.clone(), int(k * k)));
+    mul2(int(k), sqrt(inner))
+}
+
 pub(crate) fn quadratic(a: &Expr, b: &Expr, c: &Expr) -> Vec<Expr> {
     let disc = simplify(&sub(
         pow(b.clone(), int(2)),
@@ -382,7 +407,7 @@ pub(crate) fn quadratic(a: &Expr, b: &Expr, c: &Expr) -> Vec<Expr> {
     if coeff_zero(&disc, &parts) {
         return vec![tidy(&div(neg(b.clone()), two_a))];
     }
-    let s = sqrt(disc);
+    let s = sqrt_square_content(disc);
     vec![
         tidy(&div(sub(neg(b.clone()), s.clone()), two_a.clone())),
         tidy(&div(add2(neg(b.clone()), s), two_a)),
@@ -685,6 +710,13 @@ pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
         // fractions inside sums, such as x - (1 + 1/x): bring it all over one
         // denominator first
         let (n2, d2) = calc::num_den(&calc::simplify(f));
+        if poly_coeffs(&n2, x).is_some() {
+            (n, d) = (n2, d2);
+        }
+    }
+    if poly_coeffs(&n, x).is_none() {
+        // a sum with fractions times a factor: -(1 - 2*M*r/(r^2 + a^2)) = 0
+        let (n2, d2) = calc::num_den(&calc::together_factors(f));
         if poly_coeffs(&n2, x).is_some() {
             (n, d) = (n2, d2);
         }

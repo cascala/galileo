@@ -848,7 +848,9 @@ f(x) := x^2 defines a function, a statement ending in ; prints nothing, // start
 Input stays as typed until simplified: calc = \"simplify\" (the default) simplifies each result, \
 calc = \"eval\" also gives decimals, and simplify(e) / eval(e) do it for one expression. \
 Derivatives are deriv(f, x) or d(y, t); integrals integrate(f, x) or integrate(f, x, a, b); \
-solve(eq, x); plot(sin(x), x, 0, 2*pi). Results print as Galileo input, so they can be pasted back. \
+solve(eq, x); plot(sin(x), x, 0, 2*pi). Plots are values: show(p1, p2) overlays them, and \
+title(p, \"text\"), labels(p, \"x\", \"y\") and legend(p, \"a\", \"b\") return a new plot without changing p, \
+so write p = title(p, \"text\") or nest the calls. Results print as Galileo input, so they can be pasted back. \
 Explanations come separately as notes; set explain = \"off\", \"brief\" (default) or \"teach\". \
 Use inspect for help on a command (inspect with no name lists every command by topic), and \
 complete to find names. The resources galileo://docs/language and galileo://docs/commands \

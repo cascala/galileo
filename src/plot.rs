@@ -1406,6 +1406,11 @@ impl Figure {
         for (i, s) in self.series.iter().enumerate() {
             lines.push(format!("  {} {}", marks[i % marks.len()], s.label));
         }
+        // the title above the frame, so a text reader sees that it took
+        if !self.title.is_empty() {
+            let pad = (yl + 2 + width).saturating_sub(self.title.chars().count()) / 2;
+            lines.insert(0, format!("{}{}", " ".repeat(pad), self.title));
+        }
         lines.join("\n")
     }
 }

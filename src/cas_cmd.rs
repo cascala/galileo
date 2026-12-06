@@ -672,7 +672,24 @@ impl Session {
                 Err(e) => Err(e),
             };
         }
+        // a system is solved with denominators cleared, so a point where an equation is
+        // undefined (r = 0 in 1/r^3) can come back; bar it as solve(f, x) does
+        let mut poles: Vec<Expr> = excluded.to_vec();
+        for e in &eqs {
+            poles.extend(pole_factors(e));
+        }
+        poles.retain(|d| xs.iter().any(|x| d.contains_sym(x)));
+        let barred = |s: &[Expr]| {
+            poles.iter().any(|d| {
+                let mut v = d.clone();
+                for (x, sv) in xs.iter().zip(s) {
+                    v = crate::calc::subst(&v, x, sv);
+                }
+                cas::is_zero(&simplify(&v))
+            })
+        };
         match cas::solve_linear(&eqs, &xs) {
+            Ok(v) if barred(&v) => Err("solve: no solution; the only solution makes a denominator zero".into()),
             Ok(v) => {
                 let free: Vec<&String> = xs.iter().zip(&v).filter(|(x, e)| **e == Expr::sym(x)).map(|p| p.0).collect();
                 if !free.is_empty() {
@@ -690,16 +707,22 @@ impl Session {
             }
             Err(e) if e.contains("linear") => {
                 // polynomial systems: elimination, real solutions
-                let sols = crate::vcalc::solve_system(&eqs, &xs).ok_or_else(|| {
-                    "solve: can't solve this system exactly; try fsolve([f1 f2], [x y], [x0 y0]) from a guess".to_string()
+                let mut sols = crate::vcalc::solve_system(&eqs, &xs).ok_or_else(|| {
+                    "solve: can't solve this system exactly (the elimination grows too large or the equations are not polynomial); solve it numerically from a guess with fsolve([f1 f2], [x y], [x0 y0])".to_string()
                 })?;
+                let total = sols.len();
+                sols.retain(|s| !barred(s));
                 if sols.is_empty() {
-                    return Err("solve: no real solution".into());
+                    return Err(if total > 0 {
+                        "solve: no solution; every solution of the cleared system makes a denominator zero".into()
+                    } else {
+                        "solve: no real solution".into()
+                    });
                 }
                 self.note(format!(
                     "Real solutions of the system, one per row ({}). Found by eliminating unknowns one at a time (substitution, factoring and resultants); complex solutions are left out.{}",
                     xs.join(", "),
-                    crate::vcalc::family_note(&sols)
+                    crate::vcalc::family_note(&sols, &xs)
                 ));
                 if sols.len() == 1 {
                     return Ok(row(sols.into_iter().next().unwrap()));
@@ -2248,6 +2271,8 @@ pub(crate) fn pole_factors(e: &Expr) -> Vec<Expr> {
         match e {
             Expr::Mul(v) => v.iter().for_each(|c| poles(c, out)),
             Expr::Add(v) => v.iter().for_each(|c| poles(c, out)),
+            // a system [f1, f2]: each equation's own denominators
+            Expr::Matrix(m) => m.iter().flatten().for_each(|c| poles(c, out)),
             Expr::Held(Hop::Mul | Hop::EMul | Hop::Add | Hop::Sub | Hop::Neg, v) => v.iter().for_each(|c| poles(c, out)),
             // a/b blows up where a does or where b is 0
             Expr::Held(Hop::Div | Hop::EDiv, v) if v.len() == 2 => {

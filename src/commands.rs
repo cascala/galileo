@@ -503,6 +503,17 @@ impl Session {
         let mut series = vec![];
         for n in fs {
             let ys = self.values_at(n, &var, &xs)?;
+            // a stored result worked out while the plot variable had a value (r = f(s) with
+            // s = 0.9 set earlier) no longer depends on it and plots as a flat line
+            let flat = ys.len() > 1 && ys.iter().all(|y| y.is_finite() && *y == ys[0]);
+            if flat && !matches!(n, Node::Num(_)) {
+                if let Some(v) = self.vars.get(&var).cloned() {
+                    self.note(format!(
+                        "plot: {} does not change with {}. {} has the value {} in this session, so an expression stored while it had that value was worked out at that value. Define it as a function, such as f({}) := ..., or clear({}) and define it again.",
+                        label(n, &Expr::zero()), var, var, crate::print::show(&v), var, var
+                    ));
+                }
+            }
             series.push(Series {
                 label: label(n, &Expr::zero()),
                 points: xs.iter().copied().zip(ys).collect(),
