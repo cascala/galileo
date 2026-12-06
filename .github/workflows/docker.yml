@@ -2,7 +2,8 @@
 # tagged with the version in Cargo.toml and "latest".
 # Runs when a GitHub release is published, or by hand (Actions > Docker image > Run).
 # Needs two repository secrets: DOCKERHUB_USERNAME and DOCKERHUB_TOKEN (a Docker Hub
-# access token with read and write rights).
+# access token with read and write rights). With a third, IGALILEO_TOKEN (a GitHub token
+# that may run Actions in cascala/igalileo), it then starts the igalileo image build too.
 name: Docker image
 on:
   release:
@@ -68,3 +69,10 @@ jobs:
           docker buildx imagetools create -t "$IMAGE:$version" -t "$IMAGE:latest" \
             $(printf "$IMAGE@sha256:%s " *)
           docker buildx imagetools inspect "$IMAGE:$version"
+      - name: Build the igalileo image next
+        env:
+          IGALILEO_TOKEN: ${{ secrets.IGALILEO_TOKEN }}
+        if: env.IGALILEO_TOKEN != ''
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $IGALILEO_TOKEN" -H "Accept: application/vnd.github+json" \
+            https://api.github.com/repos/cascala/igalileo/dispatches -d '{"event_type":"galileo-released"}'
