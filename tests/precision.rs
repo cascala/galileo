@@ -94,12 +94,12 @@ fn rewrite_targets() {
         // 6.1, 6.2
         ("rewrite(tan(x), [sin, cos])", "sin(x)/cos(x)"),
         ("rewrite(exp(i*x), [sin, cos])", "cos(x)+i*sin(x)"),
-        ("rewrite(exp(2 + 3*i*x), sin)", "exp(2)*(cos(3*x)+i*sin(3*x))"),
-        ("rewrite(sin(x), exp)", "-i*(exp(i*x)-exp(-i*x))/2"),
-        ("rewrite(atan(x), log)", "i*(log(1-i*x)-log(1+i*x))/2"),
-        ("rewrite(binomial(n, k), gamma)", "gamma(n+1)/(gamma(k+1)*gamma(n-k+1))"),
-        ("rewrite(gamma(x), factorial)", "factorial(x-1)"),
-        ("rewrite(tanh(x), sinh)", "sinh(x)/cosh(x)"),
+        ("rewrite(exp(2 + 3*i*x), [sin])", "exp(2)*(cos(3*x)+i*sin(3*x))"),
+        ("rewrite(sin(x), [exp])", "-i*(exp(i*x)-exp(-i*x))/2"),
+        ("rewrite(atan(x), [log])", "i*(log(1-i*x)-log(1+i*x))/2"),
+        ("rewrite(binomial(n, k), [gamma])", "gamma(n+1)/(gamma(k+1)*gamma(n-k+1))"),
+        ("rewrite(gamma(x), [factorial])", "factorial(x-1)"),
+        ("rewrite(tanh(x), [sinh])", "sinh(x)/cosh(x)"),
         ("rewrite(exp(x), [sinh, cosh])", "sinh(x)+cosh(x)"),
     ] {
         assert_eq!(one(code), want, "{}", code);
@@ -110,11 +110,41 @@ fn rewrite_targets() {
         ("tanh(x)", "exp"), ("asin(x)", "log"), ("acos(x)", "log"), ("atan(x)", "log"),
         ("asinh(x)", "log"), ("acosh(x)", "log"), ("atanh(x)", "log"),
     ] {
-        let code = format!("d = subs(rewrite({f}, {t}) - {f}, x, 3/10 + i/5); abs(eval(d)) < 1e-12");
+        let code = format!("d = subs(rewrite({f}, [{t}]) - {f}, x, 3/10 + i/5); abs(eval(d)) < 1e-12");
         assert_eq!(one(&code), "true", "{}", code);
     }
-    assert!(one("rewrite(tan(x), sqrt)").contains("no rules for sqrt"));
+    assert!(one("rewrite(tan(x), [sqrt])").contains("no rules for sqrt"));
     assert!(one("rewrite(tan(x), [sin, exp])").contains("different targets"));
+    assert!(one("rewrite(tan(x), sin)").contains("rewrite(e, [sin])"));
+}
+
+#[test]
+fn user_rules() {
+    let r = "r = rule(f(a + b), f(a)*f(b), [a, b]); ";
+    for (code, want) in [
+        // a rule is a value that reads back
+        ("rule(f(a + b), f(a)*f(b), [a, b])", "rule(f(a+b), f(a)*f(b), [a, b])"),
+        ("rewrite(f(x + 2*y), [r])", "f(x)*f(2*y)"),
+        // a last letter takes the terms that are left, and the rule applies again
+        ("rewrite(f(x + y + z), [r])", "f(x)*f(y)*f(z)"),
+        // 6.3: simplify honours the rule
+        ("simplify(f(x + y)/f(x), [r])", "f(y)"),
+        // without the rule, simplify alone
+        ("simplify(f(x + y)/f(x))", "f(x+y)/f(x)"),
+    ] {
+        assert_eq!(one(&format!("{r}{code}")), want, "{}", code);
+    }
+    // the letters are the rule's own, whatever the session holds
+    assert_eq!(one("a = 5; s = rule(log(a*b), log(a) + log(b), [a, b]); a = 7; rewrite(log(3*x), [s])"), "log(3)+log(x)");
+    // a letter with an assumption matches only what satisfies it
+    assert_eq!(one("assume(p > 0); q = rule(sqrt(p^2), p, [p]); q"), "rule(sqrt(p^2), p, [p])");
+    assert_eq!(one("assume(p > 0); q = rule(sqrt(p^2), p, [p]); rewrite(sqrt(t^2), [q])"), "sqrt(t^2)");
+    assert_eq!(one("assume(p > 0); assume(t > 0); q = rule(sqrt(p^2), p, [p]); rewrite(sqrt(t^2) + sqrt(u^2), [q])"), "t+sqrt(u^2)");
+    // the list is required, and a rule that feeds itself stops
+    assert!(one(&format!("{r}simplify(f(x + y), r)")).contains("simplify(e, [r])"));
+    assert!(one(&format!("{r}rewrite(f(x + y), r)")).contains("rewrite(e, [r])"));
+    assert!(one("g2 = rule(g(a), g(g(a)), [a]); rewrite(g(x), [g2])").contains("ERROR"));
+    assert!(one("rule(f(a), f(b), [a, b])").contains("not in the pattern"));
 }
 
 /// the spec's guard suite: these must keep passing

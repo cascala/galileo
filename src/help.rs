@@ -186,8 +186,8 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "simplify",
         "Algebra",
-        "simplify(expr)",
-        "simplify(expr) writes expr in one fixed form: a fraction N/D of multiplied-out polynomials (in the symbols, constants and functions of expr) with common factors cancelled, square roots moved out of denominators, and sin^2 + cos^2 = 1 used in whichever direction is shorter. Two ways of writing the same value give the same form, and a second simplify changes nothing. With calc = \"simplify\" (the default) every result of arithmetic is put in this form; see calc.",
+        "simplify(expr), simplify(expr, [r1, r2])",
+        "simplify(expr) writes expr in one fixed form: a fraction N/D of multiplied-out polynomials (in the symbols, constants and functions of expr) with common factors cancelled, square roots moved out of denominators, and sin^2 + cos^2 = 1 used in whichever direction is shorter. Two ways of writing the same value give the same form, and a second simplify changes nothing. With calc = \"simplify\" (the default) every result of arithmetic is put in this form; see calc. simplify(expr, [r1, r2]) also uses your own rules (see rule) and keeps their result when it is shorter.",
         "simplify(sin(y)^2 + cos(y)^2)"
     ),
     e!(
@@ -809,9 +809,16 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "rewrite",
         "Algebra",
-        "rewrite(expr, target)",
-        "Writes expr with other functions; the target names them. sin or cos (or [sin, cos]): tan in sines and cosines, exp(a + b*i) = exp(a)*(cos(b) + i*sin(b)). sinh or cosh: tanh in sinh and cosh, exp(x) = cosh(x) + sinh(x). exp: the trigonometric and hyperbolic functions in exponentials. log: the inverse trigonometric and hyperbolic functions as logarithms (atan(x) = i*(log(1 - i*x) - log(1 + i*x))/2). gamma: factorial, binomial and beta in gamma. factorial: gamma and binomial in factorials. Each rule holds for complex arguments too. The result is left as written: simplify may turn it back (sin(x)/cos(x) simplifies to tan(x)).",
+        "rewrite(expr, [target]), rewrite(expr, [r1, r2])",
+        "Writes expr with other functions; the list names them (a list also for one). [sin, cos] (or [sin]): tan in sines and cosines, exp(a + b*i) = exp(a)*(cos(b) + i*sin(b)). [sinh, cosh]: tanh in sinh and cosh, exp(x) = cosh(x) + sinh(x). [exp]: the trigonometric and hyperbolic functions in exponentials. [log]: the inverse trigonometric and hyperbolic functions as logarithms (atan(x) = i*(log(1 - i*x) - log(1 + i*x))/2). [gamma]: factorial, binomial and beta in gamma. [factorial]: gamma and binomial in factorials. Each rule holds for complex arguments too. The result is left as written: simplify may turn it back (sin(x)/cos(x) simplifies to tan(x)). With rules made by rule(...), rewrite applies them wherever they match, from the inside out, until nothing changes (at most 100 passes).",
         "rewrite(tan(x), [sin, cos])"
+    ),
+    e!(
+        "rule",
+        "Algebra",
+        "rule(pattern, replacement, [a, b])",
+        "A rewrite rule of your own, as a value: r = rule(f(a + b), f(a)*f(b), [a, b]). The listed letters match any expression (the same one wherever a letter occurs); every other name matches only itself. A letter with an assumption matches only what is known to satisfy it: after assume(p > 0), rule(sqrt(p^2), p, [p]) rewrites sqrt(t^2) only once t > 0 is assumed. Sums and products match in any order, and a last letter takes all the terms that are left (a + b against x + y + z: a = x, b = y + z). rewrite(e, [r]) applies rules; simplify(e, [r1, r2]) uses them as one more step and keeps the result only when it is shorter, so simplify(f(x + y)/f(x), [r]) is f(y).",
+        "r = rule(f(a + b), f(a)*f(b), [a, b]); rewrite(f(x + y + z), [r])"
     ),
     e!(
         "real",

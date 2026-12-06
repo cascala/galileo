@@ -476,6 +476,7 @@ impl Session {
             "limit" => self.limit(args),
             "taylor" | "series" => self.taylor(args),
             "rewrite" => self.rewrite(args),
+            "rule" => self.rule(args),
             "solve" => self.solve(args),
             "fsolve" => self.fsolve(args),
             "sum" | "prod" | "product" => self.sum(f != "sum", args),
@@ -622,15 +623,57 @@ impl Session {
         let [e, t] = args else {
             return Err(format!("usage: rewrite(expr, target), the target one of {}, as in rewrite(tan(x), [sin, cos])", crate::rewrite::TARGETS));
         };
-        let names: Vec<String> = match t {
-            Node::Ident(n) => vec![n.clone()],
-            Node::Matrix(rows) => rows.iter().flatten().map(|n| name(n, "rewrite: the target")).collect::<R<_>>()?,
-            Node::List(v) => v.iter().map(|n| name(n, "rewrite: the target")).collect::<R<_>>()?,
-            _ => return Err(format!("rewrite(expr, target): the target is a function name, one of {}", crate::rewrite::TARGETS)),
+        // the second argument is always a list: [sin, cos], [exp], [r1, r2]
+        let Node::Matrix(rows) = t else {
+            return Err(format!(
+                "rewrite(e, [{}]): the target goes in a list, also a single one: function names ({}) or rules made with rule(...)",
+                crate::parser::source(t),
+                crate::rewrite::TARGETS
+            ));
         };
+        // your own rules
+        if let Ok(v) = self.eval(t) {
+            if let Some(rules) = crate::rules::rules_of(&v) {
+                let e = self.eval(e)?;
+                return crate::rules::apply(&e, &rules);
+            }
+        }
+        let names: Vec<String> = rows.iter().flatten().map(|n| name(n, "rewrite: the target")).collect::<R<_>>()?;
         let t = crate::rewrite::target(&names)?;
         let e = self.eval(e)?;
         Ok(crate::rewrite::rewrite(&e, t))
+    }
+
+    /// rule(pattern, replacement, [a, b]): a rewrite rule as a value
+    fn rule(&mut self, args: &[Node]) -> R<Expr> {
+        let [p, r, l] = args else {
+            return Err("usage: rule(pattern, replacement, [a, b]), with a, b the letters that match any expression".into());
+        };
+        let letters = names(l, "rule: the pattern letters")?;
+        // the pattern as typed: what is assumed about a letter limits what it matches,
+        // it does not change the pattern (sqrt(a^2) stays sqrt(a^2) with assume(a > 0))
+        let facts: Vec<_> = letters.iter().map(|x| crate::assume::facts(x)).collect();
+        letters.iter().for_each(|x| crate::assume::forget(x));
+        let pattern = self.eval_hidden(p, &letters);
+        let replacement = self.eval_hidden(r, &letters);
+        for (x, f) in letters.iter().zip(&facts) {
+            if let Some(sg) = f.sign {
+                crate::assume::set_sign(x, sg);
+            }
+            if f.integer {
+                crate::assume::set_integer(x);
+            }
+            if f.real {
+                crate::assume::set_real(x);
+            }
+        }
+        let (pattern, replacement) = (pattern?, replacement?);
+        for x in &letters {
+            if !pattern.contains_sym(x) {
+                return Err(format!("rule: the letter {} is not in the pattern", x));
+            }
+        }
+        Ok(crate::rules::value(pattern, replacement, &letters))
     }
 
     fn solve(&mut self, args: &[Node]) -> R<Expr> {

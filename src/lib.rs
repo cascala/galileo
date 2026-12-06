@@ -72,6 +72,7 @@ pub mod polyselect;
 pub mod prec;
 pub mod nsum;
 pub mod rewrite;
+pub mod rules;
 pub mod asympt;
 pub mod print;
 pub mod qring;

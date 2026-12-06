@@ -1757,6 +1757,15 @@ impl Session {
                     let v = crate::prec::eval_digits(&a, (d as u32).max(crate::num::FLOAT_DIGITS))?;
                     return Ok(shown_digits(&v, d as u32));
                 }
+                // simplify(e, [r1, r2]): your own rules as one more step
+                if f == "simplify" && args.len() == 2 {
+                    let rv = self.eval(&args[1])?;
+                    return match (&args[1], crate::rules::rules_of(&rv)) {
+                        (Node::Matrix(_), Some(rules)) => crate::rules::simplify_with(&a, &rules),
+                        (_, Some(_)) => Err(format!("simplify(e, [{}]): the rules go in a list, also a single one", crate::parser::source(&args[1]))),
+                        _ => Err("simplify(e, [r1, r2]): the second argument is a list of rules made with rule(pattern, replacement, [letters])".into()),
+                    };
+                }
                 if f == "factor" && args.len() == 2 {
                     let field = self.eval(&args[1])?;
                     return self.factor_over(&a, &field);
@@ -2294,6 +2303,8 @@ impl Session {
                     _ => e.clone(),
                 }
             }
+            // a rule's letters are its own: rule(f(a + b), f(a)*f(b), [a, b]) keeps a and b
+            Expr::Apply(f, _) if f == "rule" => e.clone(),
             Expr::Num(_) | Expr::Const(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Obj(_) => {
                 e.clone()
             }
