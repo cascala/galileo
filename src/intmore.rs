@@ -414,7 +414,7 @@ fn kernels(e: &Expr, x: &str, out: &mut Vec<Expr>) {
         }
         Pow(b, p) if p.contains_sym(x) => {
             // e^u, a^u, x^x
-            let k = if **b == Const(Const::E) { e.clone() } else { e.clone() };
+            let k = e.clone();
             if !out.contains(&k) {
                 out.push(k);
             }

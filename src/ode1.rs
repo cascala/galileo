@@ -7,7 +7,7 @@
 use crate::build::*;
 use crate::calc::{deriv, expand, num_den, simplify, subst, together};
 use crate::cas;
-use crate::expr::{Expr, Func};
+use crate::expr::Expr;
 use crate::ode2::{self, Separable};
 use crate::print::show;
 
