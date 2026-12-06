@@ -225,6 +225,34 @@ galileo> a2 + 1
 a2+1
 ```
 
+A symbol stands for any complex number, so simplification only uses rules that hold for
+every complex value. `sqrt(x^2)` stays as typed: it is `x` for `x = 3`, but `3` for
+`x = -3` and `-i` for `x = i`. Likewise `log(exp(x))` stays, since `log(exp(2*pi*i))` is
+`0`. `assume` tells Galileo more about a symbol, and the rules that need it apply:
+
+- `assume(x, real)`: `sqrt(x^2)` is `abs(x)`, `log(exp(x))` is `x`, `log(x^2)` is
+  `2*log(abs(x))`.
+- `assume(x > 0)` (or `positive`): `sqrt(x^2)` is `x`, `log(x^3)` is `3*log(x)`.
+- `assume(x < 0)` (or `negative`): `sqrt(x^2)` is `-x`.
+- `assume(n, integer)`: `n` is real too, and `sin(n*pi)` is `0`.
+
+`forget(x)` removes what was assumed about `x`, and `forget()` removes everything.
+
+```galileo
+galileo> sqrt(x^2)
+sqrt(x^2)
+galileo> assume(x, real);
+galileo> sqrt(4*x^2)
+2*abs(x)
+galileo> log(exp(x))
+x
+galileo> forget(x);
+galileo> assume(x < 0);
+galileo> sqrt(x^2)
+-x
+galileo> forget();
+```
+
 A name that is not a command, used as a function of variables (`y(t)`, `rho(t)`,
 `mass(r)`), is an undefined function. A one-letter name, or a letter followed by digits or
 `_` and more (`f2`, `v_r`), is one with any arguments, as in `f(0)`. A longer name with

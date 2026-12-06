@@ -2198,11 +2198,27 @@ pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
             }
         }
     };
+    let r = log_exp_flat(&r);
     if !verify(f, &r, x) {
         return None;
     }
     let t = tidy(&r);
     Some(if verify(f, &t, x) { t } else { r })
+}
+
+/// log(e^w) as w in an antiderivative: the two differ by 2*pi*i*k, a constant
+/// wherever the antiderivative is continuous, so both have the same derivative.
+/// (simplify keeps log(e^w) for a complex w, because as values they differ.)
+fn log_exp_flat(e: &Expr) -> Expr {
+    let e = e.map_children(&mut |c| log_exp_flat(c));
+    if let Expr::Func(Func::Log, a) = &e {
+        if let Expr::Pow(b, w) = &**a {
+            if **b == Expr::Const(crate::expr::Const::E) {
+                return (**w).clone();
+            }
+        }
+    }
+    e
 }
 
 /// Adaptive Gauss-Kronrod (7, 15) quadrature

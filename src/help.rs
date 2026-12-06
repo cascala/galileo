@@ -1370,7 +1370,7 @@ pub const ENTRIES: &[Entry] = &[
         "assume",
         "Differential equations",
         "assume(a > 0), assume(a < 0), assume(x, real), assume(n, integer), assume(n, integer, positive); forget(a); assumptions",
-        "Facts about symbols that limits, integrals and simplification use: e^(-a t) -> 0 as t -> inf when a > 0, sqrt(a^2) = a, sin(n pi) = 0 and cos(n pi) = (-1)^n for an integer n, and abs(f)^2 = f^2 when f is real (assume(x, real), or any sign or integer assumption, makes x real). forget(a) removes them, forget() removes all, assumptions lists them.",
+        "Facts about symbols that limits, integrals and simplification use. A symbol is complex until assumed otherwise, so sqrt(x^2) and log(exp(x)) stay as typed; with assume(x, real) they are abs(x) and x, with x > 0 sqrt(x^2) = x, with x < 0 it is -x. Also e^(-a t) -> 0 as t -> inf when a > 0, sin(n pi) = 0 and cos(n pi) = (-1)^n for an integer n, and abs(f)^2 = f^2 when f is real (assume(x, real), or any sign or integer assumption, makes x real). forget(a) removes them, forget() removes all, assumptions lists them.",
         "assume(a > 0); int(exp(-a*x), x, 0, inf)"
     ),
     e!(

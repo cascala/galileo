@@ -289,10 +289,17 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
                 return pow((**a).clone(), e.clone());
             }
         }
-        // (a^2)^(1/2) = a for a > 0
+        // (a^2)^(1/2) = a for a > 0 (and a real exponent inside: (a^(2*i*pi))^(1/2) is not a^(i*pi))
         if let Pow(bb, e1) = &b {
-            if crate::assume::sign(bb) == Some(1) {
+            if crate::assume::sign(bb) == Some(1) && crate::assume::is_real(e1) {
                 return pow((**bb).clone(), mul2((**e1).clone(), e.clone()));
+            }
+            // (x^2)^(1/2) = abs(x) for a real x: an even power of a real number is |x|^n,
+            // and a root of a number >= 0 is taken factor by factor
+            if let (Some(n), Some(k)) = (e1.num().and_then(|n| n.as_int()), e.num()) {
+                if n % 2 == 0 && n != 0 && k.is_exact() && !k.is_integer() && crate::assume::is_real(bb) && !bb.symbols().is_empty() {
+                    return pow(func(Func::Abs, (**bb).clone()), mul2((**e1).clone(), e.clone()));
+                }
             }
         }
         // (-1)^(2n) = 1 and (-1)^(3n) = (-1)^n for an integer n
@@ -376,7 +383,7 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
             Mul(fs) if en.is_integer() => {
                 return mul(fs.iter().map(|f| pow(f.clone(), e.clone())).collect());
             }
-            Pow(b2, e2) if positive_constant(b2) => {
+            Pow(b2, e2) if positive_constant(b2) && real_exponent(e2) => {
                 return pow((**b2).clone(), mul(vec![(**e2).clone(), e]));
             }
             // (400*pi^2)^(1/2) = 20*pi: roots of products of positive constants
@@ -395,10 +402,11 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
             }
             // with assume(L > 0): (4*L^2*(c^2 - v^2))^(1/2) = 2*L*(c^2 - v^2)^(1/2): positive
             // factors come out of a real power whatever the sign of the rest
-            Mul(fs) if crate::assume::any() && fs.iter().any(assumed_positive_factor) => {
+            // with assume(x, real): (4*x^2*y)^(1/2) = 2*abs(x)*y^(1/2): even powers of reals are >= 0 too
+            Mul(fs) if crate::assume::any() && fs.iter().any(|f| assumed_positive_factor(f) || real_even_power(f)) => {
                 let (pos, rest): (Vec<Expr>, Vec<Expr>) =
-                    fs.iter().cloned().partition(|f| positive_constant(f) || assumed_positive_factor(f));
-                if !rest.is_empty() {
+                    fs.iter().cloned().partition(|f| positive_constant(f) || assumed_positive_factor(f) || real_even_power(f));
+                if !rest.is_empty() || pos.iter().any(real_even_power) {
                     let (cs, syms): (Vec<Expr>, Vec<Expr>) = pos.into_iter().partition(positive_constant);
                     let mut out = vec![pow(mul(cs), e.clone())];
                     out.extend(syms.into_iter().map(|f| pow(f, e.clone())));
@@ -669,6 +677,36 @@ fn assumed_positive_factor(f: &Expr) -> bool {
     assumed(f) || matches!(f, Pow(b, x) if x.is_number() && (assumed(b) || (!b.symbols().is_empty() && crate::assume::sign(b) == Some(1))))
 }
 
+/// x^n with n even and x real (assume(x, real)): a factor that is >= 0
+fn real_even_power(f: &Expr) -> bool {
+    match f {
+        Pow(b, n) => {
+            n.num().and_then(|n| n.as_int()).is_some_and(|n| n % 2 == 0 && n != 0)
+                && !b.symbols().is_empty()
+                && crate::assume::is_real(b)
+        }
+        Func(Func::Abs, a) => !a.symbols().is_empty(),
+        _ => false,
+    }
+}
+
+/// a real exponent: (e^w)^k = e^(k*w) for every real k only when w is real
+fn real_exponent(w: &Expr) -> bool {
+    w.is_number() || crate::assume::is_real(w)
+}
+
+/// log(e^w) = w: w real, or a number whose imaginary part lies strictly between -pi and pi
+fn log_exp_inverts(w: &Expr) -> bool {
+    if crate::assume::is_real(w) {
+        return true;
+    }
+    if !w.symbols().is_empty() {
+        return false;
+    }
+    // strictly inside the strip; a number on its edge keeps log(e^w) as typed
+    crate::cnum::ceval(w, &[]).is_some_and(|c| c.im.abs() < std::f64::consts::PI)
+}
+
 fn positive_by_assumption(x: &Expr) -> bool {
     let assumed = |f: &Expr| matches!(f, Sym(n) if crate::assume::facts(n).sign == Some(1));
     let base_assumed = |f: &Expr| assumed(f) || matches!(f, Pow(b, _) if assumed(b));
@@ -823,9 +861,19 @@ pub fn func(f: Func, x: Expr) -> Expr {
             if x == Const(Const::E) {
                 return Expr::one();
             }
+            // log(e^w) = w only when the imaginary part of w lies in (-pi, pi]:
+            // log(e^(2*pi*i)) = 0. So for a real w (assume(x, real)) or a number in that strip.
             if let Pow(b, e) = &x {
-                if **b == Const(Const::E) {
+                if **b == Const(Const::E) && log_exp_inverts(e) {
                     return (**e).clone();
+                }
+            }
+            // log(x^2) = 2*log(abs(x)) for a real x
+            if let Pow(b, e) = &x {
+                if let Some(n) = e.num().and_then(|n| n.as_int()) {
+                    if n % 2 == 0 && n != 0 && crate::assume::any() && crate::assume::is_real(b) && !b.symbols().is_empty() {
+                        return mul2((**e).clone(), func(Log, func(Abs, (**b).clone())));
+                    }
                 }
             }
             // with assume(V > 0): log(2*V) = log(2) + log(V), log(V^3) = 3*log(V),
