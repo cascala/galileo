@@ -718,3 +718,216 @@ mod tests {
         close(lambertw(0, -0.367_879), -0.998_452_103_780_727, 1e-6);
     }
 }
+
+// ---------- exponential, sine, cosine and logarithmic integrals, Fresnel ----------
+
+const EG: f64 = 0.577_215_664_901_532_9;
+
+/// E1(t) = integral from t to inf of e^(-s)/s, for t > 0
+pub fn e1(t: f64) -> f64 {
+    if t <= 0.0 {
+        return f64::NAN;
+    }
+    if t <= 1.0 {
+        // -gamma - ln t + sum (-1)^(k+1) t^k/(k k!)
+        let (mut s, mut term) = (0.0, 1.0);
+        for k in 1..60 {
+            term *= -t / k as f64;
+            let add = -term / k as f64;
+            s += add;
+            if add.abs() < 1e-17 * s.abs() {
+                break;
+            }
+        }
+        return -EG - t.ln() + s;
+    }
+    // continued fraction (modified Lentz)
+    let tiny = 1e-300;
+    let mut b = t + 1.0;
+    let mut c = 1.0 / tiny;
+    let mut d = 1.0 / b;
+    let mut h = d;
+    for i in 1..300 {
+        let a = -((i * i) as f64);
+        b += 2.0;
+        d = 1.0 / (a * d + b);
+        c = b + a / c;
+        let del = c * d;
+        h *= del;
+        if (del - 1.0).abs() < 1e-16 {
+            break;
+        }
+    }
+    h * (-t).exp()
+}
+
+/// Ei(x) = principal value of the integral of e^t/t from -inf to x
+pub fn ei(x: f64) -> f64 {
+    if x == 0.0 {
+        return f64::NEG_INFINITY;
+    }
+    if x < 0.0 {
+        return -e1(-x);
+    }
+    if x < 40.0 {
+        let (mut s, mut term) = (0.0, 1.0);
+        for k in 1..200 {
+            term *= x / k as f64;
+            let add = term / k as f64;
+            s += add;
+            if add < 1e-17 * s {
+                break;
+            }
+        }
+        return EG + x.ln() + s;
+    }
+    // asymptotic e^x/x sum k!/x^k
+    let (mut s, mut term) = (1.0, 1.0);
+    for k in 1..40 {
+        let next = term * k as f64 / x;
+        if next > term {
+            break;
+        }
+        term = next;
+        s += term;
+        if term < 1e-17 {
+            break;
+        }
+    }
+    x.exp() / x * s
+}
+
+/// [Si(x), Ci(x)] (Ci needs x > 0)
+pub fn sici(x: f64) -> [f64; 2] {
+    let t = x.abs();
+    if t == 0.0 {
+        return [0.0, f64::NEG_INFINITY];
+    }
+    let (si, ci);
+    if t <= 4.0 {
+        let (mut s, mut c) = (0.0, 0.0);
+        let mut term = 1.0; // t^k / k!
+        let mut k = 1usize;
+        loop {
+            term *= t / k as f64;
+            let sign = if (k / 2) % 2 == 0 { 1.0 } else { -1.0 };
+            if k % 2 == 1 {
+                s += sign * term / k as f64;
+            } else {
+                c += sign * term / k as f64;
+            }
+            if term < 1e-18 && k > 4 {
+                break;
+            }
+            k += 1;
+            if k > 200 {
+                break;
+            }
+        }
+        // the even terms come with (-1)^(k/2): k = 2 gives -t^2/(2*2!)
+        si = s;
+        ci = EG + t.ln() + c;
+    } else {
+        // continued fraction for E1(i t) (Lentz), as in the classic cisi algorithm
+        let (mut br, bi) = (1.0, t);
+        let (mut cr, mut ci_) = (1.0 / 1e-300, 0.0);
+        let den = br * br + bi * bi;
+        let (mut dr, mut di) = (br / den, -bi / den);
+        let (mut hr, mut hi) = (dr, di);
+        for i in 2..1000 {
+            let a = -(((i - 1) * (i - 1)) as f64);
+            br += 2.0;
+            // d = 1/(a d + b)
+            let (xr, xi) = (a * dr + br, a * di + bi);
+            let dd = xr * xr + xi * xi;
+            dr = xr / dd;
+            di = -xi / dd;
+            // c = b + a/c
+            let cc = cr * cr + ci_ * ci_;
+            let (yr, yi) = (br + a * cr / cc, bi - a * ci_ / cc);
+            cr = yr;
+            ci_ = yi;
+            let (delr, deli) = (cr * dr - ci_ * di, cr * di + ci_ * dr);
+            let (nhr, nhi) = (hr * delr - hi * deli, hr * deli + hi * delr);
+            hr = nhr;
+            hi = nhi;
+            if (delr - 1.0).abs() + deli.abs() < 1e-16 {
+                break;
+            }
+        }
+        // h = h * (cos t - i sin t)
+        let (c0, s0) = (t.cos(), t.sin());
+        let (fr, fi) = (hr * c0 + hi * s0, hi * c0 - hr * s0);
+        ci = -fr;
+        si = std::f64::consts::FRAC_PI_2 + fi;
+    }
+    [if x < 0.0 { -si } else { si }, if x < 0.0 { f64::NAN } else { ci }]
+}
+
+/// [S(x), C(x)], the Fresnel integrals of sin(pi t^2/2) and cos(pi t^2/2) from 0 to x
+pub fn fresnel(x: f64) -> [f64; 2] {
+    use std::f64::consts::PI;
+    let t = x.abs();
+    let (s, c);
+    if t < 2.5 {
+        let (mut ss, mut cs) = (0.0, 0.0);
+        let z = PI * t * t / 2.0;
+        // C = sum (-1)^n z^(2n) t/((2n)! (4n+1)), S = sum (-1)^n z^(2n+1) t/((2n+1)! (4n+3))
+        let mut term = t; // t z^m / m!
+        for m in 0..200 {
+            if m > 0 {
+                term *= z / m as f64;
+            }
+            let sign = if (m / 2) % 2 == 0 { 1.0 } else { -1.0 };
+            if m % 2 == 0 {
+                cs += sign * term / (2 * m + 1) as f64;
+            } else {
+                ss += sign * term / (2 * m + 1) as f64;
+            }
+            if term < 1e-18 && m > 4 {
+                break;
+            }
+        }
+        s = ss;
+        c = cs;
+    } else {
+        // continued fraction for the complementary error function (Lentz)
+        let pix2 = PI * t * t;
+        let (mut br, bi) = (1.0, -pix2);
+        let (mut cr, mut ci) = (1.0 / 1e-300, 0.0);
+        let den = br * br + bi * bi;
+        let (mut dr, mut di) = (br / den, -bi / den);
+        let (mut hr, mut hi) = (dr, di);
+        let mut n = -1.0;
+        for _ in 2..1000 {
+            n += 2.0;
+            let a = -n * (n + 1.0);
+            br += 4.0;
+            let (xr, xi) = (a * dr + br, a * di + bi);
+            let dd = xr * xr + xi * xi;
+            dr = xr / dd;
+            di = -xi / dd;
+            let cc = cr * cr + ci * ci;
+            let (yr, yi) = (br + a * cr / cc, bi - a * ci / cc);
+            cr = yr;
+            ci = yi;
+            let (delr, deli) = (cr * dr - ci * di, cr * di + ci * dr);
+            let (nhr, nhi) = (hr * delr - hi * deli, hr * deli + hi * delr);
+            hr = nhr;
+            hi = nhi;
+            if (delr - 1.0).abs() + deli.abs() < 1e-16 {
+                break;
+            }
+        }
+        // h = h * (t - i t)
+        let (h2r, h2i) = (hr * t + hi * t, hi * t - hr * t);
+        let z = PI * t * t / 2.0;
+        let (cz, sz) = (z.cos(), z.sin());
+        // cs = (1+i)/2 * (1 - (cos z + i sin z) * h2)
+        let (pr, pi_) = (cz * h2r - sz * h2i, cz * h2i + sz * h2r);
+        let (qr, qi) = (1.0 - pr, -pi_);
+        c = 0.5 * (qr - qi);
+        s = 0.5 * (qr + qi);
+    }
+    if x < 0.0 { [-s, -c] } else { [s, c] }
+}

@@ -534,7 +534,7 @@ Also found as `series`.
 
 `sum(f, k, a, b), prod(f, k, a, b), sum(A)`
 
-Sum or product of f for k = a, a+1, ..., b; sum(A) adds the entries of a matrix. With a symbolic or infinite upper limit, sum finds closed forms for polynomials (sum(k^2, k, 1, n)), geometric series, 1/k^2, 1/k^4, 1/k^6 and e^x as a series, and, by Gosper's algorithm, every sum of a hypergeometric term (products and quotients of polynomials, powers c^k, factorials and binomials) that has a closed form of that kind: sum(1/(k*(k+1)), k, 1, n) = n/(n + 1), sum(k*2^k, k, 0, n), sum(k*factorial(k), k, 1, n). When Gosper finds none, there is none of that kind (1 + 1/2 + ... + 1/n is the classic case), and the error says so. The binomial theorem gives the sums over k from 0 to n of binomial(n, k) times a polynomial in k and a power z^k, and of binomial(n, k)^2. From k = a to inf, a rational function of k, or (-1)^k times one, is summed through partial fractions and the Hurwitz zeta function: sum(1/(2*k+1)^2, k, 0, inf) = pi^2/8, sum((-1)^k/(2*k+1)^3, k, 0, inf) = pi^3/32, sum(1/(k^2+1), k, 1, inf) = pi/(2*tanh(pi)) - 1/2; odd zeta values stay as zeta(3), and a value that is not elementary stays as a polygamma value. z^k/(2k)! and z^k/(2k+1)! sum to cos, cosh, sin and sinh. When no closed form is found for an infinite sum, the error gives the value of the series, and eval(sum(...)) or calc = "eval" returns it as a number; eval(sum(...), 30) gives 30 digits in milliseconds, by accelerating the series (Richardson extrapolation of the partial sums, the Cohen–Villegas–Zagier method for alternating terms) instead of adding millions of terms. Exact sums run up to 100000 terms; with calc = "eval", inside eval(...) (from 1000 terms on) or with a decimal in the term (1.0/k^2) they run in floating point, up to 50 million terms. eval(sum(...), digits) of a long finite sum of a convergent series takes the series from a minus the series past b.
+Sum or product of f for k = a, a+1, ..., b; sum(A) adds the entries of a matrix. With a symbolic or infinite upper limit, sum finds closed forms for polynomials (sum(k^2, k, 1, n)), geometric series, 1/k^2, 1/k^4, 1/k^6 and e^x as a series, and, by Gosper's algorithm, every sum of a hypergeometric term (products and quotients of polynomials, powers c^k, factorials and binomials) that has a closed form of that kind: sum(1/(k*(k+1)), k, 1, n) = n/(n + 1), sum(k*2^k, k, 0, n), sum(k*factorial(k), k, 1, n). When Gosper finds none, there is none of that kind (1 + 1/2 + ... + 1/n, which comes out as harmonic(n), is the classic case). The binomial theorem gives the sums over k from 0 to n of binomial(n, k) times a polynomial in k and a power z^k, and of binomial(n, k)^2. From k = a to inf, a rational function of k, or (-1)^k times one, is summed through partial fractions and the Hurwitz zeta function: sum(1/(2*k+1)^2, k, 0, inf) = pi^2/8, sum((-1)^k/(2*k+1)^3, k, 0, inf) = pi^3/32, sum(1/(k^2+1), k, 1, inf) = pi/(2*tanh(pi)) - 1/2; odd zeta values stay as zeta(3), and a value that is not elementary stays as a polygamma value. z^k/(2k)! and z^k/(2k+1)! sum to cos, cosh, sin and sinh. When no closed form is found for an infinite sum, the error gives the value of the series, and eval(sum(...)) or calc = "eval" returns it as a number; eval(sum(...), 30) gives 30 digits in milliseconds, by accelerating the series (Richardson extrapolation of the partial sums, the Cohen–Villegas–Zagier method for alternating terms) instead of adding millions of terms. Exact sums run up to 100000 terms; with calc = "eval", inside eval(...) (from 1000 terms on) or with a decimal in the term (1.0/k^2) they run in floating point, up to 50 million terms. eval(sum(...), digits) of a long finite sum of a convergent series takes the series from a minus the series past b.
 
 Example: `sum(1/k^2, k, 1, 10)`
 
@@ -2415,6 +2415,26 @@ Error function, 2/sqrt(pi) times the integral of e^(-t^2) from 0 to x; erfc = 1 
 Example: `integrate(exp(-x^2), x, 0, inf)`
 
 Also found as `erfc`, `erfi`.
+
+### expint
+
+`expint(x), logint(x), sinint(x), cosint(x), sinhint(x), coshint(x)`
+
+Exponential and logarithmic integrals: expint(x) is the integral of e^t/t from -inf to x (principal value), logint(x) = expint(log(x)) is the integral of 1/log(t) from 0 to x. sinint(x) is the integral of sin(t)/t from 0 to x, cosint(x) = eulergamma + log(x) + the integral of (cos(t) - 1)/t from 0 to x; sinhint and coshint are the same with sinh and cosh. Antiderivatives such as integrate(exp(x)/x, x) and integrate(sin(x)/x, x) come out with them, and sinint(inf) = pi/2.
+
+Example: `integrate(sin(x)/x, x)`
+
+Also found as `logint`, `sinint`, `cosint`, `sinhint`, `coshint`.
+
+### fresnels
+
+`fresnels(x), fresnelc(x)`
+
+Fresnel integrals: fresnels(x) is the integral of sin(pi*t^2/2) and fresnelc(x) of cos(pi*t^2/2) from 0 to x. Both tend to 1/2 as x grows; integrate(sin(x^2), x) comes out with fresnels.
+
+Example: `integrate(sin(x^2), x)`
+
+Also found as `fresnelc`.
 
 ### zeta
 

@@ -18,7 +18,7 @@ fn shortest(c: Vec<Expr>) -> Expr {
     c.into_iter().min_by_key(|e| show(e).len()).unwrap()
 }
 
-fn tidy(e: &Expr) -> Expr {
+pub(crate) fn tidy(e: &Expr) -> Expr {
     let a = simplify(e);
     let b = crate::ratfun::tidy(&a);
     shortest(vec![b, a])
@@ -313,6 +313,37 @@ pub fn linear_system(a: &Mat, b: &[Expr], t: &str, ic: Option<(&Expr, &[Expr])>)
     let n = a.len();
     let tv = Expr::sym(t);
     let mut notes = vec![];
+    if b.iter().any(|v| v.contains_sym(t)) {
+        // forcing in t: X = E(t) (C + integral of E(-t) b), E(t) = e^(A t)
+        let e = crate::decomp::expm_exact(a, Some(t))?;
+        let em: Vec<Vec<Expr>> = e.iter().map(|r| r.iter().map(|v| subst(v, t, &neg(tv.clone()))).collect()).collect();
+        let mut v = vec![];
+        for row in &em {
+            let integrand = simplify(&add(row.iter().zip(b).map(|(p, q)| mul2(p.clone(), q.clone())).collect()));
+            v.push(cas::antiderivative(&integrand, t).ok_or("dsolve: can't do the integral of e^(-A t) b(t) for this forcing")?);
+        }
+        let c: Vec<Expr> = match ic {
+            Some((t0, x0)) => {
+                if x0.len() != n {
+                    return Err(format!("dsolve: the system has {} unknowns, so it needs {} start values", n, n));
+                }
+                (0..n)
+                    .map(|i| {
+                        let ex: Vec<Expr> = (0..n).map(|j| mul2(subst(&em[i][j], t, t0), x0[j].clone())).collect();
+                        simplify(&sub(add(ex), subst(&v[i], t, t0)))
+                    })
+                    .collect()
+            }
+            None => (1..=n).map(|k| Expr::sym(&format!("C{}", k))).collect(),
+        };
+        let mut out = vec![];
+        for i in 0..n {
+            let acc: Vec<Expr> = (0..n).map(|j| mul2(e[i][j].clone(), add2(c[j].clone(), v[j].clone()))).collect();
+            out.push(prefer_expanded(&add(acc)));
+        }
+        notes.push("Variation of parameters: X(t) = e^(A t) (C + ∫ e^(-A t) b(t) dt).".to_string());
+        return Ok((out, notes));
+    }
     let xp: Vec<Expr> = if b.iter().all(cas::is_zero) {
         vec![Expr::zero(); n]
     } else {

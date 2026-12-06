@@ -73,7 +73,7 @@ fn tree_sum(q: &[num_rational::BigRational], product: bool) -> Option<num_ration
 /// most terms a numeric sum adds one by one in many digits
 const MAX_DIGIT_TERMS: i128 = 5_000_000;
 
-fn is_inf(e: &Expr) -> i32 {
+pub(crate) fn is_inf(e: &Expr) -> i32 {
     match e {
         Expr::Sym(s) if s == "inf" || s == "Inf" => 1,
         Expr::Mul(f)
@@ -92,6 +92,10 @@ fn is_inf(e: &Expr) -> i32 {
         }
         _ => 0,
     }
+}
+
+pub(crate) fn point_at(e: &Expr, side: Side) -> Point {
+    point(e, side)
 }
 
 fn point(e: &Expr, side: Side) -> Point {
@@ -566,7 +570,9 @@ impl Session {
             ));
         }
         let (a, b) = (self.eval(a)?, self.eval(b)?);
-        let v = cas::nintegrate(&fx, &x, real(&a, "nintegrate")?, real(&b, "nintegrate")?)
+        let (lo, hi) = (real(&a, "nintegrate")?, real(&b, "nintegrate")?);
+        let v = end_singular_quad(&fx, &x, &a, &b, lo, hi)
+            .unwrap_or_else(|| cas::nintegrate(&fx, &x, lo, hi))
             .map_err(|e| format!("nintegrate: {}", e))?;
         Ok(Expr::float(v))
     }
@@ -2279,6 +2285,45 @@ fn replace_apply(e: &Expr, name: &str, arg: &Expr, by: &Expr) -> Expr {
     }
 }
 
+fn contains_i(e: &Expr) -> bool {
+    match e {
+        Expr::Const(crate::expr::Const::I) => true,
+        Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) => v.iter().any(contains_i),
+        Expr::Pow(a, b) => contains_i(a) || contains_i(b),
+        Expr::Func(_, a) => contains_i(a),
+        _ => false,
+    }
+}
+
+/// abs(c) of a real number c: c or -c
+fn drop_const_abs(e: &Expr) -> Expr {
+    use crate::expr::Func;
+    let e = e.map_children(&mut |c| drop_const_abs(c));
+    match &e {
+        Expr::Func(Func::Abs, u) if u.symbols().is_empty() && !contains_i(u) => {
+            let v = numeric::value(u);
+            if v.is_finite() && v != 0.0 {
+                simplify(&if v > 0.0 { (**u).clone() } else { neg((**u).clone()) })
+            } else {
+                e
+            }
+        }
+        _ => e,
+    }
+}
+
+/// log(u) -> log(abs(u)) where u depends on x
+fn abs_logs(e: &Expr, x: &str) -> Expr {
+    use crate::expr::Func;
+    let e = e.map_children(&mut |c| abs_logs(c, x));
+    match &e {
+        Expr::Func(Func::Log, u) if u.contains_sym(x) && !matches!(&**u, Expr::Func(Func::Abs, _)) => {
+            func(Func::Log, func(Func::Abs, (**u).clone()))
+        }
+        _ => e,
+    }
+}
+
 pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> R<Expr> {
     // factors free of x come out in front: the integral of f(theta)*g(r) over r is f(theta) times that of g(r)
     if let Expr::Mul(v) = fx {
@@ -2344,12 +2389,22 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
             }
         }
     }
-    let quad = || -> R<f64> { cas::nintegrate(fx, x, an.unwrap(), bn.unwrap()) };
+    let quad = || -> R<f64> {
+        let (lo, hi) = (an.unwrap(), bn.unwrap());
+        end_singular_quad(fx, x, a, b, lo, hi).unwrap_or_else(|| cas::nintegrate(fx, x, lo, hi))
+    };
     let forward = match (an, bn) {
         (Some(p), Some(q)) => p <= q,
         _ => true,
     };
+    let qopt = || if numeric_ok { quad().ok() } else { None };
+    if let Some(r) = crate::defint::patterns(fx, x, a, b, &qopt) {
+        return Ok(r);
+    }
+    let mut numeric_fallback = None;
     if let Some(big_f) = cas::antiderivative(fx, x) {
+        // log(u) in an antiderivative stands for log|u|: on a real interval take it so
+        let big_f = if numeric_ok && !contains_i(fx) { abs_logs(&big_f, x) } else { big_f };
         let (sa, sb) = if forward {
             (Side::Right, Side::Left)
         } else {
@@ -2366,17 +2421,38 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
                 if let Ok(q) = quad() {
                     let v = numeric::value(&res);
                     if !v.is_finite() || (v - q).abs() > 1e-6 * (1.0 + q.abs()) {
-                        return Ok(Expr::float(q));
+                        numeric_fallback = Some(q);
                     }
                 }
             }
-            return Ok(res);
+            if numeric_fallback.is_none() {
+                let res = drop_const_abs(&res);
+                // logs of algebraic numbers that need not be there: a symmetry may give a shorter form
+                if numeric_ok && depth == 0 && res.contains_func(crate::expr::Func::Log) && !fx.contains_func(crate::expr::Func::Log) {
+                    if let Some(r) = symmetric_definite(fx, x, a, b, &quad) {
+                        if show(&r).len() < show(&res).len() {
+                            return Ok(r);
+                        }
+                    }
+                }
+                return Ok(res);
+            }
         }
+    }
+    if numeric_ok || depth > 0 {
+        if let Some(r) = crate::defint::transforms(fx, x, a, b, depth, &qopt) {
+            return Ok(r);
+        }
+    }
+    if let Some(q) = numeric_fallback {
+        return Ok(Expr::float(q));
     }
     if numeric_ok && depth == 0 {
         if let Some(r) = symmetric_definite(fx, x, a, b, &quad) {
             return Ok(r);
         }
+    }
+    if numeric_ok && depth < 4 {
         if let Some(r) = series_definite(fx, x, a, b, &quad) {
             return Ok(r);
         }
@@ -2629,7 +2705,7 @@ fn log_expand(e: &Expr) -> Expr {
     }
 }
 
-fn has_float_num(e: &Expr) -> bool {
+pub(crate) fn has_float_num(e: &Expr) -> bool {
     if let Expr::Num(n) = e {
         return !n.is_exact();
     }
@@ -2795,4 +2871,80 @@ fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<
     let q = quad().ok()?;
     let v = numeric::value(&r);
     (v.is_finite() && (v - q).abs() <= 1e-8 * (1.0 + q.abs())).then_some(r)
+}
+
+
+/// sin, cos, tan of u + k*pi/2 (k whole) in terms of u alone, so that tan(pi/2 - s)
+/// becomes 1/tan(s) and can be evaluated for tiny s without cancellation
+pub(crate) fn reduce_pi_shift(e: &Expr) -> Expr {
+    use crate::expr::{Const, Func};
+    let e = e.map_children(&mut |c| reduce_pi_shift(c));
+    let Expr::Func(f @ (Func::Sin | Func::Cos | Func::Tan), u) = &e else { return e };
+    let terms = match calc::expand(u) {
+        Expr::Add(v) => v,
+        o => vec![o],
+    };
+    let mut k: Option<i128> = None;
+    let mut rest = vec![];
+    for t in terms {
+        let c = if t == Expr::Const(Const::Pi) {
+            Some(Number::one())
+        } else if let Expr::Mul(v) = &t {
+            if v.len() == 2 && v[1] == Expr::Const(Const::Pi) { v[0].num() } else { None }
+        } else {
+            None
+        };
+        match c.and_then(|c| c.mul(Number::int(2)).as_int()) {
+            Some(n) if k.is_none() => k = Some(n),
+            _ => rest.push(t),
+        }
+    }
+    let Some(k) = k else { return e };
+    let r = add(rest);
+    let m = k.rem_euclid(4);
+    let (s, c) = (func(Func::Sin, r.clone()), func(Func::Cos, r.clone()));
+    match f {
+        Func::Sin => [s, c.clone(), neg(func(Func::Sin, r.clone())), neg(c)][m as usize].clone(),
+        Func::Cos => [c, neg(s.clone()), neg(func(Func::Cos, r.clone())), s][m as usize].clone(),
+        _ => {
+            if m % 2 == 0 {
+                func(Func::Tan, r)
+            } else {
+                neg(pow(func(Func::Tan, r), Expr::int(-1)))
+            }
+        }
+    }
+}
+
+/// A numeric integral over [a, b] whose integrand blows up at an exact end such
+/// as pi/2: in floating point x can't come closer to pi/2 than 1e-16, which loses
+/// the last 1e-8 of an integrable singularity like sqrt(tan(x)). Each half is
+/// integrated in the distance s from its end, with f(b - s) rewritten exactly.
+fn end_singular_quad(fx: &Expr, x: &str, a: &Expr, b: &Expr, lo: f64, hi: f64) -> Option<R<f64>> {
+    if !(lo.is_finite() && hi.is_finite()) || lo >= hi {
+        return None;
+    }
+    let c = numeric::compile(fx, &[x]);
+    let bad = |t: f64| {
+        let v = numeric::run(&c, &[t]);
+        !v.is_finite() || v.abs() > 1e6
+    };
+    let exact = |e: &Expr| !numeric::value(e).is_nan() && !matches!(e, Expr::Num(n) if !n.is_exact());
+    let sing_a = exact(a) && !exact_end(a) && bad(lo);
+    let sing_b = exact(b) && !exact_end(b) && bad(hi);
+    if !sing_a && !sing_b {
+        return None;
+    }
+    let s = Expr::sym("\u{1d460}");
+    let half = (hi - lo) / 2.0;
+    let piece = |end: &Expr, sign: i128| -> R<f64> {
+        let g = reduce_pi_shift(&simplify(&calc::subst(fx, x, &add2(end.clone(), mul2(Expr::int(sign), s.clone())))));
+        cas::nintegrate(&g, "\u{1d460}", 0.0, half)
+    };
+    Some((|| Ok(piece(a, 1)? + piece(b, -1)?))())
+}
+
+/// an end that is a plain rational, where x itself is exact in floating point near 0
+fn exact_end(e: &Expr) -> bool {
+    e.is_zero()
 }

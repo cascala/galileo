@@ -273,7 +273,8 @@ pub fn root_quadratic_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Opti
     } else {
         return None;
     };
-    let s = cas::rsqrt(&simplify(&div(k.clone(), c2.clone())).abs_sign());
+    let ratio = simplify(&div(k.clone(), c2.clone()));
+    let s = cas::rsqrt(&if kv * v2 < 0.0 { simplify(&neg(ratio)) } else { ratio });
     let r = cas::rsqrt(&simplify(&if kv > 0.0 { k.clone() } else { neg(k.clone()) }));
     let r_back = r.clone();
     let ft = func(f, tv.clone());
@@ -331,22 +332,6 @@ fn replace_fn(e: &Expr, f: Func, t: &Expr, by: &Expr) -> Expr {
         }
     }
     e.map_children(&mut |c| replace_fn(c, f, t, by))
-}
-
-trait AbsSign {
-    fn abs_sign(&self) -> Expr;
-}
-
-impl AbsSign for Expr {
-    /// -e when e is a negative constant
-    fn abs_sign(&self) -> Expr {
-        let v = numeric::value(self);
-        if v.is_finite() && v < 0.0 {
-            simplify(&neg(self.clone()))
-        } else {
-            self.clone()
-        }
-    }
 }
 
 /// x-coefficients of every exp and hyperbolic argument; false if x appears elsewhere

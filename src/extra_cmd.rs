@@ -1043,7 +1043,7 @@ pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Exp
     } else if let Some(r) = crate::summation::rational_finite(f, k, a0, b) {
         return Ok(r);
     }
-    Err("sum: no closed form found: by Gosper's algorithm this sum has none built from powers, factorials, binomials and rational functions of the bounds (as with the harmonic numbers 1 + 1/2 + ... + 1/n); for a number, give numeric bounds".into())
+    Err("sum: no closed form found; for a number, give numeric bounds".into())
 }
 
 /// sum over k >= a0 of c k^p r^k (p a whole number, r and c free of k)
@@ -2230,6 +2230,18 @@ impl Session {
                 if order == 1 {
                     return self.dsolve_separable(&e, &y, &x, args);
                 }
+                if order == 2 && args.len() == 3 {
+                    let y2n = format!("{}__2", y);
+                    let c2 = simplify(&deriv(&e, &y2n));
+                    if !c2.contains_sym(&y2n) && !c2.is_zero() {
+                        let rr = simplify(&div(neg(subst(&e, &y2n, &Expr::zero())), c2));
+                        let rr = subst(&rr, &format!("{}__0", y), &Expr::sym(&y));
+                        if let Some((s, note)) = crate::ode1::autonomous2(&rr, &y, &format!("{}__1", y), &x) {
+                            self.note(note);
+                            return Ok(s);
+                        }
+                    }
+                }
                 return Err("dsolve: only linear equations (no y^2, y*y', sin(y), ...) of order 2 and higher can be solved exactly; use odeplot for a numeric solution".into());
             }
             a.push(c);
@@ -2298,9 +2310,19 @@ impl Session {
                 show(&simplify(&add(alpha.iter().enumerate().map(|(k, c)| mul2(c.clone(), pow(Expr::sym("r"), Expr::int(k as i128)))).collect())))
             ));
             (back, cs)
+        } else if let Some((basis, note)) = (order == 2).then(|| crate::ode1::basis2(&a, &x)).flatten() {
+            let cs = vec![Expr::sym("C1"), Expr::sym("C2")];
+            let mut sol = add2(mul2(cs[0].clone(), basis[0].clone()), mul2(cs[1].clone(), basis[1].clone()));
+            if !cas::is_zero(&g) {
+                let yp = crate::ode1::variation(&basis[0], &basis[1], &a[2], &g, &x)
+                    .ok_or("dsolve: can't do the integrals of variation of parameters for this right-hand side")?;
+                sol = add2(sol, yp);
+            }
+            self.note(note);
+            (sol, cs)
         } else {
             return Err(
-                "dsolve: equations of order 2 and higher need constant coefficients, or Cauchy–Euler form (x^2 y'' + b x y' + c y)".into(),
+                "dsolve: no method found for this linear equation (constant coefficients, Cauchy–Euler, Airy, Bessel, a polynomial or exponential solution with reduction of order)".into(),
             );
         };
         let _ = xs;
@@ -2535,9 +2557,16 @@ impl Session {
         let (y0n, y1n) = (format!("{}__0", y), format!("{}__1", y));
         let c = simplify(&deriv(e, &y1n));
         if c.contains_sym(&y1n) {
+            // Clairaut: y = x y' + f(y') has the lines y = C1 x + f(C1)
+            if args.len() == 3 {
+                if let Some(s) = crate::ode1::clairaut(e, &y0n, &y1n, x) {
+                    self.note("Clairaut equation y = x y' + f(y'): the lines y = C1 x + f(C1) solve it (their envelope is a singular solution).".to_string());
+                    return Ok(s);
+                }
+            }
             return Err("dsolve: write the first-order equation so it can be solved for y' (y' = f(x, y))".into());
         }
-        let r = simplify(&div(neg(subst(e, &y1n, &Expr::zero())), c));
+        let r = simplify(&div(neg(subst(e, &y1n, &Expr::zero())), c.clone()));
         let r = subst(&r, &y0n, &Expr::sym(y));
         // decimals: solve with exact fractions, report decimals
         let floats = crate::vcalc::has_float(&r);
@@ -2556,7 +2585,21 @@ impl Session {
             None
         };
         let ic = ic.map(|(a, b)| if floats { (crate::vcalc::exactify(&a), crate::vcalc::exactify(&b)) } else { (a, b) });
-        let (sol, notes) = crate::ode2::separable(&r, y, x, ic.as_ref().map(|(a, b)| (a, b)))?;
+        let (sol, notes) = if crate::ode2::split_separable(&r, y, x).is_none() {
+            // exact, homogeneous, Bernoulli, Riccati, y' = F(a x + b y)
+            let m = subst(&subst(e, &y1n, &Expr::zero()), &y0n, &Expr::sym(y));
+            let nn = subst(&c, &y0n, &Expr::sym(y));
+            let (s, note) = crate::ode1::first_order(&m, &nn, y, x).ok_or(
+                "dsolve: no method found for this first-order equation (tried linear, separable, exact, integrating factors, homogeneous, Bernoulli, Riccati); use odeplot for a numeric solution",
+            )?;
+            let s = match &ic {
+                Some((x0, y0)) => crate::ode1::fix_c1(s, y, x, x0, y0)?,
+                None => s,
+            };
+            (s, vec![note])
+        } else {
+            crate::ode2::separable(&r, y, x, ic.as_ref().map(|(a, b)| (a, b)))?
+        };
         self.note(notes.join(" "));
         let back = |e: Expr| if floats { crate::calc::evalf(&e) } else { e };
         Ok(match sol {
@@ -2605,7 +2648,9 @@ impl Session {
                 let d0 = simplify(&deriv(&e, &format!("{}__0", v)));
                 for c in [&d1, &d0] {
                     if hid.iter().any(|h| c.contains_sym(h)) {
-                        return Err("dsolve: only linear systems with constant coefficients can be solved exactly; use odeplot for a numeric solution".into());
+                        return self.dsolve_triangular(args).map_err(|_| {
+                            "dsolve: only linear systems with constant coefficients, and systems that can be solved one equation at a time, can be solved exactly; use odeplot for a numeric solution".to_string()
+                        });
                     }
                 }
                 mr.push(d1);
@@ -2616,9 +2661,6 @@ impl Session {
                 g = subst(&g, h, &Expr::zero());
             }
             let g = simplify(&neg(g));
-            if g.contains_sym(&t) {
-                return Err("dsolve: forcing that depends on t is not supported in systems; use laplace on each equation".into());
-            }
             m.push(mr);
             a.push(ar);
             b.push(g);
@@ -2661,6 +2703,78 @@ impl Session {
         self.note(msg);
         let _ = n;
         Ok(Expr::Matrix(vec![sol]))
+    }
+
+    /// x' = f(t, x), y' = g(t, x, y), ...: solve the equations one at a time
+    fn dsolve_triangular(&mut self, args: &[Node]) -> R<Expr> {
+        if args.len() != 3 {
+            return Err("dsolve: start values are not supported for this system".into());
+        }
+        let Node::Matrix(rows) = &args[0] else { return Err("dsolve: system".into()) };
+        let eqs: Vec<Node> = rows.iter().flatten().cloned().collect();
+        let Node::Matrix(vr) = &args[1] else { return Err("dsolve: system".into()) };
+        let vars: Vec<String> = vr.iter().flatten().map(|v| name(v, "dsolve: unknown")).collect::<R<_>>()?;
+        let t = name(&args[2], "dsolve: t")?;
+        let mut hid = vec![t.clone()];
+        for v in &vars {
+            hid.push(format!("{}__0", v));
+            hid.push(format!("{}__1", v));
+        }
+        // each equation gives one derivative: v' = r_v
+        let mut rhs: Vec<Option<(usize, Expr)>> = vec![];
+        for q in &eqs {
+            let mut node = self.inline_unknowns(q, &vars)?;
+            for v in &vars {
+                let mut order = 0;
+                node = ode_node(&node, v, &t, &mut order)?;
+                if order > 1 {
+                    return Err("dsolve: first order only".into());
+                }
+            }
+            let e = equation_lhs(&self.eval_hidden(&node, &hid)?);
+            let which: Vec<usize> = (0..vars.len()).filter(|&i| e.contains_sym(&format!("{}__1", vars[i]))).collect();
+            if which.len() != 1 {
+                return Err("dsolve: one derivative per equation".into());
+            }
+            let d1 = format!("{}__1", vars[which[0]]);
+            let c = simplify(&deriv(&e, &d1));
+            if c.contains_sym(&d1) {
+                return Err("dsolve: not solvable for the derivative".into());
+            }
+            rhs.push(Some((which[0], simplify(&div(neg(subst(&e, &d1, &Expr::zero())), c)))));
+        }
+        let n = vars.len();
+        let mut sol: Vec<Option<Expr>> = vec![None; n];
+        let mut k = 0;
+        while sol.iter().any(|s| s.is_none()) {
+            let mut progress = false;
+            for slot in rhs.iter_mut() {
+                let Some((i, r)) = slot.clone() else { continue };
+                let others_done = (0..n).all(|j| j == i || sol[j].is_some() || !r.contains_sym(&format!("{}__0", vars[j])));
+                if !others_done {
+                    continue;
+                }
+                let mut r = r.clone();
+                for j in 0..n {
+                    if let Some(s) = &sol[j] {
+                        r = subst(&r, &format!("{}__0", vars[j]), s);
+                    }
+                }
+                let r = subst(&r, &format!("{}__0", vars[i]), &Expr::sym(&vars[i]));
+                let (s, _) = crate::ode1::solve_first(&r, &vars[i], &t).ok_or("dsolve: no method for one of the equations")?;
+                let crate::ode2::Separable::Explicit(s) = s else { return Err("dsolve: implicit".into()) };
+                k += 1;
+                sol[i] = Some(simplify(&subst(&s, "C1", &Expr::sym(&format!("K__{}", k)))));
+                *slot = None;
+                progress = true;
+            }
+            if !progress {
+                return Err("dsolve: the system is coupled".into());
+            }
+        }
+        self.note(format!("The equations can be solved one at a time; the answer lists {} in that order.", vars.join(", ")));
+        let rename = |e: Expr| (1..=k).fold(e, |e, j| subst(&e, &format!("K__{}", j), &Expr::sym(&format!("C{}", j))));
+        Ok(Expr::Matrix(vec![sol.into_iter().map(|s| rename(s.unwrap())).collect()]))
     }
 
     /// constant coefficients: characteristic roots + undetermined coefficients
@@ -2776,6 +2890,13 @@ impl Session {
             Expr::Add(v) => v,
             t => vec![t],
         };
+        if n == 2 && terms.iter().any(|t| forcing_term(t, x).is_none()) {
+            // tan(x), 1/cos(x), e^x/x, ...: variation of parameters
+            if let Some(yp) = crate::ode1::variation(&basis[0], &basis[1], &a[2], g, x) {
+                self.note("Variation of parameters: y_p = -y1 ∫ y2 g/(a W) + y2 ∫ y1 g/(a W), with the Wronskian W = y1 y2' - y1' y2.".to_string());
+                return Ok((add2(homogeneous, yp), consts));
+            }
+        }
         // forcing terms grouped by their type e^(a x) cos/sin(b x): (a, b, max degree, terms)
         let mut groups: Vec<(Expr, Expr, usize, Vec<Expr>)> = vec![];
         for t in &terms {

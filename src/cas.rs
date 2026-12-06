@@ -983,8 +983,19 @@ fn signed_inf(s: i32) -> L {
 }
 
 fn quotient(n: &Expr, d: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
-    let ln = lim(n, x, p, depth + 1)?;
     let ld = lim(d, x, p, depth + 1)?;
+    let ln = match lim(n, x, p, depth + 1) {
+        Some(l) => l,
+        None if matches!(ld, L::Inf | L::NInf) && bounded(n, x) => return Some(L::F(Expr::zero())),
+        None => {
+            // a sum over a common denominator: take the terms one by one
+            if let Add(ts) = n {
+                let parts: Vec<Expr> = ts.iter().map(|t| div(t.clone(), d.clone())).collect();
+                return lim(&Add(parts), x, p, depth + 1);
+            }
+            return None;
+        }
+    };
     let hopital = || {
         let q = simplify(&div(deriv(n, x), deriv(d, x)));
         lim(&q, x, p, depth + 2)
@@ -1042,6 +1053,96 @@ fn nd(e: &Expr) -> (Expr, Expr) {
     (mul(num), mul(den))
 }
 
+/// bounded for real values of the variable (sin, cos, atan, ... of anything real)
+fn bounded(e: &Expr, x: &str) -> bool {
+    if !e.contains_sym(x) {
+        return numeric::value(e).is_finite();
+    }
+    match e {
+        Add(v) | Mul(v) => v.iter().all(|t| bounded(t, x)),
+        Func(Func::Sin | Func::Cos | Func::Atan | Func::Tanh, _) => true,
+        Pow(b, q) => q.num().is_some_and(|n| n.is_integer() && !n.is_negative()) && bounded(b, x),
+        Apply(f, a) => {
+            matches!(f.as_str(), "sinint" | "fresnels" | "fresnelc" | "sign" | "erf")
+                || (matches!(f.as_str(), "besselj") && a.len() == 2 && !a[0].contains_sym(x))
+        }
+        _ => false,
+    }
+}
+
+/// inf - inf among logs: gather terms that share a log factor, and merge logs with
+/// number coefficients into one log (valid where every argument is positive near p)
+fn group_logs(ts: &[Expr], x: &str, p: &Point) -> Option<Expr> {
+    let log_arg = |f: &Expr| -> Option<Expr> {
+        match f {
+            Func(Func::Log, u) if u.contains_sym(x) => Some((**u).clone()),
+            _ => None,
+        }
+    };
+    // canonical key of a log's argument: abs(u) and abs(-u) agree
+    let key = |u: &Expr| -> Expr {
+        match u {
+            Func(Func::Abs, v) => {
+                let a = calc::expand(v);
+                let b = calc::expand(&neg((**v).clone()));
+                let w = if crate::print::show(&a) <= crate::print::show(&b) { a } else { b };
+                func(Func::Abs, w)
+            }
+            o => o.clone(),
+        }
+    };
+    let mut groups: Vec<(Expr, Vec<Expr>)> = vec![];
+    let mut rest = vec![];
+    for t in ts {
+        let fs = match t {
+            Mul(f) => f.clone(),
+            o => vec![o.clone()],
+        };
+        let pos = fs.iter().position(|f| log_arg(f).is_some());
+        match pos {
+            Some(i) => {
+                let k = key(&log_arg(&fs[i]).unwrap());
+                let mut c = fs.clone();
+                c.remove(i);
+                let c = mul(c);
+                match groups.iter_mut().find(|(g, _)| *g == k) {
+                    Some((_, v)) => v.push(c),
+                    None => groups.push((k, vec![c])),
+                }
+            }
+            None => rest.push(t.clone()),
+        }
+    }
+    let shared = groups.iter().any(|(_, v)| v.len() > 1);
+    let numeric_coefs: Vec<usize> = (0..groups.len())
+        .filter(|&i| groups[i].1.iter().all(|c| c.num().is_some()))
+        .collect();
+    if shared {
+        let mut out = rest;
+        for (k, cs) in groups {
+            out.push(mul2(add(cs), func(Func::Log, k)));
+        }
+        return Some(add(out));
+    }
+    if numeric_coefs.len() >= 2 {
+        let mut prod = vec![];
+        let mut out = rest;
+        for (i, (k, cs)) in groups.into_iter().enumerate() {
+            if numeric_coefs.contains(&i) {
+                if sign_near(&k, x, p) != Some(1) {
+                    return None;
+                }
+                prod.push(pow(k, add(cs)));
+            } else {
+                out.push(mul2(add(cs), func(Func::Log, k)));
+            }
+        }
+        out.push(func(Func::Log, mul(prod)));
+        return Some(add(out));
+    }
+    None
+}
+
 fn contains(e: &Expr, pred: &dyn Fn(&Expr) -> bool) -> bool {
     if pred(e) {
         return true;
@@ -1095,6 +1196,13 @@ fn lim(e: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
                         let lead = mul2(c[k].clone(), pow(Expr::sym(x), int(k as i128)));
                         return lim(&lead, x, p, depth + 1);
                     }
+                    if let Some(g) = group_logs(ts, x, p) {
+                        if g != *e {
+                            if let Some(l) = lim(&g, x, p, depth + 1) {
+                                return Some(l);
+                            }
+                        }
+                    }
                     let t = calc::together(e);
                     if t != *e {
                         let (n, d) = calc::num_den(&t);
@@ -1129,8 +1237,16 @@ fn lim(e: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
                 let mut infs = vec![];
                 let mut fin = vec![];
                 let mut sign = 1;
+                let mut bnd = false;
                 for f in &fs {
-                    let l = lim(f, x, p, depth + 1)?;
+                    let l = match lim(f, x, p, depth + 1) {
+                        Some(l) => l,
+                        None if bounded(f, x) => {
+                            bnd = true;
+                            continue;
+                        }
+                        None => return None,
+                    };
                     match l {
                         L::F(v) if is_zero(&v) => zeros.push(f.clone()),
                         L::F(v) => fin.push(v),
@@ -1142,6 +1258,14 @@ fn lim(e: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
                     }
                 }
                 let rest = div(mul(fin), d);
+                if bnd {
+                    // a bounded factor with no limit: only "times something going to 0" is known
+                    return if !zeros.is_empty() && infs.is_empty() {
+                        Some(L::F(Expr::zero()))
+                    } else {
+                        None
+                    };
+                }
                 if !zeros.is_empty() && !infs.is_empty() {
                     // 0 * inf: write as 0 / (1/inf)
                     // inf / (1/0) usually works (x log x = log x / x^-1); else 0 / (1/inf)
@@ -1818,6 +1942,10 @@ const T: &str = "\u{1d461}"; // a variable name the user can't type
 fn substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     let mut cands = vec![];
     inner_candidates(e, x, &mut cands);
+    // u = x^2 or x^3 when x appears in higher powers: x/sqrt(x^4 + 1)
+    for m in 2..=3 {
+        cands.push(pow(Expr::sym(x), int(m)));
+    }
     let mut seen: Vec<Expr> = vec![];
     for u in cands {
         if is_x(&u, x) || !u.contains_sym(x) || seen.contains(&u) || linear(&u, x).is_some() {
@@ -1900,10 +2028,12 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         }
     }
     // x^c (c not -1) next to a logarithm also goes by parts: log(x)/x^2
-    let power = |f: &Expr| matches!(f, Pow(b, c) if is_x(b, x) && c.num().is_some_and(|k| !k.is_minus_one()));
+    let power = |f: &Expr| {
+        matches!(f, Pow(b, c) if is_x(b, x) && !c.contains_sym(x) && !c.num().is_some_and(|k| k.is_minus_one()))
+    };
     let (polys, others): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| is_poly(f, x) || power(f));
     if others.len() != 1 {
-        return None;
+        return liate(e, x, depth);
     }
     let g = &others[0];
     let inverse_fn = |f: &Expr| {
@@ -1919,7 +2049,7 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     let log_like = inverse_fn(g)
         || matches!(g, Pow(b, n) if inverse_fn(b) && n.num().is_some_and(|k| k.is_integer() && !k.is_negative()));
     if polys.is_empty() && !log_like {
-        return None;
+        return liate(e, x, depth);
     }
     let p = if polys.is_empty() { Expr::one() } else { mul(polys) };
     if !log_like && !is_poly(&p, x) {
@@ -1940,6 +2070,59 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         };
         Some(sub(mul2(p, gi), ri))
     }
+}
+
+/// by parts with an inverse function (log, atan, asin, ...) as the part to
+/// differentiate and anything integrable as the rest: x^2 asin(x), asin(x)^2
+fn liate(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
+    if depth > 6 {
+        return None;
+    }
+    // steps and impulses have their own rules (heaviside(x - a) (x - a)^n forms)
+    if contains(e, &|t| matches!(t, Apply(f, _) if f == "heaviside" || f == "dirac" || f == "sign")) {
+        return None;
+    }
+    let fs = match e {
+        Mul(f) => f.clone(),
+        o => vec![o.clone()],
+    };
+    let inverse_fn = |f: &Expr| {
+        matches!(
+            f,
+            Func(Func::Log | Func::Atan | Func::Asin | Func::Acos | Func::Asinh | Func::Acosh | Func::Atanh, u)
+                if u.contains_sym(x)
+        )
+    };
+    let is_inv = |f: &Expr| inverse_fn(f) || matches!(f, Pow(b, n) if inverse_fn(b) && n.num().is_some_and(|k| k.is_integer() && !k.is_negative()));
+    for i in 0..fs.len() {
+        if !is_inv(&fs[i]) {
+            continue;
+        }
+        let g = fs[i].clone();
+        let rest = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, f)| f.clone()).collect());
+        if rest.is_one() {
+            continue;
+        }
+        let Some(v) = integ(&rest, x, depth + 2) else { continue };
+        let w = simplify(&mul2(v.clone(), deriv(&g, x)));
+        if let Some(r) = integ(&w, x, depth + 2).or_else(|| integ(&calc::expand(&w), x, depth + 2)) {
+            return Some(sub(mul2(v, g), r));
+        }
+    }
+    // a polynomial times anything with a known antiderivative: x/cos(x)^2
+    let (polys, others): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| is_poly(f, x));
+    if polys.is_empty() || others.is_empty() {
+        return None;
+    }
+    let p = mul(polys);
+    if poly_coeffs(&p, x).is_none_or(|c| c.len() < 2 || c.len() > 4) {
+        return None;
+    }
+    let g = mul(others);
+    let gi = integ(&g, x, depth + 2)?;
+    let rest = simplify(&mul2(deriv(&p, x), gi.clone()));
+    let ri = integ(&rest, x, depth + 2).or_else(|| integ(&calc::expand(&rest), x, depth + 2))?;
+    Some(sub(mul2(p, gi), ri))
 }
 
 /// e^(a x + c) sin(b x + d) and cos: the integral that comes back to itself under parts
@@ -2000,6 +2183,9 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     if let Some(r) = table(e, x) {
         return Some(r);
     }
+    if let Some(r) = crate::intmore::special(e, x) {
+        return Some(r);
+    }
     if let Some(r) = gaussian(e, x) {
         return Some(r);
     }
@@ -2014,6 +2200,33 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     }
     if let Some(r) = parts(e, x, depth) {
         return Some(r);
+    }
+    if let Some(r) = liate(e, x, depth) {
+        return Some(r);
+    }
+    {
+        let inner = |g: &Expr, v: &str| {
+            integ(g, v, depth + 2).or_else(|| {
+                let h = crate::extra_cmd::trig_reduce(g);
+                if h == *g { None } else { integ(&calc::expand(&h), v, depth + 2) }
+            })
+        };
+        if let Some(r) = crate::intmore::special_power(e, x, &inner) {
+            return Some(r);
+        }
+        if depth <= 6 {
+            if let Some(r) = crate::intmore::sym_quadratic(e, x) {
+                return Some(r);
+            }
+        }
+        if depth <= 3 {
+            if let Some(r) = crate::intmore::rationalize(e, x, &inner)
+                .or_else(|| crate::intmore::log_sub(e, x, &inner))
+                .or_else(|| crate::intsub::root_quadratic_sub(e, x, &inner))
+            {
+                return Some(r);
+            }
+        }
     }
     let ex = calc::expand(e);
     if ex != *e && matches!(ex, Add(_)) {
@@ -2166,7 +2379,12 @@ fn distinct_linear(f: &Expr, x: &str) -> Option<Expr> {
     Some(add(terms))
 }
 
-pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
+fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
+    let g = crate::intmore::exp_form(f, x);
+    if g != *f {
+        let r = antiderivative(&g, x)?;
+        return Some(crate::intmore::exp_form_back(&r));
+    }
     // heaviside, sign, abs and impulses of linear arguments (Macaulay terms)
     if crate::steps::has_steps(f, Some(x)) {
         if let Some(r) = crate::steps::antiderivative(f, x) {
@@ -2202,6 +2420,26 @@ pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
     if !verify(f, &r, x) {
         return None;
     }
+    Some(r)
+}
+
+pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
+    // Macaulay terms stay as the step rules write them
+    if crate::steps::has_steps(f, Some(x)) {
+        if let Some(r) = crate::steps::antiderivative(f, x) {
+            return Some(r);
+        }
+    }
+    let r = match antiderivative_rules(f, x) {
+        Some(r) => r,
+        None => {
+            let r = crate::intmore::ansatz(f, x)?;
+            if !verify(f, &r, x) {
+                return None;
+            }
+            r
+        }
+    };
     let t = tidy(&r);
     Some(if verify(f, &t, x) { t } else { r })
 }
@@ -2292,8 +2530,104 @@ pub fn quad(f: &dyn Fn(f64) -> f64, a: f64, b: f64) -> R<f64> {
         let t = (tol / 2.0).max(1e-16);
         Ok(rec(f, a, m, t, depth + 1, evals)? + rec(f, m, b, t, depth + 1, evals)?)
     }
+    // a first pass with a cap on the work: smooth integrands end here
+    let capped = |f: &dyn Fn(f64) -> f64| -> (R<f64>, bool) {
+        let mut evals = 0;
+        let mut hit = false;
+        let r = rec_capped(f, a, b, 1e-11, 0, &mut evals, &mut hit);
+        (r, hit)
+    };
+    fn rec_capped(
+        f: &dyn Fn(f64) -> f64,
+        a: f64,
+        b: f64,
+        tol: f64,
+        depth: usize,
+        evals: &mut usize,
+        hit: &mut bool,
+    ) -> R<f64> {
+        let (v, err) = gk(f, a, b);
+        *evals += 1;
+        if !v.is_finite() {
+            return Err("the integrand is not finite on the interval".into());
+        }
+        if err <= tol.max(1e-15 * v.abs()) {
+            return Ok(v);
+        }
+        if depth > 40 || *evals > 20000 {
+            if err > 1e-13 * v.abs().max(1.0) {
+                *hit = true;
+            }
+            return Ok(v);
+        }
+        let m = (a + b) / 2.0;
+        let t = (tol / 2.0).max(1e-16);
+        Ok(rec_capped(f, a, m, t, depth + 1, evals, hit)? + rec_capped(f, m, b, t, depth + 1, evals, hit)?)
+    }
+    let (r, hit) = capped(f);
+    if !hit {
+        return r;
+    }
+    // Gauss-Kronrod ran out of steps, usually at an integrable singularity at an
+    // end (sqrt(tan(x)) at pi/2). The tanh-sinh rule crowds its points toward the
+    // ends and converges fast there; take its value when two levels agree.
+    if let Some(v) = tanh_sinh(f, a, b) {
+        return Ok(v);
+    }
     let mut evals = 0;
     rec(f, a, b, 1e-11, 0, &mut evals)
+}
+
+/// Double-exponential (tanh-sinh) quadrature on [a, b]; None unless successive
+/// levels agree to about 1e-13 relative
+pub fn tanh_sinh(f: &dyn Fn(f64) -> f64, a: f64, b: f64) -> Option<f64> {
+    let half = (b - a) / 2.0;
+    let hp = std::f64::consts::FRAC_PI_2;
+    // sum over nodes t = k h, k odd at levels after the first
+    let node = |t: f64| -> Option<f64> {
+        let u = hp * t.sinh();
+        // distance of the node from the nearer end, without cancellation
+        let e = (-2.0 * u.abs()).exp();
+        let gap = 2.0 * e / (1.0 + e); // 1 - tanh|u|
+        let w = hp * t.cosh() * 4.0 * e / ((1.0 + e) * (1.0 + e)); // dtanh(u)/dt = sech^2(u) du/dt
+        if gap * half.abs() < 1e-300 || w < 1e-300 {
+            return Some(0.0);
+        }
+        let x = if u >= 0.0 { b - half * gap } else { a + half * gap };
+        if x <= a || x >= b {
+            return Some(0.0);
+        }
+        let v = f(x);
+        if !v.is_finite() {
+            return None;
+        }
+        Some(v * w)
+    };
+    let tmax = 4.0;
+    let mut h = 0.5;
+    let mut sum = node(0.0)?;
+    let mut k = 1;
+    while (k as f64) * h <= tmax {
+        let t = k as f64 * h;
+        sum += node(t)? + node(-t)?;
+        k += 1;
+    }
+    let mut prev = sum * h * half;
+    for _ in 0..9 {
+        h /= 2.0;
+        let mut k = 1;
+        while (k as f64) * h <= tmax {
+            let t = k as f64 * h;
+            sum += node(t)? + node(-t)?;
+            k += 2;
+        }
+        let cur = sum * h * half;
+        if (cur - prev).abs() <= 1e-13 * cur.abs().max(1e-300) {
+            return Some(cur);
+        }
+        prev = cur;
+    }
+    None
 }
 
 /// numeric integral, with infinite ends allowed

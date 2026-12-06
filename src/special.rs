@@ -58,6 +58,14 @@ pub const NAMES: &[(&str, usize)] = &[
     ("hyp2f1", 4),
     ("lambertw", 1),
     ("lambertw", 2),
+    ("expint", 1),
+    ("sinint", 1),
+    ("cosint", 1),
+    ("sinhint", 1),
+    ("coshint", 1),
+    ("logint", 1),
+    ("fresnels", 1),
+    ("fresnelc", 1),
 ];
 
 /// The numbers of arguments f takes, if it is a special function
@@ -368,7 +376,7 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
                 _ => app(f, args),
             }
         }
-        "erf" | "erfi" => {
+        "erf" | "erfi" | "sinint" | "sinhint" | "fresnels" | "fresnelc" => {
             let x = &args[0];
             if x.is_zero() {
                 Expr::zero()
@@ -1000,6 +1008,23 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             if f == "erfc" { neg(r) } else { r }
         }
         "airyai" | "airybi" => mul2(apply(&format!("{}prime", f), args.to_vec()), d(&args[0], x)),
+        "expint" | "sinint" | "cosint" | "sinhint" | "coshint" => {
+            let u = args[0].clone();
+            let top = match f {
+                "expint" => exp(u.clone()),
+                "sinint" => func(crate::expr::Func::Sin, u.clone()),
+                "cosint" => func(crate::expr::Func::Cos, u.clone()),
+                "sinhint" => func(crate::expr::Func::Sinh, u.clone()),
+                _ => func(crate::expr::Func::Cosh, u.clone()),
+            };
+            mul2(div(top, u), d(&args[0], x))
+        }
+        "logint" => div(d(&args[0], x), func(crate::expr::Func::Log, args[0].clone())),
+        "fresnels" | "fresnelc" => {
+            let arg = div(mul2(pi(), pow(args[0].clone(), int(2))), int(2));
+            let g = func(if f == "fresnels" { crate::expr::Func::Sin } else { crate::expr::Func::Cos }, arg);
+            mul2(g, d(&args[0], x))
+        }
         "airyaiprime" | "airybiprime" => mul(vec![
             args[0].clone(),
             apply(f.trim_end_matches("prime"), args.to_vec()),
@@ -1132,6 +1157,11 @@ pub fn at_infinity(f: &str, nargs: usize, sign: i32) -> Option<Option<Expr>> {
         ("sign", k) => Some(Expr::int(k as i128)),
         ("dirac", _) => Some(Expr::zero()),
         ("besselj" | "bessely", 1) => Some(Expr::zero()),
+        ("sinint", k) => Some(mul(vec![Expr::int(k as i128), div(pi(), Expr::int(2))])),
+        ("cosint", 1) => Some(Expr::zero()),
+        ("expint", -1) => Some(Expr::zero()),
+        ("fresnels" | "fresnelc", k) => Some(div(Expr::int(k as i128), Expr::int(2))),
+        ("expint" | "logint" | "sinhint" | "coshint", 1) => None,
         ("factorial" | "gamma" | "digamma" | "harmonic" | "erfi" | "besseli", 1) => None,
         _ => return None,
     })
@@ -1220,6 +1250,17 @@ pub fn value(f: &str, a: &[f64]) -> f64 {
         "hyp0f1" => specfun::hyp0f1(a[0], a[1]),
         "hyp1f1" => specfun::hyp1f1(a[0], a[1], a[2]),
         "hyp2f1" => specfun::hyp2f1(a[0], a[1], a[2], a[3]),
+        "expint" => specfun::ei(a[0]),
+        "sinint" => specfun::sici(a[0])[0],
+        "cosint" => specfun::sici(a[0])[1],
+        "sinhint" => {
+            let x = a[0];
+            if x == 0.0 { 0.0 } else { (specfun::ei(x) - specfun::ei(-x)) / 2.0 }
+        }
+        "coshint" => if a[0] > 0.0 { (specfun::ei(a[0]) + specfun::ei(-a[0])) / 2.0 } else { f64::NAN },
+        "logint" => if a[0] > 0.0 && a[0] != 1.0 { specfun::ei(a[0].ln()) } else if a[0] == 0.0 { 0.0 } else { f64::NAN },
+        "fresnels" => specfun::fresnel(a[0])[0],
+        "fresnelc" => specfun::fresnel(a[0])[1],
         "lambertw" if a.len() == 1 => specfun::lambertw(0, a[0]),
         "lambertw" => {
             if a[0].fract() == 0.0 { specfun::lambertw(a[0] as i32, a[1]) } else { f64::NAN }

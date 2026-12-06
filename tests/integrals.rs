@@ -77,7 +77,7 @@ fn trigonometric_and_exponential_rational() {
 #[test]
 fn still_refused() {
     // no elementary antiderivative: an honest refusal, not a wrong answer
-    assert!(one("integrate(exp(-x^2)/x, x)").starts_with("ERROR"));
+    assert!(one("integrate(sin(x)/log(x), x)").starts_with("ERROR"));
     assert!(one("integrate(atan(x)^2, x)").starts_with("ERROR"));
 }
 
