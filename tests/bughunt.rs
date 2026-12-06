@@ -139,6 +139,13 @@ fn solve_excludes_points_outside_the_domain() {
     assert_eq!(one("solve((x^2-1)/(x-1) == 0, x)"), "-1");
     assert_eq!(one("solve((x+1)/x^2 == 0, x)"), "-1");
     assert_eq!(one("solve(x^2 - 2 == 0, x)"), "[-sqrt(2), sqrt(2)]");
+    // a reciprocal of a quotient: 1/(sigma/delta) = 0 where delta = 0, a valid root (a
+    // pole of the inner quotient), not a point barred from the domain -- the Kerr horizons
+    assert_eq!(
+        one("g = metric.kerr\nsolve(1/g[1,1] == 0, r)"),
+        "[(r_s-sqrt(r_s^2-4*a^2))/2, (r_s+sqrt(r_s^2-4*a^2))/2]"
+    );
+    assert_eq!(one("solve(1/(a/(x-1)) == 0, x)"), "1");
 }
 
 #[test]

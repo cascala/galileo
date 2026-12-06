@@ -606,7 +606,7 @@ impl Session {
         // divisors as typed, before evaluation cancels them: x^2/x = 0 excludes x = 0
         let excluded = self
             .eval_held(f)
-            .map(|h| held_divisors(&h))
+            .map(|h| pole_factors(&h))
             .unwrap_or_default();
         let excluded: Vec<Expr> = excluded.iter().filter_map(|d| self.lower(d).ok()).collect();
         let fx = self.eval_hidden(f, &xs)?;
@@ -637,6 +637,7 @@ impl Session {
         };
         if eqs.len() == 1 && xs.len() == 1 {
             let x = &xs[0];
+            // a root is barred when it makes a denominator factor vanish (x^2/x at 0)
             let allowed = |v: &Expr| {
                 !excluded.iter().any(|d| d.contains_sym(x) && cas::is_zero(&simplify(&crate::calc::subst(d, x, v))))
             };
@@ -2215,27 +2216,55 @@ fn zero_powers(e: &Expr, out: &mut Vec<Expr>) -> Expr {
     e.map_children(&mut |c| zero_powers(c, out))
 }
 
-/// divisor sub-expressions of a held expression (b in a/b, base in a^(-n)), for domain checks
-pub(crate) fn held_divisors(e: &Expr) -> Vec<Expr> {
+/// Factors of a (held, uncancelled) expression whose vanishing sends it to infinity or
+/// leaves it undefined — the denominators that bar a solve root, so x^2/x = 0 drops x = 0.
+///
+/// A division flips the roles of its two sides, so nesting is handled honestly: in
+/// 1/(sigma/delta) the delta is a numerator, not a denominator, so delta = 0 makes the whole
+/// thing 0 (a valid root, the Kerr horizons) rather than undefined. `poles` collects factors
+/// that blow the expression up; `zeros` collects factors that drive it to 0; each reciprocal
+/// swaps which is which.
+pub(crate) fn pole_factors(e: &Expr) -> Vec<Expr> {
     use crate::expr::Hop;
-    let mut out = vec![];
-    fn walk(e: &Expr, out: &mut Vec<Expr>) {
+    fn zeros(e: &Expr, out: &mut Vec<Expr>) {
         match e {
+            Expr::Mul(v) => v.iter().for_each(|c| zeros(c, out)),
+            Expr::Held(Hop::Mul | Hop::EMul, v) => v.iter().for_each(|c| zeros(c, out)),
+            // a/b is 0 where a is 0 or b is infinite
             Expr::Held(Hop::Div | Hop::EDiv, v) if v.len() == 2 => {
-                out.push(v[1].clone());
-                v.iter().for_each(|c| walk(c, out));
+                zeros(&v[0], out);
+                poles(&v[1], out);
             }
-            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 && v[1].is_negative_term() => {
-                out.push(v[0].clone());
-                v.iter().for_each(|c| walk(c, out));
+            // b^(-n) is 0 where b is infinite; b^n is 0 where b is 0
+            Expr::Pow(b, k) if k.is_negative_term() => poles(b, out),
+            Expr::Pow(b, _) => zeros(b, out),
+            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 && v[1].is_negative_term() => poles(&v[0], out),
+            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 => zeros(&v[0], out),
+            // a sum, a function, a symbol: it is 0 exactly where the whole of it is 0
+            _ => out.push(e.clone()),
+        }
+    }
+    fn poles(e: &Expr, out: &mut Vec<Expr>) {
+        match e {
+            Expr::Mul(v) => v.iter().for_each(|c| poles(c, out)),
+            Expr::Add(v) => v.iter().for_each(|c| poles(c, out)),
+            Expr::Held(Hop::Mul | Hop::EMul | Hop::Add | Hop::Sub | Hop::Neg, v) => v.iter().for_each(|c| poles(c, out)),
+            // a/b blows up where a does or where b is 0
+            Expr::Held(Hop::Div | Hop::EDiv, v) if v.len() == 2 => {
+                poles(&v[0], out);
+                zeros(&v[1], out);
             }
-            Expr::Held(_, v) => v.iter().for_each(|c| walk(c, out)),
-            Expr::Pow(b, p) if p.is_negative_term() => out.push((**b).clone()),
-            Expr::Add(v) | Expr::Mul(v) => v.iter().for_each(|c| walk(c, out)),
+            // b^(-n) blows up where b is 0; b^n blows up where b does
+            Expr::Pow(b, k) if k.is_negative_term() => zeros(b, out),
+            Expr::Pow(b, _) => poles(b, out),
+            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 && v[1].is_negative_term() => zeros(&v[0], out),
+            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 => poles(&v[0], out),
+            // an atom or a function has no sub-denominator that can blow it up
             _ => {}
         }
     }
-    walk(e, &mut out);
+    let mut out = vec![];
+    poles(e, &mut out);
     out
 }
 
