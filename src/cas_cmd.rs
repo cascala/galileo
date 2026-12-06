@@ -1025,7 +1025,26 @@ impl Session {
         if !product && (is_inf(&b) == 1 || !b.symbols().is_empty()) {
             // closed forms: sum(k^2, k, 1, n), sum(1/2^k, k, 0, inf)
             let fk = self.eval_hidden(f, std::slice::from_ref(&k))?;
-            let r = crate::extra_cmd::symbolic_sum(&fk, &k, &a, &b, is_inf(&b) == 1)?;
+            let r = match crate::extra_cmd::symbolic_sum(&fk, &k, &a, &b, is_inf(&b) == 1) {
+                Ok(r) => r,
+                // no closed form: the number, when the series settles numerically
+                Err(e) if e.starts_with("sum: no closed form") && is_inf(&b) == 1 && fk.symbols().iter().all(|s| *s == k) => {
+                    let a0 = a.num().filter(|n| n.is_integer()).and_then(|n| n.as_int());
+                    let Some(v) = a0.and_then(|a0| crate::summation::numeric_series(&fk, &k, a0)) else {
+                        return Err(format!("{}; the partial sums did not settle to a number either", e));
+                    };
+                    if self.calc_mode() == "eval" || self.in_eval > 0 {
+                        self.note("No closed form was found; this is the value of the series in floating point (the partial sums extrapolated to infinitely many terms).");
+                        return Ok(Expr::float(v));
+                    }
+                    return Err(format!(
+                        "{}. Numerically the series is {} (eval(sum(...)) or calc = \"eval\" returns that number)",
+                        e.trim_end_matches('.'),
+                        show(&Expr::float(v))
+                    ));
+                }
+                Err(e) => return Err(e),
+            };
             // 0^(n - j) from (1 + z)^(n - j) at z = -1: 0 for n large enough, said in the note
             let mut zeros = vec![];
             let r2 = zero_powers(&r, &mut zeros);
@@ -1068,8 +1087,20 @@ impl Session {
             return Ok(simplify(&r2));
         }
         let (a, b) = (integer(&a, fname)?, integer(&b, fname)?);
-        if b - a > 100_000 {
-            return Err(format!("{}: at most 100000 terms", fname));
+        // in floating point: with calc = "eval" (or inside eval(...)) for long sums, and when the term has a decimal
+        let numeric = (self.calc_mode() == "eval" || self.in_eval > 0) && b - a >= 1000;
+        if numeric || node_has_decimal(f) {
+            if let Ok(fk) = self.eval_hidden(f, std::slice::from_ref(&k)) {
+                if let Some(v) = float_sum(&fk, &k, a, b, product)? {
+                    return Ok(Expr::float(v));
+                }
+            }
+        }
+        if b - a >= 100_000 {
+            return Err(format!(
+                "{}: at most 100000 terms with exact arithmetic; for a decimal answer use eval({}(...)) or calc = \"eval\", or write the term with a decimal (1.0/k^2), which runs in floating point up to {} terms",
+                fname, fname, FLOAT_TERMS
+            ));
         }
         // evaluate the body with k = a, a+1, ..., b, so factorial(k) etc. work
         let saved = self.vars.remove(&k);
@@ -1095,6 +1126,21 @@ impl Session {
         }
         if let Some(e) = err {
             return Err(e);
+        }
+        // exact numbers: add (or multiply) them pairwise, so the fractions stay small as long as possible
+        if terms.len() > 64 && terms.iter().all(|t| t.num().is_some_and(|n| n.is_exact())) {
+            let mut v: Vec<Number> = terms.iter().map(|t| t.num().unwrap()).collect();
+            while v.len() > 1 {
+                v = v
+                    .chunks(2)
+                    .map(|c| match c {
+                        [x, y] => if product { x.mul(y) } else { x.add(y.clone()) },
+                        [x] => x.clone(),
+                        _ => unreachable!(),
+                    })
+                    .collect();
+            }
+            return Ok(Expr::Num(v.pop().unwrap()));
         }
         let r = if product { mul(terms) } else { add(terms) };
         Ok(if r.size() < 200 { simplify(&r) } else { r })
@@ -2166,6 +2212,11 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
             return Ok(res);
         }
     }
+    if numeric_ok && depth == 0 {
+        if let Some(r) = symmetric_definite(fx, x, a, b, &quad) {
+            return Ok(r);
+        }
+    }
     if numeric_ok {
         return quad()
             .map(Expr::float)
@@ -2301,4 +2352,169 @@ pub(crate) fn eq_as_difference(n: &Node) -> Node {
         Node::List(v) => Node::List(v.iter().map(eq_as_difference).collect()),
         other => other.clone(),
     }
+}
+
+/// the most terms a floating-point sum or product runs over
+const FLOAT_TERMS: i128 = 50_000_000;
+
+/// a decimal number typed in the node
+fn node_has_decimal(n: &Node) -> bool {
+    let s = format!("{:?}", n);
+    s.split("Num(\"").skip(1).any(|t| {
+        let lit = t.split('"').next().unwrap_or("");
+        lit.contains('.') || lit.contains('e') || lit.contains('E')
+    })
+}
+
+/// sum (or product) of f for k = a..b in floating point; None when a term is not a plain number
+fn float_sum(f: &Expr, k: &str, a: i128, b: i128, product: bool) -> R<Option<f64>> {
+    use crate::cnum::{ceval, C};
+    if f.symbols().iter().any(|s| s != k) {
+        return Ok(None);
+    }
+    if b - a >= FLOAT_TERMS {
+        return Err(format!("{}: at most {} terms", if product { "prod" } else { "sum" }, FLOAT_TERMS));
+    }
+    let (mut acc, mut comp) = (if product { 1.0 } else { 0.0 }, 0.0f64);
+    for i in a..=b {
+        let Some(v) = ceval(f, &[(k, C::new(i as f64, 0.0))]) else {
+            return Ok(None);
+        };
+        if v.im != 0.0 && v.im.abs() > 1e-12 * v.re.abs() {
+            return Ok(None);
+        }
+        if product {
+            acc *= v.re;
+        } else {
+            let y = v.re - comp;
+            let z = acc + y;
+            comp = (z - acc) - y;
+            acc = z;
+        }
+    }
+    Ok(Some(acc))
+}
+
+// ---------- definite integrals by a symmetry of the interval ----------
+//
+// For a substitution s that maps [a, b] onto itself (a + b - x; (1 - x)/(1 + x)
+// on [0, 1]; 1/x on [0, inf]) the integral of f equals that of f(s(x)) |s'(x)|,
+// so it is half the integral of f + f(s(x)) |s'(x)|. That sum is often simpler:
+// log(1 + x)/(1 + x^2) on [0, 1] turns into log(2)/(1 + x^2), x sin(x)/(1 + cos(x)^2)
+// on [0, pi] into pi sin(x)/(1 + cos(x)^2).
+
+/// sin, cos, tan of (c pi + r) by the addition formulas, for a rational c
+fn trig_shift(e: &Expr) -> Expr {
+    use crate::expr::Func;
+    let e = e.map_children(&mut |c| trig_shift(c));
+    let Expr::Func(f @ (Func::Sin | Func::Cos | Func::Tan), arg) = &e else {
+        return e;
+    };
+    let terms = match calc::expand(arg) {
+        Expr::Add(v) => v,
+        o => vec![o],
+    };
+    let pi = Expr::Const(crate::expr::Const::Pi);
+    let (shift, rest): (Vec<Expr>, Vec<Expr>) = terms.into_iter().partition(|t| {
+        simplify(&div(t.clone(), pi.clone())).num().is_some_and(|n| n.is_exact())
+    });
+    if shift.is_empty() || rest.is_empty() {
+        return e;
+    }
+    let (c, r) = (add(shift), add(rest));
+    let (sc, cc) = (simplify(&func(Func::Sin, c.clone())), simplify(&func(Func::Cos, c.clone())));
+    if sc.contains_func(Func::Sin) || cc.contains_func(Func::Cos) {
+        return e;
+    }
+    let (sr, cr) = (func(Func::Sin, r.clone()), func(Func::Cos, r.clone()));
+    match f {
+        Func::Sin => add2(mul2(sc, cr), mul2(cc, sr)),
+        Func::Cos => sub(mul2(cc, cr), mul2(sc, sr)),
+        _ => {
+            let tr = func(Func::Tan, r);
+            if cc.is_zero() {
+                return neg(div(Expr::one(), tr));
+            }
+            let tc = simplify(&div(sc, cc));
+            div(add2(tc.clone(), tr.clone()), sub(Expr::one(), mul2(tc, tr)))
+        }
+    }
+}
+
+/// log(a b / c^n) as log(a) + log(b) - n log(c), on an interval where they are positive
+fn log_expand(e: &Expr) -> Expr {
+    use crate::expr::Func;
+    let e = e.map_children(&mut |c| log_expand(c));
+    let Expr::Func(Func::Log, arg) = &e else {
+        return e;
+    };
+    let a = simplify(&calc::together(arg));
+    let split = |a: &Expr| -> Expr {
+        match a {
+            Expr::Pow(b, n) if n.num().is_some() => mul2((**n).clone(), func(Func::Log, (**b).clone())),
+            Expr::Num(n) if n.is_exact() && !n.is_integer() && n.to_f64() > 0.0 => sub(
+                func(Func::Log, Expr::Num(crate::num::Number::int(n.numer().unwrap_or(1)))),
+                func(Func::Log, Expr::Num(crate::num::Number::int(n.denom().unwrap_or(1)))),
+            ),
+            o => func(Func::Log, o.clone()),
+        }
+    };
+    match &a {
+        Expr::Mul(v) => add(v.iter().map(split).collect()),
+        o => split(o),
+    }
+}
+
+fn has_float_num(e: &Expr) -> bool {
+    if let Expr::Num(n) = e {
+        return !n.is_exact();
+    }
+    let mut found = false;
+    e.map_children(&mut |c| {
+        found = found || has_float_num(c);
+        c.clone()
+    });
+    found
+}
+
+fn symmetric_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<f64>) -> Option<Expr> {
+    if !fx.contains_func(crate::expr::Func::Log) && !fx.contains_func(crate::expr::Func::Sin)
+        && !fx.contains_func(crate::expr::Func::Cos) && !fx.contains_func(crate::expr::Func::Tan)
+    {
+        // a rational integrand has an antiderivative already
+        return None;
+    }
+    let xv = Expr::sym(x);
+    let mut cands = vec![];
+    if is_inf(a) == 0 && is_inf(b) == 0 {
+        cands.push(calc::subst(fx, x, &sub(add2(a.clone(), b.clone()), xv.clone())));
+    }
+    if a.is_zero() && b.is_one() {
+        let s = div(sub(Expr::one(), xv.clone()), add2(Expr::one(), xv.clone()));
+        cands.push(mul2(calc::subst(fx, x, &s), div(Expr::int(2), pow(add2(Expr::one(), xv.clone()), Expr::int(2)))));
+    }
+    if a.is_zero() && is_inf(b) == 1 {
+        let s = div(Expr::one(), xv.clone());
+        cands.push(div(calc::subst(fx, x, &s), pow(xv.clone(), Expr::int(2))));
+    }
+    let q = quad().ok()?;
+    for g in cands {
+        let h = simplify(&log_expand(&simplify(&trig_shift(&add2(fx.clone(), g)))));
+        let r = if cas::is_zero(&h) {
+            Expr::zero()
+        } else {
+            if h.size() > 3 * fx.size() + 20 {
+                continue;
+            }
+            match definite(&h, x, a, b, 1) {
+                Ok(v) if !has_float_num(&v) && v.symbols().is_empty() => simplify(&div(v, Expr::int(2))),
+                _ => continue,
+            }
+        };
+        let v = numeric::value(&r);
+        if v.is_finite() && (v - q).abs() <= 1e-9 * (1.0 + q.abs()) {
+            return Some(r);
+        }
+    }
+    None
 }

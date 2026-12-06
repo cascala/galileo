@@ -105,6 +105,8 @@ pub struct Session {
     pub(crate) quiet_stmt: bool,
     pub(crate) in_loop: usize,
     pub(crate) in_proc: usize,
+    /// inside the argument of eval(...): a sum with no closed form may give its number
+    pub(crate) in_eval: usize,
     /// inside eval_hidden: a loop whose variables grow past this many terms stops
     /// (a loop over a variable without a value can double its formula every round)
     pub(crate) grow_limit: Option<usize>,
@@ -299,6 +301,7 @@ impl Session {
             quiet_stmt: false,
             in_loop: 0,
             in_proc: 0,
+            in_eval: 0,
             grow_limit: None,
             tidy_only: false,
             fit_coefs: vec![],
@@ -1667,7 +1670,14 @@ impl Session {
                 if args.is_empty() || args.len() > 2 {
                     return Err(format!("{} takes 1 argument", f));
                 }
-                let a = self.eval(&args[0])?;
+                if f == "eval" {
+                    self.in_eval += 1;
+                }
+                let a = self.eval(&args[0]);
+                if f == "eval" {
+                    self.in_eval -= 1;
+                }
+                let a = a?;
                 if f == "eval" && args.len() == 2 {
                     let d = self.eval(&args[1])?;
                     let d = d

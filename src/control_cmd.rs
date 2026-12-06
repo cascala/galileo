@@ -297,7 +297,17 @@ impl Session {
             "polyroots" => {
                 let c: Vec<f64> = match args {
                     [p] => {
-                        let mut v = floats(&self.eval(p)?, "polyroots: the coefficients")?;
+                        let pv = self.eval(p)?;
+                        if !matches!(pv, Expr::Matrix(_)) && !pv.symbols().is_empty() {
+                            let s = pv.symbols();
+                            let x = if s.len() == 1 { s[0].clone() } else { "x".into() };
+                            return Err(format!(
+                                "polyroots: name the variable, polyroots({}, {}), or give the coefficients highest power first, as in polyroots([1 0 -2 1]); solve gives exact roots",
+                                show(&crate::eval::equation_lhs(&pv)),
+                                x
+                            ));
+                        }
+                        let mut v = floats(&pv, "polyroots: the coefficients")?;
                         v.reverse();
                         v
                     }

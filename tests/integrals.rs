@@ -99,3 +99,17 @@ fn partial_fractions_with_letters() {
     let code = "f = (x+a)/((x-a)*(x-b)); eval(subs(subs(subs(diff(integrate(f, x), x) - f, a, 2), b, 5), x, 7))";
     assert_eq!(one(code), "0.0");
 }
+
+#[test]
+fn symmetric_definite_integrals() {
+    // half the integral of f(x) + f(s(x)) |s'(x)| for a symmetry s of the interval
+    for (code, want) in [
+        ("integrate(log(1+x)/(1+x^2), x, 0, 1)", "pi*log(2)/8"),
+        ("integrate(log(1+tan(x)), x, 0, pi/4)", "pi*log(2)/8"),
+        ("integrate(x*sin(x)/(1+cos(x)^2), x, 0, pi)", "pi^2/4"),
+        ("integrate(sin(x)^3/(sin(x)^3+cos(x)^3), x, 0, pi/2)", "pi/4"),
+        ("integrate(log(x)/(1+x^2), x, 0, inf)", "0"),
+    ] {
+        assert_eq!(one(code), want, "{}", code);
+    }
+}

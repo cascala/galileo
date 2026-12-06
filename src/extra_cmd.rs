@@ -930,6 +930,19 @@ fn perm_sign(p: &[usize]) -> i128 {
 /// closed forms for sums with a symbolic or infinite upper limit
 pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Expr> {
     let a0 = int_of(a, "sum: the lower limit")?;
+    // a term infinite at a summed integer (1/(k^2 - 4) at k = 2) has no sum
+    let (_, den) = calc::num_den(&calc::together(f));
+    if den.contains_sym(k) && den.symbols().len() == 1 {
+        if let Ok(roots) = cas::solve(&den, k) {
+            for r in roots {
+                if let Some(n) = r.num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int()) {
+                    if n >= a0 && (b_inf || b.num().and_then(|m| m.as_int()).is_none_or(|m| n <= m)) {
+                        return Err(format!("sum: the term is infinite at {} = {}", k, n));
+                    }
+                }
+            }
+        }
+    }
     // polynomial in k: interpolate the partial sums
     if !b_inf {
         if let Some(c) = cas::poly_coeffs(&expand(f), k) {
@@ -1013,9 +1026,17 @@ pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Exp
         if let Some(r) = crate::summation::exp_series(f, k, a) {
             return Ok(r);
         }
+        if let Some(r) = crate::summation::trig_series(f, k, a) {
+            return Ok(r);
+        }
     }
     if let Some(r) = crate::summation::gosper_sum(f, k, a, b, b_inf)? {
         return Ok(r);
+    }
+    if b_inf {
+        if let Some(r) = crate::summation::rational_series(f, k, a0)? {
+            return Ok(r);
+        }
     }
     Err("sum: no closed form found: by Gosper's algorithm this sum has none built from powers, factorials, binomials and rational functions of the bounds (as with the harmonic numbers 1 + 1/2 + ... + 1/n); for a number, give numeric bounds".into())
 }
