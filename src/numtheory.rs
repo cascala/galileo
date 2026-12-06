@@ -76,12 +76,9 @@ pub fn modinv(a: &BigInt, m: &BigInt) -> Option<BigInt> {
     }
 }
 
-const BASES: [u32; 20] = [
-    2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71,
-];
-
-/// Miller-Rabin: certain below 3.3e24, and for larger numbers a strong
-/// probable-prime test to 20 bases (no composite is known to pass it)
+/// Baillie-PSW: certain below 3.3e24 (Miller-Rabin to 20 bases there), and
+/// for larger numbers a strong probable-prime test to base 2 followed by a
+/// strong Lucas test. No composite is known to pass both.
 pub fn is_prime(n: &BigInt) -> bool {
     if n.sign() != Sign::Plus {
         return false;
@@ -94,23 +91,111 @@ pub fn is_prime(n: &BigInt) -> bool {
             return false;
         }
     }
+    strong_prp2(n) && strong_lucas(n)
+}
+
+/// strong probable prime to base 2 (one Miller-Rabin round)
+fn strong_prp2(n: &BigInt) -> bool {
     let nm1 = n - 1u32;
     let s = nm1.trailing_zeros().unwrap_or(0);
     let d = &nm1 >> s;
-    'outer: for a in BASES {
-        let mut x = BigInt::from(a).modpow(&d, n);
-        if x.is_one() || x == nm1 {
-            continue;
-        }
-        for _ in 1..s {
-            x = &x * &x % n;
-            if x == nm1 {
-                continue 'outer;
-            }
-        }
-        return false;
+    let mut x = BigInt::from(2u32).modpow(&d, n);
+    if x.is_one() || x == nm1 {
+        return true;
     }
-    true
+    for _ in 1..s {
+        x = &x * &x % n;
+        if x == nm1 {
+            return true;
+        }
+    }
+    false
+}
+
+/// Jacobi symbol (a / n) for odd n > 0
+fn jacobi_big(a: &BigInt, n: &BigInt) -> i32 {
+    let mut a = a.mod_floor(n);
+    let mut n = n.clone();
+    let mut t = 1;
+    while !a.is_zero() {
+        let z = a.trailing_zeros().unwrap_or(0);
+        a >>= z;
+        let r8 = (&n % 8u32).to_u32().unwrap_or(0);
+        if z % 2 == 1 && (r8 == 3 || r8 == 5) {
+            t = -t;
+        }
+        std::mem::swap(&mut a, &mut n);
+        if (&a % 4u32).to_u32() == Some(3) && (&n % 4u32).to_u32() == Some(3) {
+            t = -t;
+        }
+        a = a.mod_floor(&n);
+    }
+    if n.is_one() {
+        t
+    } else {
+        0
+    }
+}
+
+/// strong Lucas probable-prime test with Selfridge's parameters: the first D
+/// in 5, -7, 9, -11, ... with (D / n) = -1, P = 1, Q = (1 - D)/4. n odd, not
+/// divisible by small primes.
+fn strong_lucas(n: &BigInt) -> bool {
+    let mut d = BigInt::from(5);
+    let mut tries = 0;
+    loop {
+        let j = jacobi_big(&d, n);
+        if j == -1 {
+            break;
+        }
+        if j == 0 && d.abs() != *n {
+            return false;
+        }
+        tries += 1;
+        // a square n never gives -1; check once the easy D values are used up
+        if tries == 10 && n.sqrt().pow(2) == *n {
+            return false;
+        }
+        d = if d.is_positive() { -(d + 2u32) } else { -(d - 2u32) };
+    }
+    let q: BigInt = (BigInt::one() - &d) / 4;
+    let qm = q.mod_floor(n);
+    let dm = d.mod_floor(n);
+    let half = |x: BigInt| -> BigInt {
+        let x = if x.is_odd() { x + n } else { x };
+        (x >> 1u32).mod_floor(n)
+    };
+    let np1: BigInt = n + 1u32;
+    let s = np1.trailing_zeros().unwrap_or(0);
+    let k = &np1 >> s;
+    // U_1 = 1, V_1 = P = 1, Q^1
+    let (mut u, mut v, mut qk) = (BigInt::one(), BigInt::one(), qm.clone());
+    let bits = k.bits();
+    for i in (0..bits - 1).rev() {
+        // k -> 2k
+        u = &u * &v % n;
+        v = (&v * &v - (&qk << 1u32)).mod_floor(n);
+        qk = &qk * &qk % n;
+        if k.bit(i) {
+            // k -> k + 1, with P = 1
+            let u1 = half(&u + &v);
+            let v1 = half(&dm * &u + &v);
+            u = u1;
+            v = v1;
+            qk = &qk * &qm % n;
+        }
+    }
+    if u.is_zero() || v.is_zero() {
+        return true;
+    }
+    for _ in 1..s {
+        v = (&v * &v - (&qk << 1u32)).mod_floor(n);
+        if v.is_zero() {
+            return true;
+        }
+        qk = &qk * &qk % n;
+    }
+    false
 }
 
 pub fn next_prime(n: &BigInt) -> BigInt {
@@ -758,6 +843,40 @@ mod tests {
     use super::*;
     fn b(s: &str) -> BigInt {
         s.parse().unwrap()
+    }
+    #[test]
+    fn baillie_psw() {
+        let two = BigInt::from(2);
+        let m = |p: u32| two.pow(p) - 1u32;
+        // Mersenne primes, and composite Mersenne numbers: every composite
+        // 2^p - 1 with p prime passes the base-2 test, so the Lucas test
+        // must reject it
+        for p in [521, 607, 1279] {
+            assert!(is_prime(&m(p)), "2^{} - 1", p);
+        }
+        for p in [523, 541, 1277] {
+            assert!(strong_prp2(&m(p)), "2^{} - 1 is a base-2 pseudoprime", p);
+            assert!(!is_prime(&m(p)), "2^{} - 1", p);
+        }
+        // the Lucas test alone: true on primes, false on most composites
+        let mut x = two.pow(200) + 1u32;
+        let mut primes = 0;
+        for _ in 0..400 {
+            x += 2u32;
+            let sp = strong_prp2(&x);
+            if sp {
+                primes += 1;
+            }
+            if small::primes_upto(1000).iter().all(|&p| !(&x % p as u32).is_zero()) {
+                assert_eq!(strong_lucas(&x), sp, "{}", x);
+            }
+        }
+        assert!(primes > 0);
+        // a square of a prime above the small range
+        let q = b("1152921504606847009"); // next prime after 2^60
+        assert!(!is_prime(&(&q * &q)));
+        assert_eq!(jacobi_big(&BigInt::from(5), &BigInt::from(7)), -1);
+        assert_eq!(jacobi_big(&BigInt::from(-7), &BigInt::from(9)), 1);
     }
     #[test]
     fn primes_and_factors() {

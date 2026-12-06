@@ -1206,7 +1206,7 @@ Also found as `polar`.
 
 `isprime(n), nextprime(n), prevprime(n)`
 
-Whether n is prime (Miller-Rabin: certain below 3.3e24, a 20-base probable-prime test above), the next prime after n and the last one before it. Any size.
+Whether n is prime (certain below 3.3e24; above that the Baillie-PSW probable-prime test, which no known composite passes), the next prime after n and the last one before it. Any size.
 
 Example: `isprime(2^521 - 1)`
 
