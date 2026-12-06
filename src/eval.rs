@@ -1673,6 +1673,38 @@ impl Session {
                     return Err(format!("{} takes 1 argument", f));
                 }
                 if f == "eval" {
+                    // eval(sum(...)): a series with no closed form, or many terms, numerically
+                    if let Node::Call(g, sargs) = &args[0] {
+                        if g == "sum" && sargs.len() == 4 {
+                            let d = match args.get(1) {
+                                Some(d) => self.eval(d)?.num().and_then(|n| n.as_int()).filter(|&k| (1..=100_000).contains(&k)).map(|k| k as u32),
+                                None => Some(crate::num::FLOAT_DIGITS),
+                            };
+                            if let Some(d) = d {
+                                let dd = d.max(crate::num::FLOAT_DIGITS);
+                                // many terms: added numerically; a series: its closed form
+                                // first, when there is one that evaluates
+                                let v = match self.sum_digits(sargs, d, false)? {
+                                    Some(v) => Some(v),
+                                    None => match self.eval(&args[0]).ok().filter(|v| v.symbols().is_empty() && !show(v).contains('.')).and_then(|v| crate::prec::eval_digits(&v, dd).ok()) {
+                                        Some(v) => Some(v),
+                                        // many digits; with float digits, the float extrapolation of
+                                        // sum itself is a second chance
+                                        None => match self.sum_digits(sargs, dd, true) {
+                                            Ok(v) => v,
+                                            Err(e) if d >= crate::num::FLOAT_DIGITS || e.contains("diverges") => return Err(e),
+                                            Err(_) => None,
+                                        },
+                                    },
+                                };
+                                if let Some(v) = v {
+                                    return Ok(if args.len() == 2 { shown_digits(&v, d) } else { eval_num(&v) });
+                                }
+                            }
+                        }
+                    }
+                }
+                if f == "eval" {
                     self.in_eval += 1;
                 }
                 let a = self.eval(&args[0]);

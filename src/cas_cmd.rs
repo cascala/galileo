@@ -38,6 +38,41 @@ fn row(v: Vec<Expr>) -> Expr {
     }
 }
 
+/// sum (or product) of exact fractions as one unreduced fraction per subtree,
+/// reduced at the end
+fn tree_sum(q: &[num_rational::BigRational], product: bool) -> Option<num_rational::BigRational> {
+    use num_bigint::BigInt;
+    fn go(q: &[num_rational::BigRational], product: bool) -> (BigInt, BigInt) {
+        if q.len() == 1 {
+            return (q[0].numer().clone(), q[0].denom().clone());
+        }
+        let (l, r) = q.split_at(q.len() / 2);
+        let ((a, b), (c, d)) = (go(l, product), go(r, product));
+        if product {
+            (a * c, b * d)
+        } else if b == d {
+            (a + c, b)
+        } else if b.bits() < 100_000 && d.bits() < 100_000 {
+            // over the least common denominator while the gcd is cheap
+            use num_integer::Integer;
+            let g = b.gcd(&d);
+            let (b1, d1) = (&b / &g, &d / &g);
+            (a * &d1 + c * &b1, b1 * d)
+        } else {
+            (a * &d + c * &b, b * d)
+        }
+    }
+    let (n, d) = go(q, product);
+    // reducing a fraction of a million bits takes seconds, and grows as the square
+    if n.bits() + d.bits() > 2_000_000 {
+        return None;
+    }
+    Some(num_rational::BigRational::new(n, d))
+}
+
+/// most terms a numeric sum adds one by one in many digits
+const MAX_DIGIT_TERMS: i128 = 5_000_000;
+
 fn is_inf(e: &Expr) -> i32 {
     match e {
         Expr::Sym(s) if s == "inf" || s == "Inf" => 1,
@@ -440,6 +475,7 @@ impl Session {
             "nintegrate" => self.nintegrate(args),
             "limit" => self.limit(args),
             "taylor" | "series" => self.taylor(args),
+            "rewrite" => self.rewrite(args),
             "solve" => self.solve(args),
             "fsolve" => self.fsolve(args),
             "sum" | "prod" | "product" => self.sum(f != "sum", args),
@@ -574,7 +610,27 @@ impl Session {
         let n = exact_int(&n)
             .filter(|k| (0..=40).contains(k))
             .ok_or("taylor: the order n must be a whole number from 0 to 40")?;
+        // around infinity: the expansion in powers of 1/x
+        if is_inf(&a) == 1 {
+            return crate::asympt::at_inf(&fx, &x, n as usize);
+        }
         cas::taylor(&fx, &x, &a, n as usize)
+    }
+
+    /// rewrite(expr, target): the same expression in other functions
+    fn rewrite(&mut self, args: &[Node]) -> R<Expr> {
+        let [e, t] = args else {
+            return Err(format!("usage: rewrite(expr, target), the target one of {}, as in rewrite(tan(x), [sin, cos])", crate::rewrite::TARGETS));
+        };
+        let names: Vec<String> = match t {
+            Node::Ident(n) => vec![n.clone()],
+            Node::Matrix(rows) => rows.iter().flatten().map(|n| name(n, "rewrite: the target")).collect::<R<_>>()?,
+            Node::List(v) => v.iter().map(|n| name(n, "rewrite: the target")).collect::<R<_>>()?,
+            _ => return Err(format!("rewrite(expr, target): the target is a function name, one of {}", crate::rewrite::TARGETS)),
+        };
+        let t = crate::rewrite::target(&names)?;
+        let e = self.eval(e)?;
+        Ok(crate::rewrite::rewrite(&e, t))
     }
 
     fn solve(&mut self, args: &[Node]) -> R<Expr> {
@@ -1030,17 +1086,24 @@ impl Session {
                 // no closed form: the number, when the series settles numerically
                 Err(e) if e.starts_with("sum: no closed form") && is_inf(&b) == 1 && fk.symbols().iter().all(|s| *s == k) => {
                     let a0 = a.num().filter(|n| n.is_integer()).and_then(|n| n.as_int());
-                    let Some(v) = a0.and_then(|a0| crate::summation::numeric_series(&fk, &k, a0)) else {
+                    // the accelerated series (checked to its digits) first, the float extrapolation second
+                    let v = match a0.map(|a0| crate::nsum::nsum(&fk, &k, a0, crate::num::FLOAT_DIGITS)) {
+                        Some(Ok(q)) => num_traits::ToPrimitive::to_f64(&q),
+                        Some(Err(m)) if m.contains("diverges") => return Err(m),
+                        _ => a0.and_then(|a0| crate::summation::numeric_series(&fk, &k, a0)),
+                    };
+                    let Some(v) = v else {
                         return Err(format!("{}; the partial sums did not settle to a number either", e));
                     };
                     if self.calc_mode() == "eval" || self.in_eval > 0 {
-                        self.note("No closed form was found; this is the value of the series in floating point (the partial sums extrapolated to infinitely many terms).");
+                        self.note("No closed form was found; this is the value of the series in floating point (the series accelerated to infinitely many terms).");
                         return Ok(Expr::float(v));
                     }
                     return Err(format!(
-                        "{}. Numerically the series is {} (eval(sum(...)) or calc = \"eval\" returns that number)",
+                        "{}. Numerically the series is {} (eval(sum(...)) or calc = \"eval\" returns that number; eval({}, 30) gives 30 digits)",
                         e.trim_end_matches('.'),
-                        show(&Expr::float(v))
+                        show(&Expr::float(v)),
+                        crate::parser::source(&Node::Call("sum".into(), args.to_vec()))
                     ));
                 }
                 Err(e) => return Err(e),
@@ -1098,7 +1161,7 @@ impl Session {
         }
         if b - a >= 100_000 {
             return Err(format!(
-                "{}: at most 100000 terms with exact arithmetic; for a decimal answer use eval({}(...)) or calc = \"eval\", or write the term with a decimal (1.0/k^2), which runs in floating point up to {} terms",
+                "{}: at most 100000 terms with exact arithmetic; for a decimal answer use eval({}(...)) (eval(sum(...), 30) for 30 digits) or calc = \"eval\", or write the term with a decimal (1.0/k^2), which runs in floating point up to {} terms",
                 fname, fname, FLOAT_TERMS
             ));
         }
@@ -1127,23 +1190,78 @@ impl Session {
         if let Some(e) = err {
             return Err(e);
         }
-        // exact numbers: add (or multiply) them pairwise, so the fractions stay small as long as possible
-        if terms.len() > 64 && terms.iter().all(|t| t.num().is_some_and(|n| n.is_exact())) {
-            let mut v: Vec<Number> = terms.iter().map(|t| t.num().unwrap()).collect();
-            while v.len() > 1 {
-                v = v
-                    .chunks(2)
-                    .map(|c| match c {
-                        [x, y] => if product { x.mul(y) } else { x.add(y.clone()) },
-                        [x] => x.clone(),
-                        _ => unreachable!(),
-                    })
-                    .collect();
+        // exact fractions: added in a balanced tree, reduced once at the end
+        // (adding them one by one reduces a huge fraction at every step)
+        if terms.len() > 64 {
+            let q: Option<Vec<num_rational::BigRational>> = terms.iter().map(|t| t.num().filter(|n| n.is_exact()).and_then(|n| n.rational())).collect();
+            if let Some(q) = q {
+                let v = tree_sum(&q, product).ok_or_else(|| {
+                    format!(
+                        "{}: the exact value is a fraction with more than 300000 digits; for its value, eval({}, 20) or calc = \"eval\"",
+                        fname,
+                        crate::parser::source(&Node::Call(fname.into(), args.to_vec()))
+                    )
+                })?;
+                return Ok(Expr::Num(Number::from_big(v)));
             }
-            return Ok(Expr::Num(v.pop().unwrap()));
         }
         let r = if product { mul(terms) } else { add(terms) };
         Ok(if r.size() < 200 { simplify(&r) } else { r })
+    }
+
+    /// eval(sum(f, k, a, b), digits): a series with no closed form or a finite sum of
+    /// many terms, to that many digits. None when the closed form is the way to go.
+    pub(crate) fn sum_digits(&mut self, args: &[Node], digits: u32, series: bool) -> R<Option<Expr>> {
+        let [f, k, a, b] = args else {
+            return Ok(None);
+        };
+        let want = digits;
+        let digits = digits.max(crate::num::FLOAT_DIGITS);
+        let Ok(k) = name(k, "sum: k") else {
+            return Ok(None);
+        };
+        let (av, bv) = (self.eval(a)?, self.eval(b)?);
+        let fk = self.eval_hidden(f, std::slice::from_ref(&k))?;
+        if fk.symbols().iter().any(|s| *s != k) || matches!(fk, Expr::Matrix(_)) {
+            return Ok(None);
+        }
+        let Some(a0) = exact_int(&av) else {
+            return Ok(None);
+        };
+        if series != (is_inf(&bv) == 1) {
+            return Ok(None);
+        }
+        let v = if series {
+            crate::nsum::nsum(&fk, &k, a0, digits)?
+        } else if let Some(b0) = exact_int(&bv).filter(|b0| b0 - a0 > 1000) {
+            // a convergent series: the series from a minus the series past b
+            if let Some(v) = crate::nsum::nsum_range(&fk, &k, a0, b0, digits) {
+                return Ok(Some(Expr::Num(crate::num::dec(v, digits))));
+            }
+            if want < crate::num::FLOAT_DIGITS {
+                if let Some(r) = float_sum(&fk, &k, a0, b0, false)?.and_then(num_rational::BigRational::from_float) {
+                    return Ok(Some(Expr::Num(crate::num::dec(r, digits))));
+                }
+            }
+            if b0 - a0 >= MAX_DIGIT_TERMS {
+                return Err(format!(
+                    "sum: at most {} terms one by one with more than 16 digits (here the series does not converge, so its tail cannot be subtracted)",
+                    MAX_DIGIT_TERMS
+                ));
+            }
+            // each term in fixed point, a few guard digits for the rounding of each
+            let bits = ((digits + 12) as f64 * std::f64::consts::LOG2_10) as u64 + 64;
+            let scale = num_bigint::BigInt::from(1) << bits;
+            let mut s = num_bigint::BigInt::from(0);
+            for i in a0..=b0 {
+                let t = crate::prec::value_rat(&calc::subst(&fk, &k, &Expr::int(i)), bits)?;
+                s += (t * num_rational::BigRational::from_integer(scale.clone())).to_integer();
+            }
+            num_rational::BigRational::new(s, scale)
+        } else {
+            return Ok(None);
+        };
+        Ok(Some(Expr::Num(crate::num::dec(v, digits))))
     }
 
     fn unary(&mut self, f: &str, args: &[Node]) -> R<Expr> {

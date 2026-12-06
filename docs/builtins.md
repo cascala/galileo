@@ -54,7 +54,7 @@ Example: `x = 3; clear(x); x + 1`
 
 `eval(expr), eval(expr, digits)`
 
-Evaluates an expression numerically, for example a fraction or a constant like pi. eval(expr, digits) gives that many significant digits (up to 100000): eval(pi, 50). With 16 digits or fewer only the display is rounded: the value keeps float precision, so eval(2/3, 3)*1000000 is 666666.6666666666 (round(x, n) changes the value). With 17 or more the result is a decimal that keeps its digits through + - * / with exact numbers and with other such decimals (the smaller digit count wins); with an ordinary decimal, or inside a function like sin, it becomes an ordinary decimal (about 16 digits). A decimal typed with more than 17 digits keeps them all. Works for numbers, pi, e, + - * / ^, sqrt, exp, log, the trigonometric and hyperbolic functions and their inverses, entry by entry for matrices. A complex number gets each part to that many digits: eval(exp(i*pi/7), 10).
+Evaluates an expression numerically, for example a fraction or a constant like pi. eval(expr, digits) gives that many significant digits (up to 100000): eval(pi, 50). With 16 digits or fewer only the display is rounded: the value keeps float precision, so eval(2/3, 3)*1000000 is 666666.6666666666 (round(x, n) changes the value). With 17 or more the result is a decimal that keeps its digits through + - * / with exact numbers and with other such decimals (the smaller digit count wins); with an ordinary decimal, or inside a function like sin, it becomes an ordinary decimal (about 16 digits). A decimal typed with more than 17 digits keeps them all. Works for numbers, pi, e, + - * / ^, sqrt, exp, log, the trigonometric and hyperbolic functions and their inverses, entry by entry for matrices. A complex number gets each part to that many digits: eval(exp(i*pi/7), 10). eval(sum(f, k, a, inf), digits) gives a series with no closed form to that many digits (see sum).
 
 Example: `eval(sqrt(2), 40)`
 
@@ -398,6 +398,14 @@ Example: `trigexpand(cos(2*x))`
 
 Also found as `trigreduce`.
 
+### rewrite
+
+`rewrite(expr, target)`
+
+Writes expr with other functions; the target names them. sin or cos (or [sin, cos]): tan in sines and cosines, exp(a + b*i) = exp(a)*(cos(b) + i*sin(b)). sinh or cosh: tanh in sinh and cosh, exp(x) = cosh(x) + sinh(x). exp: the trigonometric and hyperbolic functions in exponentials. log: the inverse trigonometric and hyperbolic functions as logarithms (atan(x) = i*(log(1 - i*x) - log(1 + i*x))/2). gamma: factorial, binomial and beta in gamma. factorial: gamma and binomial in factorials. Each rule holds for complex arguments too. The result is left as written: simplify may turn it back (sin(x)/cos(x) simplifies to tan(x)).
+
+Example: `rewrite(tan(x), [sin, cos])`
+
 ## Calculus
 
 ### d
@@ -508,7 +516,7 @@ Example: `limit(sin(x)/x, x, 0)`
 
 `taylor(f, x, a, n) or taylor(f, x, n)`
 
-Taylor polynomial of f around x = a (default 0) up to the term (x-a)^n. series is the same.
+Taylor polynomial of f around x = a (default 0) up to the term (x-a)^n. series is the same. Around a = inf it is the expansion for large x in powers of 1/x up to 1/x^n: taylor(1/(1+x), x, inf, 3) = 1/x - 1/x^2 + 1/x^3. A function that grows like a product of gamma functions, exponentials and powers comes out as a prefactor times a series 1 + c1/x + ...: taylor(gamma(x), x, inf, 3) is Stirling's series sqrt(2)*sqrt(pi)*exp(-x)*x^(x-1/2)*(1 + 1/(12*x) + 1/(288*x^2) - 139/(51840*x^3)). Works for gamma, factorial and binomial of a*x + b, log(gamma(x)), digamma, polygamma, harmonic (taylor(harmonic(n), n, inf, 4) = log(n) + eulergamma + 1/(2*n) - 1/(12*n^2) + 1/(120*n^4)), logarithms, exp of a polynomial, powers and rational and algebraic functions; such a series usually diverges, its first terms are the best approximation for large x.
 
 Example: `taylor(exp(x), x, 0, 4)`
 
@@ -518,7 +526,7 @@ Also found as `series`.
 
 `sum(f, k, a, b), prod(f, k, a, b), sum(A)`
 
-Sum or product of f for k = a, a+1, ..., b; sum(A) adds the entries of a matrix. With a symbolic or infinite upper limit, sum finds closed forms for polynomials (sum(k^2, k, 1, n)), geometric series, 1/k^2, 1/k^4, 1/k^6 and e^x as a series, and, by Gosper's algorithm, every sum of a hypergeometric term (products and quotients of polynomials, powers c^k, factorials and binomials) that has a closed form of that kind: sum(1/(k*(k+1)), k, 1, n) = n/(n + 1), sum(k*2^k, k, 0, n), sum(k*factorial(k), k, 1, n). When Gosper finds none, there is none of that kind (1 + 1/2 + ... + 1/n is the classic case), and the error says so. The binomial theorem gives the sums over k from 0 to n of binomial(n, k) times a polynomial in k and a power z^k, and of binomial(n, k)^2. From k = a to inf, a rational function of k, or (-1)^k times one, is summed through partial fractions and the Hurwitz zeta function: sum(1/(2*k+1)^2, k, 0, inf) = pi^2/8, sum((-1)^k/(2*k+1)^3, k, 0, inf) = pi^3/32, sum(1/(k^2+1), k, 1, inf) = pi/(2*tanh(pi)) - 1/2; odd zeta values stay as zeta(3), and a value that is not elementary stays as a polygamma value. z^k/(2k)! and z^k/(2k+1)! sum to cos, cosh, sin and sinh. When no closed form is found for an infinite sum, the error gives the value of the series, and eval(sum(...)) or calc = "eval" returns it as a number. Exact sums run up to 100000 terms; with calc = "eval", inside eval(...) (from 1000 terms on) or with a decimal in the term (1.0/k^2) they run in floating point, up to 50 million terms.
+Sum or product of f for k = a, a+1, ..., b; sum(A) adds the entries of a matrix. With a symbolic or infinite upper limit, sum finds closed forms for polynomials (sum(k^2, k, 1, n)), geometric series, 1/k^2, 1/k^4, 1/k^6 and e^x as a series, and, by Gosper's algorithm, every sum of a hypergeometric term (products and quotients of polynomials, powers c^k, factorials and binomials) that has a closed form of that kind: sum(1/(k*(k+1)), k, 1, n) = n/(n + 1), sum(k*2^k, k, 0, n), sum(k*factorial(k), k, 1, n). When Gosper finds none, there is none of that kind (1 + 1/2 + ... + 1/n is the classic case), and the error says so. The binomial theorem gives the sums over k from 0 to n of binomial(n, k) times a polynomial in k and a power z^k, and of binomial(n, k)^2. From k = a to inf, a rational function of k, or (-1)^k times one, is summed through partial fractions and the Hurwitz zeta function: sum(1/(2*k+1)^2, k, 0, inf) = pi^2/8, sum((-1)^k/(2*k+1)^3, k, 0, inf) = pi^3/32, sum(1/(k^2+1), k, 1, inf) = pi/(2*tanh(pi)) - 1/2; odd zeta values stay as zeta(3), and a value that is not elementary stays as a polygamma value. z^k/(2k)! and z^k/(2k+1)! sum to cos, cosh, sin and sinh. When no closed form is found for an infinite sum, the error gives the value of the series, and eval(sum(...)) or calc = "eval" returns it as a number; eval(sum(...), 30) gives 30 digits in milliseconds, by accelerating the series (Richardson extrapolation of the partial sums, the Cohen–Villegas–Zagier method for alternating terms) instead of adding millions of terms. Exact sums run up to 100000 terms; with calc = "eval", inside eval(...) (from 1000 terms on) or with a decimal in the term (1.0/k^2) they run in floating point, up to 50 million terms. eval(sum(...), digits) of a long finite sum of a convergent series takes the series from a minus the series past b.
 
 Example: `sum(1/k^2, k, 1, 10)`
 

@@ -442,6 +442,11 @@ fn value(e: &Expr, p: u64) -> R<Fx> {
     })
 }
 
+/// the value of `e` within 2^-bits, as an exact rational
+pub(crate) fn value_rat(e: &Expr, bits: u64) -> R<BigRational> {
+    Ok(value(e, bits)?.to_rat())
+}
+
 /// The value of `e` to `digits` significant digits, as a many-digit decimal
 pub fn eval_digits(e: &Expr, digits: u32) -> R<Expr> {
     if digits == 0 || digits > 100_000 {
