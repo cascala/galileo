@@ -20,6 +20,8 @@ pub enum Const {
     Catalan,
 }
 
+// std's f64::consts::EULER_GAMMA is newer than the toolchains this must build with
+#[allow(clippy::approx_constant)]
 pub const EULER_GAMMA: f64 = 0.577_215_664_901_532_9;
 pub const CATALAN: f64 = 0.915_965_594_177_219;
 

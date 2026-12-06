@@ -1544,7 +1544,7 @@ mod tests {
         assert!(close(gamma(0.5), PI.sqrt(), 1e-14));
         assert!(close(gamma(4.5), 11.631_728_396_567_45, 1e-13));
         assert!(close(gamma(-1.5), 2.363_271_801_207_355, 1e-13));
-        assert!(close(digamma(1.0), -0.5772156649015329, 1e-14));
+        assert!(close(digamma(1.0), -crate::expr::EULER_GAMMA, 1e-14));
         assert!(close(polygamma(1, 1.0), PI * PI / 6.0, 1e-13));
         assert!(close(erf(0.5), 0.5204998778130465, 1e-14));
         assert!(close(erf(2.5), 0.999_593_047_982_555, 1e-15));
