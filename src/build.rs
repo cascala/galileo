@@ -458,8 +458,8 @@ fn perfect_power(n: i128) -> Option<(i128, i128)> {
 fn positive_constant(e: &Expr) -> bool {
     match e {
         Num(n) => !n.is_negative() && !n.is_zero(),
-        Const(Const::Pi | Const::E) => true,
-        Pow(b, x) => matches!(**b, Const(Const::Pi | Const::E)) && x.is_number(),
+        Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan) => true,
+        Pow(b, x) => matches!(**b, Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan)) && x.is_number(),
         _ => false,
     }
 }
@@ -848,7 +848,7 @@ pub fn func(f: Func, x: Expr) -> Expr {
             if let Some((a, b)) = gauss(&x) {
                 return sqrt(Num(a.mul(&a).add(b.mul(&b))));
             }
-            if let Const(Const::Pi | Const::E) = x {
+            if let Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan) = x {
                 return x;
             }
         }
@@ -907,7 +907,7 @@ mod tests {
 /// a real number written with numbers, pi, e and functions: no symbols, no i
 pub fn real_constant(e: &Expr) -> bool {
     match e {
-        Num(_) | Const(Const::Pi) | Const(Const::E) => true,
+        Num(_) | Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan) => true,
         Add(v) | Mul(v) => v.iter().all(real_constant),
         Pow(a, b) => real_constant(a) && real_constant(b),
         Func(_, a) => real_constant(a),

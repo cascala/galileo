@@ -207,6 +207,8 @@ fn evalf_with(e: &Expr, keep_ints: bool) -> Expr {
         Num(n) => Expr::float(n.to_f64()),
         Const(Const::Pi) => Expr::float(std::f64::consts::PI),
         Const(Const::E) => Expr::float(std::f64::consts::E),
+        Const(Const::EulerGamma) => Expr::float(crate::expr::EULER_GAMMA),
+        Const(Const::Catalan) => Expr::float(crate::expr::CATALAN),
         Pow(b, p) if **b == Const(Const::E) => {
             let pe = evalf(p);
             match pe {

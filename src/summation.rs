@@ -478,9 +478,26 @@ fn cot_pi(x: &Expr) -> Expr {
             }
         }
     }
+    let i = Expr::Const(Const::I);
+    // x = c + i w with a rational c and w free of i (letters allowed): cot(pi (c + i w)) is
+    // -i coth(pi w) for whole c and -i tanh(pi w) for c a half
+    {
+        let terms = match x {
+            Add(v) => v.clone(),
+            o => vec![o.clone()],
+        };
+        let (cs, rest): (Vec<Expr>, Vec<Expr>) = terms.into_iter().partition(|t| exact_rat(t).is_some());
+        let c = exact_rat(&simplify(&add(cs))).unwrap_or(crate::num::Number::zero());
+        if !rest.is_empty() {
+            let w = simplify(&div(add(rest), i.clone()));
+            if !w.contains_const_i() && !w.symbols().is_empty() && c.mul(crate::num::Number::int(2)).is_integer() {
+                let y = mul2(pi(), w);
+                return if c.is_integer() { neg(div(i, func(Func::Tanh, y))) } else { neg(mul2(i, func(Func::Tanh, y))) };
+            }
+        }
+    }
     let re = simplify(&div(add2(x.clone(), crate::extra_cmd::conjugate(x)), Expr::int(2)));
     let im = simplify(&div(sub(x.clone(), crate::extra_cmd::conjugate(x)), mul2(Expr::int(2), Expr::Const(Const::I))));
-    let i = Expr::Const(Const::I);
     if let Some(r) = exact_rat(&re) {
         if !im.is_zero() && im.symbols().is_empty() {
             let twice = r.mul(crate::num::Number::int(2));
@@ -523,6 +540,28 @@ fn reflection(j: u32, x: &Expr) -> Expr {
 
 /// Z_j(x) for x = p/q in (0, 1], Z_1 without its -eulergamma; None when only a polygamma says it
 fn zeta_at_rational(j: u32, x: &crate::num::Number) -> Option<Expr> {
+    zeta_at_rational_with(j, x, 12, true)
+}
+
+/// Z_j(x) = sum over n >= 0 of 1/(n + x)^j for a rational x > 0, exactly, when it is
+/// zeta, pi, catalan and logs (j = 1: Z_1(x) + eulergamma = -digamma(x));
+/// Gauss's digamma theorem only for denominators up to max_q
+pub fn hurwitz_exact(j: u32, x: &crate::num::Number, max_q: i128) -> Option<Expr> {
+    if x.is_negative() || x.is_zero() {
+        return None;
+    }
+    let m = floor_shift(x)?;
+    if m > 10_000 {
+        return None;
+    }
+    let y = Expr::Num(x.clone()).num()?;
+    let y = y.sub(crate::num::Number::int(m));
+    let z = zeta_at_rational_with(j, &y, max_q, false)?;
+    // Z(y + m) = Z(y) - sum_{i<m} 1/(y + i)^j
+    Some(simplify(&add2(z, shift_sum(j, &Expr::Num(y), m))))
+}
+
+fn zeta_at_rational_with(j: u32, x: &crate::num::Number, max_q: i128, allow_polygamma: bool) -> Option<Expr> {
     use crate::expr::Func;
     let jj = Expr::int(j as i128);
     let zeta = |s: Expr| crate::special::apply("zeta", vec![s]);
@@ -536,7 +575,13 @@ fn zeta_at_rational(j: u32, x: &crate::num::Number) -> Option<Expr> {
         }
         return Some(simplify(&mul2(sub(pow(Expr::int(2), jj.clone()), Expr::one()), zeta(jj))));
     }
-    if j == 1 && q <= 12 {
+    if j == 2 && q == 4 {
+        // polygamma(1, 1/4) = pi^2 + 8 catalan, polygamma(1, 3/4) = pi^2 - 8 catalan
+        let g = mul2(Expr::int(8), Expr::Const(crate::expr::Const::Catalan));
+        let p2 = pow(pi(), Expr::int(2));
+        return Some(if p == 1 { add2(p2, g) } else { sub(p2, g) });
+    }
+    if j == 1 && q <= max_q {
         // Gauss: digamma(p/q) = -eulergamma - log(2 q) - pi/2 cot(pi p/q) + 2 sum_{n=1}^{ceil(q/2)-1} cos(2 pi n p/q) log sin(pi n/q)
         let mut t = vec![log_split(&Expr::int(2 * q)), mul2(div(pi(), Expr::int(2)), cot_pi(&rat(p, q)))];
         for n in 1..((q + 1) / 2) {
@@ -546,7 +591,7 @@ fn zeta_at_rational(j: u32, x: &crate::num::Number) -> Option<Expr> {
         }
         return Some(add(t));
     }
-    if j >= 2 {
+    if j >= 2 && allow_polygamma {
         // Z_j(x) = (-1)^j polygamma(j - 1, x)/(j - 1)!
         let mut fact = 1i128;
         for m in 1..j as i128 {
@@ -715,8 +760,9 @@ pub fn rational_series(f: &Expr, k: &str, a0: i128) -> R<Option<Expr>> {
     } else {
         (f.clone(), false)
     };
-    if g.symbols().iter().any(|s| s != k) {
-        return Ok(None);
+    let params: Vec<String> = g.symbols().into_iter().filter(|s| s != k).collect();
+    if !params.is_empty() {
+        return Ok(parametric_series(&g, k, a0, alt, f, &params));
     }
     let Ok((poly, pieces)) = crate::laplace::partial_fractions(&g, k) else {
         return Ok(None);
@@ -735,6 +781,59 @@ pub fn rational_series(f: &Expr, k: &str, a0: i128) -> R<Option<Expr>> {
             None => return Ok(None),
         }
     }
+    series_from_pieces(raw, k, a0, alt, f, &[])
+}
+
+/// a term with letters besides k: one quadratic (or linear) denominator in k,
+/// its roots by the formula, as in 1/(k^2 + a^2)
+fn parametric_series(g: &Expr, k: &str, a0: i128, alt: bool, f: &Expr, params: &[String]) -> Option<Expr> {
+    let (n, d) = calc::num_den(&calc::together(g));
+    let dc = cas::poly_coeffs(&calc::expand(&d), k)?;
+    let nc = cas::poly_coeffs(&calc::expand(&n), k)?;
+    if dc.len() != 3 || nc.len() > 2 || dc.iter().chain(nc.iter()).any(|c| c.contains_sym(k)) {
+        return None;
+    }
+    let (c0, c1, c2) = (dc[0].clone(), dc[1].clone(), dc[2].clone());
+    let (n0, n1) = (nc[0].clone(), nc.get(1).cloned().unwrap_or(Expr::zero()));
+    // sqrt of the discriminant: i u for -u^2, u for u^2 (both roots are used, so the branch does not matter)
+    let disc = simplify(&calc::expand(&sub(pow(c1.clone(), Expr::int(2)), mul(vec![Expr::int(4), c2.clone(), c0.clone()]))));
+    let half = |e: &Expr| -> Option<Expr> {
+        let f = match e {
+            Mul(v) => v.clone(),
+            o => vec![o.clone()],
+        };
+        let mut out = vec![];
+        for t in f {
+            match &t {
+                Pow(b, x) if x.num().is_some_and(|m| m.is_integer() && m.as_int().is_some_and(|m| m % 2 == 0)) => {
+                    out.push(pow((**b).clone(), Expr::int(x.num().unwrap().as_int().unwrap() / 2)))
+                }
+                Num(m) if m.is_exact() && !m.is_negative() => out.push(cas::rsqrt(&t)),
+                _ => return None,
+            }
+        }
+        Some(mul(out))
+    };
+    let sd = match half(&simplify(&neg(disc.clone()))) {
+        Some(u) => mul2(Expr::Const(crate::expr::Const::I), u),
+        None => half(&disc)?,
+    };
+    let two_a = mul2(Expr::int(2), c2.clone());
+    let r1 = simplify(&div(add2(neg(c1.clone()), sd.clone()), two_a.clone()));
+    let r2 = simplify(&div(sub(neg(c1), sd), two_a));
+    if cas::is_zero(&sub(r1.clone(), r2.clone())) {
+        return None;
+    }
+    let mut raw = vec![];
+    for (r, o) in [(&r1, &r2), (&r2, &r1)] {
+        let c = simplify(&div(add2(mul2(n1.clone(), r.clone()), n0.clone()), mul2(c2.clone(), sub(r.clone(), o.clone()))));
+        raw.push((c, 1, r.clone()));
+    }
+    series_from_pieces(raw, k, a0, alt, f, params).ok().flatten()
+}
+
+/// the sum from the pieces c/(k - r)^j of the term
+fn series_from_pieces(raw: Vec<(Expr, u32, Expr)>, k: &str, a0: i128, alt: bool, f: &Expr, params: &[String]) -> R<Option<Expr>> {
     // a pole at a summed integer
     for (_, _, r) in &raw {
         if let Some(n) = exact_rat(r).filter(|n| n.is_integer()).and_then(|n| n.as_int()) {
@@ -844,12 +943,18 @@ pub fn rational_series(f: &Expr, k: &str, a0: i128) -> R<Option<Expr>> {
         .into_iter()
         .min_by_key(|c| crate::print::show(c).len())
         .unwrap();
-    if res.symbols().iter().any(|s| s != "eulergamma") || res.contains_sym("eulergamma") {
+    if res.symbols().iter().any(|s| !params.contains(s)) {
         return Ok(None);
     }
-    // a guard against slips: the closed form must match the numbers
-    let v = crate::cnum::ceval(&res, &[]).filter(|v| v.im.abs() <= 1e-9 * (1.0 + v.re.abs())).map_or(f64::NAN, |v| v.re);
-    if let Some(s) = numeric_series(f, k, a0) {
+    // a guard against slips: the closed form must match the numbers (letters at sample values)
+    let (mut fs, mut rs) = (f.clone(), res.clone());
+    for (j, p) in params.iter().enumerate() {
+        let v = Expr::float(0.7 + 0.13 * j as f64);
+        fs = subst(&fs, p, &v);
+        rs = subst(&rs, p, &v);
+    }
+    let v = crate::cnum::ceval(&rs, &[]).filter(|v| v.im.abs() <= 1e-9 * (1.0 + v.re.abs())).map_or(f64::NAN, |v| v.re);
+    if let Some(s) = numeric_series(&fs, k, a0) {
         if !v.is_finite() || (v - s).abs() > 1e-7 * (1.0 + s.abs()) {
             if std::env::var("GALILEO_DEBUG_SUM").is_ok() {
                 eprintln!("rational_series: check failed {} vs {}", v, s);
@@ -934,4 +1039,101 @@ pub fn numeric_series(f: &Expr, k: &str, a0: i128) -> Option<f64> {
         }
     }
     (best.is_finite() && err <= 1e-9 * (1.0 + best.abs())).then_some(best)
+}
+
+/// sum for k = a0 .. b (b a formula) of a rational function of k with rational
+/// poles: sum of 1/(k - r)^j = harmonic(b - r, j) - harmonic(a0 - 1 - r, j)
+pub fn rational_finite(f: &Expr, k: &str, a0: i128, b: &Expr) -> Option<Expr> {
+    if f.symbols().iter().any(|s| s != k) {
+        return None;
+    }
+    let (poly, pieces) = crate::laplace::partial_fractions(f, k).ok()?;
+    if pieces.is_empty() || poly.iter().any(|c| !c.is_zero()) {
+        return None;
+    }
+    let h = |x: Expr, j: u32| {
+        let mut args = vec![simplify(&x)];
+        if j > 1 {
+            args.push(Expr::int(j as i128));
+        }
+        crate::special::apply("harmonic", args)
+    };
+    let mut out = vec![];
+    // top ends harmonic(b - r, j), merged when their arguments are a whole number apart
+    let mut tops: Vec<(Expr, u32, Expr)> = vec![];
+    for p in &pieces {
+        if p.factor.len() != 2 {
+            return None;
+        }
+        for (c, j, r) in principal_parts(&p.num, &p.factor, p.power)? {
+            exact_rat(&r)?;
+            out.push(neg(mul2(c.clone(), h(sub(Expr::int(a0 - 1), r.clone()), j))));
+            let x = simplify(&sub(b.clone(), r));
+            if let Some(t) = tops.iter_mut().find(|t| t.1 == j && exact_rat(&simplify(&sub(x.clone(), t.2.clone()))).is_some_and(|d| d.is_integer())) {
+                // harmonic(y + d) = harmonic(y) + sum_(i=1)^d 1/(y + i)^j
+                let d = exact_rat(&simplify(&sub(x.clone(), t.2.clone()))).unwrap().as_int()?;
+                if d.abs() > 50 {
+                    return None;
+                }
+                let jj = Expr::int(j as i128);
+                for i in 1..=d.abs() {
+                    let term = if d > 0 {
+                        pow(add2(t.2.clone(), Expr::int(i)), neg(jj.clone()))
+                    } else {
+                        neg(pow(add2(t.2.clone(), Expr::int(1 - i)), neg(jj.clone())))
+                    };
+                    out.push(mul2(c.clone(), term));
+                }
+                t.0 = simplify(&add2(t.0.clone(), c));
+            } else {
+                tops.push((c, j, x));
+            }
+        }
+    }
+    for (c, j, x) in tops {
+        if !cas::is_zero(&c) {
+            out.push(mul2(c, h(x, j)));
+        }
+    }
+    let res = simplify(&add(out));
+    let alt = calc::expand(&res);
+    let res = if crate::print::show(&alt).len() < crate::print::show(&res).len() { alt } else { res };
+    // check at a few whole b against the direct sum
+    let bs = b.symbols();
+    if bs.len() != 1 {
+        return None;
+    }
+    for m in [a0 + 3, a0 + 7] {
+        let direct: f64 = (a0..=m).map(|j| numeric::value(&simplify(&subst(f, k, &Expr::int(j))))).sum();
+        let v = numeric::value(&subst(&res, &bs[0], &Expr::int(m)));
+        if !v.is_finite() || (v - direct).abs() > 1e-9 * (1.0 + direct.abs()) {
+            return None;
+        }
+    }
+    Some(res)
+}
+
+/// Euler's sums: harmonic(k)/k^q from k = 1 to inf for whole q >= 2,
+/// (1 + q/2) zeta(q + 1) - 1/2 sum_(j=1)^(q-2) zeta(j + 1) zeta(q - j)
+pub fn euler_sum(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
+    if a0 != 1 {
+        return None;
+    }
+    let h = crate::special::apply("harmonic", vec![Expr::sym(k)]);
+    let rest = simplify(&div(f.clone(), h));
+    if crate::print::show(&rest).contains("harmonic(") {
+        return None;
+    }
+    let c = cas::poly_coeffs(&simplify(&div(Expr::one(), rest)), k)?;
+    let q = c.len() as i128 - 1;
+    if q < 2 || q > 40 || c[..c.len() - 1].iter().any(|x| !cas::is_zero(x)) {
+        return None;
+    }
+    let lead = c[c.len() - 1].clone();
+    let z = |s: i128| crate::special::apply("zeta", vec![Expr::int(s)]);
+    let mut t = vec![mul2(rat(q + 2, 2), z(q + 1))];
+    for j in 1..=q - 2 {
+        t.push(mul(vec![rat(-1, 2), z(j + 1), z(q - j)]));
+    }
+    Some(simplify(&div(add(t), lead)))
 }

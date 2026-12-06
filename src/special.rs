@@ -27,6 +27,8 @@ pub const NAMES: &[(&str, usize)] = &[
     ("gamma", 1),
     ("digamma", 1),
     ("polygamma", 2),
+    ("harmonic", 1),
+    ("harmonic", 2),
     ("erf", 1),
     ("erfc", 1),
     ("erfi", 1),
@@ -75,6 +77,19 @@ fn int_of(e: &Expr) -> Option<i128> {
     e.num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int())
 }
 
+/// an exact positive rational number
+/// simplify's form or the expanded one, whichever is shorter (1 - eulergamma, not -(eulergamma - 1))
+fn tidy_sum(e: Expr) -> Expr {
+    let s = crate::calc::simplify(&e);
+    let x = crate::calc::expand(&s);
+    if crate::print::show(&x).len() <= crate::print::show(&s).len() { x } else { s }
+}
+
+fn exact_pos_rat(e: &Expr) -> Option<Number> {
+    let n = crate::calc::simplify(e).num()?;
+    (n.is_exact() && n.big().is_some() && !n.is_negative() && !n.is_zero()).then_some(n)
+}
+
 fn float_of(e: &Expr) -> Option<f64> {
     e.num().filter(|n| !n.is_exact()).map(|n| n.to_f64())
 }
@@ -106,6 +121,17 @@ pub fn check(f: &str, args: &[Expr]) -> Result<(), String> {
             Ok(())
         }
         "zeta" if args[0].num().is_some_and(|n| n.is_one()) => pole("1"),
+        "harmonic" => {
+            if let Some(n) = int_of(&args[0]) {
+                if n < 0 {
+                    return pole(&n.to_string());
+                }
+            }
+            if args.len() == 2 && !int_of(&args[1]).is_some_and(|r| (1..=60).contains(&r)) {
+                return Err("harmonic(n, r): the power r must be a whole number from 1 to 60".into());
+            }
+            Ok(())
+        }
         "besselj" | "bessely" | "besseli" => {
             if int_of(&args[0]).is_none_or(|n| n.abs() > 1000) {
                 return Err(format!(
@@ -298,6 +324,50 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
             _ => app(f, args),
         },
         "polygamma" if args[0].is_zero() => apply("digamma", vec![args[1].clone()]),
+        "digamma" => match exact_pos_rat(&args[0]).and_then(|x| crate::summation::hurwitz_exact(1, &x, 6)) {
+            // digamma(x) = -eulergamma - Z_1(x)
+            Some(z) => tidy_sum(neg(add2(Expr::Const(Const::EulerGamma), z))),
+            None => app(f, args),
+        },
+        "polygamma" => match (int_of(&args[0]), exact_pos_rat(&args[1])) {
+            // polygamma(m, x) = (-1)^(m+1) m! Z_(m+1)(x)
+            (Some(m), Some(x)) if (1..=60).contains(&m) => match crate::summation::hurwitz_exact(m as u32 + 1, &x, 6) {
+                Some(z) => {
+                    let mut c = Number::one();
+                    for k in 2..=m {
+                        c = c.mul(Number::int(k));
+                    }
+                    if m % 2 == 0 {
+                        c = c.neg();
+                    }
+                    crate::calc::simplify(&mul2(Expr::Num(c), z))
+                }
+                None => app(f, args),
+            },
+            _ => app(f, args),
+        },
+        "harmonic" => {
+            let r = if args.len() == 2 { int_of(&args[1]).unwrap_or(1) } else { 1 };
+            match exact_pos_rat(&add2(args[0].clone(), Expr::one())) {
+                // whole n: the finite sum
+                Some(x) if x.is_integer() && x.as_int().is_some_and(|n| n <= 100_000) => {
+                    let n = x.as_int().unwrap() - 1;
+                    let mut s = Number::zero();
+                    for k in 1..=n {
+                        s = s.add(Number::int(k).pow(Number::int(-(r as i128))).unwrap());
+                    }
+                    Expr::Num(s)
+                }
+                // harmonic(x, r) = zeta(r) - Z_r(x + 1), Z_1 without its eulergamma
+                Some(x) if !x.is_integer() => match crate::summation::hurwitz_exact(r as u32, &x, 6) {
+                    Some(z) if r == 1 => crate::calc::simplify(&neg(z)),
+                    Some(z) => crate::calc::simplify(&sub(apply("zeta", vec![int(r)]), z)),
+                    None => app(f, args),
+                },
+                _ if args.len() == 2 && args[1].is_one() => apply("harmonic", vec![args[0].clone()]),
+                _ => app(f, args),
+            }
+        }
         "erf" | "erfi" => {
             let x = &args[0];
             if x.is_zero() {
@@ -907,6 +977,12 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             apply("polygamma", vec![add2(args[0].clone(), Expr::one()), args[1].clone()]),
             d(&args[1], x),
         ),
+        // harmonic(u) = digamma(u + 1) + eulergamma
+        "harmonic" if args.len() == 1 => mul2(
+            apply("polygamma", vec![Expr::one(), add2(args[0].clone(), Expr::one())]),
+            d(&args[0], x),
+        ),
+        "harmonic" => return None,
         "heaviside" => mul2(apply("dirac", args.to_vec()), d(&args[0], x)),
         "sign" => mul(vec![int(2), apply("dirac", args.to_vec()), d(&args[0], x)]),
         "dirac" => return None,
@@ -1056,7 +1132,7 @@ pub fn at_infinity(f: &str, nargs: usize, sign: i32) -> Option<Option<Expr>> {
         ("sign", k) => Some(Expr::int(k as i128)),
         ("dirac", _) => Some(Expr::zero()),
         ("besselj" | "bessely", 1) => Some(Expr::zero()),
-        ("factorial" | "gamma" | "digamma" | "erfi" | "besseli", 1) => None,
+        ("factorial" | "gamma" | "digamma" | "harmonic" | "erfi" | "besseli", 1) => None,
         _ => return None,
     })
 }
@@ -1079,6 +1155,24 @@ pub fn value(f: &str, a: &[f64]) -> f64 {
         }
         "gamma" => gamma(a[0]),
         "digamma" => digamma(a[0]),
+        "harmonic" => {
+            let x = a[0] + 1.0;
+            if x <= 0.0 && x.fract() == 0.0 {
+                return f64::NAN;
+            }
+            let r = if a.len() == 2 { a[1] } else { 1.0 };
+            if r == 1.0 {
+                digamma(x) + crate::expr::EULER_GAMMA
+            } else if r >= 2.0 && r.fract() == 0.0 {
+                // zeta(r) - (-1)^r polygamma(r - 1, x)/(r - 1)!
+                let m = r as u32 - 1;
+                let f = gamma(r);
+                let sgn = if (m + 1) % 2 == 0 { 1.0 } else { -1.0 };
+                zeta(r) - sgn * polygamma(m, x) / f
+            } else {
+                f64::NAN
+            }
+        }
         "polygamma" => {
             if a[0] == 0.0 {
                 digamma(a[1])

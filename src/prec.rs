@@ -327,6 +327,8 @@ fn value(e: &Expr, p: u64) -> R<Fx> {
         },
         Expr::Const(Const::Pi) => pi(p),
         Expr::Const(Const::E) => exp(&one())?,
+        Expr::Const(Const::EulerGamma) => euler_gamma(p)?,
+        Expr::Const(Const::Catalan) => catalan(p)?,
         Expr::Const(Const::I) => {
             return Err("complex values are not computed to many digits yet".into());
         }
@@ -497,4 +499,44 @@ pub fn eval_digits(e: &Expr, digits: u32) -> R<Expr> {
     // the value is 0, or it does not settle (cancellation): give the last result
     let r = prev.unwrap_or_else(BigRational::zero);
     Ok(Expr::Num(num::dec(r, digits)))
+}
+
+/// Euler's constant by the Brent-McMillan series: with n about p ln2/4,
+/// A_k = (A_(k-1) n^2/k + B_k)/k, B_k = B_(k-1) n^2/k^2, A_0 = -log n, B_0 = 1,
+/// eulergamma = sum A_k / sum B_k (error about e^(-4n))
+fn euler_gamma(p: u64) -> R<Fx> {
+    let q = p + 32;
+    let n = (q as f64 * std::f64::consts::LN_2 / 4.0).ceil() as i64 + 2;
+    let n2 = Fx::int(n * n, q);
+    let mut a = ln(&Fx::int(n, q))?.neg();
+    let mut b = Fx::int(1, q);
+    let (mut u, mut v) = (a.clone(), b.clone());
+    let kmax = (3.6 * n as f64) as i64 + 10;
+    for k in 1..=kmax {
+        let kk = Fx::int(k, q);
+        b = b.mul(&n2).div(&Fx::int(k * k, q))?;
+        a = a.mul(&n2).div(&kk)?.add(&b).div(&kk)?;
+        u = u.add(&a);
+        v = v.add(&b);
+    }
+    let g = u.div(&v)?;
+    Ok(Fx { v: g.v >> (q - p), p })
+}
+
+/// Catalan's constant: pi/8 log(2 + sqrt(3)) + 3/8 sum_(k>=0) 1/((2k+1)^2 binomial(2k, k))
+fn catalan(p: u64) -> R<Fx> {
+    let q = p + 32;
+    let mut sum = Fx::int(0, q);
+    // c_k = 1/binomial(2k, k): c_(k+1) = c_k (k+1)/(2 (2k+1))
+    let mut c = Fx::int(1, q);
+    let mut k: i64 = 0;
+    while !c.is_zero() {
+        sum = sum.add(&c.div(&Fx::int((2 * k + 1) * (2 * k + 1), q))?);
+        c = c.mul(&Fx::int(k + 1, q)).div(&Fx::int(2 * (2 * k + 1), q))?;
+        k += 1;
+    }
+    let root3 = Fx::int(3, q).sqrt()?;
+    let l = ln(&Fx::int(2, q).add(&root3))?;
+    let g = pi(q).mul(&l).halve(3).add(&sum.mul(&Fx::int(3, q)).halve(3));
+    Ok(Fx { v: g.v >> (q - p), p })
 }

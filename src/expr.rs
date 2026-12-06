@@ -14,7 +14,14 @@ pub enum Const {
     Pi,
     E,
     I,
+    /// Euler's constant 0.5772..., the limit of 1 + 1/2 + ... + 1/n - log(n)
+    EulerGamma,
+    /// Catalan's constant 0.9159..., 1 - 1/3^2 + 1/5^2 - ...
+    Catalan,
 }
+
+pub const EULER_GAMMA: f64 = 0.577_215_664_901_532_9;
+pub const CATALAN: f64 = 0.915_965_594_177_219;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Func {

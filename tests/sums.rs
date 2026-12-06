@@ -39,7 +39,8 @@ fn gosper_sums() {
     ] {
         assert_eq!(one(code), want, "{}", code);
     }
-    assert!(one("sum(1/k, k, 1, n)").contains("Gosper"));
+    assert_eq!(one("sum(1/k, k, 1, n)"), "harmonic(n)");
+    assert!(one("sum(1/(k*sqrt(k)), k, 1, n)").contains("no closed form"));
 }
 
 #[test]
@@ -99,7 +100,7 @@ fn rational_series() {
         assert_eq!(one(code), want, "{}", code);
     }
     // values that are not elementary stay exact as polygamma values
-    assert_eq!(one("sum((-1)^n/(2*n+1)^2, n, 0, inf)"), "polygamma(1, 1/4)/8-pi^2/8");
+    assert_eq!(one("sum(1/(3*n+1)^2, n, 0, inf)"), "polygamma(1, 1/3)/9");
     assert!(one("sum(1/(2*n+1), n, 0, inf)").contains("diverges"));
     assert!(one("sum(1/(n^2-4), n, 1, inf)").contains("infinite at n = 2"));
 }

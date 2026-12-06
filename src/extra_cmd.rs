@@ -1037,6 +1037,11 @@ pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Exp
         if let Some(r) = crate::summation::rational_series(f, k, a0)? {
             return Ok(r);
         }
+        if let Some(r) = crate::summation::euler_sum(f, k, a0) {
+            return Ok(r);
+        }
+    } else if let Some(r) = crate::summation::rational_finite(f, k, a0, b) {
+        return Ok(r);
     }
     Err("sum: no closed form found: by Gosper's algorithm this sum has none built from powers, factorials, binomials and rational functions of the bounds (as with the harmonic numbers 1 + 1/2 + ... + 1/n); for a number, give numeric bounds".into())
 }

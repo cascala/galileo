@@ -129,6 +129,8 @@ pub(crate) fn builtins() -> BTreeMap<String, Expr> {
     let mut v = BTreeMap::new();
     v.insert("pi".into(), Expr::Const(Const::Pi));
     v.insert("e".into(), Expr::Const(Const::E));
+    v.insert("eulergamma".into(), Expr::Const(Const::EulerGamma));
+    v.insert("catalan".into(), Expr::Const(Const::Catalan));
     v.insert("i".into(), Expr::Const(Const::I));
     v.insert("j".into(), Expr::Const(Const::I));
     v.insert("true".into(), Expr::Bool(true));

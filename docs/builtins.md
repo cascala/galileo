@@ -2376,11 +2376,19 @@ Example: `trapz([0 1 2], [0 1 4])`
 
 `gamma(x), beta(a, b), digamma(x), polygamma(n, x)`
 
-The gamma function, the integral of t^(x-1) e^(-t) from 0 to inf: gamma(n) = (n-1)!, gamma(1/2) = sqrt(pi), exact at whole and half-whole numbers. beta(a, b) = gamma(a) gamma(b) / gamma(a+b); digamma is the derivative of log(gamma(x)), polygamma(n, x) its n-th derivative.
+The gamma function, the integral of t^(x-1) e^(-t) from 0 to inf: gamma(n) = (n-1)!, gamma(1/2) = sqrt(pi), exact at whole and half-whole numbers. beta(a, b) = gamma(a) gamma(b) / gamma(a+b); digamma is the derivative of log(gamma(x)), polygamma(n, x) its n-th derivative; at rational x they are exact where the value is elementary: digamma(1) = -eulergamma, digamma(1/2) = -eulergamma - 2*log(2), polygamma(1, 1) = pi^2/6, polygamma(1, 1/4) = pi^2 + 8*catalan. The constants eulergamma (0.5772...) and catalan (0.9159...) are built in.
 
 Example: `gamma(7/2)`
 
 Also found as `beta`, `digamma`, `polygamma`.
+
+### harmonic
+
+`harmonic(n), harmonic(n, r)`
+
+The harmonic number 1 + 1/2 + ... + 1/n, and harmonic(n, r) = 1 + 1/2^r + ... + 1/n^r. A fraction for whole n; for other n, harmonic(x) = digamma(x + 1) + eulergamma, so harmonic(1/2) = 2 - 2*log(2). sum(1/k, k, 1, n) gives harmonic(n); as n grows, harmonic(n) is about log(n) + eulergamma.
+
+Example: `harmonic(4)`
 
 ### erf
 

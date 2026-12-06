@@ -114,7 +114,7 @@ pub fn sign(e: &Expr) -> Option<i32> {
         }
         Expr::Sym(s) if s.starts_with('`') => Some(1),
         Expr::Sym(s) => facts(s).sign,
-        Expr::Const(Const::Pi) | Expr::Const(Const::E) => Some(1),
+        Expr::Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan) => Some(1),
         Expr::Mul(v) => {
             let mut s = 1;
             for f in v {

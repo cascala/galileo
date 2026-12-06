@@ -2216,6 +2216,9 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
         if let Some(r) = symmetric_definite(fx, x, a, b, &quad) {
             return Ok(r);
         }
+        if let Some(r) = series_definite(fx, x, a, b, &quad) {
+            return Ok(r);
+        }
     }
     if numeric_ok {
         return quad()
@@ -2517,4 +2520,118 @@ fn symmetric_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() ->
         }
     }
     None
+}
+
+// ---------- definite integrals by a geometric series ----------
+//
+// log(x)^m P(x)/(1 - s x^q) on [0, 1] (s = 1 or -1) is the sum over k of s^k times
+// the integrals of x^(qk + p) log(x)^m = (-1)^m m!/(qk + p + 1)^(m+1);
+// x^p/(e^(cx) - s) on [0, inf] is the sum of s^k p!/(c (k + 1))^(p+1).
+// The sum over k then has a closed form when sum finds one.
+
+fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<f64>) -> Option<Expr> {
+    use crate::expr::{Const, Func};
+    let k = "k__";
+    let kv = Expr::sym(k);
+    let xv = Expr::sym(x);
+    let factorial = |n: i128| Expr::Num(Number::from_bigint(cas::range_product(1, n)));
+    let term = if a.is_zero() && b.is_one() {
+        // split off log(x)^m
+        let factors = match fx {
+            Expr::Mul(v) => v.clone(),
+            o => vec![o.clone()],
+        };
+        let logx = func(Func::Log, xv.clone());
+        let mut m = 0i128;
+        let mut rest = vec![];
+        for f in factors {
+            match &f {
+                _ if f == logx => m += 1,
+                Expr::Pow(base, e) if **base == logx && e.num().is_some_and(|n| n.is_integer()) => m += e.num()?.as_int()?,
+                _ => rest.push(f),
+            }
+        }
+        if m < 0 || m > 20 {
+            return None;
+        }
+        let r = mul(rest);
+        let (n, d) = calc::num_den(&calc::together(&r));
+        let nc = cas::poly_coeffs(&calc::expand(&n), x)?;
+        let dc = cas::poly_coeffs(&calc::expand(&d), x)?;
+        let nz: Vec<usize> = (0..dc.len()).filter(|i| !cas::is_zero(&dc[*i])).collect();
+        if nz.len() != 2 || nz[0] != 0 || nc.iter().chain(dc.iter()).any(|c| !c.symbols().is_empty()) {
+            return None;
+        }
+        let q = nz[1] as i128;
+        let d0 = dc[0].clone();
+        let s = simplify(&neg(div(dc[q as usize].clone(), d0.clone())));
+        let sign = match s.num().and_then(|n| n.as_int()) {
+            Some(1) => Expr::one(),
+            Some(-1) => pow(Expr::int(-1), kv.clone()),
+            _ => return None,
+        };
+        let mut t = vec![];
+        for (p, c) in nc.iter().enumerate() {
+            if cas::is_zero(c) {
+                continue;
+            }
+            let den = pow(add2(mul2(Expr::int(q), kv.clone()), Expr::int(p as i128 + 1)), Expr::int(-(m + 1)));
+            t.push(mul(vec![c.clone(), den]));
+        }
+        let sgn = if m % 2 == 0 { 1 } else { -1 };
+        mul(vec![Expr::int(sgn), factorial(m), div(Expr::one(), d0), sign, add(t)])
+    } else if a.is_zero() && is_inf(b) == 1 {
+        let (n, d) = calc::num_den(&calc::together(fx));
+        let nc = cas::poly_coeffs(&calc::expand(&n), x)?;
+        let nz: Vec<usize> = (0..nc.len()).filter(|i| !cas::is_zero(&nc[*i])).collect();
+        if nz.len() != 1 || !nc[nz[0]].symbols().is_empty() {
+            return None;
+        }
+        let p = nz[0] as i128;
+        // d = d1 e^(c x) + d0
+        let terms = match calc::expand(&d) {
+            Expr::Add(v) => v,
+            _ => return None,
+        };
+        if terms.len() != 2 {
+            return None;
+        }
+        let (mut d0, mut d1, mut c) = (None, None, None);
+        for t in &terms {
+            if !t.contains_sym(x) {
+                d0 = Some(t.clone());
+                continue;
+            }
+            let fs = match t {
+                Expr::Mul(v) => v.clone(),
+                o => vec![o.clone()],
+            };
+            let (ex, co): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| f.contains_sym(x));
+            let [Expr::Pow(base, arg)] = &ex[..] else { return None };
+            if **base != Expr::Const(Const::E) {
+                return None;
+            }
+            let cc = simplify(&div((**arg).clone(), xv.clone()));
+            if cc.contains_sym(x) || !cc.num().is_some_and(|n| n.is_exact() && !n.is_negative() && !n.is_zero()) {
+                return None;
+            }
+            c = Some(cc);
+            d1 = Some(mul(co));
+        }
+        let (d0, d1, c) = (d0?, d1?, c?);
+        let s = simplify(&neg(div(d0, d1.clone())));
+        let sign = match s.num().and_then(|n| n.as_int()) {
+            Some(1) if p >= 1 => Expr::one(),
+            Some(-1) => pow(Expr::int(-1), kv.clone()),
+            _ => return None,
+        };
+        let den = pow(mul2(c, add2(kv.clone(), Expr::one())), Expr::int(-(p + 1)));
+        mul(vec![nc[p as usize].clone(), factorial(p), div(Expr::one(), d1), sign, den])
+    } else {
+        return None;
+    };
+    let r = crate::summation::rational_series(&simplify(&term), k, 0).ok()??;
+    let q = quad().ok()?;
+    let v = numeric::value(&r);
+    (v.is_finite() && (v - q).abs() <= 1e-8 * (1.0 + q.abs())).then_some(r)
 }

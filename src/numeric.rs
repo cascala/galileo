@@ -33,6 +33,8 @@ pub fn compile(e: &Expr, names: &[&str]) -> Code {
         Expr::Num(n) => K(n.to_f64()),
         Expr::Const(Const::Pi) => K(std::f64::consts::PI),
         Expr::Const(Const::E) => K(std::f64::consts::E),
+        Expr::Const(Const::EulerGamma) => K(crate::expr::EULER_GAMMA),
+        Expr::Const(Const::Catalan) => K(crate::expr::CATALAN),
         Expr::Sym(s) => match names.iter().position(|n| n == s) {
             Some(i) => Var(i),
             None => K(f64::NAN),

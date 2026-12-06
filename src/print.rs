@@ -141,6 +141,8 @@ fn fmt(e: &Expr) -> (String, u8) {
                 Const::Pi => "pi",
                 Const::E => "e",
                 Const::I => "i",
+                Const::EulerGamma => "eulergamma",
+                Const::Catalan => "catalan",
             }
             .into(),
             P_ATOM,

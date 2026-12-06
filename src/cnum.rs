@@ -93,6 +93,8 @@ pub fn ceval(e: &Expr, env: &[(&str, C)]) -> Option<C> {
         Expr::Const(Const::I) => I,
         Expr::Const(Const::Pi) => C::new(std::f64::consts::PI, 0.0),
         Expr::Const(Const::E) => C::new(std::f64::consts::E, 0.0),
+        Expr::Const(Const::EulerGamma) => C::new(crate::expr::EULER_GAMMA, 0.0),
+        Expr::Const(Const::Catalan) => C::new(crate::expr::CATALAN, 0.0),
         Expr::Sym(s) => env.iter().find(|(n, _)| n == s)?.1,
         Expr::Add(v) => {
             let mut acc = C::new(0.0, 0.0);

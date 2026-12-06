@@ -196,6 +196,8 @@ fn fmt(e: &Expr) -> (String, u8) {
         Sym(s) => (name(s), P_ATOM),
         Const(Const::Pi) => ("\\pi".into(), P_ATOM),
         Const(Const::E) => ("e".into(), P_ATOM),
+        Const(Const::EulerGamma) => ("\\gamma".into(), P_ATOM),
+        Const(Const::Catalan) => ("G".into(), P_ATOM),
         Const(Const::I) => ("i".into(), P_ATOM),
         Bool(b) => (format!("\\mathrm{{{}}}", b), P_ATOM),
         Str(s) => (format!("\\text{{{}}}", text_escape(s)), P_ATOM),
