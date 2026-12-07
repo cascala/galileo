@@ -747,3 +747,13 @@ pub fn reduce_mod(n: &[Number], d: &[Number], p: &[Number]) -> Option<Vec<Number
     let inv = pinv_mod(&pdivmod(d, p).1, p)?;
     Some(pdivmod(&pmul(n, &inv), p).1)
 }
+
+/// a b modulo p (exact coefficients, ascending)
+pub fn mul_mod(a: &[Number], b: &[Number], p: &[Number]) -> Vec<Number> {
+    pdivmod(&pmul(a, b), p).1
+}
+
+/// the derivative of a polynomial (exact coefficients, ascending)
+pub fn deriv_poly(p: &[Number]) -> Vec<Number> {
+    pderiv(p)
+}

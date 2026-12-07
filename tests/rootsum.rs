@@ -29,7 +29,8 @@ fn one_variable() {
         ("rootsum(t^3 - a*t - b, t, t^2)", "2*a"),
         // otherwise kept, and differentiated term by term
         ("rootsum(t^5 + t + 3, t, log(x - t))", "rootsum(t^5+t+3, t, log(x-t))"),
-        ("d(rootsum(t^5 + t + 3, t, log(x - t)), x)", "rootsum(t^5+t+3, t, 1/(x-t))"),
+        // the sum of 1/(x - t) over the roots is p'(x)/p(x)
+        ("d(rootsum(t^5 + t + 3, t, log(x - t)), x)", "(5*x^4+1)/(x^5+x+3)"),
     ] {
         assert_eq!(one(code), want, "{}", code);
     }
@@ -39,6 +40,10 @@ fn one_variable() {
     let f = "F = integrate(1/(x^5 + x + 3), x); ";
     assert!(one(&format!("{}F", f)).starts_with("rootsum(t^5+t+3, t, "));
     assert_eq!(one(&format!("{}eval(subs(F, x, 1) - subs(F, x, 0))", f)), "0.27774098455169705");
+    // differentiating gives the integrand back exactly (partial fractions read backwards)
+    assert_eq!(one(&format!("{}d(F, x)", f)), "1/(x^5+x+3)");
+    // a binomial t^5 = 2 has radical roots: 2^(1/5) times the fifth roots of unity
+    assert!(one("solve(t^5 == 2, t)").starts_with("[2^(1/5), 2^(1/5)*"));
 }
 
 #[test]

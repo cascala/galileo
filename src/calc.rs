@@ -88,7 +88,12 @@ pub fn deriv(e: &Expr, x: &str) -> Expr {
         }
         // a sum over the roots of a polynomial, term by term
         Apply(f, args) if f == "rootsum" && args.len() == 3 && args[1] != Expr::sym(x) && !args[0].contains_sym(x) => {
-            Apply(f.clone(), vec![args[0].clone(), args[1].clone(), deriv(&args[2], x)])
+            let g = deriv(&args[2], x);
+            match &args[1] {
+                Sym(t) => crate::rootsys::pole_sum(&args[0], t, &g)
+                    .unwrap_or_else(|| Apply(f.clone(), vec![args[0].clone(), args[1].clone(), g])),
+                _ => Apply(f.clone(), vec![args[0].clone(), args[1].clone(), g]),
+            }
         }
         // a series, term by term
         Apply(f, args)

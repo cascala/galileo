@@ -490,6 +490,7 @@ pub fn poly_roots(c: &[Expr]) -> R<Vec<Expr>> {
                     out.extend(quadratic(&e[2], &e[1], &e[0]))
                 }
                 4 | 5 => out.extend(by_formula(&e)?),
+                _ if binomial_roots(&piece).is_some() => out.extend(binomial_roots(&piece).unwrap()),
                 _ => {
                     radicals::record(radicals::Trace::Numeric { poly: e });
                     out.extend(
@@ -2890,4 +2891,33 @@ fn has_exp(e: &Expr) -> bool {
             found
         }
     }
+}
+
+/// the roots of a t^n + b (n >= 5, exact a, b): one real n-th root times the n-th roots of
+/// unity, which come in radicals from t^n - 1 = (t - 1)(t^(n-1) + ... + 1) when that
+/// factors into pieces of degree 4 or less
+fn binomial_roots(c: &[Number]) -> Option<Vec<Expr>> {
+    let n = c.len() - 1;
+    if n < 5 || c[1..n].iter().any(|x| !x.is_zero()) || c[0].is_zero() {
+        return None;
+    }
+    let a = c[0].neg().div(&c[n])?; // t^n = a
+    let neg_a = a.is_negative();
+    if neg_a && n % 2 == 0 {
+        return None;
+    }
+    let mut unity = vec![Number::int(-1)];
+    unity.extend(std::iter::repeat_n(Number::zero(), n - 1));
+    unity.push(Number::one());
+    let ones: Vec<Expr> = unity.iter().cloned().map(Num).collect();
+    let zs = poly_roots(&ones).ok()?;
+    if zs.len() != n || zs.iter().any(calc::has_decimal) {
+        return None;
+    }
+    let base = if neg_a {
+        neg(pow(Num(a.neg()), rat(1, n as i128)))
+    } else {
+        pow(Num(a), rat(1, n as i128))
+    };
+    Some(zs.into_iter().map(|z| simplify(&mul2(base.clone(), z))).collect())
 }

@@ -162,3 +162,29 @@ fn standard_monomials(g: &[Poly], n: usize) -> Vec<Mono> {
     out.sort();
     out
 }
+
+/// sum of g(t)/(u + v t) over the roots t of p, g a polynomial and v a number: with
+/// x0 = -u/v this is -(1/v) sum g(r)/(x0 - r) = -(1/v) N(x0)/p(x0), N = g p' mod p
+/// (partial fractions read backwards). So d/dx of the logs in an integral gives back
+/// the integrand.
+pub fn pole_sum(p: &Expr, t: &str, f: &Expr) -> Option<Expr> {
+    use crate::num::Number;
+    let exact = |e: &Expr| -> Option<Vec<Number>> {
+        cas::poly_coeffs(&calc::expand(e), t)?.iter().map(|c| c.num().filter(|n| n.is_exact())).collect()
+    };
+    let pc = exact(p)?;
+    let (g, d) = calc::num_den(&calc::together(f));
+    let gc = exact(&g)?;
+    let dc = cas::poly_coeffs(&calc::expand(&d), t)?;
+    if dc.len() != 2 || dc[1].num().is_none() || cas::is_zero(&dc[1]) {
+        return None;
+    }
+    let v = dc[1].clone();
+    let x0 = simplify(&neg(div(dc[0].clone(), v.clone())));
+    if !x0.symbols().iter().any(|s| s != t) {
+        return None;
+    }
+    let nc = crate::ratint::mul_mod(&gc, &crate::ratint::deriv_poly(&pc), &pc);
+    let at = |c: &[Number]| add(c.iter().enumerate().map(|(k, a)| mul2(Expr::Num(a.clone()), pow(x0.clone(), Expr::int(k as i128)))).collect());
+    Some(simplify(&neg(div(div(at(&nc), at(&pc)), v))))
+}
