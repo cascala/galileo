@@ -158,6 +158,30 @@ pub fn mul(factors: Vec<Expr>) -> Expr {
     mul_inner(factors)
 }
 
+/// gamma(a)^e * gamma(1-a)^e = (pi/sin(pi a))^e for a rational number a that is not an integer
+fn gamma_reflection(groups: &mut Vec<(Expr, Expr)>) {
+    let arg = |b: &Expr| match b {
+        Apply(f, v) if f == "gamma" && v.len() == 1 => v[0].num().filter(|n| n.is_exact() && !n.is_integer()),
+        _ => None,
+    };
+    let mut i = 0;
+    while i < groups.len() {
+        if let Some(a) = arg(&groups[i].0) {
+            let other = Number::one().sub(a.clone());
+            if let Some(j) = (0..groups.len()).find(|&j| j != i && groups[j].1 == groups[i].1 && arg(&groups[j].0) == Some(other.clone())) {
+                let e = groups[i].1.clone();
+                let s = func(crate::expr::Func::Sin, mul(vec![Num(a), Const(crate::expr::Const::Pi)]));
+                let v = mul(vec![Const(crate::expr::Const::Pi), pow(s, Expr::int(-1))]);
+                let (lo, hi) = (i.min(j), i.max(j));
+                groups.remove(hi);
+                groups[lo] = (v, e);
+                continue;
+            }
+        }
+        i += 1;
+    }
+}
+
 fn mul_inner(factors: Vec<Expr>) -> Expr {
     let mut coeff = Number::one();
     let mut groups: Vec<(Expr, Expr)> = vec![];
@@ -179,6 +203,7 @@ fn mul_inner(factors: Vec<Expr>) -> Expr {
     if coeff.is_zero() && coeff.is_exact() {
         return Expr::zero();
     }
+    gamma_reflection(&mut groups);
     combine_sqrts(&mut groups, &mut coeff);
     let mut out = vec![];
     let mut again = false;

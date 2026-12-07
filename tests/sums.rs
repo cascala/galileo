@@ -119,3 +119,23 @@ fn sums_without_closed_form() {
     assert_eq!(one("sum(1/n^2, n, 1, 3)"), "49/36");
     assert_eq!(one("calc = \"eval\"; sum(n, n, 1, 10)"), "55");
 }
+
+#[test]
+fn series_kept_as_sum() {
+    // no closed form: the series stays, differentiates term by term and has a value
+    assert_eq!(one("sum(x^k/(k^2 + 1), k, 1, inf)"), "sum(x^k/(k^2+1), k, 1, inf)");
+    assert_eq!(one("d(sum(x^k/(k^2 + 1), k, 1, inf), x)"), "sum(k*x^(k-1)/(k^2+1), k, 1, inf)");
+    let v: f64 = one("eval(subs(sum(x^k/(k^2 + 1), k, 1, inf), x, 1/2))").parse().unwrap();
+    assert!((v - 0.3180574806536253).abs() < 1e-14);
+    // a plot samples it numerically: the heat series at t = 0 is x(1 - x)
+    let u = "u = dsolve(d(u, t) == d(u, x, 2), u, [x, t], [u(0, t) == 0, u(1, t) == 0, u(x, 0) == x*(1 - x)]);";
+    let p = one(&format!("{} p = plot(subs(u, t, 0), x, 0, 1); 1", u));
+    assert_eq!(p, "1");
+}
+
+#[test]
+fn gamma_reflection() {
+    assert_eq!(one("gamma(1/4)*gamma(3/4)"), "sqrt(2)*pi");
+    assert_eq!(one("gamma(1/3)^2*gamma(2/3)^2"), "4*pi^2/3");
+    assert_eq!(one("integrate(sqrt(tan(x)), x, 0, pi/2)"), "sqrt(2)*pi/2");
+}

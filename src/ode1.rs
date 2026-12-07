@@ -288,7 +288,7 @@ fn bernoulli_riccati(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)> 
         let _ = ys;
         return Some((
             Separable::Explicit(s),
-            format!("Riccati equation with the particular solution {} = {}; y = {} + 1/v gives a linear equation for v.", y, show(&yp), show(&yp)),
+            format!("Riccati equation with the particular solution {y} = {p}; {y} = {p} + 1/v gives a linear equation for v.", p = show(&yp)),
         ));
     }
     None

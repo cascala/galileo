@@ -24,6 +24,8 @@ pub enum Code {
     Cmp(u8, Box<Code>, Box<Code>),
     /// if(condition, a, b)
     If(Box<Code>, Box<Code>, Box<Code>),
+    /// sum of the term over k = a, a+1, ..., b (b = None: to infinity); k is the last slot
+    Series(Box<Code>, i64, Option<i64>, usize),
 }
 
 /// Compile `e` as a function of the named variables (in that order)
@@ -72,6 +74,17 @@ pub fn compile(e: &Expr, names: &[&str]) -> Code {
             Box::new(compile(&v[1], names)),
             Box::new(compile(&v[2], names)),
         )),
+        // a series kept as sum(f, k, a, b): added term by term
+        Expr::Apply(f, v) if f == "sum" && v.len() == 4 => {
+            let whole = |e: &Expr| e.num().filter(|n| n.is_integer()).map(|n| n.to_f64() as i64);
+            let (Expr::Sym(k), Some(a)) = (&v[1], whole(&v[2])) else { return K(f64::NAN) };
+            let b = if v[3] == Expr::sym("inf") { None } else {
+                match whole(&v[3]) { Some(b) => Some(b), None => return K(f64::NAN) }
+            };
+            let mut all: Vec<&str> = names.to_vec();
+            all.push(k);
+            Series(Box::new(compile(&v[0], &all)), a, b, names.len())
+        }
         Expr::Bool(b) => K(if *b { 1.0 } else { 0.0 }),
         Expr::Apply(f, v) if crate::special::is_special(f, v.len()) => {
             let name = crate::special::NAMES.iter().find(|p| p.0 == f).unwrap().0;
@@ -128,6 +141,34 @@ pub fn run(c: &Code, x: &[f64]) -> f64 {
             };
             if t { 1.0 } else { 0.0 }
         }
+        Code::Series(t, a, b, slot) => {
+            let mut y = x[..*slot].to_vec();
+            y.push(0.0);
+            // Kahan summation; an infinite series stops once 30 terms in a row are below
+            // 1e-11 of the sum (enough for plots and steps), or after 200000 terms
+            let (mut acc, mut comp, mut still) = (0.0f64, 0.0f64, 0);
+            let last = b.unwrap_or(a + 200_000);
+            let mut j = *a;
+            while j <= last {
+                y[*slot] = j as f64;
+                let v = run(t, &y);
+                if !v.is_finite() {
+                    return f64::NAN;
+                }
+                let z = v - comp;
+                let s = acc + z;
+                comp = (s - acc) - z;
+                acc = s;
+                if b.is_none() {
+                    still = if v.abs() <= 1e-11 * acc.abs() || (v == 0.0 && acc == 0.0) { still + 1 } else { 0 };
+                    if still >= 30 && j - a > 60 {
+                        break;
+                    }
+                }
+                j += 1;
+            }
+            acc
+        }
         Code::If(c, a, b) => {
             let v = run(c, x);
             if v.is_nan() {
@@ -152,4 +193,23 @@ pub fn free(e: &Expr, bound: &[&str]) -> Vec<String> {
         .into_iter()
         .filter(|s| !bound.contains(&s.as_str()))
         .collect()
+}
+
+#[cfg(test)]
+mod series_tests {
+    use super::*;
+
+    #[test]
+    fn heat_series_samples() {
+        // sum over odd n of 8 sin(pi n x)/(pi n)^3 is x(1 - x)
+        let mut s = crate::eval::Session::new();
+        let e = match s.run("sum(sin(pi*n*x)*(4-4*(-1)^n)/(pi^3*n^3), n, 1, inf)").pop() {
+            Some(Ok(crate::Output::Value(v))) => v,
+            o => panic!("{:?}", o.map(|r| r.is_ok())),
+        };
+        let c = compile(&e, &["x"]);
+        for x in [0.1, 0.5, 0.8] {
+            assert!((run(&c, &[x]) - x * (1.0 - x)).abs() < 1e-9);
+        }
+    }
 }
