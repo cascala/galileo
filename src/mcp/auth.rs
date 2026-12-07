@@ -79,7 +79,9 @@ impl Reply {
                 ("X-Frame-Options", "DENY".into()),
                 (
                     "Content-Security-Policy",
-                    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'".into(),
+                    // no form-action: browsers apply it to the redirect back to the
+                    // client after the password is sent, which blocks sign-in
+                    "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'".into(),
                 ),
             ],
             body,
@@ -750,6 +752,13 @@ mod tests {
         assert!(a.redirect_ok("http://127.0.0.1/callback"));
         assert!(!a.redirect_ok("http://localhost.evil.com/callback"));
         assert!(!a.redirect_ok("https://evil.com/api/mcp/auth_callback"));
+    }
+
+    #[test]
+    fn sign_in_page_can_redirect_back() {
+        // a form-action rule would stop the browser following the 302 to Claude
+        let r = Reply::html(200, String::new());
+        assert!(r.headers.iter().all(|(_, v)| !v.contains("form-action")));
     }
 
     #[test]
