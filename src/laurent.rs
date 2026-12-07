@@ -217,6 +217,34 @@ fn series(e: &Expr, x: &str, z: &Ser, prec: i64) -> SR {
                     let q = d.mul(&Ser::konst(Expr::one(), s.prec()).add(&s.mul(&s)).inv()?);
                     Ok(q.integ().add(&Ser::konst(func(Func::Atan, c0), s.prec())))
                 }
+                Func::Asin | Func::Acos | Func::Asinh | Func::Atanh => {
+                    // f(c0 + u) = f(c0) + integral of u' f'(s), with
+                    // asin' = (1 - s^2)^(-1/2), asinh' = (1 + s^2)^(-1/2),
+                    // atanh' = 1/(1 - s^2), acos = pi/2 - asin
+                    let (c0, _) = s.split();
+                    if s.v < 0 {
+                        return Err(SErr::Essential);
+                    }
+                    let one = Ser::konst(Expr::one(), s.prec());
+                    let s2 = s.mul(&s);
+                    let half = Number::rat(-1, 2).expect("-1/2");
+                    let fp = match f {
+                        Func::Asin | Func::Acos => pow_rat(&one.add(&s2.scale(&Expr::int(-1))), &half)?,
+                        Func::Asinh => pow_rat(&one.add(&s2), &half)?,
+                        _ => one.add(&s2.scale(&Expr::int(-1))).inv()?,
+                    };
+                    let q = s.deriv().mul(&fp).integ();
+                    let base = match f {
+                        Func::Acos => func(Func::Asin, c0),
+                        _ => func(*f, c0),
+                    };
+                    let r = q.add(&Ser::konst(base, s.prec()));
+                    Ok(if *f == Func::Acos {
+                        r.scale(&Expr::int(-1)).add(&Ser::konst(div(Expr::Const(Const::Pi), Expr::int(2)), s.prec()))
+                    } else {
+                        r
+                    })
+                }
                 _ => Err(SErr::Unsupported(format!("{} is not expanded", f.name()))),
             }
         }

@@ -99,7 +99,9 @@ fn integral_with_log_singularity_at_an_end() {
 fn factor_gives_up_with_a_pointer_to_algfactor() {
     let _lock = FACTOR_EFFORT.lock().unwrap();
     galileo_rs::numtheory::set_effort(1);
-    assert!(one("factor(2^128 + 1)").ends_with("algfactor(n, 50) searches longer"));
+    // 2^128 + 1 splits at effort 1 since the ECM ladder (spot check 2026-12-07);
+    // two 30-digit primes are still out of reach there
+    assert!(one("factor(nextprime(10^29)*nextprime(3*10^29))").ends_with("algfactor(n, 50) searches longer"));
 }
 
 #[test]

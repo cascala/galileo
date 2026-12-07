@@ -234,20 +234,23 @@ pub fn pollard_rho(n: &BigInt) -> Option<BigInt> {
     pollard_rho_pow(n, 2)
 }
 
-/// Lenstra's ECM after p - 1 and rho have failed: 4*effort random curves, with
-/// the stage-1 bound B1 growing with effort (2000, then 11000 from effort 5,
-/// 50000 from effort 50). Rho reaches about 12-digit factors cheaply; ECM takes
-/// over from there and scales to 20 digits and beyond.
+/// Lenstra's ECM after p - 1 and rho have failed. It climbs the usual ladder of
+/// stage-1 bounds, each with about the curves its factor size needs: 25 curves
+/// at B1 = 2000 (factors to about 15 digits), then 90 at B1 = 11000 (about 20
+/// digits), so plain factor and ifactor find a 17- to 20-digit factor without
+/// being asked for more effort (2^128 + 1 splits in about two seconds). A higher
+/// effort adds 4*effort curves at B1 = 11000, and at effort 50 and above a rung
+/// at B1 = 50000 (about 25 digits). Small factors fall out on the cheap first rung.
 pub fn ecm_factor(n: &BigInt) -> Option<BigInt> {
-    let e = effort();
-    let b1 = if e >= 50 {
-        50_000
-    } else if e >= 5 {
-        11_000
-    } else {
-        2_000
-    };
-    crate::groups::ecm(n, 4 * e.min(10_000), b1).map(|(p, _)| p)
+    let e = effort().min(10_000);
+    let mut ladder = vec![(2_000u64, 25u64), (11_000, 90.max(4 * e))];
+    if e >= 50 {
+        ladder.push((50_000, 4 * e));
+    }
+    ladder
+        .into_iter()
+        .find_map(|(b1, curves)| crate::groups::ecm(n, curves, b1))
+        .map(|(p, _)| p)
 }
 
 /// Pollard–Brent rho with the walk x -> x^k + c. When every prime factor p

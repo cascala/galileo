@@ -1413,7 +1413,54 @@ fn lim(e: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
 /// limit of e as x approaches the point
 fn lim_top(e: &Expr, x: &str, p: &Point) -> Option<L> {
     BUDGET.with(|b| b.set(3000));
-    lim(e, x, p, 0)
+    lim(e, x, p, 0).or_else(|| series_limit(e, x, p))
+}
+
+/// The limit from the leading term of the Laurent series, for quotients whose
+/// leading terms cancel to high order (sin(tan x) - tan(sin x) starts at x^7),
+/// where repeated l'Hopital runs out of budget. At infinity x = 1/t, t -> 0+.
+/// The order grows until a nonzero term shows up; a term with letters in its
+/// coefficient still gives a finite limit, but a pole needs a numeric sign.
+fn series_limit(e: &Expr, x: &str, p: &Point) -> Option<L> {
+    let (f, a, side) = match p {
+        Point::At(a, s) => (e.clone(), a.clone(), *s),
+        Point::PosInf => (subst(e, x, &pow(Expr::sym(x), int(-1))), Expr::zero(), Side::Right),
+        Point::NegInf => (subst(e, x, &neg(pow(Expr::sym(x), int(-1)))), Expr::zero(), Side::Right),
+    };
+    for n in [8i64, 16, 32] {
+        let l = crate::laurent::laurent(&f, x, &a, n, 0).ok()?;
+        if matches!(l.kind, crate::laurent::Kind::Essential) {
+            return None;
+        }
+        for (k, c) in l.terms {
+            let c = simplify(&c);
+            if is_zero(&c) {
+                continue;
+            }
+            if k > 0 {
+                return Some(L::F(Expr::zero()));
+            }
+            if k == 0 {
+                return Some(L::F(c));
+            }
+            if !c.symbols().is_empty() {
+                return None;
+            }
+            let v = numeric::value(&c);
+            if !v.is_finite() || v == 0.0 {
+                return None;
+            }
+            let s = if v > 0.0 { 1 } else { -1 };
+            let odd = k % 2 != 0;
+            return match side {
+                Side::Right => Some(signed_inf(s)),
+                Side::Left => Some(signed_inf(if odd { -s } else { s })),
+                Side::Both if odd => None,
+                Side::Both => Some(signed_inf(s)),
+            };
+        }
+    }
+    None
 }
 
 pub fn limit(e: &Expr, x: &str, p: &Point) -> R<Expr> {
