@@ -265,9 +265,9 @@ fn irreducible_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
             &Num(f[0].clone()),
             x,
         )),
-        4 => quartic_piece(n, f, x).or_else(|| roots_piece(n, f, x)),
-        3 => roots_piece(n, f, x),
-        _ => None,
+        4 => quartic_piece(n, f, x).or_else(|| roots_piece(n, f, x)).or_else(|| atan_piece(n, f, x)),
+        3 => roots_piece(n, f, x).or_else(|| atan_piece(n, f, x)),
+        _ => atan_piece(n, f, x),
     }
 }
 
@@ -548,6 +548,151 @@ pub fn integrate_rational(e: &Expr, x: &str) -> Option<Expr> {
             let ni = pdivmod(&pmul(&c, &pinv_mod(&others, f)?), f).1;
             out.push(irreducible_piece(&ni, f, &xv)?);
         }
+    }
+    Some(add(out))
+}
+
+
+// ---------- residues +-i a: sums of arctangents of polynomials ----------
+//
+// When every residue n(r)/f'(r) of n/f is a purely imaginary rational i a, the log part is
+// a (log(P + iQ) - log(P - iQ)) i with P + iQ = gcd(f, n - i a f') over Q(i), and the
+// real form is a sum of arctangents of polynomials (Rioboo's conversion, so the result
+// has no jumps).
+
+/// polynomials over Q(i): (real part, imaginary part) of each coefficient
+type GPoly = Vec<(Number, Number)>;
+
+fn gtrim(mut p: GPoly) -> GPoly {
+    while p.len() > 1 && p.last().is_some_and(|(a, b)| a.is_zero() && b.is_zero()) {
+        p.pop();
+    }
+    p
+}
+
+fn gmul_c(a: &(Number, Number), b: &(Number, Number)) -> (Number, Number) {
+    (a.0.mul(b.0.clone()).sub(a.1.mul(b.1.clone())), a.0.mul(b.1.clone()).add(a.1.mul(b.0.clone())))
+}
+
+fn ginv_c(a: &(Number, Number)) -> Option<(Number, Number)> {
+    let n = a.0.mul(a.0.clone()).add(a.1.mul(a.1.clone()));
+    if n.is_zero() {
+        return None;
+    }
+    Some((a.0.div(&n)?, a.1.neg().div(&n)?))
+}
+
+fn gzero(p: &GPoly) -> bool {
+    p.iter().all(|(a, b)| a.is_zero() && b.is_zero())
+}
+
+fn gmod(p: &GPoly, d: &GPoly) -> Option<GPoly> {
+    let mut r = gtrim(p.clone());
+    let d = gtrim(d.clone());
+    let inv = ginv_c(d.last()?)?;
+    while r.len() >= d.len() && !gzero(&r) {
+        let k = r.len() - d.len();
+        let c = gmul_c(r.last()?, &inv);
+        for (i, di) in d.iter().enumerate() {
+            let t = gmul_c(&c, di);
+            r[i + k] = (r[i + k].0.sub(t.0), r[i + k].1.sub(t.1));
+        }
+        r.pop();
+        r = gtrim(r);
+    }
+    Some(r)
+}
+
+fn ggcd(a: &GPoly, b: &GPoly) -> Option<GPoly> {
+    let (mut a, mut b) = (gtrim(a.clone()), gtrim(b.clone()));
+    while !gzero(&b) {
+        let r = gmod(&a, &b)?;
+        a = b;
+        b = r;
+    }
+    let inv = ginv_c(a.last()?)?;
+    Some(a.iter().map(|c| gmul_c(c, &inv)).collect())
+}
+
+/// Rioboo's LogToAtan: f with f' = (i log((A + iB)/(A - iB)))'
+fn log_to_atan(a: &[Number], b: &[Number], x: &Expr, depth: usize) -> Option<Expr> {
+    if depth > 20 || is_zero_poly(b) {
+        return None;
+    }
+    let (q, r) = pdivmod(a, b);
+    if is_zero_poly(&r) {
+        return Some(mul2(Expr::int(2), func(Func::Atan, to_expr(&q, x))));
+    }
+    if deg(a) < deg(b) {
+        let nb: Poly = b.iter().map(|c| c.neg()).collect();
+        return log_to_atan(&nb, a, x, depth + 1);
+    }
+    // B D - A C = G
+    let na: Poly = a.iter().map(|c| c.neg()).collect();
+    let (d, c, g) = extgcd(b, &na);
+    let top = padd(&pmul(a, &d), &pmul(b, &c));
+    let (q, r) = pdivmod(&top, &g);
+    if !is_zero_poly(&r) {
+        return None;
+    }
+    let rest = log_to_atan(&d, &c, x, depth + 1)?;
+    Some(add2(mul2(Expr::int(2), func(Func::Atan, to_expr(&q, x))), rest))
+}
+
+fn atan_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
+    let fd = pderiv(f);
+    let fl: Vec<f64> = f.iter().map(|c| c.to_f64()).collect();
+    let roots = crate::control::roots(&fl)?;
+    let ev = |p: &[Number], z: &crate::cnum::C| -> crate::cnum::C {
+        let mut acc = crate::cnum::C { re: 0.0, im: 0.0 };
+        for c in p.iter().rev() {
+            acc = crate::cnum::C { re: acc.re * z.re - acc.im * z.im + c.to_f64(), im: acc.re * z.im + acc.im * z.re };
+        }
+        acc
+    };
+    // the residues, as rationals i a with small denominators
+    let mut alphas: Vec<Number> = vec![];
+    for z in &roots {
+        let z = &crate::cnum::C { re: z.0, im: z.1 };
+        let (nv, dv) = (ev(n, z), ev(&fd, z));
+        let m = dv.re * dv.re + dv.im * dv.im;
+        let (re, im) = ((nv.re * dv.re + nv.im * dv.im) / m, (nv.im * dv.re - nv.re * dv.im) / m);
+        if re.abs() > 1e-9 * (1.0 + im.abs()) {
+            return None;
+        }
+        let q = (1..=60).find_map(|den: i128| {
+            let num = (im * den as f64).round();
+            if (im * den as f64 - num).abs() < 1e-8 { Number::int(num as i128).div(Number::int(den)) } else { None }
+        })?;
+        if q.is_zero() {
+            return None;
+        }
+        if !q.is_negative() && !alphas.contains(&q) {
+            alphas.push(q);
+        }
+    }
+    let mut out = vec![];
+    let fg: GPoly = f.iter().map(|c| (c.clone(), Number::zero())).collect();
+    for a in alphas {
+        // gcd(f, n - i a f')
+        let h: GPoly = (0..n.len().max(fd.len()))
+            .map(|i| {
+                let ni = n.get(i).cloned().unwrap_or_else(Number::zero);
+                let di = fd.get(i).cloned().unwrap_or_else(Number::zero);
+                (ni, di.mul(a.clone()).neg())
+            })
+            .collect();
+        let g = ggcd(&fg, &h)?;
+        if g.len() < 2 {
+            return None;
+        }
+        let p: Poly = trim(g.iter().map(|c| c.0.clone()).collect());
+        let q: Poly = trim(g.iter().map(|c| c.1.clone()).collect());
+        // a i (log(P + iQ) - log(P - iQ)) = a LogToAtan(P, Q)
+        out.push(mul2(Num(a), log_to_atan(&p, &q, x, 0)?));
+    }
+    if out.is_empty() {
+        return None;
     }
     Some(add(out))
 }

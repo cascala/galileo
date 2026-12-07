@@ -1043,6 +1043,13 @@ pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Exp
     } else if let Some(r) = crate::summation::rational_finite(f, k, a0, b) {
         return Ok(r);
     }
+    if let Some(r) = crate::sums2::more(f, k, a, b, b_inf) {
+        return Ok(r);
+    }
+    // a series in other letters (a Fourier series in x, t) stays a sum
+    if b_inf && f.symbols().iter().any(|s| s != k) {
+        return Ok(Expr::Apply("sum".into(), vec![f.clone(), Expr::sym(k), a.clone(), b.clone()]));
+    }
     Err("sum: no closed form found; for a number, give numeric bounds".into())
 }
 
@@ -2195,6 +2202,9 @@ impl Session {
         if !(3..=5).contains(&args.len()) {
             return Err(usage.into());
         }
+        if matches!(args.get(2), Some(Node::Matrix(_))) {
+            return self.dsolve_pde(args);
+        }
         let y = name(&args[1], "dsolve: y")?;
         let x = name(&args[2], "dsolve: x")?;
         let mut order = 0;
@@ -2703,6 +2713,83 @@ impl Session {
         self.note(msg);
         let _ = n;
         Ok(Expr::Matrix(vec![sol]))
+    }
+
+    /// dsolve(pde, u, [x, t]) and dsolve(pde, u, [x, t], [conditions])
+    fn dsolve_pde(&mut self, args: &[Node]) -> R<Expr> {
+        let usage = "usage: dsolve(pde, u, [x, t]) or dsolve(pde, u, [x, t], [u(x, 0) == f, u(0, t) == 0, d(u, x)(L, t) == 0, d(u, t)(x, 0) == g])";
+        if args.len() > 4 {
+            return Err(usage.into());
+        }
+        let u = name(&args[1], "dsolve: u")?;
+        let Node::Matrix(vr) = &args[2] else { return Err(usage.into()) };
+        let vars: Vec<String> = vr.iter().flatten().map(|v| name(v, "dsolve: variable")).collect::<R<_>>()?;
+        let [x, t] = &vars[..] else { return Err("dsolve: a PDE in two variables, [x, t]".into()) };
+        let vars2 = [x.clone(), t.clone()];
+        let mut hid: Vec<String> = vec![x.clone(), t.clone()];
+        for i in 0..=2 {
+            for j in 0..=2 - i {
+                hid.push(crate::pde_solve::hidden(&u, i, j));
+            }
+        }
+        // d(d(u, x), t), d(u, x, 2), u, u(x, t): the hidden u__i_j
+        fn orders(n: &Node, u: &str, vars: &[String; 2]) -> Option<(usize, usize)> {
+            match n {
+                Node::Ident(s) if s == u => Some((0, 0)),
+                Node::Call(s, a) if s == u && a.len() == 2 => Some((0, 0)),
+                Node::Call(s, a) if s == "d" && (2..=3).contains(&a.len()) => {
+                    let (i, j) = orders(&a[0], u, vars)?;
+                    let k = match a.get(2) {
+                        Some(Node::Num(s)) => s.parse::<usize>().ok()?,
+                        None => 1,
+                        _ => return None,
+                    };
+                    match &a[1] {
+                        Node::Ident(v) if *v == vars[0] => Some((i + k, j)),
+                        Node::Ident(v) if *v == vars[1] => Some((i, j + k)),
+                        _ => None,
+                    }
+                }
+                _ => None,
+            }
+        }
+        fn rewrite(n: &Node, u: &str, vars: &[String; 2]) -> R<Node> {
+            if let Some((i, j)) = orders(n, u, vars) {
+                if i + j > 2 {
+                    return Err("dsolve: PDEs up to second order".into());
+                }
+                return Ok(Node::Ident(crate::pde_solve::hidden(u, i, j)));
+            }
+            let rec = |a: &Node| rewrite(a, u, vars);
+            Ok(match n {
+                Node::Neg(a) => Node::Neg(Box::new(rec(a)?)),
+                Node::Bin(op, a, b) => Node::Bin(*op, Box::new(rec(a)?), Box::new(rec(b)?)),
+                Node::Call(f, a) => Node::Call(f.clone(), a.iter().map(rec).collect::<R<_>>()?),
+                o => o.clone(),
+            })
+        }
+        let node = self.inline_unknowns(&args[0], std::slice::from_ref(&u))?;
+        let node = rewrite(&node, &u, &vars2)?;
+        let e = equation_lhs(&self.eval_hidden(&node, &hid)?);
+        let mut conds = vec![];
+        if let Some(Node::Matrix(rows)) = args.get(3) {
+            for c in rows.iter().flatten() {
+                let Node::Bin(Op::Eq, lhs, rhs) = c else { return Err(format!("dsolve: write each condition as u(a, b) == value; {}", usage)) };
+                let (d, at) = match &**lhs {
+                    Node::Call(s, a) if *s == u && a.len() == 2 => ((0, 0), a.clone()),
+                    Node::Pick(inner, a) if a.len() == 2 => (orders(inner, &u, &vars2).ok_or("dsolve: a condition d(u, x)(a, b) == value")?, a.clone()),
+                    _ => return Err(format!("dsolve: write each condition as u(a, b) == value or d(u, x)(a, b) == value; {}", usage)),
+                };
+                let at = [self.eval_hidden(&at[0], &hid)?, self.eval_hidden(&at[1], &hid)?];
+                let value = self.eval_hidden(rhs, &hid)?;
+                conds.push(crate::pde_solve::Cond { d, at, value });
+            }
+        } else if args.len() == 4 {
+            return Err(usage.into());
+        }
+        let (sol, note) = crate::pde_solve::solve(&e, &u, &vars2, &conds)?;
+        self.note(note);
+        Ok(sol)
     }
 
     /// x' = f(t, x), y' = g(t, x, y), ...: solve the equations one at a time

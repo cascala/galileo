@@ -86,6 +86,12 @@ pub fn deriv(e: &Expr, x: &str) -> Expr {
         {
             crate::special::deriv(f, args, x).unwrap()
         }
+        // a series, term by term
+        Apply(f, args)
+            if f == "sum" && args.len() == 4 && args[1] != Expr::sym(x) && !args[2].contains_sym(x) && !args[3].contains_sym(x) =>
+        {
+            Apply(f.clone(), vec![deriv(&args[0], x), args[1].clone(), args[2].clone(), args[3].clone()])
+        }
         Apply(f, args) if args.len() == 1 => {
             // chain rule with a new function f'
             mul2(Apply(format!("{}'", f), args.clone()), deriv(&args[0], x))

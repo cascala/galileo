@@ -2222,6 +2222,8 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         if depth <= 3 {
             if let Some(r) = crate::intmore::rationalize(e, x, &inner)
                 .or_else(|| crate::intmore::log_sub(e, x, &inner))
+                .or_else(|| crate::intmore::tan_root(e, x, &inner))
+                .or_else(|| crate::intmore::reciprocal_sub(e, x, &inner))
                 .or_else(|| crate::intsub::root_quadratic_sub(e, x, &inner))
             {
                 return Some(r);

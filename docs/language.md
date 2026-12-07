@@ -310,6 +310,41 @@ galileo> dsolve(d(y, x, 4) == -heaviside(x - 2), y, x, [y(0) == 0, d(y, 0, 2) ==
 2*x^3/9-56*x/9-heaviside(x-2)*(x-2)^4/24
 ```
 
+`dsolve` also solves partial differential equations: give the unknown and the list of its
+variables, `dsolve(pde, u, [x, t])`, and optionally a list of conditions, `u(x, 0) == f`
+for a value and `d(u, x)(0, t) == 0` for a slope. First-order equations are solved along
+their characteristics, with an arbitrary function `F` when no condition fixes it; the wave
+equation gives right and left moving waves; heat, wave and Laplace equations on an
+interval are solved by separation of variables, as a finite sum of modes when the start is
+one and otherwise as a Fourier series that stays a `sum` over `n`:
+
+```galileo
+galileo> dsolve(d(u, t) + 2*d(u, x) == 0, u, [x, t])
+F(x-2*t)
+galileo> dsolve(d(u, t) + 2*d(u, x) == 0, u, [x, t], [u(x, 0) == exp(-x^2)])
+exp(-(x-2*t)^2)
+galileo> dsolve(d(u, t, 2) == 4*d(u, x, 2), u, [x, t])
+F(x-2*t)+G(2*t+x)
+galileo> dsolve(d(u, t) == d(u, x, 2), u, [x, t], [u(0, t) == 0, u(pi, t) == 0, u(x, 0) == sin(x) + 3*sin(2*x)])
+exp(-t)*sin(x)+3*exp(-4*t)*sin(2*x)
+galileo> dsolve(d(u, t) == d(u, x, 2), u, [x, t], [u(0, t) == 0, u(1, t) == 0, u(x, 0) == 1])
+sum(exp(-pi^2*n^2*t)*sin(pi*n*x)*(2-2*(-1)^n)/(pi*n), n, 1, inf)
+```
+
+A series that has letters in its term and no closed form also stays as `sum(...)`, so it
+can be differentiated, substituted into or evaluated later:
+
+```galileo
+galileo> sum(x^k/k^3, k, 1, inf)
+polylog(3, x)
+galileo> f = sum(x^k/(k^2 + 1), k, 1, inf)
+sum(x^k/(k^2+1), k, 1, inf)
+galileo> d(f, x)
+sum(k*x^(k-1)/(k^2+1), k, 1, inf)
+galileo> eval(subs(f, x, 1/2))
+0.3180574806536253
+```
+
 ## Operators
 
 From loosest to tightest binding:

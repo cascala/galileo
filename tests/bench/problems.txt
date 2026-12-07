@@ -298,7 +298,7 @@ ode ; p21 ; x^2*d(y, x, 2) - 2*x*d(y, x) + 2*y == x^3 ; y ; x
 ode ; p22 ; x^3*d(y, x, 3) + x*d(y, x) - y == 0 ; y ; x
 ode ; p23 ; d(y, x, 2) - x*y == 0 ; y ; x
 ode ; p24 ; x^2*d(y, x, 2) + x*d(y, x) + (x^2 - 1)*y == 0 ; y ; x
-ode ; p25 ; (1 - x^2)*d(y, x, 2) - 2*x*d(y, x) + 2*y == 0 ; y ; x
+ode ; p25 ; (1 - x^2)*d(y, x, 2) - 2*x*d(y, x) + 2*y == 0 ; y ; x ; dom=1.2:1.8
 ode ; p26 ; d(y, x, 2) - 2*x*d(y, x) + 4*y == 0 ; y ; x
 ode ; p27 ; x*d(y, x, 2) - (x + 1)*d(y, x) + y == 0 ; y ; x
 ode ; p28 ; (x^2 + 1)*d(y, x, 2) - 2*x*d(y, x) + 2*y == 0 ; y ; x

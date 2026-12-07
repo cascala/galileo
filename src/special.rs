@@ -141,9 +141,11 @@ pub fn check(f: &str, args: &[Expr]) -> Result<(), String> {
             Ok(())
         }
         "besselj" | "bessely" | "besseli" => {
-            if int_of(&args[0]).is_none_or(|n| n.abs() > 1000) {
+            // whole orders up to 1000, or a fractional real order (sqrt(x) J(1/4, x^2/2) from an ODE)
+            let fractional = args[0].num().is_some_and(|n| !n.is_integer() && n.to_f64().abs() <= 100.0);
+            if !fractional && int_of(&args[0]).is_none_or(|n| n.abs() > 1000) {
                 return Err(format!(
-                    "{}(n, x): the order n must be a whole number (up to 1000)",
+                    "{}(n, x): the order n must be a whole number (up to 1000) or a fraction",
                     f
                 ));
             }
@@ -299,6 +301,27 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
         if matches!(s, Some(k) if k != 0) {
             return Expr::zero();
         }
+    }
+    // a series left as sum(f, k, a, inf) once its letters have values: sum again
+    if f == "sum" && args.len() == 4 {
+        if let (Expr::Sym(k), true) = (&args[1], args[3] == Expr::sym("inf")) {
+            if args[0].symbols().iter().all(|s| s == k) && args[2].num().is_some_and(|n| n.to_f64().fract() == 0.0) {
+                if crate::calc::has_decimal(&args[0]) {
+                    let a0 = args[2].num().map(|n| n.to_f64() as i128);
+                    let v = a0.and_then(|a0| crate::nsum::nsum(&args[0], k, a0, crate::num::FLOAT_DIGITS).ok())
+                        .and_then(|q| num_traits::ToPrimitive::to_f64(&q))
+                        .or_else(|| a0.and_then(|a0| crate::summation::numeric_series(&args[0], k, a0)));
+                    if let Some(v) = v {
+                        return Expr::float(v);
+                    }
+                } else if args[2].num().is_some_and(|n| n.is_integer()) {
+                    if let Ok(r) = crate::extra_cmd::symbolic_sum(&args[0], k, &args[2], &args[3], true) {
+                        return r;
+                    }
+                }
+            }
+        }
+        return app(f, args);
     }
     if !is_special(f, args.len()) {
         return app(f, args);
@@ -1224,6 +1247,9 @@ pub fn value(f: &str, a: &[f64]) -> f64 {
             if im.abs() <= 1e-14 * re.abs().max(1.0) { re } else { f64::NAN }
         }
         "besselj" | "bessely" | "besseli" => {
+            if a[0].fract() != 0.0 && a[0].abs() <= 100.0 {
+                return bessel_frac(f, a[0], a[1]);
+            }
             if a[0].fract() != 0.0 || a[0].abs() > 1000.0 {
                 return f64::NAN;
             }
@@ -1437,6 +1463,72 @@ pub fn zeta(s: f64) -> f64 {
 
 /// J_n(x) by its power series when that has no cancellation, else by the
 /// trapezoid rule on Bessel's integral (exponentially accurate on a full period)
+/// J, Y and I of a fractional order nu for x > 0: the power series, and Hankel's
+/// asymptotic expansion for large x; Y = (J_nu cos(nu pi) - J_-nu)/sin(nu pi)
+fn bessel_frac(f: &str, nu: f64, x: f64) -> f64 {
+    if !(x > 0.0) {
+        return f64::NAN;
+    }
+    fn series(nu: f64, x: f64, sign: f64) -> f64 {
+        let h = x / 2.0;
+        // first term (x/2)^nu / Gamma(nu + 1), by logs where Gamma is large
+        let g = gamma(nu + 1.0);
+        let mut t = h.powf(nu) / g;
+        if !t.is_finite() {
+            return f64::NAN;
+        }
+        let mut s = t;
+        for k in 1..500 {
+            t *= sign * h * h / (k as f64 * (k as f64 + nu));
+            s += t;
+            if t.abs() <= 1e-17 * s.abs() {
+                break;
+            }
+        }
+        s
+    }
+    fn hankel(nu: f64, x: f64) -> (f64, f64) {
+        // P and Q of Hankel's expansion
+        let mu = 4.0 * nu * nu;
+        let (mut p, mut q) = (1.0, 0.0);
+        let mut term = 1.0;
+        let mut k = 1;
+        loop {
+            let a = (mu - ((2 * k - 1) * (2 * k - 1)) as f64) / (k as f64 * 8.0 * x);
+            let nt = term * a;
+            if nt.abs() > term.abs() || k > 60 {
+                break;
+            }
+            term = nt;
+            if k % 2 == 1 {
+                q += if (k / 2) % 2 == 0 { term } else { -term };
+            } else {
+                p += if (k / 2) % 2 == 1 { -term } else { term };
+            }
+            if term.abs() < 1e-17 {
+                break;
+            }
+            k += 1;
+        }
+        let chi = x - (nu / 2.0 + 0.25) * std::f64::consts::PI;
+        let c = (2.0 / (std::f64::consts::PI * x)).sqrt();
+        (c * (p * chi.cos() - q * chi.sin()), c * (p * chi.sin() + q * chi.cos()))
+    }
+    let big = x > 25.0 + nu.abs() * nu.abs();
+    match f {
+        "besseli" => series(nu, x, 1.0),
+        "besselj" => if big { hankel(nu, x).0 } else { series(nu, x, -1.0) },
+        _ => {
+            if big {
+                hankel(nu, x).1
+            } else {
+                let s = (nu * std::f64::consts::PI).sin();
+                (series(nu, x, -1.0) * (nu * std::f64::consts::PI).cos() - series(-nu, x, -1.0)) / s
+            }
+        }
+    }
+}
+
 pub fn bessel_j(n: i32, x: f64) -> f64 {
     if !x.is_finite() {
         return if x.is_nan() { f64::NAN } else { 0.0 };

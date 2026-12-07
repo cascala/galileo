@@ -849,3 +849,147 @@ pub fn exp_form_back(e: &Expr) -> Expr {
     }
     e
 }
+
+
+/// a function of tan(x) with roots tan(x)^(p/q): t = tan(x)^(1/q), x = atan(t^q),
+/// dx = q t^(q-1)/(1 + t^(2q)) dt, a rational function of t
+pub fn tan_root(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+    // pass 1: q = lcm of the denominators of the powers of tan(x); pass 2: tan(x)^n -> s^(n q)
+    fn go(e: &Expr, x: &str, q: Option<i128>, acc: &mut i128) -> Option<Expr> {
+        let tan_x = |u: &Expr| matches!(u, Expr::Func(Func::Tan, a) if matches!(&**a, Expr::Sym(s) if s == x));
+        let s = || Expr::sym("s__");
+        match e {
+            Expr::Pow(b, k) if tan_x(b) => {
+                let n = k.num()?;
+                *acc = lcm(*acc, n.denom()?);
+                Some(match q {
+                    Some(q) => pow(s(), Expr::Num(n.mul(crate::num::Number::int(q)))),
+                    None => Expr::zero(),
+                })
+            }
+            _ if tan_x(e) => Some(match q {
+                Some(q) => pow(s(), int(q)),
+                None => Expr::zero(),
+            }),
+            Expr::Sym(v) if v == x => None,
+            Expr::Add(v) => Some(add(v.iter().map(|c| go(c, x, q, acc)).collect::<Option<_>>()?)),
+            Expr::Mul(v) => Some(mul(v.iter().map(|c| go(c, x, q, acc)).collect::<Option<_>>()?)),
+            Expr::Pow(b, k) => Some(pow(go(b, x, q, acc)?, go(k, x, q, acc)?)),
+            Expr::Func(f, a) => Some(func(*f, go(a, x, q, acc)?)),
+            o if !o.contains_sym(x) => Some(o.clone()),
+            _ => None,
+        }
+    }
+    let mut q = 1;
+    go(e, x, None, &mut q)?;
+    if q < 2 || q > 8 {
+        return None;
+    }
+    let g = go(e, x, Some(q), &mut 1)?;
+    let ts = Expr::sym("s__");
+    let jac = div(mul2(int(q), pow(ts.clone(), int(q - 1))), add2(Expr::one(), pow(ts.clone(), int(2 * q))));
+    let h = simplify(&mul2(g, jac));
+    let r = integ(&h, "s__")?;
+    let back = pow(func(Func::Tan, Expr::sym(x)), rat(1, q));
+    Some(subst(&r, "s__", &back))
+}
+
+
+/// R(x)/sqrt(P(x)) with P a palindromic quartic (p_k = p_(4-k)) or an antipalindromic one
+/// (p_k = (-1)^k p_(4-k)): u = x + 1/x or x - 1/x gives P = x^2 Q(u), and the integral
+/// turns into one of S(u)/sqrt(Q(u)) when R x/(x^2 -+ 1) is a rational function S of u
+pub fn reciprocal_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+    let fs = match e {
+        Expr::Mul(v) => v.clone(),
+        o => vec![o.clone()],
+    };
+    let i = fs.iter().position(|f| matches!(f, Expr::Pow(b, k) if b.contains_sym(x) && k.num().is_some_and(|n| n == crate::num::Number::int(-1).div(crate::num::Number::int(2)).unwrap())))?;
+    let Expr::Pow(pb, _) = &fs[i] else { return None };
+    let pc = cas::poly_coeffs(&calc::expand(pb), x)?;
+    if pc.len() != 5 || pc.iter().any(|c| !c.symbols().is_empty()) {
+        return None;
+    }
+    let r = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, f)| f.clone()).collect());
+    if matches!(&r, Expr::Pow(_, k) if k.num().is_some_and(|n| !n.is_integer())) {
+        return None;
+    }
+    let xs = Expr::sym(x);
+    let us = Expr::sym("u__");
+    for sigma in [1i128, -1] {
+        let mirrored = (0..5).all(|k| {
+            let s = if sigma == -1 && k % 2 == 1 { -1 } else { 1 };
+            cas::is_zero(&sub(pc[k].clone(), mul2(int(s), pc[4 - k].clone())))
+        });
+        if !mirrored {
+            continue;
+        }
+        // Q(u) = p4 (x^2 + 1/x^2) + p3 (x +- 1/x) + p2, x^2 + 1/x^2 = u^2 - 2 sigma
+        let q = add(vec![
+            mul2(pc[4].clone(), sub(pow(us.clone(), int(2)), int(2 * sigma))),
+            mul2(pc[3].clone(), us.clone()),
+            pc[2].clone(),
+        ]);
+        let t = simplify(&div(mul2(r.clone(), xs.clone()), sub(pow(xs.clone(), int(2)), int(sigma))));
+        // S(u) = A(u)/B(u) from exact values at x = 2, 5/2, 3, ...
+        let pts: Vec<(Expr, Expr)> = (0..12)
+            .map(|j| {
+                let xv = rat(4 + j, 2);
+                let uv = simplify(&add2(xv.clone(), div(int(sigma), xv.clone())));
+                (uv, simplify(&calc::subst(&t, x, &xv)))
+            })
+            .collect();
+        if pts.iter().any(|(_, v)| v.num().is_none()) {
+            continue;
+        }
+        let mut found = None;
+        'deg: for total in 0..=6usize {
+            for da in 0..=total.min(4) {
+                let db = total - da;
+                if db > 4 {
+                    continue;
+                }
+                let names: Vec<String> = (0..=da).map(|k| format!("a__{}", k)).chain((0..db).map(|k| format!("b__{}", k))).collect();
+                let poly = |c: &str, d: usize, u: &Expr, lead: bool| -> Expr {
+                    let mut ts: Vec<Expr> = (0..d + if lead { 0 } else { 1 }).map(|k| mul2(Expr::sym(&format!("{}__{}", c, k)), pow(u.clone(), int(k as i128)))).collect();
+                    if lead {
+                        ts.push(pow(u.clone(), int(d as i128)));
+                    }
+                    add(ts)
+                };
+                let eqs: Vec<Expr> = pts.iter().take(names.len() + 3).map(|(u, v)| sub(poly("a", da, u, false), mul2(v.clone(), poly("b", db, u, true)))).collect();
+                let Ok(vals) = cas::solve_linear(&eqs, &names) else { continue };
+                if vals.iter().any(|v| !v.symbols().is_empty()) {
+                    continue;
+                }
+                let mut sfun = div(poly("a", da, &us, false), poly("b", db, &us, true));
+                for (n, v) in names.iter().zip(&vals) {
+                    sfun = calc::subst(&sfun, n, v);
+                }
+                let sfun = simplify(&sfun);
+                let back = calc::subst(&sfun, "u__", &add2(xs.clone(), div(int(sigma), xs.clone())));
+                if crate::ode1::vanishes(&sub(back, t.clone())) {
+                    found = Some(sfun);
+                    break 'deg;
+                }
+            }
+        }
+        let Some(sfun) = found else { continue };
+        let h = simplify(&div(sfun, sqrt(q.clone())));
+        // a fresh start: the u-integral may need substitutions of its own
+        let Some(res) = cas::antiderivative(&h, "u__").or_else(|| integ(&h, "u__")) else { continue };
+        // sqrt(Q(u)) is sqrt(P)/x on both sides of 0 (|x| would only be right for x > 0)
+        let qe = calc::expand(&q);
+        let w = div(sqrt((**pb).clone()), xs.clone());
+        fn put_w(e: &Expr, qe: &Expr, w: &Expr) -> Expr {
+            match e {
+                Expr::Pow(b, k) if calc::expand(b) == *qe && k.num().is_some_and(|n| n.denom() == Some(2)) => {
+                    pow(w.clone(), Expr::Num(k.num().unwrap().mul(crate::num::Number::int(2))))
+                }
+                o => o.map_children(&mut |c| put_w(c, qe, w)),
+            }
+        }
+        let res = put_w(&res, &qe, &w);
+        return Some(calc::subst(&res, "u__", &add2(xs.clone(), div(int(sigma), xs.clone()))));
+    }
+    None
+}
