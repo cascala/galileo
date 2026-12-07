@@ -113,3 +113,22 @@ fn symmetric_definite_integrals() {
         assert_eq!(one(code), want, "{}", code);
     }
 }
+
+#[test]
+fn log_products_on_the_unit_interval() {
+    // Beta-function derivatives
+    assert_eq!(one("integrate(log(x)*log(1-x), x, 0, 1)"), "(12-pi^2)/6");
+    assert_eq!(one("integrate(log(x)^2*log(1-x), x, 0, 1)"), "(pi^2+6*zeta(3)-18)/3");
+    assert_eq!(one("integrate(sqrt(x)*log(x)*log(1-x), x, 0, 1)"), "(112-9*pi^2-24*log(2))/27");
+    // 1/x or 1/(1-x) next to a log: the series route
+    assert_eq!(one("integrate(log(x)*log(1-x)/x, x, 0, 1)"), "zeta(3)");
+    assert_eq!(one("integrate(log(x)*log(1-x)/(1-x), x, 0, 1)"), "zeta(3)");
+    assert_eq!(one("integrate(log(x)^2*log(1-x)/x, x, 0, 1)"), "-pi^4/45");
+    // these stay as they were
+    assert_eq!(one("integrate(log(1-x)/x, x, 0, 1)"), "-pi^2/6");
+    assert_eq!(one("integrate(log(x)^2/(1-x), x, 0, 1)"), "2*zeta(3)");
+    assert_eq!(one("integrate(log(x)^2, x, 0, 1)"), "2");
+    assert_eq!(one("integrate(log(sin(x)), x, 0, pi/2)"), "-pi*log(2)/2");
+    assert_eq!(one("integrate(log(x)^2/(1+x^2), x, 0, inf)"), "pi^3/8");
+    assert_eq!(one("integrate(x^3/(exp(x)-1), x, 0, inf)"), "pi^4/15");
+}

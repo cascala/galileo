@@ -2401,6 +2401,11 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
     if let Some(r) = crate::defint::patterns(fx, x, a, b, &qopt) {
         return Ok(r);
     }
+    if numeric_ok && a.is_zero() && b.is_one() {
+        if let Some(r) = beta_definite(fx, x, &quad) {
+            return Ok(r);
+        }
+    }
     let mut numeric_fallback = None;
     if let Some(big_f) = cas::antiderivative(fx, x) {
         // log(u) in an antiderivative stands for log|u|: on a real interval take it so
@@ -2873,6 +2878,88 @@ fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<
     (v.is_finite() && (v - q).abs() <= 1e-8 * (1.0 + q.abs())).then_some(r)
 }
 
+
+/// x^p (1-x)^q log(x)^j log(1-x)^k on [0, 1] (j + k >= 1). For p, q > -1 the integral is
+/// the derivative d^j/da^j d^k/db^k of the Beta function gamma(a)*gamma(b)/gamma(a+b) at
+/// a = p+1, b = q+1, which gives polygamma and zeta values. When a factor 1/x or 1/(1-x)
+/// is only tamed by the log next to it (p or q = -1), log(1-x) = -sum x^n/n turns the
+/// integral into a rational series instead (one log(1-x) with q = 0, or the mirror image).
+fn beta_definite(fx: &Expr, x: &str, quad: &dyn Fn() -> R<f64>) -> Option<Expr> {
+    use crate::expr::Func;
+    let xv = Expr::sym(x);
+    let one_minus = sub(Expr::one(), xv.clone());
+    let (logx, log1x) = (func(Func::Log, xv.clone()), func(Func::Log, one_minus.clone()));
+    let factors = match fx {
+        Expr::Mul(v) => v.clone(),
+        o => vec![o.clone()],
+    };
+    let (mut p, mut q) = (Number::zero(), Number::zero());
+    let (mut j, mut k) = (0i128, 0i128);
+    let mut c = vec![];
+    for f in factors {
+        let (base, e) = f.base_exp();
+        let en = e.num();
+        if !f.contains_sym(x) {
+            c.push(f);
+        } else if base == logx {
+            j += en.filter(|n| n.is_integer())?.as_int()?;
+        } else if base == log1x {
+            k += en.filter(|n| n.is_integer())?.as_int()?;
+        } else if base == xv {
+            p = p.add(en.filter(|n| n.is_exact())?);
+        } else if base == one_minus {
+            q = q.add(en.filter(|n| n.is_exact())?);
+        } else {
+            return None;
+        }
+    }
+    if j < 0 || k < 0 || j + k == 0 || j + k > 8 {
+        return None;
+    }
+    let above = |n: &Number, m: f64| n.to_f64() > m;
+    let r = if above(&p, -1.0) && above(&q, -1.0) {
+        let (sa, sb) = (Expr::sym("a__"), Expr::sym("b__"));
+        let mut d = div(
+            mul2(crate::special::apply("gamma", vec![sa.clone()]), crate::special::apply("gamma", vec![sb.clone()])),
+            crate::special::apply("gamma", vec![add2(sa.clone(), sb.clone())]),
+        );
+        for _ in 0..j {
+            d = calc::deriv(&d, "a__");
+        }
+        for _ in 0..k {
+            d = calc::deriv(&d, "b__");
+        }
+        let at = |n: &Number| Expr::Num(n.add(Number::one()));
+        simplify(&calc::subst(&calc::subst(&d, "a__", &at(&p)), "b__", &at(&q)))
+    } else {
+        // the series route: one log(1-x) and no (1-x) power, or its mirror image under x -> 1-x
+        let (p, j) = if k == 1 && q.is_zero() {
+            (p, j)
+        } else if j == 1 && p.is_zero() {
+            (q, k)
+        } else {
+            return None;
+        };
+        if !above(&p, -2.0) {
+            return None;
+        }
+        // -sum over n >= 1 of (1/n) * integral of x^(n+p) log(x)^j = (-1)^j j!/(n+p+1)^(j+1)
+        let n = Expr::sym("n__");
+        let fact = Expr::Num(Number::from_bigint(cas::range_product(1, j)));
+        let sign = if j % 2 == 0 { -1 } else { 1 };
+        let term = mul(vec![
+            Expr::int(sign),
+            fact,
+            pow(n.clone(), Expr::int(-1)),
+            pow(add2(n.clone(), Expr::Num(p.add(Number::one()))), Expr::int(-(j + 1))),
+        ]);
+        crate::summation::rational_series(&simplify(&term), "n__", 1).ok()??
+    };
+    let r = simplify(&mul2(mul(c), r));
+    let qv = quad().ok()?;
+    let v = numeric::value(&r);
+    (v.is_finite() && (v - qv).abs() <= 1e-8 * (1.0 + qv.abs())).then_some(r)
+}
 
 /// sin, cos, tan of u + k*pi/2 (k whole) in terms of u alone, so that tan(pi/2 - s)
 /// becomes 1/tan(s) and can be evaluated for tiny s without cancellation
