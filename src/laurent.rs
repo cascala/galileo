@@ -848,6 +848,22 @@ pub fn period_integral(fx: &Expr, t: &str) -> Option<Expr> {
     let z = "z__";
     let zz = Expr::sym(z);
     fn swap(e: &Expr, t: &str, zz: &Expr) -> Expr {
+        // cos(k t) = (z^k + z^-k)/2 and sin(k t) = (z^k - z^-k)/(2 i) for a whole k
+        if let Expr::Func(f @ (Func::Cos | Func::Sin), a) = e {
+            if let Some(c) = crate::cas::poly_coeffs(a, t) {
+                if c.len() == 2 && c[0].is_zero() {
+                    if let Some(k) = c[1].num().and_then(|n| n.as_int()).filter(|k| *k != 0 && k.abs() <= 64) {
+                        let zk = pow(zz.clone(), Expr::int(k));
+                        let zmk = pow(zz.clone(), Expr::int(-k));
+                        return if *f == Func::Cos {
+                            div(add2(zk, zmk), Expr::int(2))
+                        } else {
+                            div(sub(zk, zmk), mul2(Expr::int(2), Expr::Const(Const::I)))
+                        };
+                    }
+                }
+            }
+        }
         match e {
             Expr::Func(Func::Cos, a) if matches!(&**a, Expr::Sym(s) if s == t) => {
                 div(add2(zz.clone(), div(Expr::one(), zz.clone())), Expr::int(2))

@@ -86,6 +86,10 @@ pub fn deriv(e: &Expr, x: &str) -> Expr {
         {
             crate::special::deriv(f, args, x).unwrap()
         }
+        // a sum over the roots of a polynomial, term by term
+        Apply(f, args) if f == "rootsum" && args.len() == 3 && args[1] != Expr::sym(x) && !args[0].contains_sym(x) => {
+            Apply(f.clone(), vec![args[0].clone(), args[1].clone(), deriv(&args[2], x)])
+        }
         // a series, term by term
         Apply(f, args)
             if f == "sum" && args.len() == 4 && args[1] != Expr::sym(x) && !args[2].contains_sym(x) && !args[3].contains_sym(x) =>
@@ -220,6 +224,15 @@ fn evalf_with(e: &Expr, keep_ints: bool) -> Expr {
             match pe {
                 Num(n) => Expr::float(n.to_f64().exp()),
                 other => exp(other),
+            }
+        }
+        Apply(f, args) if f == "rootsum" && args.len() == 3 => {
+            // a sum over roots with no letters left: its value
+            let free = e.symbols().into_iter().any(|s| Sym(s.clone()) != args[1]);
+            match crate::cnum::ceval(e, &[]).filter(|c| !free && c.is_finite()) {
+                Some(c) if c.im.abs() <= 1e-12 * (1.0 + c.re.abs()) => Expr::float(c.re),
+                Some(c) => add2(Expr::float(c.re), mul2(Expr::float(c.im), Const(Const::I))),
+                None => e.clone(),
             }
         }
         Apply(f, _) => {

@@ -78,7 +78,10 @@ fn trigonometric_and_exponential_rational() {
 fn still_refused() {
     // no elementary antiderivative: an honest refusal, not a wrong answer
     assert!(one("integrate(sin(x)/log(x), x)").starts_with("ERROR"));
-    assert!(one("integrate(atan(x)^2, x)").starts_with("ERROR"));
+    assert!(one("integrate(sin(sin(x)), x)").starts_with("ERROR"));
+    // atan(x)^2 has no elementary antiderivative, but one with polylog(2, ...)
+    assert_eq!(one("eval(integrate(atan(x)^2, x, 0, 1))"), "0.24528120346676652");
+    assert!(one("integrate(atan(x)^2, x)").contains("polylog"));
 }
 
 #[test]

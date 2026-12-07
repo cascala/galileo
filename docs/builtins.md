@@ -596,6 +596,14 @@ For nr+1 values of the parameter r from r0 to r1: iterate x -> rule (an expressi
 
 Example: `scatter(orbitdata(r*x*(1-x), x, 0.5, r, 2.8, 4, 200, 500, 25), [r x])`
 
+### rootsum
+
+`rootsum(p, t, f)`
+
+The sum of f over the roots t of the polynomial p in t, each root as often as it repeats. Written out when the roots have a closed form, or when f is a polynomial or a fraction of polynomials in t (the sum then comes from the coefficients of p, without the roots); kept as rootsum(...) otherwise, as in rational integrals whose denominator has roots with no radical form. d(...) differentiates it term by term; eval gives its number.
+
+Example: `integrate(1/(x^5 + x + 3), x)`
+
 ## Matrices
 
 ### inv

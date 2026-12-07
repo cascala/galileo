@@ -287,7 +287,13 @@ pub fn root_quadratic_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Opti
     if g_int.contains_sym(x) {
         return None;
     }
-    let res = match integ(&g_int, U) {
+    let tan_half = || {
+        // a rational function of sin t and cos t that the plain rules miss
+        let tt = "\u{1d461}";
+        let r = trig_rational(&subst(&g_int, U, &Expr::sym(tt)), tt, integ)?;
+        Some(subst(&r, tt, &tv))
+    };
+    let res = match integ(&g_int, U).or_else(|| if f == Func::Sin { tan_half() } else { None }) {
         Some(r) => r,
         None if f != Func::Sin => {
             // a rational function of sinh t and cosh t: w = e^t, and e^t = f(t) + g(t)
@@ -486,6 +492,89 @@ pub fn explain(e: &Expr, x: &str) -> Option<String> {
             ("s·cosh(t)", "cosh^2 − 1 = sinh^2, so the root becomes a multiple of sinh(t)")
         };
         return Some(format!("a square root of a quadratic: trigonometric substitution. {square}Put {shift} = {sub_s} with s chosen so that {id}. The integral in t is a trigonometric (or hyperbolic) one; after it, write sin(2t) = 2 sin(t) cos(t) and the like, and put t back with the inverse function."));
+    }
+    None
+}
+
+/// a square root of an exact rational, if it is one (sqrt(9/4) = 3/2)
+fn exact_sqrt(e: &Expr) -> Option<Expr> {
+    let n = e.num().filter(|n| n.is_exact() && !n.is_negative())?;
+    let (p, q) = (n.numer()?, n.denom()?);
+    let r = |v: i128| -> Option<i128> {
+        let s = (v as f64).sqrt().round() as i128;
+        (s - 1..=s + 1).find(|t| *t >= 0 && t * t == v)
+    };
+    Some(div(Expr::int(r(p)?), Expr::int(r(q)?)))
+}
+
+/// Euler's substitutions for R(x, sqrt(c2 x^2 + c1 x + c0)): the integrand becomes a
+/// rational function of t.
+///
+/// * c2 > 0: sqrt(q) = t - sqrt(c2) x
+/// * c0 > 0: sqrt(q) = x t + sqrt(c0)
+/// * q = c2 (x - a)(x - b) with real roots: sqrt(q) = t (x - a)
+///
+/// The first one whose square roots are rational is taken, so that the rational
+/// integral in t has rational coefficients.
+pub fn euler_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+    let mut q = None;
+    if !root_quadratic(e, x, &mut q) {
+        return None;
+    }
+    let q = q?;
+    let c = cas::poly_coeffs(&q, x)?;
+    let (c0, c1, c2) = (c[0].clone(), c[1].clone(), c[2].clone());
+    if [&c0, &c1, &c2].iter().any(|v| !v.num().is_some_and(|n| n.is_exact())) {
+        return None;
+    }
+    let t = Expr::sym(U);
+    let xv = Expr::sym(x);
+    let two = Expr::int(2);
+    let t2 = pow(t.clone(), two.clone());
+    let root = sqrt(q.clone());
+    // (x(t), sqrt(q) as a function of t, t back in terms of x)
+    let mut cands: Vec<(Expr, Expr, Expr)> = vec![];
+    let v2 = numeric::value(&c2);
+    let v0 = numeric::value(&c0);
+    if v2 > 0.0 {
+        if let Some(s) = exact_sqrt(&c2) {
+            let xt = div(sub(t2.clone(), c0.clone()), add2(c1.clone(), mul(vec![two.clone(), s.clone(), t.clone()])));
+            let w = sub(t.clone(), mul2(s.clone(), xt.clone()));
+            cands.push((xt, w, add2(root.clone(), mul2(s, xv.clone()))));
+        }
+    }
+    if v0 > 0.0 {
+        if let Some(r) = exact_sqrt(&c0) {
+            let xt = div(sub(mul(vec![two.clone(), r.clone(), t.clone()]), c1.clone()), sub(c2.clone(), t2.clone()));
+            let w = add2(mul2(xt.clone(), t.clone()), r.clone());
+            cands.push((xt, w, div(sub(root.clone(), r), xv.clone())));
+        }
+    }
+    let disc = simplify(&sub(pow(c1.clone(), two.clone()), mul(vec![Expr::int(4), c2.clone(), c0.clone()])));
+    if numeric::value(&disc) > 0.0 {
+        if let Some(sd) = exact_sqrt(&disc) {
+            // roots a, b of q
+            let a = simplify(&div(sub(neg(c1.clone()), sd.clone()), mul2(two.clone(), c2.clone())));
+            let b = simplify(&div(add2(neg(c1.clone()), sd), mul2(two.clone(), c2.clone())));
+            let xt = div(sub(mul2(c2.clone(), b), mul2(a.clone(), t2.clone())), sub(c2.clone(), t2.clone()));
+            let w = mul2(t.clone(), sub(xt.clone(), a.clone()));
+            cands.push((xt, w, div(root.clone(), sub(xv.clone(), a))));
+        }
+    }
+    for (xt, w, back) in cands {
+        let body = replace_root(e, &q, &w);
+        let body = subst(&body, x, &xt);
+        let dx = calc::deriv(&xt, U);
+        let g = simplify(&calc::together(&simplify(&mul2(body, dx))));
+        if g.contains_sym(x) || has_sqrt_of(&g, U) {
+            continue;
+        }
+        if let Some(r) = integ(&g, U) {
+            let r = subst(&r, U, &back);
+            if !r.contains_sym(U) {
+                return Some(positive_logs(&r, x));
+            }
+        }
     }
     None
 }

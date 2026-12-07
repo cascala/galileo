@@ -345,6 +345,26 @@ galileo> eval(subs(f, x, 1/2))
 0.3180574806536253
 ```
 
+`rootsum(p, t, f)` is the sum of `f` over the roots `t` of the polynomial `p`. It is
+written out when the roots have a closed form, or when `f` is a polynomial or a fraction of
+polynomials in `t` with exact numbers (then the sum comes from the coefficients of `p`,
+without the roots), and kept as typed otherwise. Rational integrals
+whose denominator has roots with no radical form, such as `x^5 + x + 3`, come out with it;
+it differentiates term by term and `eval` gives its number:
+
+```galileo
+galileo> rootsum(t^2 - 2, t, 1/(1 + t))
+-2
+galileo> rootsum(t^5 + t + 3, t, t^2)
+0
+galileo> rootsum(t^5 + t + 3, t, 1/(1 + t))
+-6
+galileo> F = integrate(1/(x^5 + x + 3), x)
+rootsum(t^5+t+3, t, log(x-t)*(320*t^4/253381-1200*t^3/253381+4500*t^2/253381-16875*t/253381+256/253381))
+galileo> eval(subs(F, x, 1) - subs(F, x, 0))
+0.27774098455169705
+```
+
 ## Operators
 
 From loosest to tightest binding:

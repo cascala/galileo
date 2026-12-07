@@ -1713,6 +1713,13 @@ fn table(e: &Expr, x: &str) -> Option<Expr> {
                 let p1 = add2((**p).clone(), Expr::one());
                 return Some(div(pow((**b).clone(), p1.clone()), mul2(p1, a)));
             }
+            // 1/tan(u) = cot(u): log(sin(u)); 1/tanh(u): log(sinh(u))
+            if let (Func(f @ (Func::Tan | Func::Tanh), u), true) = (&**b, p.num().is_some_and(|n| n.is_minus_one())) {
+                if let Some((a, _)) = linear(u, x) {
+                    let g = if *f == Func::Tan { Func::Sin } else { Func::Sinh };
+                    return Some(div(func(Func::Log, func(g, (**u).clone())), a));
+                }
+            }
             // squares and reciprocal squares of trig functions of a linear argument
             if let (Func(f, u), Some(n)) = (&**b, p.num().and_then(|n| n.as_int())) {
                 let (a, _) = linear(u, x)?;
@@ -1933,8 +1940,58 @@ fn inner_candidates(e: &Expr, x: &str, out: &mut Vec<Expr>) {
                 inner_candidates(g, x, out);
             }
         }
+        Apply(_, a) => {
+            out.push(e.clone());
+            for g in a {
+                if g.contains_sym(x) {
+                    out.push(g.clone());
+                    inner_candidates(g, x, out);
+                }
+            }
+        }
         _ => {}
     }
+}
+
+/// x = sin t for an integrand in asin(x) (and the same for acos, atan, asinh, acosh,
+/// atanh): e^asin(x) becomes e^t cos(t)
+/// a variable name the user can't type, different from x (nested substitutions)
+fn fresh_t(x: &str, depth: usize) -> String {
+    let t = format!("{}{}", T, depth);
+    if t == x { format!("{}{}_", T, depth) } else { t }
+}
+
+fn inverse_substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
+    let mut cands = vec![];
+    inner_candidates(e, x, &mut cands);
+    let tn = fresh_t(x, depth);
+    let t = tn.as_str();
+    let tv = Expr::sym(t);
+    for u in cands {
+        let Func(f, a) = &u else { continue };
+        if !is_x(a, x) {
+            continue;
+        }
+        let g = match f {
+            Func::Asin => Func::Sin,
+            Func::Acos => Func::Cos,
+            Func::Atan => Func::Tan,
+            Func::Asinh => Func::Sinh,
+            Func::Acosh => Func::Cosh,
+            Func::Atanh => Func::Tanh,
+            _ => continue,
+        };
+        let xt = func(g, tv.clone());
+        let body = subst(&replace(e, &u, &tv), x, &xt);
+        let h = simplify(&mul2(body, deriv(&xt, t)));
+        if h.contains_sym(x) {
+            continue;
+        }
+        if let Some(r) = integ(&h, t, depth + 1).or_else(|| integ(&calc::expand(&crate::extra_cmd::trig_reduce(&h)), t, depth + 1)) {
+            return Some(subst(&r, t, &u));
+        }
+    }
+    None
 }
 
 const T: &str = "\u{1d461}"; // a variable name the user can't type
@@ -1947,6 +2004,8 @@ fn substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         cands.push(pow(Expr::sym(x), int(m)));
     }
     let mut seen: Vec<Expr> = vec![];
+    let tn = fresh_t(x, depth);
+    let t = tn.as_str();
     for u in cands {
         if is_x(&u, x) || !u.contains_sym(x) || seen.contains(&u) || linear(&u, x).is_some() {
             continue;
@@ -1956,22 +2015,70 @@ fn substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         if du.is_zero() {
             continue;
         }
-        let ratio = simplify(&div(e.clone(), du));
-        let tv = Expr::sym(T);
+        let ratio = simplify(&div(e.clone(), du.clone()));
+        let tv = Expr::sym(t);
         let g = replace(&ratio, &u, &tv);
         let g = if g.contains_sym(x) {
             replace(&simplify(&calc::expand(&ratio)), &u, &tv)
         } else {
             g
         };
+        // e^(e^x)/e^x simplifies to e^(e^x - x), which hides u = e^x: divide factor by factor
+        let g = if g.contains_sym(x) && crate::print::show(e).len() <= if has_exp(e) { 120 } else { 60 } { simplify(&div(replace(e, &u, &tv), replace(&du, &u, &tv))) } else { g };
+        // sin(2 y) next to u = sin(y): double angles written out
+        // (only for short integrands: written out, a multiple angle such as 6 x grows fast)
+        let g = if g.contains_sym(x) && matches!(u, Func(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, _)) && crate::print::show(&ratio).len() <= 80 {
+            replace(&simplify(&crate::extra_cmd::trig_expand(&ratio)), &u, &tv)
+        } else {
+            g
+        };
         if g.contains_sym(x) {
             continue;
         }
-        if let Some(r) = integ(&g, T, depth + 1) {
-            return Some(subst(&r, T, &u));
+        if let Some(r) = integ(&g, t, depth + 1) {
+            return Some(subst(&r, t, &u));
         }
     }
+    if depth <= 4 {
+        if let Some(r) = exp_substitution(e, x, depth) {
+            return Some(r);
+        }
+        return inverse_substitution(e, x, depth);
+    }
     None
+}
+
+/// t = e^(a x) when every x sits in powers of e^(a x): e^x sqrt(1 + e^(2 x)) becomes
+/// sqrt(1 + t^2)
+fn exp_substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
+    let mut a = None;
+    fn find(e: &Expr, x: &str, a: &mut Option<Expr>) {
+        if let Pow(b, p) = e {
+            if **b == Const(Const::E) {
+                if let Some((k, _)) = linear(p, x) {
+                    if a.is_none() {
+                        *a = Some(k);
+                    }
+                }
+            }
+        }
+        e.map_children(&mut |c| {
+            find(c, x, a);
+            c.clone()
+        });
+    }
+    find(e, x, &mut a);
+    let a = a?;
+    let tn = fresh_t(x, depth);
+    let t = tn.as_str();
+    let tv = Expr::sym(t);
+    let xt = div(func(Func::Log, tv.clone()), a.clone());
+    let g = simplify(&div(subst(e, x, &xt), mul2(a.clone(), tv)));
+    if g.contains_sym(x) || contains(&g, &|t| matches!(t, Func(Func::Log, _))) {
+        return None;
+    }
+    let r = integ(&g, t, depth + 1)?;
+    Some(subst(&r, t, &exp(mul2(a, Expr::sym(x)))))
 }
 
 /// The substitution a person would make for e dx: (u, the integrand in u, its
@@ -2015,11 +2122,19 @@ fn is_poly(e: &Expr, x: &str) -> bool {
     poly_coeffs(e, x).is_some()
 }
 
+/// a special function of an elementary argument whose derivative is elementary
+/// (erf, the exponential, sine, cosine and log integrals, Fresnel integrals), so that
+/// it can be the part to differentiate: x^2 erf(x), log(x) sinint(x)
+fn elementary_derivative(f: &Expr) -> bool {
+    matches!(f, Apply(name, a) if a.len() == 1 && matches!(name.as_str(),
+        "erf" | "erfc" | "erfi" | "expint" | "sinint" | "cosint" | "sinhint" | "coshint" | "logint" | "fresnels" | "fresnelc"))
+}
+
 /// integration by parts for polynomial * (exp, sin, cos, ...) and polynomial * (log, atan, ...)
 fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     let fs = match e {
         Mul(f) => f.clone(),
-        Pow(..) => vec![e.clone()],
+        Pow(..) | Func(..) | Apply(..) => vec![e.clone()],
         _ => return None,
     };
     if fs.len() == 2 {
@@ -2043,7 +2158,7 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
                 Func::Log | Func::Atan | Func::Asin | Func::Acos | Func::Asinh | Func::Acosh | Func::Atanh,
                 _
             )
-        )
+        ) || elementary_derivative(f)
     };
     // log(x)^n and atan(x)^n with a whole n > 0 go by parts too: d/dx lowers the power
     let log_like = inverse_fn(g)
@@ -2091,7 +2206,7 @@ fn liate(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
             f,
             Func(Func::Log | Func::Atan | Func::Asin | Func::Acos | Func::Asinh | Func::Acosh | Func::Atanh, u)
                 if u.contains_sym(x)
-        )
+        ) || (elementary_derivative(f) && f.contains_sym(x))
     };
     let is_inv = |f: &Expr| inverse_fn(f) || matches!(f, Pow(b, n) if inverse_fn(b) && n.num().is_some_and(|k| k.is_integer() && !k.is_negative()));
     for i in 0..fs.len() {
@@ -2214,6 +2329,9 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         if let Some(r) = crate::intmore::special_power(e, x, &inner) {
             return Some(r);
         }
+        if let Some(r) = crate::intmore::exp_rational(e, x, &inner) {
+            return Some(r);
+        }
         if depth <= 6 {
             if let Some(r) = crate::intmore::sym_quadratic(e, x) {
                 return Some(r);
@@ -2225,6 +2343,7 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
                 .or_else(|| crate::intmore::tan_root(e, x, &inner))
                 .or_else(|| crate::intmore::reciprocal_sub(e, x, &inner))
                 .or_else(|| crate::intsub::root_quadratic_sub(e, x, &inner))
+                .or_else(|| crate::intsub::euler_sub(e, x, &inner))
             {
                 return Some(r);
             }
@@ -2326,7 +2445,15 @@ fn verify(f: &Expr, big_f: &Expr, x: &str) -> bool {
         for j in 1..names.len() {
             v.push(0.6 + 0.37 * ((j * 7 + k * 3) % 5) as f64);
         }
-        let (a, b) = (numeric::run(&cf, &v), numeric::run(&cd, &v));
+        let (a, mut b) = (numeric::run(&cf, &v), numeric::run(&cd, &v));
+        if a.is_finite() && !b.is_finite() {
+            // a real integrand whose antiderivative is written with complex numbers
+            // (polylog(2, i x)): compare at the same point in complex arithmetic
+            let env: Vec<(&str, crate::cnum::C)> = nm.iter().zip(&v).map(|(n, x)| (*n, crate::cnum::C::new(*x, 0.0))).collect();
+            if let Some(c) = crate::cnum::ceval(&d, &env).filter(|c| c.is_finite() && c.im.abs() <= 1e-8 * (1.0 + c.re.abs())) {
+                b = c.re;
+            }
+        }
         if !a.is_finite() || !b.is_finite() {
             continue;
         }
@@ -2413,6 +2540,7 @@ fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
                     crate::intsub::trig_rational(f, x, &inner)
                         .or_else(|| crate::intsub::exp_rational(f, x, &inner))
                         .or_else(|| crate::intsub::root_quadratic_sub(f, x, &inner))
+                        .or_else(|| crate::intsub::euler_sub(f, x, &inner))
                         .or_else(|| distinct_linear(f, x))?
                 }
             }
@@ -2747,4 +2875,19 @@ pub fn binomial(n: i128, k: i128) -> Expr {
 
 pub fn gcd_int(a: i128, b: i128) -> i128 {
     gcd(a, b)
+}
+
+/// whether e has a power of e in it
+fn has_exp(e: &Expr) -> bool {
+    match e {
+        Pow(b, _) if **b == Const(Const::E) => true,
+        _ => {
+            let mut found = false;
+            e.map_children(&mut |c| {
+                found = found || has_exp(c);
+                c.clone()
+            });
+            found
+        }
+    }
 }

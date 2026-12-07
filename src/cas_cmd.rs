@@ -1157,6 +1157,14 @@ impl Session {
                 }
                 Err(e) => return Err(e),
             };
+            // a closed form at complex points (digamma at complex roots) loses a digit or
+            // two in floating point: in eval mode the accelerated series gives the number
+            if (self.calc_mode() == "eval" || self.in_eval > 0) && r.contains_const_i() && is_inf(&b) == 1 && fk.symbols().iter().all(|s| *s == k) {
+                let a0 = a.num().filter(|n| n.is_integer()).and_then(|n| n.as_int());
+                if let Some(v) = a0.and_then(|a0| crate::nsum::nsum(&fk, &k, a0, crate::num::FLOAT_DIGITS).ok()).and_then(|q| num_traits::ToPrimitive::to_f64(&q)) {
+                    return Ok(Expr::float(v));
+                }
+            }
             // 0^(n - j) from (1 + z)^(n - j) at z = -1: 0 for n large enough, said in the note
             let mut zeros = vec![];
             let r2 = zero_powers(&r, &mut zeros);
@@ -2041,7 +2049,7 @@ pub(crate) fn charpoly(m: &[Vec<Expr>], x: &str) -> R<Expr> {
 /// quadratic with negative leading coefficient (symbolic leading coefficients
 /// are taken to make it so): with Q = -a x^2 + b x + c, it is
 /// e^(c + b^2/(4a)) sqrt(pi/a) E[P(m + Z)], m = b/(2a), Z normal with variance 1/(2a).
-fn gaussian_integral(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
+pub(crate) fn gaussian_integral(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     if is_inf(a) != -1 || is_inf(b) != 1 {
         return None;
     }
@@ -2324,6 +2332,24 @@ fn abs_logs(e: &Expr, x: &str) -> Expr {
     }
 }
 
+/// F(a) by substitution, when F is continuous at the finite point a (checked in complex
+/// arithmetic on both sides): for antiderivatives the limit rules can't take, such as
+/// polylog(2, i*x) at x = 1
+fn continuous_value(big_f: &Expr, x: &str, a: &Expr) -> Option<Expr> {
+    if is_inf(a) != 0 || !a.symbols().is_empty() {
+        return None;
+    }
+    let av = crate::cnum::ceval(a, &[])?;
+    let at = |d: f64| crate::cnum::ceval(big_f, &[(x, crate::cnum::C::new(av.re + d, av.im))]).filter(|c| c.is_finite());
+    let (l, r) = (at(-1e-7)?, at(1e-7)?);
+    if l.sub(r).abs() > 1e-5 * (1.0 + l.abs()) {
+        return None;
+    }
+    let v = simplify(&calc::subst(big_f, x, a));
+    let c = crate::cnum::ceval(&v, &[]).filter(|c| c.is_finite())?;
+    (c.sub(l).abs() <= 1e-5 * (1.0 + l.abs())).then_some(v)
+}
+
 pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> R<Expr> {
     // factors free of x come out in front: the integral of f(theta)*g(r) over r is f(theta) times that of g(r)
     if let Expr::Mul(v) = fx {
@@ -2338,6 +2364,9 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
     }
     if let Some(g) = gaussian_integral(fx, x, a, b) {
         return Ok(g);
+    }
+    if let Some(g) = crate::defint2::laplace_table(fx, x, a, b) {
+        return Ok(simplify(&g));
     }
     // a full period of a rational function of cos and sin
     if let (Ok(lo), Ok(hi)) = (real(a, "integrate"), real(b, "integrate")) {
@@ -2401,6 +2430,9 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
     if let Some(r) = crate::defint::patterns(fx, x, a, b, &qopt) {
         return Ok(r);
     }
+    if let Some(r) = crate::defint2::rules(fx, x, a, b, &qopt) {
+        return Ok(r);
+    }
     if numeric_ok && a.is_zero() && b.is_one() {
         if let Some(r) = beta_definite(fx, x, &quad) {
             return Ok(r);
@@ -2415,8 +2447,8 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
         } else {
             (Side::Left, Side::Right)
         };
-        let fa = cas::limit(&big_f, x, &point(a, sa));
-        let fb = cas::limit(&big_f, x, &point(b, sb));
+        let fa = cas::limit(&big_f, x, &point(a, sa)).or_else(|e| continuous_value(&big_f, x, a).ok_or(e));
+        let fb = cas::limit(&big_f, x, &point(b, sb)).or_else(|e| continuous_value(&big_f, x, b).ok_or(e));
         if let (Ok(fa), Ok(fb)) = (fa, fb) {
             if is_inf(&fa) != 0 || is_inf(&fb) != 0 {
                 return Err("integrate: the integral diverges".into());
@@ -2446,6 +2478,11 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
     }
     if numeric_ok || depth > 0 {
         if let Some(r) = crate::defint::transforms(fx, x, a, b, depth, &qopt) {
+            return Ok(r);
+        }
+    }
+    if numeric_ok || depth > 0 {
+        if let Some(r) = crate::defint2::rewrites(fx, x, a, b, depth, &qopt) {
             return Ok(r);
         }
     }

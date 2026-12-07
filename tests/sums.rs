@@ -108,8 +108,11 @@ fn rational_series() {
 #[test]
 fn sums_without_closed_form() {
     // the error gives the number; eval(...) and calc = "eval" return it
-    let e = one("sum(1/(n^3+1), n, 0, inf)");
-    assert!(e.contains("no closed form") && e.contains("1.68650334"), "{}", e);
+    let e = one("sum(1/(2^n+1), n, 0, inf)");
+    assert!(e.contains("no closed form") && e.contains("1.26449978"), "{}", e);
+    assert!(one("eval(sum(1/(2^n+1), n, 0, inf))").starts_with("1.26449978"));
+    // complex roots of the denominator: digamma there, and its number
+    assert!(one("sum(1/(n^3+1), n, 0, inf)").contains("digamma"));
     assert!(one("eval(sum(1/(n^3+1), n, 0, inf))").starts_with("1.68650334"));
     assert!(one("calc = \"eval\"; sum(1/binomial(2*n, n), n, 1, inf)").starts_with("0.7363998587"));
     // long sums in floating point, exact ones pairwise

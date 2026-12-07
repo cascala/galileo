@@ -747,7 +747,14 @@ pub fn func(f: Func, x: Expr) -> Expr {
     if let Num(n) = &x {
         if !n.is_exact() {
             let v = n.to_f64();
-            return Expr::float(f.apply(v));
+            let r = f.apply(v);
+            // log(-0.5), asin(2.0), acosh(0.5), atanh(2.0): the principal complex value
+            if r.is_nan() && v.is_finite() {
+                if let Some(c) = crate::cnum::ceval(&Expr::Func(f, Box::new(x.clone())), &[]).filter(|c| c.is_finite()) {
+                    return add2(Expr::float(c.re), mul2(Expr::float(c.im), Const(Const::I)));
+                }
+            }
+            return Expr::float(r);
         }
     }
     // sin(acos(x)) = sqrt(1 - x^2) and friends

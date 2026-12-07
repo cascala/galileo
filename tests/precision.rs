@@ -61,7 +61,7 @@ fn series_without_closed_form() {
     assert!(one("eval(sum(1/n, n, 1, inf), 20)").contains("diverges"));
     assert!(one("eval(sum(1/n^(3/2), n, 1, inf), 20)").starts_with("ERROR"));
     // without eval: the error says how to get the value
-    assert!(one("sum(n/(n^3+2), n, 1, inf)").contains("eval(sum(n/(n^3+2), n, 1, inf), 30)"));
+    assert!(one("sum(1/(2^n+1), n, 0, inf)").contains("eval(sum(1/(2^n+1), n, 0, inf), 30)"));
 }
 
 #[test]

@@ -18,8 +18,8 @@ struct Problem {
     assume: Vec<String>,
 }
 
-fn problems() -> Vec<Problem> {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bench/problems.txt")).unwrap();
+fn problems(file: &str) -> Vec<Problem> {
+    let text = std::fs::read_to_string(format!("{}/tests/bench/{}", env!("CARGO_MANIFEST_DIR"), file)).unwrap();
     let mut out = vec![];
     for line in text.lines() {
         let line = line.trim();
@@ -222,11 +222,18 @@ fn check(p: &Problem) -> Result<(), String> {
             let vars: Vec<&str> = f[2].trim_matches(|c| c == '[' || c == ']').split(',').map(|v| v.trim()).collect();
             let (l, r) = split_eq(&f[0]);
             let mut t = session(p);
-            run(&mut t, "F(s) := exp(s/3)")?;
+            if vars.len() > 2 {
+                run(&mut t, "F(s, r) := exp(s/3)*cos(r/2)")?;
+            } else {
+                run(&mut t, "F(s) := exp(s/3)")?;
+            }
             run(&mut t, "G(s) := sin(s)")?;
             run(&mut t, &format!("{} = {}", f[1], sol))?;
             for x in points(p) {
-                let e = format!("subs(subs(({}) - ({}), {}, {}), {}, {})", l, r, vars[0], x, vars[1], x + 1.0 / 7.0);
+                let mut e = format!("subs(subs(({}) - ({}), {}, {}), {}, {})", l, r, vars[0], x, vars[1], x + 1.0 / 7.0);
+                if let Some(z) = vars.get(2) {
+                    e = format!("subs({}, {}, {})", e, z, x + 3.0 / 11.0);
+                }
                 let v = number(&mut t, &format!("abs(eval({}))", subs_lets(&e, p)))?;
                 if !small(v, 1.0) {
                     return Err(format!("{} misses the equation by {}", sol, v));
@@ -258,10 +265,74 @@ fn split_top(s: &str) -> Vec<String> {
     out
 }
 
+/// check one problem in its own thread, giving up after two minutes
+fn check_timed(p: &Problem) -> Result<(), String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let q = Problem { kind: p.kind.clone(), id: p.id.clone(), f: p.f.clone(), dom: p.dom, lets: p.lets.clone(), assume: p.assume.clone() };
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(move || {
+            let _ = tx.send(check(&q));
+        })
+        .unwrap();
+    rx.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or_else(|_| Err("timed out".into()))
+}
+
+/// check every problem, spread over the machine's cores
+fn check_all(ps: &[Problem]) -> Vec<Result<(), String>> {
+    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let out = std::sync::Mutex::new((0..ps.len()).map(|_| Ok(())).collect::<Vec<_>>());
+    std::thread::scope(|sc| {
+        for _ in 0..n {
+            std::thread::Builder::new()
+                .spawn_scoped(sc, || {
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        if i >= ps.len() {
+                            break;
+                        }
+                        let t = std::time::Instant::now();
+                        let r = check_timed(&ps[i]);
+                        if t.elapsed().as_secs() > 10 {
+                            eprintln!("slow: {} took {} s", ps[i].id, t.elapsed().as_secs());
+                        }
+                        out.lock().unwrap()[i] = r;
+                    }
+                })
+                .unwrap();
+        }
+    });
+    out.into_inner().unwrap()
+}
+
 #[test]
 fn every_problem_is_solved() {
-    let ps = problems();
+    let ps = problems("problems.txt");
     assert!(ps.len() >= 400, "{} problems", ps.len());
     let fails: Vec<String> = ps.iter().filter_map(|p| check(p).err().map(|e| format!("{} {}: {}", p.kind, p.id, e))).collect();
     assert!(fails.is_empty(), "{} of {} problems fail:\n{}", fails.len(), ps.len(), fails.join("\n"));
+}
+
+/// The second, harder set (tests/bench/problems2.txt): every problem not listed in
+/// tests/bench/open2.txt must be solved, and a listed one that is solved now must be
+/// taken off the list.
+#[test]
+fn second_set_is_solved() {
+    let ps = problems("problems2.txt");
+    let open_text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bench/open2.txt")).unwrap_or_default();
+    let open: Vec<&str> = open_text.lines().map(|l| l.split('#').next().unwrap().trim()).filter(|l| !l.is_empty()).collect();
+    let results = check_all(&ps);
+    let mut fails = vec![];
+    let mut solved_open = vec![];
+    for (p, r) in ps.iter().zip(results) {
+        match r {
+            Err(e) if !open.contains(&p.id.as_str()) => fails.push(format!("{} {}: {}", p.kind, p.id, e)),
+            Ok(()) if open.contains(&p.id.as_str()) => solved_open.push(p.id.clone()),
+            _ => {}
+        }
+    }
+    eprintln!("second set: {} of {} solved", ps.len() - open.len() + solved_open.len() - fails.len(), ps.len());
+    assert!(fails.is_empty(), "{} of {} problems fail:\n{}", fails.len(), ps.len(), fails.join("\n"));
+    assert!(solved_open.is_empty(), "solved now, take them off tests/bench/open2.txt: {}", solved_open.join(" "));
 }

@@ -74,7 +74,44 @@ pub fn solve(e: &Expr, u: &str, vars: &[String; 2], conds: &[Cond]) -> R<(Expr, 
             format!("Integrate in {} and in {}: the constants of integration are arbitrary functions F({}) and G({}).", x, t, x, t),
         ));
     }
-    let all_const = coef.values().all(isconst) && cas::is_zero(&g);
+    let consts = coef.values().all(isconst);
+    // u_xx + u_yy = f(x, y) with no conditions: a polynomial particular solution plus
+    // F(x + i y) + G(x - i y)
+    if consts && conds.is_empty() && nz(2, 0) && nz(0, 2) && !nz(1, 1) && !nz(1, 0) && !nz(0, 1) && !nz(0, 0) && vanishes(&sub(get(2, 0), get(0, 2))) {
+        let f = simplify(&div(g.clone(), get(2, 0)));
+        let p = poisson_particular(&f, x, t).ok_or("dsolve: Poisson's equation is solved for a polynomial right-hand side")?;
+        let (xs, ts) = (Expr::sym(x), Expr::sym(t));
+        let it = mul2(Expr::Const(Const::I), ts);
+        return Ok((
+            tidy(&add(vec![p, arb("F", add2(xs.clone(), it.clone())), arb("G", sub(xs, it))])),
+            "Laplace operator: F(x + i y) + G(x - i y) is harmonic for any F and G; a polynomial with the given Laplacian is added.".into(),
+        ));
+    }
+    // heat with drift on the whole line: u_t = kappa u_xx - c u_x + beta u; w(x - c t, t) solves
+    // the heat equation without drift
+    if consts && cas::is_zero(&g) && nz(0, 1) && nz(2, 0) && nz(1, 0) && !nz(0, 2) && !nz(1, 1) {
+        if let Some((Some(_), None)) = whole_line_initial(conds, x, t) {
+            let at1 = get(0, 1);
+            let kappa = simplify(&neg(div(get(2, 0), at1.clone())));
+            let beta = simplify(&neg(div(get(0, 0), at1.clone())));
+            let c = simplify(&div(get(1, 0), at1));
+            let (w, _) = heat(&kappa, &beta, x, t, conds)?;
+            let moved = subst(&w, x, &sub(Expr::sym(x), mul2(c.clone(), Expr::sym(t))));
+            return Ok((
+                tidy(&moved),
+                format!("Heat equation with drift speed {}: in the moving frame x - {} t it is the plain heat equation.", show(&c), show(&c)),
+            ));
+        }
+    }
+    // heat with a source f(x) on an interval: a steady part v with kappa v'' + f = 0 and the
+    // same boundary values, plus the heat equation for the rest
+    if consts && !cas::is_zero(&g) && !g.contains_sym(t) && nz(0, 1) && nz(2, 0) && !nz(0, 2) && !nz(1, 1) && !nz(1, 0) && !nz(0, 0) {
+        let at1 = get(0, 1);
+        let kappa = simplify(&neg(div(get(2, 0), at1.clone())));
+        let f = simplify(&div(g.clone(), at1));
+        return heat_source(&kappa, &f, x, t, conds);
+    }
+    let all_const = consts && cas::is_zero(&g);
     if !all_const || nz(1, 1) || nz(1, 0) {
         return Err("dsolve: this second-order PDE is not supported (heat, wave and Laplace equations with constant coefficients, u_xy = g)".into());
     }
@@ -227,8 +264,28 @@ fn quasilinear(e: &Expr, u: &str, x: &str, t: &str, conds: &[Cond]) -> R<(Expr, 
     let ct = simplify(&deriv(e, &ut));
     let a = simplify(&div(deriv(e, &ux), ct.clone()));
     let rest = simplify(&subst(&subst(e, &ux, &Expr::zero()), &ut, &Expr::zero()));
+    if conds.is_empty() {
+        // a u_x + b u_t = c(u) with constant a, b: along x = a s, t = b s, du/ds = c(u)
+        let ca = simplify(&deriv(e, &ux));
+        let cb = ct.clone();
+        let c = simplify(&neg(rest.clone()));
+        let free_of = |w: &Expr, v: &[&str]| v.iter().all(|n| !w.contains_sym(n));
+        if free_of(&ca, &[x, t, &u0]) && free_of(&cb, &[x, t, &u0]) && free_of(&c, &[x, t]) && !cas::is_zero(&ca) && c.contains_sym(&u0) {
+            let w = "w__";
+            let g = cas::antiderivative(&simplify(&div(Expr::one(), subst(&c, &u0, &Expr::sym(w)))), w)
+                .ok_or("dsolve: can't integrate du/c(u) along the characteristics")?;
+            let (xs, ts) = (Expr::sym(x), Expr::sym(t));
+            let rhs = add2(div(xs.clone(), ca.clone()), arb("F", sub(mul2(cb.clone(), xs), mul2(ca.clone(), ts))));
+            if let Some(sol) = crate::ode2::invert(&g, &rhs, w) {
+                return Ok((
+                    simplify(&sol),
+                    "Characteristics: along x = a s, t = b s the equation is du/ds = c(u); b x - a t is constant on each line, so the constant of integration is F(b x - a t).".into(),
+                ));
+            }
+        }
+    }
     if !cas::is_zero(&rest) || ct.contains_sym(&u0) || a.contains_sym(x) || a.contains_sym(t) {
-        return Err("dsolve: only linear PDEs and u_t + a(u) u_x = 0 can be solved exactly".into());
+        return Err("dsolve: only linear PDEs, u_t + a(u) u_x = 0 and a u_x + b u_t = c(u) can be solved exactly".into());
     }
     let [c] = conds else { return Err("dsolve: u_t + a(u) u_x = 0 needs the condition u(x, 0) == f(x)".into()) };
     if c.d != (0, 0) || c.at[0] != Expr::sym(x) || !c.at[1].is_zero() {
@@ -374,7 +431,84 @@ fn heat(kappa: &Expr, beta: &Expr, x: &str, t: &str, conds: &[Cond]) -> R<(Expr,
 }
 
 fn laplace(x: &str, y: &str, conds: &[Cond]) -> R<(Expr, String)> {
-    separation(Kind::Laplace, x, y, conds)
+    let (xs, ys) = (Expr::sym(x), Expr::sym(y));
+    // sides x = a (values along y) and y = b (values along x)
+    let xside = |c: &Cond| c.at[1] == ys && !c.at[0].contains_sym(x) && !c.at[0].contains_sym(y);
+    let yside = |c: &Cond| c.at[0] == xs && !c.at[1].contains_sym(x) && !c.at[1].contains_sym(y);
+    let zero = |c: &Cond| cas::is_zero(&c.value);
+    let nonzero_x = conds.iter().any(|c| xside(c) && !zero(c));
+    let nonzero_y = conds.iter().any(|c| yside(c) && !zero(c));
+    if !nonzero_x {
+        return separation(Kind::Laplace, x, y, conds);
+    }
+    let swap = |c: &Cond| Cond { d: (c.d.1, c.d.0), at: [c.at[1].clone(), c.at[0].clone()], value: c.value.clone() };
+    let zeroed = |c: &Cond| Cond { d: c.d, at: c.at.clone(), value: Expr::zero() };
+    // the part with data on the x-sides only, solved with the roles of x and y swapped
+    let part_x: Vec<Cond> = conds.iter().map(|c| if xside(c) { swap(c) } else { swap(&zeroed(c)) }).collect();
+    let (ux, note) = separation(Kind::Laplace, y, x, &part_x)?;
+    if !nonzero_y {
+        return Ok((ux, note));
+    }
+    let part_y: Vec<Cond> = conds.iter().map(|c| if yside(c) { Cond { d: c.d, at: c.at.clone(), value: c.value.clone() } } else { zeroed(c) }).collect();
+    let (uy, _) = separation(Kind::Laplace, x, y, &part_y)?;
+    Ok((simplify(&add2(ux, uy)), format!("{} The data on the two pairs of sides are solved apart and added.", note)))
+}
+
+/// a polynomial P with P_xx + P_yy = f, for a polynomial f
+fn poisson_particular(f: &Expr, x: &str, y: &str) -> Option<Expr> {
+    let mut p = Expr::zero();
+    let mut rest = expand(f);
+    for _ in 0..12 {
+        if cas::is_zero(&rest) {
+            return Some(simplify(&p));
+        }
+        cas::poly_coeffs(&rest, x)?;
+        let once = cas::antiderivative(&rest, x)?;
+        let twice = cas::antiderivative(&once, x)?;
+        p = add2(p, twice.clone());
+        rest = simplify(&expand(&neg(deriv(&deriv(&twice, y), y))));
+    }
+    None
+}
+
+/// u_t = kappa u_xx + f(x) on an interval
+fn heat_source(kappa: &Expr, f: &Expr, x: &str, t: &str, conds: &[Cond]) -> R<(Expr, String)> {
+    let ts = Expr::sym(t);
+    let xs = Expr::sym(x);
+    // v = -(1/kappa) ∫∫ f + A x + B, fitted to the boundary conditions
+    let i1 = cas::antiderivative(&simplify(&div(neg(f.clone()), kappa.clone())), x).ok_or("dsolve: can't integrate the source")?;
+    let i2 = cas::antiderivative(&i1, x).ok_or("dsolve: can't integrate the source")?;
+    let v = add(vec![i2, mul2(Expr::sym("A__"), xs.clone()), Expr::sym("B__")]);
+    let mut eqs = vec![];
+    let mut rest = vec![];
+    for c in conds {
+        if c.at[1] == ts && !c.at[0].contains_sym(x) && c.d.1 == 0 {
+            let mut d = v.clone();
+            for _ in 0..c.d.0 {
+                d = deriv(&d, x);
+            }
+            if c.value.contains_sym(t) {
+                return Err("dsolve: boundary values must be constants".into());
+            }
+            eqs.push(sub(subst(&d, x, &c.at[0]), c.value.clone()));
+            rest.push(Cond { d: c.d, at: c.at.clone(), value: Expr::zero() });
+        } else {
+            rest.push(Cond { d: c.d, at: c.at.clone(), value: c.value.clone() });
+        }
+    }
+    let vals = cas::solve_linear(&eqs, &["A__".to_string(), "B__".to_string()])?;
+    let v = simplify(&subst(&subst(&v, "A__", &vals[0]), "B__", &vals[1]));
+    // the rest starts at f0 - v
+    for c in rest.iter_mut() {
+        if c.at[0] == xs && c.d == (0, 0) {
+            c.value = simplify(&sub(c.value.clone(), v.clone()));
+        }
+    }
+    let (w, _) = heat(kappa, &Expr::zero(), x, t, &rest)?;
+    Ok((
+        tidy(&add2(v.clone(), w)),
+        format!("Heat equation with a source: the steady state {} takes the source and the boundary values; the rest decays by separation of variables.", show(&v)),
+    ))
 }
 
 fn tidy(e: &Expr) -> Expr {

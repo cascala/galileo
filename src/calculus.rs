@@ -359,6 +359,13 @@ fn method(t: &Expr, x: &str) -> Option<String> {
         }
     }
     let (n, d) = calc::num_den(t);
+    if let Some(Expr::Apply(_, a)) = find_rootsum(&big) {
+        let deg = poly_degree(&a[0], &show(&a[1])).unwrap_or(0);
+        return Some(format!(
+            "partial fractions over the roots. If the denominator has roots a_1, ..., a_n (each once), then {t} = sum of c_j/({x} − a_j), and each piece integrates to c_j·log({x} − a_j). The coefficient c_j is the residue at a_j: the numerator divided by the derivative of the denominator, both taken at a_j. Here the roots are those of {p}, a polynomial of degree {deg} with no formula for its roots in square, cube or higher roots, so they cannot be written out. The sum over them can still be written exactly: rootsum(p, {v}, f) means f added up over the {deg} roots {v} of p. The residue at a root {v} is a polynomial in {v}, found by dividing numerator by derivative modulo p; it is the factor in front of log({x} − {v}). The result is {r}. It differentiates term by term, and eval(...) gives its value once {x} is a number.",
+            t = show(t), x = x, p = code(&a[0]), v = show(&a[1]), deg = deg, r = r
+        ));
+    }
     if d.contains_sym(x) && poly_degree(&n, x).is_some() && poly_degree(&d, x).is_some() {
         let pf = crate::laplace::partfrac_expr(t, x).ok();
         return Some(match pf {
@@ -1075,4 +1082,21 @@ pub fn inequality(f: &Expr, x: &str, rel: Rel, teach: bool, typed: &str) -> R<(E
         md = t.join("\n\n");
     }
     Ok((Expr::Matrix(rows), md))
+}
+
+/// the first rootsum(...) inside e
+fn find_rootsum(e: &Expr) -> Option<Expr> {
+    if let Expr::Apply(f, a) = e {
+        if f == "rootsum" && a.len() == 3 {
+            return Some(e.clone());
+        }
+    }
+    let mut found = None;
+    e.map_children(&mut |c| {
+        if found.is_none() {
+            found = find_rootsum(c);
+        }
+        c.clone()
+    });
+    found
 }

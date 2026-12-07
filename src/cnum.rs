@@ -151,6 +151,26 @@ pub fn ceval(e: &Expr, env: &[(&str, C)]) -> Option<C> {
             let (re, im) = crate::special::polylog_c(s.re, (z.re, z.im));
             C::new(re, im)
         }
+        Expr::Apply(f, v) if f == "digamma" && v.len() == 1 => {
+            let z = ceval(&v[0], env)?;
+            if z.im == 0.0 {
+                C::new(crate::special::digamma(z.re), 0.0)
+            } else {
+                digamma(z)
+            }
+        }
+        Expr::Apply(f, v) if f == "rootsum" && v.len() == 3 => {
+            let Expr::Sym(t) = &v[1] else { return None };
+            let roots = poly_roots(&v[0], t, env)?;
+            let mut acc = C::new(0.0, 0.0);
+            for r in roots {
+                // the bound t first: it hides a t outside
+                let mut e2: Vec<(&str, C)> = vec![(t.as_str(), r)];
+                e2.extend_from_slice(env);
+                acc = acc.add(ceval(&v[2], &e2)?);
+            }
+            acc
+        }
         Expr::Apply(f, v) if crate::special::is_special(f, v.len()) => {
             let mut a = vec![];
             for x in v {
@@ -164,4 +184,40 @@ pub fn ceval(e: &Expr, env: &[(&str, C)]) -> Option<C> {
         }
         _ => return None,
     })
+}
+
+/// digamma of a complex number: shift up, then the asymptotic series
+pub fn digamma(mut z: C) -> C {
+    let mut acc = C::new(0.0, 0.0);
+    while z.abs() < 20.0 || z.re < 10.0 {
+        acc = acc.sub(ONE.div(z));
+        z = z.add(ONE);
+    }
+    let z2 = ONE.div(z.mul(z));
+    // B_2k/(2k): 1/12, -1/120, 1/252, -1/240, 1/132, -691/32760, 1/12
+    let b = [1.0 / 12.0, -1.0 / 120.0, 1.0 / 252.0, -1.0 / 240.0, 1.0 / 132.0, -691.0 / 32760.0, 1.0 / 12.0];
+    let mut s = C::new(0.0, 0.0);
+    let mut p = z2;
+    for c in b {
+        s = s.add(p.scale(c));
+        p = p.mul(z2);
+    }
+    acc.add(z.ln()).sub(ONE.div(z).scale(0.5)).sub(s)
+}
+
+/// the complex roots of a polynomial in t whose coefficients evaluate in env
+pub fn poly_roots(p: &Expr, t: &str, env: &[(&str, C)]) -> Option<Vec<C>> {
+    let co = crate::cas::poly_coeffs(&crate::calc::expand(p), t)?;
+    let mut re = vec![];
+    for c in &co {
+        let v = ceval(c, env)?;
+        if v.im.abs() > 1e-14 * (1.0 + v.re.abs()) {
+            return None;
+        }
+        re.push(v.re);
+    }
+    if re.len() < 2 || *re.last()? == 0.0 {
+        return None;
+    }
+    Some(crate::cas::numeric_roots(&re).into_iter().map(|(a, b)| C::new(a, b)).collect())
 }

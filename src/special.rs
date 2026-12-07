@@ -795,6 +795,15 @@ fn polylog_exact(s: &Expr, z: &Expr) -> Option<Expr> {
         let c = sub(Expr::one(), pow(int(2), int(1 - k)));
         return Some(crate::calc::simplify(&neg(mul2(c, apply("zeta", vec![s.clone()])))));
     }
+    // Li_2(i) = -pi^2/48 + i*catalan, Li_2(-i) its conjugate
+    if k == 2 {
+        let ii = Expr::Const(Const::I);
+        let sgn = if *z == ii { Some(1) } else if *z == neg(ii.clone()) { Some(-1) } else { None };
+        if let Some(sg) = sgn {
+            let pi2 = pow(Expr::Const(Const::Pi), int(2));
+            return Some(add2(neg(div(pi2, int(48))), mul(vec![int(sg), ii, Expr::Const(Const::Catalan)])));
+        }
+    }
     if k == 2 && z.num().is_some_and(|n| n.is_exact() && n.to_f64() == 0.5) {
         let pi2 = pow(Expr::Const(Const::Pi), int(2));
         return Some(sub(div(pi2, int(12)), div(pow(func(crate::expr::Func::Log, int(2)), int(2)), int(2))));

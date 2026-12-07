@@ -1920,6 +1920,13 @@ pub const ENTRIES: &[Entry] = &[
         "harmonic(4)"
     ),
     e!(
+        "rootsum",
+        "Calculus",
+        "rootsum(p, t, f)",
+        "The sum of f over the roots t of the polynomial p in t, each root as often as it repeats. Written out when the roots have a closed form, or when f is a polynomial or a fraction of polynomials in t (the sum then comes from the coefficients of p, without the roots); kept as rootsum(...) otherwise, as in rational integrals whose denominator has roots with no radical form. d(...) differentiates it term by term; eval gives its number.",
+        "integrate(1/(x^5 + x + 3), x)"
+    ),
+    e!(
         "erf",
         "Special functions",
         "erf(x), erfc(x), erfi(x)",

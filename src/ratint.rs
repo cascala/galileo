@@ -267,8 +267,18 @@ fn irreducible_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
         )),
         4 => quartic_piece(n, f, x).or_else(|| roots_piece(n, f, x)).or_else(|| atan_piece(n, f, x)),
         3 => roots_piece(n, f, x).or_else(|| atan_piece(n, f, x)),
-        _ => atan_piece(n, f, x),
+        _ => atan_piece(n, f, x).or_else(|| roots_piece(n, f, x)).or_else(|| rootsum_piece(n, f, x)),
     }
+}
+
+/// the logs at roots with no radical form: rootsum(f(t), t, s(t) log(x - t)) with
+/// s = n/f' at the roots, a polynomial of degree < deg f
+fn rootsum_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
+    let name = ["t", "u", "w"].into_iter().find(|t| !x.contains_sym(t))?;
+    let t = Expr::sym(name);
+    let s = pdivmod(&pmul(n, &pinv_mod(&pderiv(f), f)?), f).1;
+    let term = simplify(&mul2(to_expr(&s, &t), func(Func::Log, sub(x.clone(), t.clone()))));
+    Some(Expr::Apply("rootsum".into(), vec![to_expr(f, &t), t, term]))
 }
 
 /// integral of (b x + c) / (x^2 + p x + q)
@@ -443,8 +453,11 @@ fn put(e: &Expr, name: &str, by: &Expr) -> Expr {
 
 fn roots_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
     let coeffs: Vec<Expr> = f.iter().cloned().map(Num).collect();
-    let roots = cas::poly_roots(&coeffs).ok()?;
-    if roots.len() != deg(f) {
+    let roots = match binomial_roots(f) {
+        Some(r) => r,
+        None => cas::poly_roots(&coeffs).ok()?,
+    };
+    if roots.len() != deg(f) || roots.iter().any(calc::has_decimal) {
         return None;
     }
     let s = pdivmod(&pmul(n, &pinv_mod(&pderiv(f), f)?), f).1;
@@ -695,4 +708,42 @@ fn atan_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
         return None;
     }
     Some(add(out))
+}
+
+/// the roots of x^n + 1, e^(i pi (2k + 1)/n), in radicals by halving angles
+fn binomial_roots(f: &[Number]) -> Option<Vec<Expr>> {
+    let n = deg(f);
+    if n < 5 || !f[0].is_one() || !f[n].is_one() || f[1..n].iter().any(|c| !c.is_zero()) {
+        return None;
+    }
+    let mut out = vec![];
+    for k in 0..n as i128 {
+        let (c, s) = cos_sin(2 * k + 1, n as i128)?;
+        out.push(add2(c, mul2(Expr::Const(crate::expr::Const::I), s)));
+    }
+    Some(out)
+}
+
+/// cos and sin of p pi/q in radicals: known values, else cos t = +-sqrt((1 + cos 2t)/2)
+fn cos_sin(p: i128, q: i128) -> Option<(Expr, Expr)> {
+    let t = mul2(rat(p, q), Expr::Const(crate::expr::Const::Pi));
+    let (c, s) = (simplify(&func(Func::Cos, t.clone())), simplify(&func(Func::Sin, t)));
+    let trig = |e: &Expr| e.contains_func(Func::Cos) || e.contains_func(Func::Sin);
+    if !trig(&c) && !trig(&s) {
+        return Some((c, s));
+    }
+    if q % 2 != 0 || q > 64 {
+        return None;
+    }
+    let (c2, _) = cos_sin(p, q / 2)?;
+    let th = p as f64 * std::f64::consts::PI / q as f64;
+    let half = |sign: i128| simplify(&sqrt(div(add2(Expr::one(), mul2(Expr::int(sign), c2.clone())), Expr::int(2))));
+    let sg = |v: f64| if v < 0.0 { Expr::int(-1) } else { Expr::one() };
+    Some((mul2(sg(th.cos()), half(1)), mul2(sg(th.sin()), half(-1))))
+}
+/// n/d as a polynomial modulo p (exact coefficients, ascending): n times the inverse of d
+/// modulo p, reduced; None when d and p share a factor
+pub fn reduce_mod(n: &[Number], d: &[Number], p: &[Number]) -> Option<Vec<Number>> {
+    let inv = pinv_mod(&pdivmod(d, p).1, p)?;
+    Some(pdivmod(&pmul(n, &inv), p).1)
 }

@@ -26,6 +26,9 @@ pub enum Code {
     If(Box<Code>, Box<Code>, Box<Code>),
     /// sum of the term over k = a, a+1, ..., b (b = None: to infinity); k is the last slot
     Series(Box<Code>, i64, Option<i64>, usize),
+    /// evaluated in complex arithmetic, real part kept when the imaginary part vanishes
+    /// (rootsum); the names of the slots
+    Complex(Box<Expr>, Vec<String>),
 }
 
 /// Compile `e` as a function of the named variables (in that order)
@@ -85,6 +88,9 @@ pub fn compile(e: &Expr, names: &[&str]) -> Code {
             all.push(k);
             Series(Box::new(compile(&v[0], &all)), a, b, names.len())
         }
+        Expr::Apply(f, v) if f == "rootsum" && v.len() == 3 => {
+            Complex(Box::new(e.clone()), names.iter().map(|s| s.to_string()).collect())
+        }
         Expr::Bool(b) => K(if *b { 1.0 } else { 0.0 }),
         Expr::Apply(f, v) if crate::special::is_special(f, v.len()) => {
             let name = crate::special::NAMES.iter().find(|p| p.0 == f).unwrap().0;
@@ -140,6 +146,14 @@ pub fn run(c: &Code, x: &[f64]) -> f64 {
                 _ => p >= q,
             };
             if t { 1.0 } else { 0.0 }
+        }
+        Code::Complex(e, names) => {
+            let env: Vec<(&str, crate::cnum::C)> =
+                names.iter().zip(x).map(|(n, v)| (n.as_str(), crate::cnum::C::new(*v, 0.0))).collect();
+            match crate::cnum::ceval(e, &env) {
+                Some(c) if c.im.abs() <= 1e-9 * (1.0 + c.re.abs()) => c.re,
+                _ => f64::NAN,
+            }
         }
         Code::Series(t, a, b, slot) => {
             let mut y = x[..*slot].to_vec();

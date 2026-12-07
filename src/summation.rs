@@ -1048,8 +1048,17 @@ pub fn rational_finite(f: &Expr, k: &str, a0: i128, b: &Expr) -> Option<Expr> {
         return None;
     }
     let (poly, pieces) = crate::laplace::partial_fractions(f, k).ok()?;
-    if pieces.is_empty() || poly.iter().any(|c| !c.is_zero()) {
+    if pieces.is_empty() {
         return None;
+    }
+    // a polynomial part (k/(k + 1) = 1 - 1/(k + 1)) is summed on its own
+    if poly.iter().any(|c| !c.is_zero()) {
+        let ks = Expr::sym(k);
+        let p = add(poly.iter().enumerate().map(|(i, c)| mul2(Expr::Num(c.clone()), pow(ks.clone(), Expr::int(i as i128)))).collect());
+        let rest = simplify(&sub(f.clone(), p.clone()));
+        let sp = crate::extra_cmd::symbolic_sum(&p, k, &Expr::int(a0), b, false).ok()?;
+        let sr = rational_finite(&rest, k, a0, b)?;
+        return Some(simplify(&add2(sp, sr)));
     }
     let h = |x: Expr, j: u32| {
         let mut args = vec![simplify(&x)];
@@ -1104,7 +1113,12 @@ pub fn rational_finite(f: &Expr, k: &str, a0: i128, b: &Expr) -> Option<Expr> {
         return None;
     }
     for m in [a0 + 3, a0 + 7] {
-        let direct: f64 = (a0..=m).map(|j| numeric::value(&simplify(&subst(f, k, &Expr::int(j))))).sum();
+        // the top end b at this value of its letter (b may be n - 1)
+        let top = numeric::value(&subst(b, &bs[0], &Expr::int(m)));
+        if !top.is_finite() || top.fract() != 0.0 {
+            return None;
+        }
+        let direct: f64 = (a0..=top as i128).map(|j| numeric::value(&simplify(&subst(f, k, &Expr::int(j))))).sum();
         let v = numeric::value(&subst(&res, &bs[0], &Expr::int(m)));
         if !v.is_finite() || (v - direct).abs() > 1e-9 * (1.0 + direct.abs()) {
             return None;
