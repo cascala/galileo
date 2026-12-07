@@ -73,6 +73,9 @@ jobs:
         env:
           IGALILEO_TOKEN: ${{ secrets.IGALILEO_TOKEN }}
         if: env.IGALILEO_TOKEN != ''
+        # Needs a token that may write Contents on cascala/igalileo. Without that the
+        # engine image is still published; a warning says the igalileo build did not start.
         run: |
           curl -fsS -X POST -H "Authorization: Bearer $IGALILEO_TOKEN" -H "Accept: application/vnd.github+json" \
-            https://api.github.com/repos/cascala/igalileo/dispatches -d '{"event_type":"galileo-released"}'
+            https://api.github.com/repos/cascala/igalileo/dispatches -d '{"event_type":"galileo-released"}' \
+          || echo "::warning::Could not start the igalileo image build: IGALILEO_TOKEN needs Contents read and write on cascala/igalileo"

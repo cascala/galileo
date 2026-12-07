@@ -721,7 +721,7 @@ mod tests {
 
 // ---------- exponential, sine, cosine and logarithmic integrals, Fresnel ----------
 
-const EG: f64 = 0.577_215_664_901_532_9;
+const EG: f64 = crate::expr::EULER_GAMMA;
 
 /// E1(t) = integral from t to inf of e^(-s)/s, for t > 0
 pub fn e1(t: f64) -> f64 {
