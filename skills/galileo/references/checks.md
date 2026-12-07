@@ -102,6 +102,20 @@ galileo> simplify(trigexpand(lhs - rhs))
 0
 ```
 
+Nested roots are not always brought to one form either: the largest root of
+`x^4 - 10*x^2 + 1` prints as `sqrt(2*sqrt(6)+5)`, which is `sqrt(2) + sqrt(3)`. Compare
+squares (and signs) instead, or show that the other form is a root too:
+
+```galileo
+galileo> p = x^4 - 10*x^2 + 1;
+galileo> s = solve(p == 0, x);
+galileo> r = sqrt(2) + sqrt(3);
+galileo> simplify(max(s) - r)
+sqrt(2*sqrt(6)+5)-sqrt(2)-sqrt(3)
+galileo> simplify(max(s)^2 - r^2)
+0
+```
+
 When no exact route works, test the claim at a few unremarkable points. Agreement to about
 16 digits is evidence; one clear disagreement disproves it. Here `sqrt(x^2) = x` fails for
 negative `x`, and holds once `x > 0` is assumed:

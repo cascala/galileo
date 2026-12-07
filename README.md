@@ -194,6 +194,9 @@ assistant can hand its math to Galileo and get exact answers back. It offers fou
 
 The language and command references are there as resources too.
 
+What to ask it, and how, with real examples: [Galileo with your AI assistant](docs/ai.md)
+(also [on the website](https://cascala.github.io/igalileo/reference/ai.html)).
+
 With Claude Code, using Docker:
 
 ```
