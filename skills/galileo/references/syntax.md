@@ -150,6 +150,16 @@ galileo> 3 m + 2 s
 Error: can't add 3 m and 2 s: length and time are different dimensions
 ```
 
+The unit belongs to the number just before it, so `981/100 m/s^2` is `981` divided by
+`100 m/s^2`. Put a fraction in parentheses, or use a decimal for measured data:
+
+```galileo
+galileo> 981/100 m/s^2
+(981/100) s^2/m
+galileo> (981/100) m/s^2
+(981/100) m/s^2
+```
+
 ## Plots are values
 
 A plot is a value like a number: store it, overlay plots with `show`, and add a title,

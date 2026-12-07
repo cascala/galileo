@@ -119,6 +119,13 @@ fn language_examples_show_what_the_reference_says() {
     assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n\n"));
 }
 
+/// The guide to using Galileo with an AI assistant shows real conversations: they must hold
+#[test]
+fn ai_guide_examples_show_what_the_guide_says() {
+    let wrong = wrong_examples("docs/ai.md", 5);
+    assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n\n"));
+}
+
 /// The agent skill in skills/galileo teaches assistants the language: its examples must hold too
 #[test]
 fn skill_examples_show_what_the_skill_says() {

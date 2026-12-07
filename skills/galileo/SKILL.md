@@ -23,7 +23,8 @@ step matters, run it.
 - **MCP tool (preferred).** If a `galileo` MCP server is connected, call `execute` with the
   code. Variables and functions stay defined between calls; `reset` starts over. `inspect`
   gives help for one command (no name lists every command by topic) and `complete` finds
-  names by prefix.
+  names by prefix. A run that needs more time than the default takes a `timeout` (seconds,
+  up to the server's limit); plots come back as pictures, and `plot_data` adds their SVG.
 - **Command line.** `galileo file.gg` runs a script; `echo 'factor(x^4 - 1)' | galileo`
   runs piped input. With Docker: `docker run --rm -i cascala/galileo < file.gg`.
 - Inside Galileo, `help` lists commands and `help(name)` describes one.
