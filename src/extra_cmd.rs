@@ -2205,10 +2205,18 @@ impl Session {
         let [p, t, f] = args else {
             return Err(usage.into());
         };
+        if let Node::Matrix(_) = p {
+            return self.rootsum_system(p, t, f);
+        }
         let t = name(t, "rootsum: t")?;
         let hidden = [t.clone()];
         let p = self.eval_hidden(p, &hidden)?;
         let f = self.eval_hidden(f, &hidden)?;
+        self.rootsum_values(p, t, f)
+    }
+
+    /// rootsum(p, t, f) with p and f evaluated
+    fn rootsum_values(&mut self, p: Expr, t: String, f: Expr) -> R<Expr> {
         let co = cas::poly_coeffs(&calc::expand(&p), &t)
             .filter(|c| c.len() >= 2 && !cas::is_zero(c.last().unwrap()))
             .ok_or_else(|| format!("rootsum: p must be a polynomial in {} of degree 1 or more", t))?;
@@ -2301,6 +2309,56 @@ impl Session {
             self.note(format!("The roots of p have no closed form here, so the sum over its {} roots stays as rootsum(...); eval gives its number.", n));
         }
         Ok(Expr::Apply("rootsum".into(), vec![p, Expr::sym(&t), f]))
+    }
+
+    /// rootsum([f1, ..., fn], [x1, ..., xn], h): h summed over the common roots
+    fn rootsum_system(&mut self, fs: &Node, xs: &Node, h: &Node) -> R<Expr> {
+        let mut vars = crate::commands::names(xs, "rootsum: the unknowns")?;
+        let fe = self.eval_hidden(fs, &vars)?;
+        let mut eqs: Vec<Expr> = match fe {
+            Expr::Matrix(m) => m.into_iter().flatten().map(|e| equation_lhs(&e)).collect(),
+            e => vec![equation_lhs(&e)],
+        };
+        let mut h = self.eval_hidden(h, &vars)?;
+        if eqs.len() != vars.len() {
+            return Err(format!("rootsum: give as many equations as unknowns ({} and {} here)", eqs.len(), vars.len()));
+        }
+        let (eqs0, vars0, h0) = (eqs.clone(), vars.clone(), h.clone());
+        let mut steps = vec![];
+        while eqs.len() > 1 {
+            let Some((e2, v2, h2, how)) = crate::rootsys::eliminate(&eqs, &vars, &h) else { break };
+            steps.push(how);
+            (eqs, vars, h) = (e2, v2, h2);
+        }
+        if eqs.iter().any(cas::is_zero) {
+            return Err("rootsum: the equations have infinitely many common solutions".into());
+        }
+        if eqs.len() == 1 {
+            let t = vars[0].clone();
+            if self.teaching() && !steps.is_empty() {
+                self.note(format!(
+                    "Each linear equation is solved for one unknown and put into the rest: {}. That leaves one equation in {}, {} == 0, and h becomes {}; the sum over the common roots is the sum of h over the roots of that polynomial.",
+                    steps.join(", "), t, show(&eqs[0]), show(&h)
+                ));
+            } else if !steps.is_empty() {
+                self.note(format!("Solved the linear equations ({}), leaving one polynomial in {}.", steps.join(", "), t));
+            }
+            return self.rootsum_values(eqs[0].clone(), t, h);
+        }
+        match crate::rootsys::trace_sum(&eqs0, &vars0, &h0)? {
+            Some((r, dim)) => {
+                if self.teaching() {
+                    self.note(format!(
+                        "The equations have finitely many common roots, {} counted with multiplicity. Work modulo the equations: a Gröbner basis reduces every polynomial in {} to a combination of {} basic monomials, so multiplication by h is a {}×{} matrix of rational numbers. Its eigenvalues are the values of h at the common roots, so its trace, the sum of its diagonal, is the sum of h over them: {}.",
+                        dim, vars0.join(", "), dim, dim, dim, show(&r)
+                    ));
+                } else {
+                    self.note(format!("The trace of multiplication by h modulo the equations ({} common roots with multiplicity).", dim));
+                }
+                Ok(r)
+            }
+            None => Err("rootsum: for a system, the equations need rational coefficients, or a linear equation to eliminate an unknown".into()),
+        }
     }
 
     fn dsolve(&mut self, args: &[Node]) -> R<Expr> {

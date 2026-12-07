@@ -140,7 +140,13 @@ pub const ENTRIES: &[Entry] = &[
         "Exponential function.",
         "exp(1)"
     ),
-    e!("log", "Functions", "log(x), log(x, b), log10(x), log2(x)", "Natural logarithm; log(x, b) is the logarithm to base b, log10 and log2 to bases 10 and 2. A logarithm that is a whole number comes out exact: log10(1000) is 3; otherwise log(x, b) is log(x)/log(b).", "log10(1000)"),
+    e!(
+        "log",
+        "Functions",
+        "log(x), log(x, b), log10(x), log2(x)",
+        "Natural logarithm; log(x, b) is the logarithm to base b, log10 and log2 to bases 10 and 2. A logarithm that is a whole number comes out exact: log10(1000) is 3; otherwise log(x, b) is log(x)/log(b).",
+        "log10(1000)"
+    ),
     e!(
         "sqrt",
         "Functions",
@@ -1922,8 +1928,8 @@ pub const ENTRIES: &[Entry] = &[
     e!(
         "rootsum",
         "Calculus",
-        "rootsum(p, t, f)",
-        "The sum of f over the roots t of the polynomial p in t, each root as often as it repeats. Written out when the roots have a closed form, or when f is a polynomial or a fraction of polynomials in t (the sum then comes from the coefficients of p, without the roots); kept as rootsum(...) otherwise, as in rational integrals whose denominator has roots with no radical form. d(...) differentiates it term by term; eval gives its number.",
+        "rootsum(p, t, f), rootsum([f1, f2, ...], [x1, x2, ...], h)",
+        "The sum of f over the roots t of the polynomial p in t, each root as often as it repeats. Written out when the roots have a closed form, or when f is a polynomial or a fraction of polynomials in t (the sum then comes from the coefficients of p, without the roots); kept as rootsum(...) otherwise, as in rational integrals whose denominator has roots with no radical form. d(...) differentiates it term by term; eval gives its number. With lists, h summed over the common roots of a system of polynomial equations (as many as unknowns): linear equations are solved and substituted, otherwise (rational coefficients) the trace of multiplication by h modulo a Gröbner basis.",
         "integrate(1/(x^5 + x + 3), x)"
     ),
     e!(
@@ -2805,7 +2811,10 @@ pub fn reference_markdown() -> String {
     for (t, es) in &topics {
         s += &format!("\n## {}\n", t);
         for e in es {
-            s += &format!("\n### {}\n\n`{}`\n\n{}\n\nExample: `{}`\n", e.name, e.usage, e.description, e.example);
+            s += &format!(
+                "\n### {}\n\n`{}`\n\n{}\n\nExample: `{}`\n",
+                e.name, e.usage, e.description, e.example
+            );
             let also: Vec<String> = ALIASES
                 .iter()
                 .filter(|(_, k)| *k == e.name)

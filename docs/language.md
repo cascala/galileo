@@ -365,6 +365,21 @@ galileo> eval(subs(F, x, 1) - subs(F, x, 0))
 0.27774098455169705
 ```
 
+With lists, `rootsum([f, g], [x, y], h)` adds `h` over the common roots of a system, as
+many equations as unknowns, each root counted as often as it repeats. A linear equation is
+solved and put into the others; without one, and with rational coefficients, the sum is
+the trace of multiplication by `h` modulo the equations (computed with a Gröbner basis).
+Where a line meets an elliptic curve, the three x add up to the slope squared:
+
+```galileo
+galileo> rootsum([x^2 + y^2 - 5, x - y + 1], [x, y], x*y)
+4
+galileo> rootsum([y^2 - x^3 - a*x - b, y - m*x - c], [x, y], x)
+m^2
+galileo> rootsum([x^2 + y^2 - 5, x*y - 2], [x, y], 1/(x + 3))
+39/20
+```
+
 ## Operators
 
 From loosest to tightest binding:
