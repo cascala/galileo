@@ -1085,7 +1085,7 @@ pub fn inequality(f: &Expr, x: &str, rel: Rel, teach: bool, typed: &str) -> R<(E
 }
 
 /// the first rootsum(...) inside e
-fn find_rootsum(e: &Expr) -> Option<Expr> {
+pub fn find_rootsum(e: &Expr) -> Option<Expr> {
     if let Expr::Apply(f, a) = e {
         if f == "rootsum" && a.len() == 3 {
             return Some(e.clone());

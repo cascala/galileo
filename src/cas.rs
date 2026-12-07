@@ -490,7 +490,11 @@ pub fn poly_roots(c: &[Expr]) -> R<Vec<Expr>> {
                     out.extend(quadratic(&e[2], &e[1], &e[0]))
                 }
                 4 | 5 => out.extend(by_formula(&e)?),
-                _ if binomial_roots(&piece).is_some() => out.extend(binomial_roots(&piece).unwrap()),
+                _ if radicals::quietly(|| binomial_roots(&piece)).is_some() => {
+                    let rs = radicals::quietly(|| binomial_roots(&piece)).unwrap();
+                    radicals::record(radicals::Trace::Binomial { poly: e, n: piece.len() - 1 });
+                    out.extend(rs)
+                }
                 _ => {
                     radicals::record(radicals::Trace::Numeric { poly: e });
                     out.extend(

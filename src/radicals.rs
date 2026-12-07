@@ -89,6 +89,11 @@ pub enum Trace {
     Numeric {
         poly: Vec<Expr>,
     },
+    /// x^n = a for n >= 5: the real n-th root of a times the n-th roots of unity
+    Binomial {
+        poly: Vec<Expr>,
+        n: usize,
+    },
     /// a x + b = 0
     Linear {
         poly: Vec<Expr>,
@@ -153,7 +158,7 @@ pub(crate) fn record_at(at: usize, t: Trace) {
     }
 }
 
-fn quietly<T>(f: impl FnOnce() -> T) -> T {
+pub(crate) fn quietly<T>(f: impl FnOnce() -> T) -> T {
     QUIET.with(|q| q.set(q.get() + 1));
     let r = f();
     QUIET.with(|q| q.set(q.get() - 1));
@@ -753,6 +758,12 @@ pub fn notes(traces: &[Trace], x: &str, teach: bool) -> Option<String> {
                 poly_text(poly, x),
                 factor_text(factors, x),
                 if factors.iter().all(|f| f.len() <= 3) { " by the quadratic formula" } else { "" }
+            ),
+            Trace::Binomial { poly, n } => format!(
+                "{} = 0 says {x}^{n} is a number, so its roots are one {n}th root of that number times the {n} roots of {x}^{n} = 1 (the {n}th roots of unity, the corners of a regular {n}-gon in the complex plane){}.",
+                poly_text(poly, x),
+                if *n == 5 || *n == 8 || *n == 10 || *n == 12 { ", which can be written with square roots" } else { "" },
+                x = x, n = n
             ),
             Trace::Numeric { poly } => format!(
                 "{} = 0 has degree {} and no factors over the rationals; its roots are numeric{}.",

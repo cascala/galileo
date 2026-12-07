@@ -247,7 +247,7 @@ pub fn galois(f: &[BigInt]) -> R<Galois> {
                 fg::cyclic(5)?
             };
             out.method = format!(
-                "The discriminant {} is {}a square. How f factors mod p gives the cycle type of a Frobenius element; at {} primes the types were {}. By Chebotarev each cycle type of the group appears for a fixed share of the primes (at least 1 in 6 here), so the types that never appeared mark which group it is.",
+                "The discriminant {} is {}a square. How the polynomial factors mod p gives the cycle type of a Frobenius element; at {} primes the types were {}. By Chebotarev each cycle type of the group appears for a fixed share of the primes (at least 1 in 6 here), so the types that never appeared mark which group it is.",
                 disc,
                 if sq { "" } else { "not " },
                 used,

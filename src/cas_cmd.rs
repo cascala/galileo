@@ -528,6 +528,11 @@ impl Session {
             if self.teaching() {
                 let md = crate::calculus::integrate_teach(fx, x, &r, None);
                 self.note2(crate::teach::plain(&md), md);
+            } else if let Some(Expr::Apply(_, a)) = crate::calculus::find_rootsum(&r) {
+                self.note(format!(
+                    "The roots of {} have no formula in radicals, so the partial fractions are written as a sum over them: rootsum(p, {v}, f) adds f over the roots {v} of p. Each root {v} contributes its residue times log({x} - {v}). The result differentiates back to the integrand, and eval gives its value once {x} is a number.",
+                    show(&a[0]), v = show(&a[1]), x = x
+                ));
             }
             return Ok(r);
         }

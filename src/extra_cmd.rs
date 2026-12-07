@@ -2276,8 +2276,11 @@ impl Session {
                     f = show(&f), n = n, t = t, p = show(&p), sep = if pw.is_empty() { "" } else { ", " }, pw = pw.join(", "), r = show(&r)
                 ));
             } else {
-                let how = if reduced.is_some() { "f, reduced modulo p to a polynomial in" } else { "f is a polynomial in" };
-                self.note(format!("{} {}, so its sum over the roots comes from the coefficients of p (power sums of the roots by Newton's identities), without the roots themselves.", how, t));
+                let how = match &reduced {
+                    Some((_, q)) => format!("At every root of p, f equals the polynomial {} (f reduced modulo p), so", show(q)),
+                    None => format!("f is a polynomial in {}, so", t),
+                };
+                self.note(format!("{} its sum over the roots comes from the coefficients of p (power sums of the roots by Newton's identities), without the roots themselves.", how));
             }
             return Ok(r);
         }

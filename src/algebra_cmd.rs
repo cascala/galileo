@@ -1018,7 +1018,7 @@ impl Session {
         let radicals = if n <= 4 {
             "Every group here is solvable, so the roots are expressible by radicals: solve gives them (Cardano for degree 3, Ferrari for 4).".to_string()
         } else if solv {
-            "The group is solvable, so the roots are expressible by radicals (though solve does not build quintic radicals).".to_string()
+            "The group is solvable, so the roots are expressible by radicals.".to_string()
         } else {
             format!(
                 "The group is not solvable ({} contains the simple group A5), so no formula with + - * / and roots gives the roots of this polynomial (Abel–Ruffini, Galois).",
@@ -1475,14 +1475,19 @@ impl Session {
                 }
                 match fg::isomorphism(&g, &h) {
                     Some((gs, imgs)) => {
-                        self.note(format!(
-                            "An isomorphism, sending generators (in cycle notation) to: {}.",
-                            gs.iter()
-                                .zip(&imgs)
-                                .map(|(x, y)| format!("{} ↦ {}", shown(&g, x), shown(&h, y)))
-                                .collect::<Vec<_>>()
-                                .join(", ")
-                        ));
+                        let map = gs.iter()
+                            .zip(&imgs)
+                            .map(|(x, y)| format!("{} ↦ {}", shown(&g, x), shown(&h, y)))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        if map.len() <= 240 || self.teaching() {
+                            self.note(format!("An isomorphism, sending generators (in cycle notation) to: {}.", map));
+                        } else {
+                            self.note(format!(
+                                "Both groups have order {}. An isomorphism was found by sending the {} generators of the first group to elements of the second with the same orders and relations; explain = \"teach\" lists it.",
+                                g.order(), gs.len()
+                            ));
+                        }
                         Ok(Expr::Bool(true))
                     }
                     None => {
