@@ -97,6 +97,34 @@ fn square_roots_of_sin_and_cos_are_elliptic() {
 }
 
 #[test]
+fn piecewise_integrands_are_split_exactly() {
+    for (code, want) in [
+        ("integrate(abs(sin(x)), x, 0, 3*pi)", "6"),
+        ("integrate(abs(x^2 - 1), x, -2, 2)", "4"),
+        ("integrate(max(x, x^2), x, 0, 2)", "17/6"),
+        ("integrate(sign(x - 1)*x, x, 0, 3)", "7/2"),
+        ("integrate(abs(cos(2*x))*x, x, 0, pi)", "pi"),
+    ] {
+        assert_eq!(one(code), want, "{code}");
+    }
+}
+
+#[test]
+fn classic_definite_families() {
+    for (code, want) in [
+        ("integrate(log(2 + 2*cos(x)), x, 0, pi)", "0"),
+        ("integrate(log(1 + cos(x)/2), x, 0, pi)", "pi*log((sqrt(3)+2)/4)"),
+        ("integrate(log(sin(x))^2, x, 0, pi/2)", "pi^3/24+pi*log(2)^2/2"),
+        ("integrate(sin(x)/sinh(x), x, 0, inf)", "pi*tanh(pi/2)/2"),
+        ("integrate(cos(x)/cosh(x), x, 0, inf)", "pi/(2*cosh(pi/2))"),
+        ("integrate(exp(-x^2 - 1/x^2), x, 0, inf)", "sqrt(pi)/(2*exp(2))"),
+        ("integrate((cos(x) - exp(-x))/x, x, 0, inf)", "0"),
+    ] {
+        assert_eq!(one(code), want, "{code}");
+    }
+}
+
+#[test]
 fn quartics_split_over_the_reals() {
     // irreducible quartics whose resolvent cubic has no rational root: checked by differentiating
     for (f, at) in [("1/(x^4+x+1)", "0.7"), ("x^2/(x^4+x+1)", "-1.3"), ("1/(x^4+4*x^3+x+1)", "0.4"), ("(x^3+2)/(x^4-2*x-1)", "3")] {

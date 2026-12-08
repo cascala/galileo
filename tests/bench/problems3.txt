@@ -1,0 +1,387 @@
+# Third problem set: harder integrals, differential equations and sums.
+# Same format as problems.txt.
+
+# ---------------- antiderivatives: algebraic ----------------
+int ; a01 ; sqrt(x + sqrt(x^2 + 1)) ; x ; dom=0.5:2
+int ; a02 ; 1/(x*sqrt(1 + x^3)) ; x ; dom=0.5:2
+int ; a03 ; sqrt(1 + sqrt(x)) ; x ; dom=0.5:2
+int ; a04 ; 1/(sqrt(x) + x^(1/3)) ; x ; dom=0.5:2
+int ; a05 ; x/sqrt(x^4 + x^2 + 1) ; x
+int ; a06 ; 1/(x^4*sqrt(1 + x^2)) ; x ; dom=0.5:2
+int ; a07 ; sqrt((1 - x)/(1 + x)) ; x ; dom=-0.5:0.5
+int ; a08 ; 1/((x^2 + 1)*sqrt(x^2 + 2)) ; x
+int ; a09 ; sqrt(x)/(1 + x^3) ; x ; dom=0.5:2
+int ; a10 ; 1/(x*sqrt(x^4 - 1)) ; x ; dom=1.2:2
+int ; a11 ; x^3*sqrt(1 + x^2) ; x
+int ; a12 ; 1/(1 + sqrt(x) + sqrt(x + 1)) ; x ; dom=0.5:2
+int ; a13 ; (x^2 + 1)/((x^2 - 1)*sqrt(x^4 + 1)) ; x ; dom=1.2:2
+int ; a14 ; 1/(x + sqrt(x^2 - x + 1)) ; x ; dom=0.5:2
+int ; a15 ; x^2/sqrt(1 - x^6) ; x ; dom=-0.8:0.8
+int ; a16 ; 1/(x^(1/2)*(1 + x^(1/4))) ; x ; dom=0.5:2
+int ; a17 ; sqrt(x^2 + 2*x + 5) ; x
+int ; a18 ; 1/((1 + x)*sqrt(x)*sqrt(1 - x)) ; x ; dom=0.2:0.8
+
+# ---------------- antiderivatives: trigonometric ----------------
+int ; b01 ; 1/(a + b*cos(x)) ; x ; let=a:2,b:1
+int ; b02 ; 1/(sin(x) + cos(x))^2 ; x ; dom=0:1
+int ; b03 ; x/(1 + cos(x)) ; x ; dom=-1:1
+int ; b04 ; 1/(1 + sin(x)^2) ; x ; dom=-1:1
+int ; b05 ; tan(x)^5 ; x ; dom=-1:1
+int ; b06 ; 1/cos(x)^3 ; x ; dom=-1:1
+int ; b07 ; 1/sin(x)^3 ; x ; dom=0.5:2
+int ; b08 ; sqrt(1 + sin(x)) ; x ; dom=-1:1
+int ; b09 ; 1/(2 + sin(x) + cos(x)) ; x
+int ; b10 ; cos(x)/(sin(x) + cos(x)) ; x ; dom=0:1
+int ; b11 ; sin(x)^2/(1 + cos(x)^2) ; x ; dom=-1:1
+int ; b12 ; sin(x)^4*cos(x)^6 ; x
+int ; b13 ; x*sin(x)^2*cos(x) ; x
+int ; b14 ; 1/(sin(x)*cos(x)^2) ; x ; dom=0.3:1.2
+int ; b15 ; sin(x)/(sin(x)^3 + cos(x)^3) ; x ; dom=0:1
+int ; b16 ; 1/(1 + tan(x)) ; x ; dom=0:1
+int ; b17 ; x^2/sin(x)^2 ; x ; dom=0.5:2
+int ; b18 ; sqrt(1 + cos(x)^2)*sin(2*x) ; x
+int ; b19 ; cos(2*x)/(cos(x)^2*sin(x)^2) ; x ; dom=0.3:1.2
+int ; b20 ; 1/(cos(x)^4 + sin(x)^4) ; x ; dom=-0.7:0.7
+int ; b21 ; atan(tan(x)/2) ; x ; dom=-1:1
+int ; b22 ; sin(x)*sin(2*x)*sin(3*x) ; x
+
+# ---------------- antiderivatives: exponential, logarithmic, inverse ----------------
+int ; c01 ; x^2*log(x)^3 ; x ; dom=0.5:2
+int ; c02 ; x*exp(x)*sin(x) ; x
+int ; c03 ; exp(a*x)*cos(b*x) ; x ; let=a:0.7,b:1.3
+int ; c04 ; log(x + sqrt(1 + x^2)) ; x
+int ; c05 ; log(1 + x^2)/x^2 ; x ; dom=0.5:2
+int ; c06 ; x*atan(x)^2 ; x
+int ; c07 ; asin(x)^2 ; x ; dom=-0.8:0.8
+int ; c08 ; x^2*acos(x) ; x ; dom=-0.8:0.8
+int ; c09 ; atan(sqrt(x)) ; x ; dom=0.5:2
+int ; c10 ; asinh(x)/x^2 ; x ; dom=0.5:2
+int ; c11 ; 1/(1 + exp(x) + exp(2*x)) ; x
+int ; c12 ; exp(sqrt(x)) ; x ; dom=0.5:2
+int ; c13 ; sin(log(x)) ; x ; dom=0.5:2
+int ; c14 ; x^x*(1 + log(x)) ; x ; dom=0.5:2
+int ; c15 ; (x - 1)*exp(x)/x^2 ; x ; dom=0.5:2
+int ; c16 ; log(log(x))/x ; x ; dom=3:5
+int ; c17 ; 1/(x*log(x)*log(log(x))) ; x ; dom=3:5
+int ; c18 ; exp(x)*(1 + x*log(x))/x ; x ; dom=0.5:2
+int ; c19 ; log(x)/(1 + x)^2 ; x ; dom=0.5:2
+int ; c20 ; x*exp(x)/(1 + x)^2 ; x ; dom=0.5:2
+int ; c21 ; sqrt(exp(x) - 1) ; x ; dom=0.5:2
+int ; c22 ; log(1 + sqrt(x)) ; x ; dom=0.5:2
+int ; c23 ; exp(asin(x)) ; x ; dom=-0.8:0.8
+int ; c24 ; x*exp(atan(x))/(1 + x^2)^(3/2) ; x
+int ; c25 ; (1 + sin(x))*exp(x)/(1 + cos(x)) ; x ; dom=-1:1
+int ; c26 ; log(x)^2/x^3 ; x ; dom=0.5:2
+int ; c27 ; acosh(x) ; x ; dom=1.2:3
+int ; c28 ; x*atanh(x) ; x ; dom=-0.8:0.8
+int ; c29 ; 1/(exp(x) + exp(-x))^2 ; x
+int ; c30 ; cosh(x)*cos(x) ; x
+
+# ---------------- antiderivatives: special-function results ----------------
+int ; s01 ; x^2*exp(-x^2) ; x
+int ; s02 ; sin(x^2) ; x
+int ; s03 ; exp(x)/x^2 ; x ; dom=0.5:2
+int ; s04 ; 1/log(x)^2 ; x ; dom=2:4
+int ; s05 ; sin(x)/x^2 ; x ; dom=0.5:2
+int ; s06 ; erf(x) ; x
+int ; s07 ; x*erf(x) ; x
+int ; s08 ; exp(-x^2)*erf(x) ; x
+int ; s09 ; log(x)/(1 - x) ; x ; dom=0.2:0.8
+int ; s10 ; log(1 + x)/x ; x ; dom=0.2:0.8
+int ; s11 ; sqrt(cos(2*x)) ; x ; dom=-0.6:0.6
+int ; s12 ; 1/sqrt(1 + x^4) ; x
+int ; s13 ; 1/(sqrt(1 - x^2)*sqrt(1 - x^2/2)) ; x ; dom=-0.8:0.8
+int ; s14 ; sqrt(1 - x^2/4)/sqrt(1 - x^2) ; x ; dom=-0.8:0.8
+int ; s15 ; besselj(1, x) ; x
+int ; s16 ; x*besselj(0, x) ; x
+int ; s17 ; exp(-x^2)*x^4 ; x
+int ; s18 ; cos(x)/sqrt(x) ; x ; dom=0.5:2
+int ; s19 ; exp(-x)/sqrt(x) ; x ; dom=0.5:2
+int ; s20 ; exp(x^2) ; x
+int ; s21 ; sin(x)*log(x) ; x ; dom=0.5:2
+int ; s22 ; exp(x)*log(x) ; x ; dom=0.5:2
+int ; s23 ; 1/sqrt(1 - x^3) ; x ; dom=-0.8:0.8
+int ; s24 ; sqrt(sin(x))*cos(x)^2 ; x ; dom=0.5:2
+
+# ---------------- definite integrals ----------------
+def ; e01 ; sin(x)^4/x^4 ; x ; 0 ; inf ; pi/3
+def ; e02 ; log(x)/(1 + x^2)^2 ; x ; 0 ; inf ; -pi/4
+def ; e03 ; x^(-2/3)/(1 + x) ; x ; 0 ; inf ; 2*pi/sqrt(3)
+def ; e04 ; log(x)*log(1 - x) ; x ; 0 ; 1 ; 2 - pi^2/6
+def ; e05 ; log(x)^2/(1 + x^2) ; x ; 0 ; 1 ; pi^3/16
+def ; e06 ; exp(-x^2)*cos(2*x) ; x ; 0 ; inf ; sqrt(pi)/(2*exp(1))
+def ; e07 ; exp(-x)*log(x) ; x ; 0 ; inf ; -eulergamma
+def ; e08 ; exp(-x^2)*log(x) ; x ; 0 ; inf ; -sqrt(pi)*(eulergamma + 2*log(2))/4
+def ; e09 ; log(sin(x))^2 ; x ; 0 ; pi/2 ; pi*log(2)^2/2 + pi^3/24
+def ; e10 ; x*sin(x)/(1 + cos(x)^2) ; x ; 0 ; pi ; pi^2/4
+def ; e11 ; atan(x)/x ; x ; 0 ; 1 ; catalan
+def ; e12 ; atan(x)/(x*(1 + x^2)) ; x ; 0 ; inf ; pi*log(2)/2
+def ; e13 ; log(1 + x)/(1 + x^2) ; x ; 0 ; 1 ; pi*log(2)/8
+def ; e14 ; x^3/(exp(x) - 1) ; x ; 0 ; inf ; pi^4/15
+def ; e15 ; x^2/(exp(x) + 1) ; x ; 0 ; inf ; 3*zeta(3)/2
+def ; e16 ; sin(x)/sinh(x) ; x ; 0 ; inf ; pi*tanh(pi/2)/2
+def ; e17 ; cos(x)/cosh(x) ; x ; 0 ; inf ; pi/(2*cosh(pi/2))
+def ; e18 ; 1/(1 + x^6) ; x ; 0 ; inf ; pi/3
+def ; e19 ; x^2/(1 + x^4)^2 ; x ; 0 ; inf ; pi*sqrt(2)/16
+def ; e20 ; exp(-x^2 - 1/x^2) ; x ; 0 ; inf ; sqrt(pi)/(2*exp(2))
+def ; e21 ; log(1 + 1/x^2) ; x ; 0 ; inf ; pi
+def ; e22 ; x^(1/3)*(1 - x)^(2/3) ; x ; 0 ; 1 ; 2*pi*sqrt(3)/27
+def ; e23 ; sin(x^2) ; x ; 0 ; inf ; sqrt(2*pi)/4
+def ; e24 ; cos(x)/sqrt(x) ; x ; 0 ; inf ; sqrt(pi/2)
+def ; e25 ; exp(-x)*sin(x)/x ; x ; 0 ; inf ; pi/4
+def ; e26 ; (cos(x) - exp(-x))/x ; x ; 0 ; inf ; 0
+def ; e27 ; (atan(2*x) - atan(x))/x ; x ; 0 ; inf ; pi*log(2)/2
+def ; e28 ; log(1 + cos(x)/2) ; x ; 0 ; pi ; pi*log((2 + sqrt(3))/4)
+def ; e29 ; 1/(2 + cos(x)) ; x ; 0 ; 2*pi ; 2*pi/sqrt(3)
+def ; e30 ; cos(3*x)/(5 - 4*cos(x)) ; x ; 0 ; 2*pi ; pi/12
+def ; e31 ; log(x)^3/(1 - x) ; x ; 0 ; 1 ; -pi^4/15
+def ; e32 ; x*log(x)/(1 - x^2) ; x ; 0 ; 1 ; -pi^2/24
+def ; e33 ; cos(x)/(x^2 + 1) ; x ; -inf ; inf ; pi/exp(1)
+def ; e34 ; x*sin(x)/(x^2 + 4) ; x ; -inf ; inf ; pi*exp(-2)
+def ; e35 ; log(x)/(x^2 + 4) ; x ; 0 ; inf ; pi*log(2)/4
+def ; e36 ; sqrt(tan(x)) ; x ; 0 ; pi/2 ; pi/sqrt(2)
+def ; e37 ; 1/(1 + tan(x)^3) ; x ; 0 ; pi/2 ; pi/4
+def ; e38 ; x/tan(x) ; x ; 0 ; pi/2 ; pi*log(2)/2
+def ; e39 ; x^2/sin(x)^2 ; x ; 0 ; pi/2 ; pi*log(2)
+def ; e40 ; log(2 + 2*cos(x)) ; x ; 0 ; pi ; 0
+def ; e41 ; besselj(0, x) ; x ; 0 ; inf ; 1
+def ; e42 ; 1/sqrt(1 - x^4) ; x ; 0 ; 1 ; gamma(1/4)^2/(4*sqrt(2*pi))
+def ; e43 ; sqrt(sin(x)) ; x ; 0 ; pi/2 ; (2*pi)^(3/2)/gamma(1/4)^2
+def ; e44 ; exp(-x^3) ; x ; 0 ; inf ; gamma(4/3)
+def ; e45 ; 1/cosh(x)^3 ; x ; 0 ; inf ; pi/4
+def ; e46 ; exp(-a*x^2)*cos(b*x) ; x ; 0 ; inf ; sqrt(pi/a)*exp(-b^2/(4*a))/2 ; let=a:1.3,b:0.7 ; assume=a>0
+def ; e47 ; x^(s - 1)*exp(-x) ; x ; 0 ; inf ; gamma(s) ; let=s:2.4 ; assume=s>0
+def ; e48 ; sin(a*x)/x ; x ; 0 ; inf ; pi/2 ; let=a:1.7 ; assume=a>0
+def ; e49 ; 1/(a^2 + x^2)^2 ; x ; 0 ; inf ; pi/(4*a^3) ; let=a:1.7 ; assume=a>0
+def ; e50 ; log(x)/(1 + x)^3 ; x ; 0 ; inf ; -1/2
+
+# ---------------- ODEs: first order ----------------
+ode ; m01 ; y == x*d(y, x) + d(y, x)^2 ; y ; x
+ode ; m02 ; d(y, x) == (x + y + 1)/(x - y + 3) ; y ; x
+ode ; m03 ; d(y, x) == sin(x + y) ; y ; x
+ode ; m04 ; d(y, x) + y*tan(x) == 1/cos(x) ; y ; x ; dom=-1:1
+ode ; m05 ; x*d(y, x) == y + sqrt(x^2 + y^2) ; y ; x ; dom=0.5:2
+ode ; m06 ; d(y, x) == y/x + tan(y/x) ; y ; x ; dom=0.5:2
+ode ; m07 ; d(y, x) == exp(x - y) ; y ; x
+ode ; m08 ; d(y, x) == (y^2 - x^2)/(2*x*y) ; y ; x ; dom=0.5:2
+ode ; m09 ; d(y, x) == 1/(x + y^2) ; y ; x
+ode ; m10 ; d(y, x) == y^2 - 2/x^2 ; y ; x ; dom=0.5:2
+ode ; m11 ; d(y, x) == x^2 + y^2 ; y ; x ; dom=0.2:1
+ode ; m12 ; d(y, x) == sqrt(1 - y^2) ; y ; x ; dom=-0.5:0.5
+ode ; m13 ; x*d(y, x) - y == x^2*cos(x) ; y ; x
+ode ; m14 ; d(y, x) + 2*x*y == 2*x^3*y^3 ; y ; x
+ode ; m15 ; (x^2 + y^2 + x)*d(y, x) == y ; y ; x ; dom=0.5:2
+ode ; m16 ; d(y, x) == (2*x + y)^2 ; y ; x
+ode ; m17 ; d(y, x) + y/x == y^2*log(x)/x ; y ; x ; dom=1.2:2
+ode ; m18 ; y*d(y, x) + x == 0 ; y ; x
+ode ; m19 ; d(y, x) == y*(1 - y)*(2 - y) ; y ; x
+ode ; m20 ; x^2*d(y, x) + x*y + y^2 == 1 ; y ; x ; dom=0.5:2
+ode ; m21 ; d(y, x) == cos(x)^2*cos(y)^2 ; y ; x
+ode ; m22 ; (1 + exp(x))*y*d(y, x) == exp(x) ; y ; x
+ode ; m23 ; d(y, x)^2 == 4*y ; y ; x
+ode ; m24 ; d(y, x) == exp(x)*y^2 - y ; y ; x
+
+# ---------------- ODEs: higher order ----------------
+ode ; n01 ; d(y, x, 2) + y == tan(x) ; y ; x ; dom=-1:1
+ode ; n02 ; d(y, x, 2) - 2*d(y, x) + y == exp(x)/x ; y ; x ; dom=0.5:2
+ode ; n03 ; d(y, x, 2) + 4*y == x*sin(2*x) ; y ; x
+ode ; n04 ; d(y, x, 3) - y == exp(x) ; y ; x
+ode ; n05 ; d(y, x, 4) + 4*y == 0 ; y ; x
+ode ; n06 ; d(y, x, 4) - y == x^2 ; y ; x
+ode ; n07 ; d(y, x, 2) == x*y ; y ; x
+ode ; n08 ; x^2*d(y, x, 2) + x*d(y, x) + (x^2 - 1/4)*y == 0 ; y ; x ; dom=0.5:2
+ode ; n09 ; (1 - x^2)*d(y, x, 2) - 2*x*d(y, x) + 2*y == 0 ; y ; x ; dom=-0.8:0.8
+ode ; n10 ; d(y, x, 2) - 2*x*d(y, x) + 4*y == 0 ; y ; x
+ode ; n11 ; d(y, x, 2) + 2*d(y, x)/x + y == 0 ; y ; x ; dom=0.5:2
+ode ; n12 ; d(y, x, 2) == d(y, x)^2 ; y ; x
+ode ; n13 ; y*d(y, x, 2) == d(y, x)^2 ; y ; x
+ode ; n14 ; x^2*d(y, x, 2) - 2*x*d(y, x) + 2*y == x^3*log(x) ; y ; x ; dom=0.5:2
+ode ; n15 ; x^2*d(y, x, 2) + x*d(y, x) + y == log(x) ; y ; x ; dom=0.5:2
+ode ; n16 ; d(y, x, 2) + 2*d(y, x) + y == exp(-x)*log(x) ; y ; x ; dom=0.5:2
+ode ; n17 ; d(y, x, 3) - 3*d(y, x, 2) + 3*d(y, x) - y == x*exp(x) ; y ; x
+ode ; n18 ; x^2*d(y, x, 2) + x*d(y, x) + (x^2 - 4)*y == 0 ; y ; x ; dom=0.5:2
+ode ; n19 ; x*d(y, x, 2) + (1 - x)*d(y, x) + 2*y == 0 ; y ; x ; dom=0.5:2
+ode ; n20 ; d(y, x, 2) + y == 1/cos(x)^3 ; y ; x ; dom=-1:1
+ode ; n21 ; (1 + x^2)*d(y, x, 2) + 2*x*d(y, x) == 2 ; y ; x
+ode ; n22 ; d(y, x, 2) - 4*x*d(y, x) + (4*x^2 - 2)*y == 0 ; y ; x
+ode ; n23 ; x*d(y, x, 2) - d(y, x) + 4*x^3*y == 0 ; y ; x ; dom=0.5:1.5
+ode ; n24 ; d(y, x, 2)*d(y, x) == 1 ; y ; x ; dom=0.5:2
+ode ; n25 ; x^3*d(y, x, 3) + x*d(y, x) - y == 0 ; y ; x ; dom=0.5:2
+ode ; n26 ; d(y, x, 2) + y == dirac(x - 1) ; y ; x
+
+# ---------------- ODEs: initial and boundary value problems, systems ----------------
+ivp ; v01 ; d(y, x) + y == heaviside(x - 1) ; y ; x ; 0 ; [0]
+ivp ; v02 ; d(y, x, 2) + y == heaviside(x - pi) ; y ; x ; 0 ; [0, 0]
+ivp ; v03 ; d(y, x, 2) + 4*y == dirac(x - 1) ; y ; x ; 0 ; [0, 0]
+ivp ; v04 ; d(y, x) == y^2 + 1 ; y ; x ; 0 ; [1]
+ivp ; v05 ; d(y, x, 2) + 2*d(y, x) + 2*y == exp(-x)*sin(x) ; y ; x ; 0 ; [0, 1]
+ivp ; v06 ; d(y, x, 3) + d(y, x) == x ; y ; x ; 0 ; [0, 0, 1]
+ivp ; v07 ; x*d(y, x) + 2*y == sin(x)/x ; y ; x ; pi ; [0]
+ivp ; v08 ; d(y, x) == x*y^3/sqrt(1 + x^2) ; y ; x ; 0 ; [-1]
+bvp ; w01 ; d(y, x, 2) - y == x ; y ; x ; [y(0) == 0, y(1) == 0]
+bvp ; w02 ; d(y, x, 2) + y == 0 ; y ; x ; [d(y, 0) == 1, y(pi/2) == 2]
+bvp ; w03 ; x^2*d(y, x, 2) + x*d(y, x) - y == 0 ; y ; x ; [y(1) == 1, y(2) == 2]
+bvp ; w04 ; d(y, x, 4) == 1 ; y ; x ; [y(0) == 0, y(1) == 0, d(y, x, 2)(0) == 0, d(y, x, 2)(1) == 0]
+sys ; z01 ; [d(x, t) == 3*x - y, d(y, t) == x + y] ; [x, y] ; t
+sys ; z02 ; [d(x, t) == x - 5*y, d(y, t) == x - 3*y] ; [x, y] ; t
+sys ; z03 ; [d(x, t) == y + cos(t), d(y, t) == -x + sin(t)] ; [x, y] ; t
+sys ; z04 ; [d(x, t) == x + y, d(y, t) == y + z, d(z, t) == z] ; [x, y, z] ; t
+sys ; z05 ; [d(x, t) == 2*x + y + t*exp(2*t), d(y, t) == 2*y] ; [x, y] ; t
+sys ; z06 ; [d(x, t) == -x + y, d(y, t) == -x - y] ; [x, y] ; t ; 0 ; [1, 0]
+sys ; z07 ; [d(x, t, 2) == y, d(y, t, 2) == x] ; [x, y] ; t
+sys ; z08 ; [t*d(x, t) == x + y, t*d(y, t) == x - y] ; [x, y] ; t ; dom=0.5:2
+
+# ---------------- PDEs ----------------
+pde ; u01 ; x*d(u, x) + y*d(u, y) == u ; u ; [x, y] ; []
+pde ; u02 ; d(u, x) + d(u, y) == u ; u ; [x, y] ; []
+pde ; u03 ; y*d(u, x) - x*d(u, y) == 0 ; u ; [x, y] ; []
+pde ; u04 ; d(u, t) + x*d(u, x) == 0 ; u ; [x, t] ; [u(x, 0) == cos(x)]
+pde ; u05 ; d(u, t) + 2*d(u, x) == -u ; u ; [x, t] ; [u(x, 0) == exp(-x^2)]
+pde ; u06 ; d(u, t) == d(u, x, 2) ; u ; [x, t] ; [d(u, x)(0, t) == 0, d(u, x)(pi, t) == 0, u(x, 0) == cos(2*x) + 3]
+pde ; u07 ; d(u, t) == d(u, x, 2) + u ; u ; [x, t] ; [u(0, t) == 0, u(pi, t) == 0, u(x, 0) == sin(3*x)]
+pde ; u08 ; d(u, t) == k*d(u, x, 2) ; u ; [x, t] ; [u(0, t) == 0, u(pi, t) == 0, u(x, 0) == sin(x) + 2*sin(4*x)] ; let=k:0.7
+pde ; u09 ; d(u, t, 2) == c^2*d(u, x, 2) ; u ; [x, t] ; [u(x, 0) == exp(-x^2), d(u, t)(x, 0) == 0] ; let=c:1.3
+pde ; u10 ; d(u, t, 2) == 4*d(u, x, 2) ; u ; [x, t] ; [u(0, t) == 0, u(pi, t) == 0, u(x, 0) == sin(x), d(u, t)(x, 0) == sin(3*x)]
+pde ; u11 ; d(u, x, 2) + d(u, y, 2) == 0 ; u ; [x, y] ; []
+pde ; u12 ; d(d(u, x), y) == x*y ; u ; [x, y] ; []
+pde ; u13 ; d(u, x, 2) + d(u, y, 2) == 0 ; u ; [x, y] ; [u(x, 0) == sin(x), u(x, pi) == 0, u(0, y) == 0, u(pi, y) == 0]
+pde ; u14 ; d(u, t) == d(u, x, 2) ; u ; [x, t] ; [u(x, 0) == exp(-x^2)]
+pde ; u15 ; d(u, t) + u*d(u, x) == 0 ; u ; [x, t] ; [u(x, 0) == -x]
+pde ; u16 ; d(u, x, 2) - 4*d(u, y, 2) == 0 ; u ; [x, y] ; []
+pde ; u17 ; d(u, x) + y*d(u, y) == x ; u ; [x, y] ; []
+pde ; u18 ; d(u, t) == d(u, x, 2) ; u ; [x, t] ; [u(0, t) == 0, u(1, t) == 0, u(x, 0) == sin(pi*x) - sin(3*pi*x)]
+pde ; u19 ; d(u, x, 2) + 2*d(d(u, x), y) + d(u, y, 2) == 0 ; u ; [x, y] ; []
+pde ; u20 ; d(u, t) == d(u, x, 2) + d(u, y, 2) ; u ; [x, y, t] ; [u(0, y, t) == 0, u(pi, y, t) == 0, u(x, 0, t) == 0, u(x, pi, t) == 0, u(x, y, 0) == sin(x)*sin(2*y)]
+
+# ---------------- sums: finite ----------------
+sum ; j01 ; k^5 ; k ; 1 ; n ; n^2*(n + 1)^2*(2*n^2 + 2*n - 1)/12
+sum ; j02 ; 1/(k*(k + 1)*(k + 2)) ; k ; 1 ; n ; 1/4 - 1/(2*(n + 1)*(n + 2))
+sum ; j03 ; k*2^k ; k ; 1 ; n ; (n - 1)*2^(n + 1) + 2
+sum ; j04 ; (-1)^k*binomial(n, k)/(k + 1) ; k ; 0 ; n ; 1/(n + 1)
+sum ; j05 ; binomial(k, 2) ; k ; 0 ; n ; binomial(n + 1, 3)
+sum ; j06 ; cos(k*x) ; k ; 0 ; n ; 1/2 + sin((n + 1/2)*x)/(2*sin(x/2)) ; let=x:0.7
+sum ; j07 ; k^2*3^k ; k ; 1 ; n ; 3*(3^n*(n^2 - n + 1) - 1)/2
+sum ; j08 ; (-1)^k*binomial(n, k)^2 ; k ; 0 ; 2*m ; (-1)^m*binomial(2*m, m) ; let=n:8,m:4
+sum ; j09 ; binomial(n, k)*binomial(m, r - k) ; k ; 0 ; r ; binomial(n + m, r) ; let=n:5,m:6,r:4
+sum ; j10 ; harmonic(k)^2 ; k ; 1 ; n ; (n + 1)*harmonic(n)^2 - (2*n + 1)*harmonic(n) + 2*n
+sum ; j11 ; k*sin(k*x) ; k ; 1 ; n ; sin((n + 1)*x)/(4*sin(x/2)^2) - (n + 1)*cos((2*n + 1)*x/2)/(2*sin(x/2)) ; let=x:0.7
+sum ; j12 ; 1/(4*k^2 - 1) ; k ; 1 ; n ; n/(2*n + 1)
+sum ; j13 ; k^2*binomial(n, k)^2 ; k ; 0 ; n ; n^2*binomial(2*n - 2, n - 1)
+sum ; j14 ; (-1)^k*k^2 ; k ; 1 ; n ; (-1)^n*n*(n + 1)/2
+sum ; j15 ; k/factorial(k + 1) ; k ; 1 ; n ; 1 - 1/factorial(n + 1)
+sum ; j16 ; binomial(2*k, k)*binomial(2*n - 2*k, n - k) ; k ; 0 ; n ; 4^n
+
+# ---------------- sums: infinite ----------------
+sum ; h01 ; 1/k^6 ; k ; 1 ; inf ; pi^6/945
+sum ; h02 ; (-1)^(k + 1)/k^4 ; k ; 1 ; inf ; 7*pi^4/720
+sum ; h03 ; 1/(2*k - 1)^4 ; k ; 1 ; inf ; pi^4/96
+sum ; h04 ; 1/(k^2 + 1) ; k ; 1 ; inf ; (pi*coth(pi) - 1)/2
+sum ; h05 ; 1/(k^2*(k + 1)^2) ; k ; 1 ; inf ; pi^2/3 - 3
+sum ; h06 ; 1/(k^3*(k + 1)) ; k ; 1 ; inf ; zeta(3) - pi^2/6 + 1
+sum ; h07 ; k^3/3^k ; k ; 1 ; inf ; 33/8
+sum ; h08 ; 1/(k^2*2^k) ; k ; 1 ; inf ; pi^2/12 - log(2)^2/2
+sum ; h09 ; k^3/factorial(k) ; k ; 1 ; inf ; 5*exp(1)
+sum ; h10 ; 1/(factorial(k)*(k + 2)) ; k ; 0 ; inf ; 1
+sum ; h11 ; (-1)^k/(2*k + 1)^3 ; k ; 0 ; inf ; pi^3/32
+sum ; h12 ; 1/binomial(2*k, k) ; k ; 1 ; inf ; 1/3 + 2*pi*sqrt(3)/27
+sum ; h13 ; 1/(k*binomial(2*k, k)) ; k ; 1 ; inf ; pi*sqrt(3)/9
+sum ; h14 ; 1/(k^2*binomial(2*k, k)) ; k ; 1 ; inf ; pi^2/18
+sum ; h15 ; binomial(2*k, k)/8^k ; k ; 0 ; inf ; sqrt(2)
+sum ; h16 ; binomial(2*k, k)/((k + 1)*4^k) ; k ; 0 ; inf ; 2
+sum ; h17 ; harmonic(k)/k^2 ; k ; 1 ; inf ; 2*zeta(3)
+sum ; h18 ; harmonic(k)/2^k ; k ; 1 ; inf ; 2*log(2)
+sum ; h19 ; harmonic(k)/(k*(k + 1)) ; k ; 1 ; inf ; pi^2/6
+sum ; h20 ; (-1)^(k + 1)*harmonic(k)/k ; k ; 1 ; inf ; pi^2/12 - log(2)^2/2
+sum ; h21 ; sin(k)/k ; k ; 1 ; inf ; (pi - 1)/2
+sum ; h22 ; cos(k)/k^2 ; k ; 1 ; inf ; pi^2/6 - pi/2 + 1/4
+sum ; h23 ; sin(k)^2/k^2 ; k ; 1 ; inf ; (pi - 1)/2
+sum ; h24 ; 1/(k^2 + k + 1) ; k ; 0 ; inf ; pi*tanh(pi*sqrt(3)/2)/sqrt(3)
+sum ; h25 ; k/(exp(2*pi*k) - 1) ; k ; 1 ; inf ; 1/24 - 1/(8*pi)
+sum ; h26 ; 1/(k^2 + a^2) ; k ; 1 ; inf ; (pi*a*coth(pi*a) - 1)/(2*a^2) ; let=a:1.7 ; assume=a>0
+sum ; h27 ; zeta(k) - 1 ; k ; 2 ; inf ; 1
+sum ; h28 ; zeta(2*k) - 1 ; k ; 1 ; inf ; 3/4
+sum ; h29 ; x^k/k ; k ; 1 ; inf ; -log(1 - x) ; let=x:0.4
+sum ; h30 ; k^2*x^k ; k ; 1 ; inf ; x*(1 + x)/(1 - x)^3 ; let=x:0.4
+sum ; h31 ; x^(2*k + 1)/(2*k + 1) ; k ; 0 ; inf ; atanh(x) ; let=x:0.4
+sum ; h32 ; (-1)^k*x^(2*k)/factorial(2*k) ; k ; 0 ; inf ; cos(x) ; let=x:0.7
+sum ; h33 ; 1/(k^4 + 4) ; k ; 1 ; inf ; (pi*coth(pi) - 1)/8
+sum ; h34 ; (-1)^k/(3*k + 1) ; k ; 0 ; inf ; (pi*sqrt(3) + 3*log(2))/9
+sum ; h35 ; 1/((3*k + 1)*(3*k + 2)) ; k ; 0 ; inf ; pi*sqrt(3)/9
+sum ; h36 ; log(1 - 1/k^2) ; k ; 2 ; inf ; -log(2)
+sum ; h37 ; atan(1/(k^2 + k + 1)) ; k ; 0 ; inf ; pi/2
+sum ; h38 ; 1/sinh(pi*k)^2 ; k ; 1 ; inf ; 1/6 - 1/(2*pi)
+sum ; h39 ; k^2/binomial(2*k, k) ; k ; 1 ; inf ; 4/3 + 10*pi*sqrt(3)/81
+sum ; h40 ; 1/(k*(4*k^2 - 1)) ; k ; 1 ; inf ; 2*log(2) - 1
+
+# ---------------- curve balls: integrands that are sums or products of hard pieces ----------------
+int ; k01 ; exp(x^2)*(1 + 2*x^2) ; x
+int ; k02 ; (log(x) - 1)/log(x)^2 ; x ; dom=2:4
+int ; k03 ; sin(x)/x + cos(x)*log(x) ; x ; dom=0.5:2
+int ; k04 ; exp(-x^2)*(1 - 2*x^2) ; x
+int ; k05 ; sqrt(sin(x)) + exp(-x^2) + 1/log(x) ; x ; dom=1.5:2.5
+int ; k06 ; 3*sin(x^2) - 2*exp(x)/x + 1/(x^5 + x + 3) ; x ; dom=0.5:2
+int ; k07 ; (x*cos(x) - sin(x))/x^2 ; x ; dom=0.5:2
+int ; k08 ; erf(x) + 2*x*exp(-x^2)/sqrt(pi) ; x
+int ; k09 ; besselj(0, x) - besselj(1, x)/x ; x ; dom=0.5:2
+int ; k10 ; exp(x)*(log(x) + 1/x) ; x ; dom=0.5:2
+int ; k11 ; x^2*exp(x^3)*sin(exp(x^3)) ; x
+int ; k12 ; exp(exp(x) + x) ; x
+int ; k13 ; cos(x)*exp(sin(x))*sin(exp(sin(x))) ; x
+int ; k14 ; 1/(x*sqrt(1 - log(x)^2)) ; x ; dom=1.2:2
+int ; k15 ; exp(x)/x + exp(x)*log(x) + sin(x)/x - cos(x)/x^2 ; x ; dom=0.5:2
+int ; k16 ; erf(x)*exp(-x^2) + sin(x)*cos(x)/sqrt(1 + sin(x)^2) ; x
+int ; k17 ; (1 - x)*exp(-x)*log(x) + exp(-x) ; x ; dom=0.5:2
+int ; k18 ; 2*x*sin(x^2)*exp(cos(x^2)) + 1/sqrt(sin(x)) ; x ; dom=0.5:2
+
+# ---------------- curve balls: expressions built from integrals, sums and products ----------------
+#   val ; id ; expression ; exact value
+val ; q01 ; integrate(exp(-x^2), x, 0, inf)^2 ; pi/4
+val ; q02 ; integrate(exp(-x^2), x, -inf, inf)*integrate(1/(1 + x^2), x, -inf, inf) ; pi^(3/2)
+val ; q03 ; integrate(sin(x)/x, x, 0, inf) + integrate(sin(x)^2/x^2, x, 0, inf) ; pi
+val ; q04 ; integrate(log(x)/(1 + x^2), x, 0, 1) + integrate(log(x)/(1 + x^2), x, 1, inf) ; 0
+val ; q05 ; integrate(1/(1 + x^2), x, 0, inf)*sum(1/k^2, k, 1, inf) ; pi^3/12
+val ; q06 ; sum(integrate(x^k, x, 0, 1)/2^k, k, 0, inf) ; 2*log(2)
+val ; q07 ; integrate(sum(x^k/factorial(k), k, 0, inf), x, 0, 1) ; exp(1) - 1
+val ; q08 ; integrate(sum(x^k, k, 0, inf), x, 0, 1/2) ; log(2)
+val ; q09 ; integrate(integrate(exp(-x^2 - y^2), x, 0, inf), y, 0, inf) ; pi/4
+val ; q10 ; integrate(integrate(sin(x)/x, x, y, pi), y, 0, pi) ; 2
+val ; q11 ; integrate(integrate(exp(-y^2), y, x, 1), x, 0, 1) ; (1 - exp(-1))/2
+val ; q12 ; d(integrate(sin(t^2), t, 0, x), x) ; sin(x^2) ; let=x:0.7
+val ; q13 ; d(integrate(exp(-t^2), t, x, x^2), x) ; 2*x*exp(-x^4) - exp(-x^2) ; let=x:0.7
+val ; q14 ; limit(integrate(exp(-t^2), t, 0, x), x, inf) ; sqrt(pi)/2
+val ; q15 ; limit(integrate(sin(t)/t, t, 0, x)/x, x, 0) ; 1
+val ; q16 ; integrate(exp(-x^2), x, 0, 1)/erf(1) ; sqrt(pi)/2
+val ; q17 ; integrate(abs(sin(x)), x, 0, 3*pi) ; 6
+val ; q18 ; integrate(abs(x^2 - 1), x, -2, 2) ; 4
+val ; q19 ; integrate(max(x, x^2), x, 0, 2) ; 17/6
+val ; q20 ; integrate(floor(x), x, 0, 7/2) ; 9/2
+val ; q21 ; integrate(sign(x - 1)*x, x, 0, 3) ; 7/2
+val ; q22 ; integrate(heaviside(x - 1)*exp(-x), x, 0, inf) ; exp(-1)
+val ; q23 ; integrate(dirac(x - 2)*x^3, x, 0, 5) ; 8
+val ; q24 ; product(1 - 1/k^2, k, 2, inf) ; 1/2
+val ; q25 ; product(1 + 1/k^2, k, 1, inf) ; sinh(pi)/pi
+val ; q26 ; product(4*k^2/(4*k^2 - 1), k, 1, inf) ; pi/2
+val ; q27 ; product(cos(pi/2^(k + 1)), k, 1, inf) ; 2/pi
+val ; q28 ; exp(integrate(log(x), x, 0, 1)) ; exp(-1)
+val ; q29 ; integrate(x^2*exp(-x), x, 0, inf)*integrate(x^3*exp(-x), x, 0, inf) ; 12
+val ; q30 ; integrate(1/sqrt(x), x, 0, 1) - integrate(1/x^2, x, 1, inf) ; 1
+val ; q31 ; integrate(log(sin(x)), x, 0, pi/2) - integrate(log(cos(x)), x, 0, pi/2) ; 0
+val ; q32 ; integrate(sqrt(sin(x)), x, 0, pi/2)*integrate(1/sqrt(sin(x)), x, 0, pi/2) ; pi
+val ; q33 ; integrate(1/sqrt(1 - x^4), x, 0, 1)*integrate(x^2/sqrt(1 - x^4), x, 0, 1) ; pi/4
+val ; q34 ; integrate(exp(-x)/sqrt(x), x, 0, inf)^2 ; pi
+val ; q35 ; gamma(1/3)*gamma(2/3) ; 2*pi/sqrt(3)
+val ; q36 ; sum(1/k^2, k, 1, inf)^2 - 5*sum(1/k^4, k, 1, inf)/2 ; 0
+val ; q37 ; integrate(1/(1 + x^2), x, 0, 1) + integrate(1/(1 + x^2), x, 1, inf) - integrate(exp(-x^2), x, -inf, inf)^2/2 ; 0
+val ; q38 ; integrate(exp(i*x), x, 0, pi) ; 2*i
+val ; q39 ; integrate(exp(i*x^2), x, 0, inf) ; sqrt(pi)*exp(i*pi/4)/2
+val ; q40 ; integrate(1/(x + i), x, -1, 1) ; -i*pi/2
+val ; q41 ; integrate(x^i, x, 0, 1) ; (1 - i)/2
+val ; q42 ; abs(integrate(exp(i*x), x, 0, 1))^2 ; 2 - 2*cos(1)
+val ; q43 ; integrate(exp(-x)*sin(x), x, 0, inf)/integrate(exp(-x)*cos(x), x, 0, inf) ; 1
+val ; q44 ; sum(1/k^2, k, 1, inf)*product(1 - 1/k^2, k, 2, inf) - integrate(x/(exp(x) - 1), x, 0, inf)/2 ; 0
+val ; q45 ; integrate(1/(1 + x^4), x, 0, inf)/integrate(x^2/(1 + x^4), x, 0, inf) ; 1
+val ; q46 ; sqrt(integrate(exp(-x^2/2), x, -inf, inf)^2/(2*pi)) ; 1
+val ; q47 ; log(integrate(exp(x), x, 0, 1) + 1) ; 1
+val ; q48 ; integrate(x*exp(-x^2), x, 0, inf) + sum(1/2^k, k, 2, inf) ; 1
+val ; q49 ; integrate(cos(x)^2, x, 0, pi) + integrate(sin(x)^2, x, 0, pi) ; pi
+val ; q50 ; integrate(1/(x^2 + 1), x, 0, 1)*4 - integrate(sqrt(1 - x^2), x, -1, 1)*2 ; 0

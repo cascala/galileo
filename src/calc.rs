@@ -536,6 +536,8 @@ fn pythagoras(e: &Expr, sin_to_cos: bool) -> Expr {
 /// Numbers keep the look of the input: when a decimal took part, results with
 /// a finite decimal form print as decimals.
 pub fn simplify_target(e: &Expr) -> Expr {
+    // sin, cos, tan of u + k pi/2: cos(pi/2 - x) = sin(x), sin(x + pi) = -sin(x)
+    let e = &crate::cas_cmd::reduce_pi_shift(e);
     // tan(x) beside sin(x) or cos(x): also try it as sin(x)/cos(x), and keep the shorter result
     let r = match tan_with_sin_cos(e) {
         Some(t) => {

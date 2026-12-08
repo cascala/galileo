@@ -51,7 +51,8 @@ pub fn rules(fx: &Expr, x: &str, a: &Expr, b: &Expr, q: &dyn Fn() -> Option<f64>
     let r = frullani(fx, x, a, b)
         .or_else(|| log_parameter(fx, x, a, b))
         .or_else(|| log_gamma(fx, x, a, b))
-        .or_else(|| beta_n(fx, x, a, b))?;
+        .or_else(|| beta_n(fx, x, a, b))
+        .or_else(|| crate::defint3::table(fx, x, a, b))?;
     let r = simplify(&r);
     close(&r, q).then_some(r)
 }

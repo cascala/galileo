@@ -1120,6 +1120,43 @@ impl Session {
         Ok(Expr::float(cas::fsolve(&fx, &x, real(&g, "fsolve")?)?))
     }
 
+    /// prod(f, k, a, inf): the cosine product of Viete, or exp of the sum of the logs
+    fn infinite_product(&mut self, fk: &Expr, k: &str, a: &Expr) -> R<Expr> {
+        use crate::expr::Func;
+        // cos(c/2^k) for k = a, a+1, ...: sin(x)/x with x = c/2^(a-1), from sin(2u) = 2 sin(u) cos(u)
+        if let Expr::Func(Func::Cos, u) = fk {
+            let c = simplify(&mul2((**u).clone(), pow(Expr::int(2), Expr::sym(k))));
+            if !c.contains_sym(k) {
+                let x = simplify(&calc::subst(&mul2(Expr::int(2), (**u).clone()), k, a));
+                self.note(format!(
+                    "sin(2u) = 2 sin(u) cos(u), used again and again, gives sin(x) = 2^n sin(x/2^n) cos(x/2) cos(x/4) ... cos(x/2^n); as n grows 2^n sin(x/2^n) tends to x, so the product of the cosines is sin(x)/x, here with x = {}.",
+                    show(&x)
+                ));
+                return Ok(simplify(&div(func(Func::Sin, x.clone()), x)));
+            }
+        }
+        let logs = func(Func::Log, fk.clone());
+        match crate::extra_cmd::symbolic_sum(&logs, k, a, &Expr::sym("inf"), true) {
+            Ok(r) => {
+                self.note("A product is exp of the sum of the logs of its factors; for a quotient of polynomials that sum is a combination of log-gamma values at the roots, which the reflection formula gamma(z) gamma(1 - z) = pi/sin(pi z) turns into elementary values when the roots pair up.");
+                Ok(simplify(&crate::build::exp(r)))
+            }
+            Err(_) => {
+                let a0 = a.num().filter(|n| n.is_integer()).and_then(|n| n.as_int());
+                let v = a0
+                    .filter(|_| fk.symbols().iter().all(|s| s == k))
+                    .and_then(|a0| crate::nsum::nsum(&logs, k, a0, crate::num::FLOAT_DIGITS).ok())
+                    .and_then(|q| num_traits::ToPrimitive::to_f64(&q))
+                    .map(f64::exp);
+                match v {
+                    Some(v) if self.calc_mode() == "eval" || self.in_eval > 0 => Ok(Expr::float(v)),
+                    Some(v) => Err(format!("prod: no closed form found. Numerically the product is {} (eval(prod(...)) or calc = \"eval\" returns that number)", show(&Expr::float(v)))),
+                    None => Err("prod: no closed form found, and the partial products did not settle to a number".into()),
+                }
+            }
+        }
+    }
+
     fn sum(&mut self, product: bool, args: &[Node]) -> R<Expr> {
         let fname = if product { "prod" } else { "sum" };
         let [f, k, a, b] = args else {
@@ -1215,6 +1252,10 @@ impl Session {
             };
             self.note2(crate::teach::plain(&md), md);
             return Ok(simplify(&r2));
+        }
+        if product && is_inf(&b) == 1 {
+            let fk = self.eval_hidden(f, std::slice::from_ref(&k))?;
+            return self.infinite_product(&fk, &k, &a);
         }
         let (a, b) = (integer(&a, fname)?, integer(&b, fname)?);
         // in floating point: with calc = "eval" (or inside eval(...)) for long sums, and when the term has a decimal
@@ -2367,6 +2408,12 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
         if !inside.is_empty() && outside.iter().any(|f| !f.symbols().is_empty()) {
             let g = definite(&mul(inside), x, a, b, depth)?;
             return Ok(simplify(&mul2(mul(outside), g)));
+        }
+    }
+    // abs, sign, max, min: split where a branch changes
+    if depth < 4 {
+        if let Some(g) = crate::defint3::piecewise(fx, x, a, b, &|f, lo, hi| definite(f, x, lo, hi, depth + 1).ok()) {
+            return Ok(g);
         }
     }
     if let Some(g) = gamma_integral(fx, x, a, b) {

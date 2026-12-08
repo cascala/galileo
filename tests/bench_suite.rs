@@ -148,6 +148,19 @@ fn check(p: &Problem) -> Result<(), String> {
                 }
             }
         }
+        "val" => {
+            let v = run(&mut s, &f[0])?;
+            // an exact answer has no decimals
+            if v.contains('.') && !f[1].contains('.') {
+                return Err(format!("numeric answer {}", v));
+            }
+            let mut t = session(p);
+            let r = number(&mut t, &format!("abs(eval({}))", subs_lets(&format!("({}) - ({})", v, f[1]), p)))?;
+            let sc = number(&mut t, &format!("abs(eval({}))", subs_lets(&f[1], p))).unwrap_or(1.0);
+            if !small(r, sc) {
+                return Err(format!("{} differs from {} by {}", v, f[1], r));
+            }
+        }
         "def" | "sum" => {
             let call = if p.kind == "def" {
                 format!("integrate({}, {}, {}, {})", f[0], f[1], f[2], f[3])
@@ -335,4 +348,27 @@ fn second_set_is_solved() {
     eprintln!("second set: {} of {} solved", ps.len() - open.len() + solved_open.len() - fails.len(), ps.len());
     assert!(fails.is_empty(), "{} of {} problems fail:\n{}", fails.len(), ps.len(), fails.join("\n"));
     assert!(solved_open.is_empty(), "solved now, take them off tests/bench/open2.txt: {}", solved_open.join(" "));
+}
+
+/// The third set (tests/bench/problems3.txt): every problem not listed in
+/// tests/bench/open3.txt must be solved, and a listed one that is solved now must be
+/// taken off the list.
+#[test]
+fn third_set_is_solved() {
+    let ps = problems("problems3.txt");
+    let open_text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bench/open3.txt")).unwrap_or_default();
+    let open: Vec<&str> = open_text.lines().map(|l| l.split('#').next().unwrap().trim()).filter(|l| !l.is_empty()).collect();
+    let results = check_all(&ps);
+    let mut fails = vec![];
+    let mut solved_open = vec![];
+    for (p, r) in ps.iter().zip(results) {
+        match r {
+            Err(e) if !open.contains(&p.id.as_str()) => fails.push(format!("{} {}: {}", p.kind, p.id, e)),
+            Ok(()) if open.contains(&p.id.as_str()) => solved_open.push(p.id.clone()),
+            _ => {}
+        }
+    }
+    eprintln!("third set: {} of {} solved", ps.len() - open.len() + solved_open.len() - fails.len(), ps.len());
+    assert!(fails.is_empty(), "{} of {} problems fail:\n{}", fails.len(), ps.len(), fails.join("\n"));
+    assert!(solved_open.is_empty(), "solved now, take them off tests/bench/open3.txt: {}", solved_open.join(" "));
 }

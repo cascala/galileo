@@ -99,3 +99,26 @@ fn guard() {
         ("dsolve(d(y,x,2)+3*d(y,x)+2*y==0, y, x, 0, [1,0])", "2*exp(-x)-exp(-2*x)"),
     ]);
 }
+
+#[test]
+fn quarter_turn_shifts_simplify() {
+    check(&[
+        ("simplify(cos(pi/2 - x))", "sin(x)"),
+        ("simplify(sin(x + pi))", "-sin(x)"),
+        ("simplify(tan(pi/2 - x))", "1/tan(x)"),
+        ("simplify(cos(3*pi/2 + 2*y))", "sin(2*y)"),
+        ("simplify(sin(pi/2 - x)^2 + sin(x)^2)", "1"),
+    ]);
+}
+
+#[test]
+fn infinite_products() {
+    check(&[
+        ("prod(1 - 1/k^2, k, 2, inf)", "1/2"),
+        ("prod(1 + 1/k^2, k, 1, inf)", "sinh(pi)/pi"),
+        ("prod(4*k^2/(4*k^2 - 1), k, 1, inf)", "pi/2"),
+        ("prod(cos(pi/2^(k + 1)), k, 1, inf)", "2/pi"),
+        ("prod(1 - 1/k^2, k, 2, 10)", "11/20"),
+    ]);
+    assert!(one("prod(1 + 1/2^k, k, 1, inf)").starts_with("ERROR prod: no closed form"));
+}
