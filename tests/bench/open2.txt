@@ -1,3 +1,2 @@
 # Problems of problems2.txt with no answer yet; the test fails when one of them is solved,
 # so take it off this list then.
-s16  # sqrt(sin(x)): an elliptic integral of the second kind

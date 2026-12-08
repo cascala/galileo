@@ -85,6 +85,18 @@ fn still_refused() {
 }
 
 #[test]
+fn square_roots_of_sin_and_cos_are_elliptic() {
+    // E(phi | 2) and F(phi | 2): 1 - 2 sin(phi)^2 = cos(2 phi)
+    assert_eq!(one("integrate(sqrt(sin(x)), x)"), "-2*elliptice(pi/4-x/2, 2)");
+    assert_eq!(one("integrate(sqrt(cos(3*x)), x)"), "2*elliptice(3*x/2, 2)/3");
+    for f in ["sqrt(sin(x))", "sqrt(cos(3*x))", "1/sqrt(sin(x))", "1/sqrt(cos(2*x+1))"] {
+        assert_eq!(one(&format!("simplify(d(integrate({f}, x), x) - {f})")), "0", "{f}");
+    }
+    // the area under one arch, against numeric quadrature
+    assert_eq!(one("eval(integrate(sqrt(sin(x)), x, 0, pi))")[..10], *"2.39628046");
+}
+
+#[test]
 fn quartics_split_over_the_reals() {
     // irreducible quartics whose resolvent cubic has no rational root: checked by differentiating
     for (f, at) in [("1/(x^4+x+1)", "0.7"), ("x^2/(x^4+x+1)", "-1.3"), ("1/(x^4+4*x^3+x+1)", "0.4"), ("(x^3+2)/(x^4-2*x-1)", "3")] {

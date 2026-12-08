@@ -528,6 +528,11 @@ impl Session {
             if self.teaching() {
                 let md = crate::calculus::integrate_teach(fx, x, &r, None);
                 self.note2(crate::teach::plain(&md), md);
+            } else if let Some(phi) = elliptic2(&r) {
+                self.note(format!(
+                    "No elementary antiderivative exists, so the answer is an elliptic integral: E(phi | m) = ∫₀^phi sqrt(1 - m sin(t)^2) dt (F the same with 1/sqrt). With m = 2, 1 - 2 sin(t)^2 = cos(2t), so d/dphi E(phi | 2) = sqrt(cos(2 phi)); here phi = {}, which turns cos(2 phi) into the integrand's sin or cos. The result differentiates back to the integrand, and eval gives its value once {x} is a number.",
+                    show(&phi), x = x
+                ));
             } else if let Some(Expr::Apply(_, a)) = crate::calculus::find_rootsum(&r) {
                 self.note(format!(
                     "The roots of {} have no formula in radicals, so the partial fractions are written as a sum over them: rootsum(p, {v}, f) adds f over the roots {v} of p. Each root {v} contributes its residue times log({x} - {v}). The result differentiates back to the integrand, and eval gives its value once {x} is a number.",
@@ -3076,4 +3081,21 @@ fn end_singular_quad(fx: &Expr, x: &str, a: &Expr, b: &Expr, lo: f64, hi: f64) -
 /// an end that is a plain rational, where x itself is exact in floating point near 0
 fn exact_end(e: &Expr) -> bool {
     e.is_zero()
+}
+
+/// the angle of an elliptic integral E(phi | 2) or F(phi | 2) inside an antiderivative
+fn elliptic2(e: &Expr) -> Option<Expr> {
+    if let Expr::Apply(n, a) = e {
+        if (n == "elliptice" || n == "ellipticf") && a.len() == 2 && a[1].num().is_some_and(|m| m.as_int() == Some(2)) {
+            return Some(a[0].clone());
+        }
+    }
+    let mut found = None;
+    e.map_children(&mut |c| {
+        if found.is_none() {
+            found = elliptic2(c);
+        }
+        c.clone()
+    });
+    found
 }

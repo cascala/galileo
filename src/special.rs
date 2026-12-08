@@ -1131,7 +1131,13 @@ fn elliptic_deriv(f: &str, a: &[Expr], x: &str) -> Option<Expr> {
             let phi = &a[0];
             let s = func(Func::Sin, phi.clone());
             let c = func(Func::Cos, phi.clone());
-            let delta = sqrt(sub(one(), mul2(m.clone(), pow(s.clone(), int(2)))));
+            // for m = 2, 1 - 2 sin^2 = cos(2 phi): sqrt(sin u) and sqrt(cos u) integrate to E(. | 2),
+            // and this form differentiates back to them
+            let delta = if m.num().is_some_and(|n| n.as_int() == Some(2)) {
+                sqrt(crate::cas_cmd::reduce_pi_shift(&func(Func::Cos, crate::calc::expand(&mul2(int(2), phi.clone())))))
+            } else {
+                sqrt(sub(one(), mul2(m.clone(), pow(s.clone(), int(2)))))
+            };
             let ff = apply("ellipticf", a.to_vec());
             let ee = apply("elliptice", a.to_vec());
             if f == "ellipticf" {

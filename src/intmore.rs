@@ -109,6 +109,24 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
                     }
                 }
             }
+            // sqrt(sin u), sqrt(cos u) and their reciprocals, u = c x + d: elliptic integrals with
+            // parameter m = 2. E(phi | 2) has derivative sqrt(1 - 2 sin(phi)^2) = sqrt(cos(2 phi)),
+            // so phi = u/2 gives sqrt(cos u) and phi = pi/4 - u/2 gives sqrt(sin u)
+            let half = p.num().is_some_and(|n| n.cmp_value(Number::rat(1, 2).unwrap()).is_eq());
+            let mhalf = p.num().is_some_and(|n| n.cmp_value(Number::rat(-1, 2).unwrap()).is_eq());
+            if half || mhalf {
+                if let Func(h @ (Func::Sin | Func::Cos), u) = &**b {
+                    if let Some((c, _)) = linear(u, x) {
+                        let name = if half { "elliptice" } else { "ellipticf" };
+                        let (phi, k) = if *h == Func::Cos {
+                            (div((**u).clone(), int(2)), int(2))
+                        } else {
+                            (sub(div(Const(Const::Pi), int(4)), div((**u).clone(), int(2))), int(-2))
+                        };
+                        return Some(div(mul2(k, crate::special::apply(name, vec![phi, int(2)])), c));
+                    }
+                }
+            }
             // (1 - x^4)^(-1/2): elliptic F(asin x | -1)
             if p.num().is_some_and(|n| n.cmp_value(Number::rat(-1, 2).unwrap()).is_eq()) {
                 let c = cas::poly_coeffs(&calc::expand(b), x)?;
