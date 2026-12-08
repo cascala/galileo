@@ -40,6 +40,8 @@ pub const NAMES: &[(&str, usize)] = &[
     ("heaviside", 1),
     ("dirac", 1),
     ("sign", 1),
+    ("floor", 1),
+    ("ceil", 1),
     ("airyai", 1),
     ("airybi", 1),
     ("airyaiprime", 1),
@@ -410,6 +412,15 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
             }
         }
         "erfc" if args[0].is_zero() => Expr::one(),
+        "floor" | "ceil" => {
+            let x = &args[0];
+            let v = if x.symbols().is_empty() { crate::numeric::value(x) } else { f64::NAN };
+            if v.is_finite() && v.abs() < 1e15 {
+                Expr::int(if f == "floor" { v.floor() } else { v.ceil() } as i128)
+            } else {
+                app(f, args)
+            }
+        }
         "heaviside" | "sign" | "dirac" => {
             let x = &args[0];
             let s = crate::assume::sign(x).or_else(|| {
@@ -1025,6 +1036,7 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
         "harmonic" => return None,
         "heaviside" => mul2(apply("dirac", args.to_vec()), d(&args[0], x)),
         "sign" => mul(vec![int(2), apply("dirac", args.to_vec()), d(&args[0], x)]),
+        "floor" | "ceil" => Expr::zero(),
         "dirac" => return None,
         "polylog" => {
             if args[0].contains_sym(x) {
@@ -1250,6 +1262,8 @@ pub fn value(f: &str, a: &[f64]) -> f64 {
                 f64::NAN
             }
         }
+        "floor" => a[0].floor(),
+        "ceil" => a[0].ceil(),
         "heaviside" => if a[0] > 0.0 { 1.0 } else if a[0] < 0.0 { 0.0 } else { 0.5 },
         "sign" => if a[0] > 0.0 { 1.0 } else if a[0] < 0.0 { -1.0 } else { 0.0 },
         "dirac" => if a[0] != 0.0 { 0.0 } else { f64::NAN },

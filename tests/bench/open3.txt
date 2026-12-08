@@ -1,27 +1,2 @@
 # Problems of problems3.txt with no answer yet; the test fails when one of them is solved,
 # so take it off this list then.
-a01  # integrate: can't find an antiderivative of sqrt(x+sqrt(x^2+1)); for a 
-b08  # integrate: can't find an antiderivative of sqrt(sin(x)+1); for a numbe
-c24  # integrate: can't find an antiderivative of exp(atan(x))*x/(x^2+1)^(3/2
-s12  # integrate: can't find an antiderivative of 1/sqrt(x^4+1); for a number
-s13  # integrate: can't find an antiderivative of 1/(sqrt(1-x^2)*sqrt(1-x^2/2
-s14  # integrate: can't find an antiderivative of sqrt(1-x^2/4)/sqrt(1-x^2); 
-s23  # integrate: can't find an antiderivative of 1/sqrt(1-x^3); for a number
-s24  # integrate: can't find an antiderivative of sqrt(sin(x))*cos(x)^2; for 
-e35  # numeric answer 0.5443965225759
-e46  # integrate: can't integrate exp(-a*x^2)*cos(b*x) symbolically; give val
-e49  # integrate: can't integrate 1/(a^2+x^2)^2 symbolically; give values to 
-m15  # dsolve: no method found for this first-order equation (tried linear, s
-m23  # dsolve: write the first-order equation so it can be solved for y' (y' 
-n23  # dsolve: no method found for this linear equation (constant coefficient
-z08  # dsolve: only linear systems with constant coefficients, and systems th
-u13  # dsolve: for the Laplace equation give u(x, 0) == 0 and u(x, H) == f(x)
-u19  # dsolve: this second-order PDE is not supported (heat, wave and Laplace
-u20  # dsolve: a PDE in two variables, [x, t] (or a first-order one in more v
-h25  # sum: no closed form found; for a number, give numeric bounds. Numerica
-h38  # sum: no closed form found; for a number, give numeric bounds. Numerica
-k09  # integrate: can't find an antiderivative of besselj(0, x)-besselj(1, x)
-q04  # numeric answer -4.440892098500626e-16
-q06  # sum: no closed form found; for a number, give numeric bounds. Numerica
-q20  # floor needs a number, got x
-q41  # integrate: the integrand is not finite on the interval

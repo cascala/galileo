@@ -2747,6 +2747,21 @@ impl Session {
                     return Ok(s);
                 }
             }
+            // a quadratic in y': solve it for y' and take each branch in turn
+            if args.len() == 3 && !simplify(&deriv(&c, &y1n)).contains_sym(&y1n) {
+                if let Ok(roots) = cas::solve(e, &y1n) {
+                    for r in roots {
+                        let branch = sub(Expr::sym(&y1n), r.clone());
+                        if let Ok(sol) = self.dsolve_separable(&branch, y, x, args) {
+                            self.note(format!(
+                                "The equation is quadratic in y'. Solved for y', one branch is y' = {}; the other branch gives the same kind of solution.",
+                                show(&subst(&r, &y0n, &Expr::sym(y)))
+                            ));
+                            return Ok(sol);
+                        }
+                    }
+                }
+            }
             return Err("dsolve: write the first-order equation so it can be solved for y' (y' = f(x, y))".into());
         }
         let r = simplify(&div(neg(subst(e, &y1n, &Expr::zero())), c.clone()));
@@ -2888,9 +2903,11 @@ impl Session {
                 let d0 = simplify(&deriv(&e, &format!("{}__0", v)));
                 for c in [&d1, &d0] {
                     if hid.iter().any(|h| c.contains_sym(h)) {
-                        return self.dsolve_triangular(args).map_err(|_| {
-                            "dsolve: only linear systems with constant coefficients, and systems that can be solved one equation at a time, can be solved exactly; use odeplot for a numeric solution".to_string()
-                        });
+                        let tri = self.dsolve_triangular(args);
+                        // coefficients in t alone may still be an Euler system, tried below
+                        if tri.is_ok() || hid[1..].iter().any(|h| c.contains_sym(h)) {
+                            return tri.map_err(|_| NOT_CONSTANT.to_string());
+                        }
                     }
                 }
                 mr.push(d1);
@@ -2910,6 +2927,36 @@ impl Session {
         let a2 = crate::linalg::solve(&m, &a).map_err(|_| "dsolve: the equations don't determine every derivative")?;
         let b2: Vec<Expr> = crate::linalg::solve(&m, &bm).map_err(|_| "dsolve: the equations don't determine every derivative")?.into_iter().map(|r| r[0].clone()).collect();
         let a2: Vec<Vec<Expr>> = a2.iter().map(|r| r.iter().map(simplify).collect()).collect();
+        // an Euler system t X' = A X: with s = log(t) it is X_s = A X
+        if args.len() == 3 && a2.iter().flatten().any(|e| e.contains_sym(&t)) && b2.iter().all(cas::is_zero) {
+            let ta: Vec<Vec<Expr>> = a2.iter().map(|r| r.iter().map(|e| simplify(&mul2(Expr::sym(&t), e.clone()))).collect()).collect();
+            if ta.iter().flatten().all(|e| !e.contains_sym(&t)) {
+                let sname = "s__";
+                let (sol, notes) = crate::ode2::linear_system(&ta, &b2, sname, None)?;
+                let lg = crate::build::func(crate::expr::Func::Log, Expr::sym(&t));
+                // e^(a s) is t^a
+                fn powers(e: &Expr, s: &str, t: &str) -> Expr {
+                    if let Expr::Pow(b, w) = e {
+                        if **b == Expr::Const(crate::expr::Const::E) && w.contains_sym(s) {
+                            let a = simplify(&div((**w).clone(), Expr::sym(s)));
+                            if !a.contains_sym(s) {
+                                return crate::build::pow(Expr::sym(t), a);
+                            }
+                        }
+                    }
+                    e.map_children(&mut |c| powers(c, s, t))
+                }
+                let sol: Vec<Expr> = sol.iter().map(|e| simplify(&subst(&powers(e, sname, &t), sname, &lg))).collect();
+                self.note(format!(
+                    "Euler system {} X' = A X with A = {}: the new variable s = log({}) gives X_s = A X, a system with constant coefficients. {} Then s = log({}) goes back in. The answer lists {} in that order.",
+                    t, show(&Expr::Matrix(ta.clone())), t, notes.join(" "), t, vars.join(", ")
+                ));
+                return Ok(Expr::Matrix(vec![sol]));
+            }
+        }
+        if a2.iter().flatten().chain(&b2).any(|e| e.contains_sym(&t)) && a2.iter().flatten().any(|e| e.contains_sym(&t)) {
+            return Err(NOT_CONSTANT.into());
+        }
         let ic = if args.len() == 5 {
             let t0 = self.eval(&args[3])?;
             let v = match self.eval(&args[4])? {
@@ -3001,6 +3048,89 @@ impl Session {
         Ok(simplify(&sol))
     }
 
+    /// the PDE's left side minus right side with u replaced by a candidate
+    fn pde_residual(&mut self, eq: &Node, u: &str, cand: &Expr, hid: &[String]) -> R<Expr> {
+        let saved = self.vars.insert(u.to_string(), cand.clone());
+        // the two sides apart: an equation that holds would come back as true
+        let r = match eq {
+            Node::Bin(Op::Eq, l, r) => self.eval_hidden(l, hid).and_then(|l| Ok(sub(l, self.eval_hidden(r, hid)?))),
+            o => self.eval_hidden(o, hid),
+        };
+        match saved {
+            Some(v) => self.vars.insert(u.to_string(), v),
+            None => self.vars.remove(u),
+        };
+        r
+    }
+
+    /// a linear PDE in three or more variables with conditions, the last variable being time
+    /// and the start u(x, y, 0) a sum of modes: each mode keeps its shape and its size
+    /// changes like e^(lam t), with lam read off from the equation
+    fn dsolve_pde_modes(&mut self, args: &[Node], u: &str, vars: &[String]) -> R<Expr> {
+        let fail = "dsolve: with three or more variables and conditions, the start u(x, y, 0) must be a sum of modes that each keep their shape (such as sin(x)*sin(2*y) for the heat equation on a rectangle), with time as the last variable";
+        let n = vars.len();
+        let t = vars[n - 1].clone();
+        let Some(Node::Matrix(rows)) = args.get(3) else { return Err(fail.into()) };
+        let lam = "lam__".to_string();
+        let mut hid: Vec<String> = vars.to_vec();
+        hid.push(lam.clone());
+        let mut conds: Vec<(Vec<Expr>, Expr)> = vec![];
+        for c in rows.iter().flatten() {
+            let Node::Bin(Op::Eq, lhs, rhs) = c else { return Err("dsolve: write each condition as u(a, b, c) == value".into()) };
+            let Node::Call(s, a) = &**lhs else { return Err("dsolve: write each condition as u(a, b, c) == value".into()) };
+            if s != u || a.len() != n {
+                return Err("dsolve: write each condition as u(a, b, c) == value".into());
+            }
+            let at = a.iter().map(|q| self.eval_hidden(q, &hid)).collect::<R<Vec<_>>>()?;
+            conds.push((at, self.eval_hidden(rhs, &hid)?));
+        }
+        let start = conds
+            .iter()
+            .find(|(at, _)| at[n - 1].is_zero() && at[..n - 1].iter().zip(vars).all(|(a, v)| *a == Expr::sym(v)))
+            .map(|(_, v)| v.clone())
+            .ok_or(fail)?;
+        let modes = match crate::calc::expand(&start) {
+            Expr::Add(v) => v,
+            o => vec![o],
+        };
+        let mut parts = vec![];
+        let mut rates = vec![];
+        for m in &modes {
+            let cand = mul2(m.clone(), crate::build::exp(mul2(Expr::sym(&lam), Expr::sym(&t))));
+            let res = self.pde_residual(&args[0], u, &cand, &hid)?;
+            let q = simplify(&div(res, cand));
+            let roots = cas::solve(&q, &lam).map_err(|_| fail.to_string())?;
+            let [r] = &roots[..] else { return Err(fail.into()) };
+            if vars.iter().any(|v| r.contains_sym(v)) {
+                return Err(fail.into());
+            }
+            rates.push(show(r));
+            parts.push(mul2(m.clone(), crate::build::exp(mul2(r.clone(), Expr::sym(&t)))));
+        }
+        let sol = simplify(&add(parts));
+        let res = self.pde_residual(&args[0], u, &sol, &hid)?;
+        if !crate::ode1::vanishes(&res) {
+            return Err(fail.into());
+        }
+        for (at, value) in &conds {
+            let mut here = sol.clone();
+            for (v, a) in vars.iter().zip(at) {
+                if *a != Expr::sym(v) {
+                    here = subst(&here, v, a);
+                }
+            }
+            if !crate::ode1::vanishes(&simplify(&sub(here, value.clone()))) {
+                return Err(format!("dsolve: the modes of the start don't meet the condition at ({}); {}", at.iter().map(show).collect::<Vec<_>>().join(", "), &fail[8..]));
+            }
+        }
+        self.note(format!(
+            "Separation of variables: each term of the start u at {t} = 0 is a mode that keeps its shape, so try mode times e^(lam {t}). The equation gives lam = {} for the terms in turn. The sum meets the equation and every condition.",
+            rates.join(", "),
+            t = t
+        ));
+        Ok(sol)
+    }
+
     /// dsolve(pde, u, [x, t]) and dsolve(pde, u, [x, t], [conditions])
     fn dsolve_pde(&mut self, args: &[Node]) -> R<Expr> {
         let usage = "usage: dsolve(pde, u, [x, t]) or dsolve(pde, u, [x, t], [u(x, 0) == f, u(0, t) == 0, d(u, x)(L, t) == 0, d(u, t)(x, 0) == g])";
@@ -3012,6 +3142,9 @@ impl Session {
         let vars: Vec<String> = vr.iter().flatten().map(|v| name(v, "dsolve: variable")).collect::<R<_>>()?;
         if vars.len() >= 3 && args.len() == 3 {
             return self.dsolve_pde_n(&args[0], &u, &vars);
+        }
+        if vars.len() >= 3 && args.len() == 4 {
+            return self.dsolve_pde_modes(args, &u, &vars);
         }
         let [x, t] = &vars[..] else { return Err("dsolve: a PDE in two variables, [x, t] (or a first-order one in more variables, with no conditions)".into()) };
         let vars2 = [x.clone(), t.clone()];
@@ -3623,3 +3756,5 @@ mod tests {
         assert_eq!(run("dsolve(d(y, x) == 2*y, y, x, 0, [3])"), "3*exp(2*x)");
     }
 }
+
+const NOT_CONSTANT: &str = "dsolve: only linear systems with constant coefficients, Euler systems t X' = A X, and systems that can be solved one equation at a time, can be solved exactly; use odeplot for a numeric solution";

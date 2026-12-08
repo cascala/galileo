@@ -63,7 +63,8 @@ pub fn rewrites(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize, q: &dyn Fn
     if depth >= 3 || crate::print::show(fx).len() > 120 {
         return None;
     }
-    let tries: [&dyn Fn() -> Option<Expr>; 4] = [
+    let tries: [&dyn Fn() -> Option<Expr>; 5] = [
+        &|| reciprocal_tail(fx, x, a, b, depth),
         &|| inverse_sub(fx, x, a, b, depth),
         &|| even_half(fx, x, a, b, depth),
         &|| sin_cos_form(fx, x, a, b, depth),
@@ -368,6 +369,18 @@ fn even_half(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<Exp
         return None;
     }
     Some(div(whole, Expr::int(2)))
+}
+
+/// a log integrand on [1, inf): x -> 1/x brings it to [0, 1], where the series rules apply
+fn reciprocal_tail(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<Expr> {
+    // only for the integral as typed: other rules map [0, 1] to [1, inf), and the two would alternate
+    if depth != 0 || !a.is_one() || is_inf(b) != 1 || !fx.contains_func(Func::Log) {
+        return None;
+    }
+    let xv = Expr::sym(x);
+    let g = simplify(&div(subst(fx, x, &div(Expr::one(), xv.clone())), crate::build::pow(xv, Expr::int(2))));
+    let r = definite(&g, x, &Expr::zero(), &Expr::one(), depth + 1).ok()?;
+    (!crate::print::show(&r).contains('.')).then_some(r)
 }
 
 /// tan, cot, sec, csc as quotients of sin and cos

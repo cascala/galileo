@@ -2396,6 +2396,7 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
                 .or_else(|| crate::intmore::reciprocal_sub(e, x, &inner))
                 .or_else(|| crate::intsub::root_quadratic_sub(e, x, &inner))
                 .or_else(|| crate::intsub::euler_sub(e, x, &inner))
+                .or_else(|| crate::int4::shapes(e, x, &inner))
             {
                 return Some(r);
             }

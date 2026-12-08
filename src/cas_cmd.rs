@@ -1432,6 +1432,10 @@ impl Session {
                 Ok(crate::special::apply("factorial", vec![v]))
             }
             "factorial" => cas::factorial(integer(&v, f)?),
+            // floor and ceil of a letter stay as typed until the letter has a value
+            "floor" | "ceil" if !matches!(v, Expr::Matrix(_)) && !v.symbols().is_empty() => {
+                Ok(crate::special::apply(f, vec![v]))
+            }
             "floor" | "ceil" | "round" if round_exact(&v, f).is_some() => {
                 round_exact(&v, f).unwrap()
             }
@@ -2484,6 +2488,9 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
         _ => true,
     };
     let qopt = || if numeric_ok { quad().ok() } else { None };
+    if let Some(r) = crate::defint3::exact_forms(fx, x, a, b) {
+        return Ok(r);
+    }
     if let Some(r) = crate::defint::patterns(fx, x, a, b, &qopt) {
         return Ok(r);
     }
@@ -2510,7 +2517,22 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
             if is_inf(&fa) != 0 || is_inf(&fb) != 0 {
                 return Err("integrate: the integral diverges".into());
             }
-            let res = simplify(&sub(fb, fa));
+            let mut res = simplify(&sub(fb, fa));
+            if !free.is_empty() {
+                // 0^(k + 1) left by a lower limit of 0: the integral converges only when it is 0
+                fn zero_powers(e: &Expr) -> Expr {
+                    if let Expr::Pow(b, p) = e {
+                        if b.is_zero() && !p.symbols().is_empty() {
+                            return Expr::zero();
+                        }
+                    }
+                    e.map_children(&mut zero_powers)
+                }
+                let z = zero_powers(&res);
+                if z != res {
+                    res = simplify(&z);
+                }
+            }
             if numeric_ok {
                 if let Ok(q) = quad() {
                     let v = numeric::value(&res);

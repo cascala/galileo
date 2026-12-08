@@ -94,3 +94,27 @@ fn pdeplot_kinds() {
     }
     assert!(one("pdeplot(poisson(0, 0, x, 0, 1, y, 0, 1), \"animate\")").starts_with("ERROR"));
 }
+
+#[test]
+fn more_equations() {
+    for (code, want) in [
+        ("dsolve(d(y, x)^2 == 4*y, y, x)", "(C1+x)^2"),
+        ("dsolve(x*d(y, x, 2) - d(y, x) + 4*x^3*y == 0, y, x)", "C1*cos(x^2)+C2*sin(x^2)"),
+        (
+            "dsolve(d(u, x, 2) + d(u, y, 2) == 0, u, [x, y], [u(x, 0) == sin(x), u(x, pi) == 0, u(0, y) == 0, u(pi, y) == 0])",
+            "-sin(x)*sinh(y-pi)/sinh(pi)",
+        ),
+        ("dsolve(d(u, x, 2) + 2*d(d(u, x), y) + d(u, y, 2) == 0, u, [x, y])", "x*G(y-x)+F(y-x)"),
+        (
+            "dsolve(d(u, t) == d(u, x, 2) + d(u, y, 2), u, [x, y, t], [u(0, y, t) == 0, u(pi, y, t) == 0, u(x, 0, t) == 0, u(x, pi, t) == 0, u(x, y, 0) == sin(x)*sin(2*y)])",
+            "exp(-5*t)*sin(x)*sin(2*y)",
+        ),
+    ] {
+        assert_eq!(one(code), want, "{code}");
+    }
+    // an Euler system: the answer put back into both equations
+    let r = one("s = dsolve([t*d(x, t) == x + y, t*d(y, t) == x - y], [x, y], t); [x, y] = s; C1 = 2; C2 = -3; eval(subs(t*d(x, t) - x - y, t, 1.7))");
+    assert!(r.parse::<f64>().unwrap().abs() < 1e-9, "{r}");
+    // a start that is not a sum of modes is refused
+    assert!(one("dsolve(d(u, t) == d(u, x, 2) + d(u, y, 2), u, [x, y, t], [u(x, y, 0) == x^2*y^3])").starts_with("ERROR"));
+}

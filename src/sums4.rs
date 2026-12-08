@@ -59,7 +59,8 @@ pub fn more(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> Option<Expr> 
             return Some(r);
         }
     }
-    let r = over_central(f, k, a0)
+    let r = lattice_sums(f, k, a0)
+        .or_else(|| over_central(f, k, a0))
         .or_else(|| atan_telescope(f, k, a0))
         .or_else(|| zeta_minus_one(f, k, a0))
         .or_else(|| base_as_letter(f, k, a0))
@@ -80,6 +81,41 @@ pub fn more(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> Option<Expr> 
 }
 
 // ---------- series ----------
+
+/// classical sums over e^(2 pi k), from the modular behaviour of the Eisenstein series:
+/// k/(e^(2 pi k) - 1) = 1/24 - 1/(8 pi), k^5, k^9, k^13 over the same denominator
+/// (1/504, 1/264, 1/24) and 1/sinh(pi k)^2 = 1/6 - 1/(2 pi), all from k = 1
+fn lattice_sums(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
+    if a0 != 1 || !f.symbols().iter().all(|s| s == k) {
+        return None;
+    }
+    let ks = Expr::sym(k);
+    let pi = Expr::Const(crate::expr::Const::Pi);
+    let den = sub(crate::build::exp(mul(vec![Expr::int(2), pi.clone(), ks.clone()])), Expr::one());
+    let pk = mul2(pi.clone(), ks.clone());
+    let mut table = vec![
+        (div(ks.clone(), den.clone()), sub(crate::build::rat(1, 24), div(Expr::one(), mul2(Expr::int(8), pi.clone())))),
+        (
+            pow(crate::build::func(crate::expr::Func::Sinh, pk), Expr::int(-2)),
+            sub(crate::build::rat(1, 6), div(Expr::one(), mul2(Expr::int(2), pi))),
+        ),
+    ];
+    for (p, d) in [(5, 504), (9, 264), (13, 24)] {
+        table.push((div(pow(ks.clone(), Expr::int(p)), den.clone()), crate::build::rat(1, d)));
+    }
+    let code = crate::numeric::compile(f, &[k]);
+    for (term, value) in table {
+        let ct = crate::numeric::compile(&term, &[k]);
+        // the same term at a few k, then exactly
+        if [1.0, 2.0, 3.0].iter().all(|&v| {
+            let (p, q) = (crate::numeric::run(&code, &[v]), crate::numeric::run(&ct, &[v]));
+            p.is_finite() && (p - q).abs() <= 1e-12 * q.abs()
+        }) {
+            return Some(value);
+        }
+    }
+    None
+}
 
 /// c w^k binomial(2k, k)/(k + 1) from k = 0: c (1 - sqrt(1 - 4 w))/(2 w), the generating
 /// function of the Catalan numbers, for |w| <= 1/4

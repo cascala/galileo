@@ -142,3 +142,26 @@ fn gamma_reflection() {
     assert_eq!(one("gamma(1/3)^2*gamma(2/3)^2"), "4*pi^2/3");
     assert_eq!(one("integrate(sqrt(tan(x)), x, 0, pi/2)"), "sqrt(2)*pi/2");
 }
+
+#[test]
+fn classical_series_and_identities() {
+    for (code, want) in [
+        ("sum(binomial(2*k, k)/((k + 1)*4^k), k, 0, inf)", "2"),
+        ("sum(atan(1/(k^2 + k + 1)), k, 0, inf)", "pi/2"),
+        ("sum(zeta(2*k) - 1, k, 1, inf)", "3/4"),
+        ("sum(sin(k)^2/k^2, k, 1, inf)", "(pi-1)/2"),
+        ("sum(1/((k + 1)*2^k), k, 0, inf)", "2*log(2)"),
+        ("sum(k^5/(exp(2*pi*k) - 1), k, 1, inf)", "1/504"),
+        ("simplify(sum(binomial(2*k, k)*binomial(2*n - 2*k, n - k), k, 0, n))", "4^n"),
+    ] {
+        assert_eq!(one(code), want, "{code}");
+    }
+    for (code, want) in [
+        ("eval(sum(k^2/binomial(2*k, k), k, 1, inf) - (4/3 + 10*pi*sqrt(3)/81))", 0.0),
+        ("eval(sum(k/(exp(2*pi*k) - 1), k, 1, inf) - (1/24 - 1/(8*pi)))", 0.0),
+        ("eval(sum(1/sinh(pi*k)^2, k, 1, inf) - (1/6 - 1/(2*pi)))", 0.0),
+    ] {
+        let v: f64 = one(code).parse().unwrap();
+        assert!((v - want).abs() < 1e-12, "{code}: {v}");
+    }
+}

@@ -175,3 +175,39 @@ fn log_products_on_the_unit_interval() {
     assert_eq!(one("integrate(log(x)^2/(1+x^2), x, 0, inf)"), "pi^3/8");
     assert_eq!(one("integrate(x^3/(exp(x)-1), x, 0, inf)"), "pi^4/15");
 }
+
+#[test]
+fn shapes_with_closed_forms() {
+    for (code, want) in [
+        ("integrate(sqrt(1 + sin(x)), x)", "-2*cos(x)/sqrt(sin(x)+1)"),
+        ("integrate(x*exp(atan(x))/(1 + x^2)^(3/2), x)", "exp(atan(x))*(x-1)/(2*sqrt(x^2+1))"),
+        ("integrate(1/sqrt(1 + x^4), x)", "ellipticf(2*atan(x), 1/2)/2"),
+        ("integrate(1/(sqrt(1 - x^2)*sqrt(1 - x^2/2)), x)", "ellipticf(asin(x), 1/2)"),
+        ("integrate(sqrt(1 - x^2/4)/sqrt(1 - x^2), x)", "elliptice(asin(x), 1/4)"),
+        ("integrate(sqrt(sin(x))*cos(x)^2, x)", "2*(sin(x)^(3/2)*cos(x)-2*elliptice(pi/4-x/2, 2))/5"),
+        ("integrate(besselj(0, x) - besselj(1, x)/x, x)", "besselj(1, x)"),
+        ("integrate(log(x)/(x^2 + 4), x, 0, inf)", "pi*log(2)/4"),
+        ("integrate(floor(x), x, 0, 7/2)", "9/2"),
+        ("integrate(x^i, x, 0, 1)", "1/2-i/2"),
+        ("integrate(log(x)/(1 + x^2), x, 0, 1) + integrate(log(x)/(1 + x^2), x, 1, inf)", "0"),
+        ("floor(x) + floor(5/2)", "floor(x)+2"),
+    ] {
+        assert_eq!(one(code), want, "{code}");
+    }
+    // answers checked by differentiating back
+    for f in ["sqrt(x + sqrt(x^2 + 1))", "1/sqrt(1 - x^3)", "sin(x)^(5/2)", "cos(x)^(-3/2)"] {
+        let v = one(&format!("eval(subs(deriv(integrate({f}, x), x) - ({f}), x, 0.4))"));
+        assert!(v.parse::<f64>().unwrap().abs() < 1e-9, "{f}: {v}");
+    }
+}
+
+#[test]
+fn letters_in_definite_integrals() {
+    for (code, want) in [
+        ("assume(a > 0); integrate(exp(-a*x^2)*cos(b*x), x, 0, inf)", "sqrt(pi)*exp(-b^2/(4*a))/(2*sqrt(a))"),
+        ("assume(a > 0); integrate(1/(a^2 + x^2)^2, x, 0, inf)", "pi/(4*a^3)"),
+        ("sum(integrate(x^k, x, 0, 1)/2^k, k, 0, inf)", "2*log(2)"),
+    ] {
+        assert_eq!(one(code), want, "{code}");
+    }
+}

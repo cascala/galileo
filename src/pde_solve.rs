@@ -111,6 +111,35 @@ pub fn solve(e: &Expr, u: &str, vars: &[String; 2], conds: &[Cond]) -> R<(Expr, 
         let f = simplify(&div(g.clone(), at1));
         return heat_source(&kappa, &f, x, t, conds);
     }
+    // a u_xx + b u_xy + c u_yy = 0 with numbers a, b, c and no conditions: u = F(y - l x) for
+    // each root l of a l^2 - b l + c = 0; a double root gives F(y - l x) + x G(y - l x)
+    if consts && cas::is_zero(&g) && conds.is_empty() && nz(1, 1) && nz(2, 0) && !nz(1, 0) && !nz(0, 1) && !nz(0, 0) {
+        let l = "l__";
+        let ls = Expr::sym(l);
+        let ch = add(vec![mul2(get(2, 0), pow(ls.clone(), Expr::int(2))), neg(mul2(get(1, 1), ls)), get(0, 2)]);
+        if let Ok(roots) = cas::solve(&ch, l) {
+            let (xs, ts) = (Expr::sym(x), Expr::sym(t));
+            let line = |r: &Expr| simplify(&sub(ts.clone(), mul2(r.clone(), xs.clone())));
+            let mut distinct: Vec<Expr> = vec![];
+            for r in &roots {
+                if !distinct.iter().any(|d| vanishes(&sub(d.clone(), r.clone()))) {
+                    distinct.push(r.clone());
+                }
+            }
+            if distinct.len() == 2 {
+                return Ok((
+                    add2(arb("F", line(&distinct[0])), arb("G", line(&distinct[1]))),
+                    format!("Only second derivatives, with constant coefficients: u = F({t} - l {x}) solves it when l is a root of {}, here two roots, so two arbitrary functions F and G.", show(&ch), t = t, x = x),
+                ));
+            }
+            if distinct.len() == 1 {
+                return Ok((
+                    add2(arb("F", line(&distinct[0])), mul2(xs.clone(), arb("G", line(&distinct[0])))),
+                    format!("Only second derivatives, with constant coefficients: u = F({t} - l {x}) solves it when l is a root of {}. The root is double, so the second solution is {x} G({t} - l {x}).", show(&ch), t = t, x = x),
+                ));
+            }
+        }
+    }
     let all_const = consts && cas::is_zero(&g);
     if !all_const || nz(1, 1) || nz(1, 0) {
         return Err("dsolve: this second-order PDE is not supported (heat, wave and Laplace equations with constant coefficients, u_xy = g)".into());
@@ -603,10 +632,25 @@ fn separation(kind: Kind, x: &str, t: &str, conds: &[Cond]) -> R<(Expr, String)>
     let n_first = if cosine && !half { 0 } else { 1 };
     // the time (or y) part of mode k from the coefficients of f and g
     let laplace = matches!(kind, Kind::Laplace);
-    let ifind = |d: usize| init.iter().find(|(dd, a, _)| *dd == d && (!laplace || !a.is_zero())).map(|(_, a, v)| (a.clone(), v.clone()));
-    let (f_at, f) = match ifind(0) {
-        Some(p) => p,
-        None => return Err("dsolve: give the starting profile u(x, 0) == f(x)".into()),
+    let ifind = |d: usize| init.iter().find(|(dd, _, _)| *dd == d).map(|(_, a, v)| (a.clone(), v.clone()));
+    // Laplace: two sides in y, one with the data and the other at zero
+    let lap_err = "dsolve: for the Laplace equation give two sides in y, one of them at zero: u(x, 0) == 0 and u(x, H) == f(x), or u(x, 0) == f(x) and u(x, H) == 0";
+    let mut other_side = Expr::zero();
+    let (f_at, f) = if laplace {
+        if init.len() != 2 || init.iter().any(|(d, _, _)| *d != 0) {
+            return Err(lap_err.into());
+        }
+        let i = if cas::is_zero(&init[0].2) { 1 } else { 0 };
+        if !cas::is_zero(&init[1 - i].2) || vanishes(&sub(init[0].1.clone(), init[1].1.clone())) {
+            return Err(lap_err.into());
+        }
+        other_side = init[1 - i].1.clone();
+        (init[i].1.clone(), init[i].2.clone())
+    } else {
+        match ifind(0) {
+            Some(p) => p,
+            None => return Err("dsolve: give the starting profile u(x, 0) == f(x)".into()),
+        }
     };
     if !f_at.is_zero() && !matches!(kind, Kind::Laplace) {
         return Err("dsolve: start at t = 0".into());
@@ -628,21 +672,12 @@ fn separation(kind: Kind, x: &str, t: &str, conds: &[Cond]) -> R<(Expr, String)>
             Kind::Laplace => {
                 // the data sits at y = f_at; the other side (y = 0 or the given one) is 0
                 let m = mu(k);
-                let h = f_at.clone();
-                if h.is_zero() {
-                    return Err("dsolve: for the Laplace equation give u(x, 0) == 0 and u(x, H) == f(x)".into());
-                }
-                mul2(a, div(func(Func::Sinh, mul2(m.clone(), ts.clone())), func(Func::Sinh, mul2(m, h))))
+                let rise = simplify(&sub(ts.clone(), other_side.clone()));
+                let height = simplify(&sub(f_at.clone(), other_side.clone()));
+                mul2(a, div(func(Func::Sinh, mul2(m.clone(), rise)), func(Func::Sinh, mul2(m, height))))
             }
         })
     };
-    if let Kind::Laplace = kind {
-        // the other y-side must be 0 at y = 0
-        let zero_side = init.iter().any(|(d, a, v)| *d == 0 && a.is_zero() && cas::is_zero(v));
-        if !zero_side || init.len() != 2 {
-            return Err("dsolve: for the Laplace equation give u(x, 0) == 0 and u(x, H) == f(x)".into());
-        }
-    }
     let norm = |k: i128| -> Expr { if cosine && !half && k == 0 { l.clone() } else { div(l.clone(), Expr::int(2)) } };
     let coef = |h: &Expr, k: i128| -> R<Expr> {
         let integrand = simplify(&mul2(h.clone(), xn(&Expr::int(k))));

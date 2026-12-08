@@ -200,6 +200,9 @@ fn exact(m: &Expr, n: &Expr, y: &str, x: &str) -> Option<(Separable, String)> {
         for den in [
             sub(mul2(xs.clone(), m.clone()), mul2(ys.clone(), n.clone())),
             add2(mul2(xs.clone(), m.clone()), mul2(ys.clone(), n.clone())),
+            // y dx - x dy is exact over x^2 + y^2 (it is d atan(x/y)) and over x y
+            add2(pow(xs.clone(), Expr::int(2)), pow(ys.clone(), Expr::int(2))),
+            mul2(xs.clone(), ys.clone()),
         ] {
             let den = simplify(&den);
             if cas::is_zero(&den) {
@@ -472,7 +475,11 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
             }
         }
     }
-    if let Some(r) = exact2(a, x).or_else(|| exp_bessel(&p, &q, x)).or_else(|| normal_form(&p, &q, x)) {
+    if let Some(r) = exact2(a, x)
+        .or_else(|| exp_bessel(&p, &q, x))
+        .or_else(|| normal_form(&p, &q, x))
+        .or_else(|| new_variable(&p, &q, x))
+    {
         return Some(r);
     }
     // one simple solution (a polynomial, e^(k x), x^k), then reduction of order
@@ -581,6 +588,62 @@ fn exp_bessel(p: &Expr, q: &Expr, x: &str) -> Option<(Vec<Expr>, String)> {
             Expr::Apply("bessely".into(), vec![Expr::zero(), z]),
         ],
         "y'' + c e^(k x) y = 0: the variable z = 2 sqrt(c) e^(k x/2)/k turns it into Bessel's equation of order 0.".into(),
+    ))
+}
+
+/// y'' + p y' + q y = 0 with q = c x^r: the new variable t with t' = sqrt(|c|) x^(r/2) gives
+/// y_tt + A y_t +- y = 0 with A = (t'' + p t')/t'^2. When A is a number the equation has
+/// constant coefficients in t.
+fn new_variable(p: &Expr, q: &Expr, x: &str) -> Option<(Vec<Expr>, String)> {
+    if cas::is_zero(q) {
+        return None;
+    }
+    let xs = Expr::sym(x);
+    let r = simplify(&div(mul2(xs.clone(), deriv(q, x)), q.clone()));
+    r.num()?;
+    if crate::numeric::value(&r) == -2.0 {
+        return None;
+    }
+    let c = simplify(&div(q.clone(), pow(xs.clone(), r.clone())));
+    let cv = crate::numeric::value(&c);
+    if c.contains_sym(x) || !c.symbols().is_empty() || !cv.is_finite() || cv == 0.0 {
+        return None;
+    }
+    let s = if cv > 0.0 { 1 } else { -1 };
+    let k = simplify(&pow(mul2(Expr::int(s), c), rat(1, 2)));
+    let half = simplify(&div(r, Expr::int(2)));
+    let tp = mul2(k.clone(), pow(xs.clone(), half.clone()));
+    let a = simplify(&div(add2(deriv(&tp, x), mul2(p.clone(), tp.clone())), pow(tp.clone(), Expr::int(2))));
+    let av = crate::numeric::value(&a);
+    if !a.symbols().is_empty() || !av.is_finite() {
+        return None;
+    }
+    let h1 = add2(half, Expr::one());
+    let t = simplify(&div(mul2(k, pow(xs, h1.clone())), h1));
+    // Y'' + a Y' + s Y = 0
+    let disc = simplify(&sub(pow(a.clone(), Expr::int(2)), Expr::int(4 * s)));
+    let dv = crate::numeric::value(&disc);
+    let decay = exp(mul2(div(neg(a.clone()), Expr::int(2)), t.clone()));
+    let ys = if dv < 0.0 {
+        let w = mul2(div(pow(neg(disc), rat(1, 2)), Expr::int(2)), t.clone());
+        vec![
+            mul2(decay.clone(), func(crate::expr::Func::Cos, w.clone())),
+            mul2(decay, func(crate::expr::Func::Sin, w)),
+        ]
+    } else if dv == 0.0 {
+        vec![decay.clone(), mul2(t.clone(), decay)]
+    } else {
+        let rt = pow(disc, rat(1, 2));
+        let l = |sg: i128| div(add2(neg(a.clone()), mul2(Expr::int(sg), rt.clone())), Expr::int(2));
+        vec![exp(mul2(l(1), t.clone())), exp(mul2(l(-1), t.clone()))]
+    };
+    let ys: Vec<Expr> = ys.iter().map(simplify).collect();
+    Some((
+        ys,
+        format!(
+            "New variable t = {}: then y'' + p y' + q y = 0 becomes an equation with constant coefficients in t.",
+            show(&t)
+        ),
     ))
 }
 
