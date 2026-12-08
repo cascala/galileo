@@ -30,6 +30,8 @@ pub mod cas;
 pub mod cas_cmd;
 pub mod commands;
 pub mod discover;
+pub mod eclab;
+pub mod eclab_cmd;
 pub mod display;
 pub mod eval;
 pub mod expr;

@@ -1347,6 +1347,9 @@ impl Session {
         if let Some(r) = self.lab_call(f, args) {
             return Some(r);
         }
+        if let Some(r) = self.eclab_call(f, args) {
+            return Some(r);
+        }
         if let Some(r) = self.algebra_call(f, args) {
             return Some(r);
         }
