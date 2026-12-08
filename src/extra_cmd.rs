@@ -1049,6 +1049,9 @@ pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Exp
     if let Some(r) = crate::sums3::more(f, k, a, b, b_inf) {
         return Ok(r);
     }
+    if let Some(r) = crate::sums4::more(f, k, a, b, b_inf) {
+        return Ok(r);
+    }
     // a series in other letters (a Fourier series in x, t) stays a sum
     if b_inf && f.symbols().iter().any(|s| s != k) {
         return Ok(Expr::Apply("sum".into(), vec![f.clone(), Expr::sym(k), a.clone(), b.clone()]));

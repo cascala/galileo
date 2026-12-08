@@ -263,8 +263,8 @@ pub fn gosper_sum(t: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Optio
     }
     let at_a = simplify(&subst(&big_t, k, a));
     if b_inf {
-        let tail = cas::limit(&big_t, k, &cas::Point::PosInf)
-            .map_err(|_| "sum: the series diverges or its limit is not found".to_string())?;
+        // a limit that is not found leaves the sum to the other rules
+        let Ok(tail) = cas::limit(&big_t, k, &cas::Point::PosInf) else { return Ok(None) };
         if numeric::value(&tail).is_infinite() || crate::print::show(&tail).contains("inf") {
             return Err("sum: the series diverges (its partial sums grow without bound)".into());
         }

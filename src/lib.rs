@@ -9,6 +9,7 @@ pub mod algebra_cmd;
 pub mod defint2;
 pub mod defint3;
 pub mod sums3;
+pub mod sums4;
 pub mod rootsys;
 pub mod units;
 pub mod units_cmd;
