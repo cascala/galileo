@@ -4,7 +4,7 @@
 
 Every built-in command, by topic. Inside Galileo, `help` lists them and `help(name)` shows the same text as here. How statements, operators, functions, matrices, strings, lists and blocks are written is described in the [language reference](language.md).
 
-[Basics](#basics) · [Files](#files) · [Functions](#functions) · [Algebra](#algebra) · [Calculus](#calculus) · [Matrices](#matrices) · [Plotting](#plotting) · [Language](#language) · [Complex numbers](#complex-numbers) · [Number theory](#number-theory) · [Factoring lab](#factoring-lab) · [Groups](#groups) · [Rings and fields](#rings-and-fields) · [Statistics](#statistics) · [Complex analysis](#complex-analysis) · [Differential equations](#differential-equations) · [Differential geometry](#differential-geometry) · [Discovery](#discovery) · [Multivariable calculus](#multivariable-calculus) · [Numerical methods](#numerical-methods) · [Special functions](#special-functions) · [Units](#units) · [Signals](#signals) · [Control](#control) · [Quantum](#quantum) · [Graphs](#graphs) · [Random processes](#random-processes) · [Finance](#finance) · [Partial differential equations](#partial-differential-equations) · [Calculus of variations](#calculus-of-variations)
+[Basics](#basics) · [Files](#files) · [Functions](#functions) · [Algebra](#algebra) · [Calculus](#calculus) · [Matrices](#matrices) · [Plotting](#plotting) · [Language](#language) · [Complex numbers](#complex-numbers) · [Number theory](#number-theory) · [Factoring lab](#factoring-lab) · [ECC lab](#ecc-lab) · [Groups](#groups) · [Rings and fields](#rings-and-fields) · [Statistics](#statistics) · [Complex analysis](#complex-analysis) · [Differential equations](#differential-equations) · [Differential geometry](#differential-geometry) · [Discovery](#discovery) · [Multivariable calculus](#multivariable-calculus) · [Numerical methods](#numerical-methods) · [Special functions](#special-functions) · [Units](#units) · [Signals](#signals) · [Control](#control) · [Quantum](#quantum) · [Graphs](#graphs) · [Random processes](#random-processes) · [Finance](#finance) · [Partial differential equations](#partial-differential-equations) · [Calculus of variations](#calculus-of-variations)
 
 ## Basics
 
@@ -1483,6 +1483,66 @@ Example: `nfspoly(2^128 + 1)`
 Looks for information about p hidden in cheap features of N = p q: residues of N, Jacobi symbols, leading digits, digits in other bases, the continued fraction of sqrt(N) and, up to 6 digits, class numbers h(-4N). Each feature is tested against properties of the smaller prime p (p mod 4, p mod 3, a middle bit, ...) with a chi-squared test on half of the samples (default 16 digits, 4000 samples), corrected for the number of tests (Benjamini-Hochberg) and re-tested on the other half; a naive Bayes predictor tries all features together. Control properties (p = q mod 3, the second bit of p) are known to leak and show that the test works.
 
 Example: `leakhunt(12, 2000)`
+
+## ECC lab
+
+### ec
+
+`ec(a, b, p), econ(E, P), ecpoint(E, x), ecpoints(E), ecplot(E)`
+
+The elliptic curve y^2 = x^3 + a x + b over the integers mod a prime p (above 3, below 2^62), as a record {a, b, p}. A point is a row [x y]; the point at infinity, the zero of the group, is []. econ(E, P) tells whether P is on the curve, ecpoint(E, x) gives the point with that x (or with the next x that has one), ecpoints(E) lists every point but infinity, one row each, and ecplot(E) draws them (p up to 5000): scattered points, symmetric about y = p/2, with nothing left of the smooth curve over the real numbers. A curve with 4a^3 + 27b^2 = 0 mod p is singular and is refused. These are the curves of the ECC lab, which shows on small curves why elliptic curve cryptography is hard to break: see ecadd, eccount, ecproblem, eclabrun and ecscoreboard.
+
+Example: `E = ec(2, 3, 97); ecpoint(E, 3)`
+
+Also found as `econ`, `ecpoint`, `ecpoints`, `ecplot`.
+
+### ecadd
+
+`ecadd(E, P, Q), ecneg(E, P), ecmul(E, k, P)`
+
+The group law of an elliptic curve. ecadd(E, P, Q) is P + Q: the line through P and Q (the tangent when P = Q) meets the curve in one more point, and its mirror image in the x-axis is the sum; a vertical line gives the point at infinity []. ecneg(E, P) is -P, the mirror image [x, p - y]. ecmul(E, k, P) is k P, P added to itself k times, found by doubling and adding in about 1.5 log2(k) additions. That is the easy direction of elliptic curve cryptography; finding k from P and k P is the discrete logarithm problem (see eclabrun). With explain = "teach", ecadd shows the slope and the coordinates worked out mod p, and ecmul the binary digits of k.
+
+Example: `E = ec(2, 3, 97); ecmul(E, 5, [3 91])`
+
+Also found as `ecneg`, `ecmul`.
+
+### eccount
+
+`eccount(E), ecorder(E, P)`
+
+eccount(E) is the number of points of the curve, infinity included. By Hasse's theorem it lies within 2 sqrt(p) of p + 1. Below p = 500 the points are counted one x at a time; above, baby steps and giant steps find the multiples of the orders of a few points (on the curve and on its twist) inside that interval until one number is left (Shanks, Mestre). ecorder(E, P) is the order of P: the smallest n > 0 with n P = [], a divisor of eccount(E).
+
+Example: `eccount(ec(2, 3, 97))`
+
+Also found as `ecorder`.
+
+### ecproblem
+
+`ecproblem(bits), ecproblem(bits, seed), ecweakproblem(bits, seed)`
+
+A discrete logarithm challenge for the ECC lab: a curve over a prime p of that many bits (6 to 48) with a prime number of points, a base point G of order n, a secret k and Q = k G, drawn at random from the seed (default 0); the same seed always gives the same challenge. The result is a record {E, G, n, N, bits, k, Q}; the task is to find k from the rest, and k is kept so that an answer can be checked. ecweakproblem makes a curve whose number of points N has only prime factors below sqrt(p), with G of the largest order found: the weakness that the method "ph" of eclabrun uses, and the reason real curves have a prime (or nearly prime) number of points.
+
+Example: `ecproblem(20, 1)`
+
+Also found as `ecweakproblem`.
+
+### eclabrun
+
+`eclabrun(method, c), eclabrun(method, c, limit)`
+
+Runs one discrete logarithm method on a challenge c from ecproblem and gives a record {k, work, method, bits, solved}. Work is counted in point additions, the same on every computer; a method that would need more than limit additions (default 2000000) gives up with k = -1. Methods: "naive" adds G until Q appears (about n/2 additions); "bsgs", baby-step giant-step, looks Q - i m G up in a table of m = sqrt(n) multiples of G (about 1.5 sqrt(n) additions and sqrt(n) points of memory); "rho", Pollard's rho, follows a pseudo-random walk on a G + b Q until it meets itself (a few times sqrt(n) additions, no table); "ph", Pohlig-Hellman, solves in each prime-power part of n and combines by the Chinese remainder theorem (about the square root of the largest prime factor of n). These are the textbook attacks, on curves far too small to matter. With explain = "teach" the note walks through the method with the numbers of the run.
+
+Example: `eclabrun("rho", ecproblem(24, 1))`
+
+### ecscoreboard
+
+`ecscoreboard(methods, bits, trials, limit), ecscoreplot(s)`
+
+Runs methods (one, or a row like ["bsgs" "rho"]) on prime-order challenges of the given sizes in bits (a row like 8:4:28, the default), trials challenges per size (default 3), with at most limit point additions per run (default 2000000). A method stops at the first size where it solves nothing. The result is a record {methods, work, exponent}: work has a row [bits, median work of each method] per size (-1 where a method gave up), and exponent the fitted e in work ~ n^e for each method: 1 for "naive", 1/2 for "bsgs" and "rho", so each extra bit of security costs two bits of curve. ecscoreplot(s) draws log2 of the work against the bits, one series of points per method.
+
+Example: `ecscoreboard(["naive" "bsgs" "rho"], 8:4:20)`
+
+Also found as `ecscoreplot`.
 
 ## Groups
 

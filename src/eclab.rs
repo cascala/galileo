@@ -618,8 +618,25 @@ pub fn dlog_rho(c: &Curve, g: Point, q: Point, n: u64, limit: u64) -> Option<u64
         }
         // t.a g + t.b q = h.a g + h.b q
         let d = submod(h.2, t.2, n);
-        if let Some(inv) = invmod(d, n) {
-            return Some(mulmod(submod(t.1, h.1, n), inv, n));
+        let a = submod(t.1, h.1, n);
+        let f = gcd(d, n);
+        if f == 1 {
+            return Some(mulmod(a, invmod(d, n)?, n));
+        }
+        // d k = a mod n fixes k mod n/f when n is not prime: try the f candidates
+        if f <= 4096 && a.is_multiple_of(f) {
+            let m = n / f;
+            if let Some(inv) = invmod(d / f % m, m) {
+                let k0 = mulmod(a / f % m, inv, m);
+                let (base, stride) = (c.mul(k0, g), c.mul(m, g));
+                let mut r = base;
+                for i in 0..f {
+                    if r == q {
+                        return Some(k0 + i * m);
+                    }
+                    r = c.add(r, stride);
+                }
+            }
         }
     }
     None
@@ -867,6 +884,8 @@ mod tests {
             let pr = problem(32, seed, Kind::Smooth).unwrap();
             let big = factor(pr.group).last().unwrap().0;
             assert!(big * big < pr.curve.p);
+            // rho also copes with an order that is not prime
+            assert_eq!(run("rho", &pr, 1_000_000).unwrap().k, Some(pr.k));
             let ph = run("ph", &pr, 1_000_000).unwrap();
             let bs = run("bsgs", &pr, 1_000_000).unwrap();
             assert!(ph.solved && bs.solved);
