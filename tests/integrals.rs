@@ -211,3 +211,12 @@ fn letters_in_definite_integrals() {
         assert_eq!(one(code), want, "{code}");
     }
 }
+
+#[test]
+fn log_series_on_the_unit_interval_is_fast() {
+    // tried before the long search for an antiderivative that does not exist
+    let t = std::time::Instant::now();
+    assert_eq!(one("integrate(log(x)^2/(1 + x^2), x, 0, 1)"), "pi^3/16");
+    assert_eq!(one("integrate(log(x)^3/(1 - x), x, 0, 1)"), "-pi^4/15");
+    assert!(t.elapsed().as_secs() < 5, "took {:?}", t.elapsed());
+}

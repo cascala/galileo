@@ -2502,6 +2502,13 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
             return Ok(r);
         }
     }
+    // log(x)^m P(x)/(1 -+ x^q) on [0, 1] is a series summed term by term. Try it before the
+    // search for an antiderivative, which for these integrands is long and finds nothing
+    if numeric_ok && depth < 4 && a.is_zero() && b.is_one() && fx.contains_func(crate::expr::Func::Log) {
+        if let Some(r) = series_definite(fx, x, a, b, &quad) {
+            return Ok(r);
+        }
+    }
     let mut numeric_fallback = None;
     if let Some(big_f) = cas::antiderivative(fx, x) {
         // log(u) in an antiderivative stands for log|u|: on a real interval take it so
