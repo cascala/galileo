@@ -6,7 +6,7 @@
 //! the rules gives "can't integrate" rather than a wrong answer.
 
 use crate::build::*;
-use crate::calc::{self, deriv, simplify, subst};
+use crate::calc::{self, deriv, expand, simplify, subst};
 use crate::expr::{Const, Expr, Func};
 use crate::num::Number;
 use crate::numeric;
@@ -1420,6 +1420,310 @@ fn lim_top(e: &Expr, x: &str, p: &Point) -> Option<L> {
     lim(e, x, p, 0)
         .or_else(|| series_limit(e, x, p))
         .or_else(|| exp_merge_limit(e, x, p))
+        .or_else(|| stirling_limit(e, x, p))
+}
+
+/// B_2k / (2k (2k - 1)) for k = 1.., the coefficients of 1/u^(2k-1) in log(gamma(u))
+const STIRLING: [(i128, i128); 10] = [
+    (1, 12),
+    (-1, 360),
+    (1, 1260),
+    (-1, 1680),
+    (1, 1188),
+    (-691, 360360),
+    (1, 156),
+    (-3617, 122400),
+    (43867, 244188),
+    (-174611, 125400),
+];
+
+/// Limits at +inf of expressions with factorial, gamma or binomial of
+/// arguments c*x + b (c > 0): factorial(u) = gamma(u + 1), binomial through
+/// gamma, then each product holding gamma becomes exp of its logarithm, with
+/// log(gamma(u)) = (u - 1/2) log(u) - u + log(2 pi)/2 + sum B_2k/(2k(2k-1) u^(2k-1))
+/// and log(c x + b) = log(c) + log(x) + log(1 + b/(c x)), so the log(x) terms
+/// cancel exactly. The limit is taken with k terms and again with more; the
+/// two must agree.
+fn stirling_limit(e: &Expr, x: &str, p: &Point) -> Option<L> {
+    if !matches!(p, Point::PosInf) || !has_gamma(e, x) {
+        return None;
+    }
+    let e = to_gamma(e, x);
+    let mut prev: Option<Expr> = None;
+    for k in [3usize, 5, 8] {
+        let Some(t) = st_transform(&e, x, k) else { continue };
+        // log(x) left over (in the input or from the expansion) is held as a
+        // constant lam while the series in 1/x is taken, then lam -> inf
+        const LAM: &str = "_stirling_lam";
+        let t = subst_log(&t, x, LAM);
+        let lam_limit = |t: &Expr| {
+            series_limit(t, x, p).and_then(|l| match l {
+                L::F(v) if v.contains_sym(LAM) => {
+                    BUDGET.with(|b| b.set(1000));
+                    lim(&simplify(&v), LAM, &Point::PosInf, 0)
+                }
+                l => Some(l),
+            })
+            .or_else(|| lam_split_limit(t, x, p, LAM))
+        };
+        // exp(T): the limit of the exponent T, a sum of powers of x and lam
+        let l = match &t {
+            Pow(b, ex) if **b == Const(Const::E) => lam_limit(ex).map(|l| match l {
+                L::F(v) => L::F(pow(Const(Const::E), v)),
+                L::Inf => L::Inf,
+                L::NInf => L::F(Expr::zero()),
+            }),
+            _ => None,
+        }
+        .or_else(|| lam_limit(&t));
+        let l = l.or_else(|| {
+            if t.contains_sym(LAM) {
+                return None;
+            }
+            BUDGET.with(|b| b.set(1000));
+            lim(&t, x, p, 0)
+        });
+        let Some(l) = l else { continue };
+        match l {
+            L::F(v) => {
+                let v = exp_of_logs(&simplify(&v));
+                if prev.as_ref().is_some_and(|q| is_zero(&simplify(&sub(q.clone(), v.clone())))) {
+                    return Some(L::F(v));
+                }
+                prev = Some(v);
+            }
+            inf => {
+                // the leading behaviour does not depend on the correction terms
+                return Some(inf);
+            }
+        }
+    }
+    None
+}
+
+fn is_gamma_like(e: &Expr, x: &str) -> bool {
+    matches!(e, Apply(f, a) if matches!(f.as_str(), "gamma" | "factorial" | "binomial") && a.iter().any(|a| a.contains_sym(x)))
+}
+
+fn has_gamma(e: &Expr, x: &str) -> bool {
+    if is_gamma_like(e, x) {
+        return true;
+    }
+    let mut found = false;
+    e.map_children(&mut |c| {
+        found = found || has_gamma(c, x);
+        c.clone()
+    });
+    found
+}
+
+/// factorial and binomial written with gamma
+fn to_gamma(e: &Expr, x: &str) -> Expr {
+    let e = e.map_children(&mut |c| to_gamma(c, x));
+    let g = |u: Expr| Apply("gamma".into(), vec![u]);
+    match &e {
+        Apply(f, a) if f == "factorial" && a.len() == 1 && a[0].contains_sym(x) => g(add2(a[0].clone(), Expr::one())),
+        Apply(f, a) if f == "binomial" && a.len() == 2 && (a[0].contains_sym(x) || a[1].contains_sym(x)) => div(
+            g(add2(a[0].clone(), Expr::one())),
+            mul2(
+                g(add2(a[1].clone(), Expr::one())),
+                g(add(vec![a[0].clone(), neg(a[1].clone()), Expr::one()])),
+            ),
+        ),
+        _ => e,
+    }
+}
+
+/// u = c*x + b with c a positive number and b free of x
+fn linear_pos(u: &Expr, x: &str) -> Option<(Expr, Expr)> {
+    let cs = poly_coeffs(&expand(u), x)?;
+    if cs.len() != 2 {
+        return None;
+    }
+    let (b, c) = (simplify(&cs[0]), simplify(&cs[1]));
+    let v = numeric::value(&c);
+    (c.symbols().is_empty() && v.is_finite() && v > 0.0).then_some((c, b))
+}
+
+/// replace each product, power or log that holds gamma by exp of its expanded log
+fn st_transform(e: &Expr, x: &str, k: usize) -> Option<Expr> {
+    if !has_gamma(e, x) {
+        return Some(e.clone());
+    }
+    match e {
+        Func(Func::Log, a) => st_log(a, x, k),
+        Apply(..) => Some(pow(Const(Const::E), st_log(e, x, k)?)),
+        Mul(_) | Pow(..) => match st_log(e, x, k) {
+            Some(l) => Some(pow(Const(Const::E), l)),
+            // gamma inside a sum or a log: transform the parts
+            None => match e {
+                Mul(fs) => Some(mul(fs.iter().map(|f| st_transform(f, x, k)).collect::<Option<Vec<_>>>()?)),
+                Pow(b, u) => Some(pow(st_transform(b, x, k)?, st_transform(u, x, k)?)),
+                _ => None,
+            },
+        },
+        Add(ts) => Some(add(ts.iter().map(|t| st_transform(t, x, k)).collect::<Option<Vec<_>>>()?)),
+        _ => None,
+    }
+}
+
+/// T = A lam + B with lam = log(x) and A, B Laurent series in 1/x: a power of x
+/// beats lam, and lam beats a constant
+fn lam_split_limit(t: &Expr, x: &str, p: &Point, lam: &str) -> Option<L> {
+    let ex = expand(t);
+    let a = simplify(&deriv(&ex, lam));
+    if a.contains_sym(lam) {
+        return None;
+    }
+    let b = simplify(&subst(&ex, lam, &Expr::zero()));
+    let la = series_limit(&a, x, p)?;
+    let lb = series_limit(&b, x, p)?;
+    let sign = |v: &Expr| {
+        let n = numeric::value(v);
+        (v.symbols().is_empty() && n.is_finite() && n != 0.0).then_some(if n > 0.0 { 1 } else { -1 })
+    };
+    match (la, lb) {
+        // A lam -> 0
+        (L::F(av), lb) if is_zero(&simplify(&av)) => Some(lb),
+        // A lam -> +-inf, B finite
+        (L::F(av), L::F(_)) => Some(signed_inf(sign(&av)?)),
+        // B grows like a power of x, faster than lam
+        (L::F(_), lb) => Some(lb),
+        (la, lb) => {
+            // both infinite or A infinite: compare B/A
+            match series_limit(&simplify(&div(b, a)), x, p)? {
+                L::F(_) => Some(la),
+                _ => Some(lb),
+            }
+        }
+    }
+}
+
+/// log(x) replaced by the symbol lam
+fn subst_log(e: &Expr, x: &str, lam: &str) -> Expr {
+    match e {
+        Func(Func::Log, a) if **a == Expr::sym(x) => Expr::sym(lam),
+        _ => e.map_children(&mut |c| subst_log(c, x, lam)),
+    }
+}
+
+/// exp(q1 log(a1) + ... + r) = a1^q1 ... exp(r) for numbers q and constants a
+fn exp_of_logs(e: &Expr) -> Expr {
+    let e = e.map_children(&mut exp_of_logs);
+    let Pow(b, s) = &e else { return e };
+    if **b != Const(Const::E) {
+        return e;
+    }
+    let ts = match expand(s) {
+        Add(ts) => ts,
+        t => vec![t],
+    };
+    let mut keep = vec![];
+    let mut out = vec![];
+    for t in ts {
+        let (q, l) = match &t {
+            Func(Func::Log, a) => (Expr::one(), (**a).clone()),
+            Mul(v) if v.len() == 2 && v[0].num().is_some() => match &v[1] {
+                Func(Func::Log, a) => (v[0].clone(), (**a).clone()),
+                _ => {
+                    keep.push(t);
+                    continue;
+                }
+            },
+            _ => {
+                keep.push(t);
+                continue;
+            }
+        };
+        if l.symbols().is_empty() && numeric::value(&l) > 0.0 {
+            out.push(pow(l, q));
+        } else {
+            keep.push(t);
+        }
+    }
+    if out.is_empty() {
+        return e;
+    }
+    out.push(pow(Const(Const::E), add(keep)));
+    simplify(&mul(out))
+}
+
+/// log(e) with log(x) collected; None unless the log(x) terms cancel
+/// or what is left still has a limit to try
+fn st_log(e: &Expr, x: &str, k: usize) -> Option<Expr> {
+    const LX: &str = "_stirling_logx";
+    let raw = st_log_raw(e, x, k, LX)?;
+    let ex = expand(&raw);
+    let a = simplify(&deriv(&ex, LX));
+    let b = expand(&subst(&ex, LX, &Expr::zero()));
+    if a.contains_sym(LX) {
+        return None;
+    }
+    Some(if is_zero(&a) {
+        b
+    } else {
+        add2(mul2(a, func(Func::Log, Expr::sym(x))), b)
+    })
+}
+
+fn st_log_raw(e: &Expr, x: &str, k: usize, lx: &str) -> Option<Expr> {
+    if !e.contains_sym(x) {
+        return Some(func(Func::Log, e.clone()));
+    }
+    // log(c x + b) = log(c) + log(x) + log(1 + b/(c x)), the last as its series
+    // in 1/x up to the order the Stirling terms keep (2k + 2)
+    let order = 2 * k as i128 + 2;
+    let xs = Expr::sym(x);
+    let log_lin = |c: Expr, b: Expr| {
+        let beta = div(b, c.clone());
+        let mut v = vec![func(Func::Log, c), Expr::sym(lx)];
+        for j in 1..=order {
+            let sgn = if j % 2 == 1 { 1 } else { -1 };
+            v.push(mul(vec![rat(sgn, j), pow(beta.clone(), Expr::int(j)), pow(xs.clone(), Expr::int(-j))]));
+        }
+        add(v)
+    };
+    // 1/(c x + b)^m = sum binom(-m, j) b^j c^(-m-j) x^(-m-j), to the same order
+    let inv_pow = |c: &Expr, b: &Expr, m: i128| {
+        let mut v = vec![];
+        let mut binom = Number::one();
+        for j in 0..=(order - m).max(0) {
+            v.push(mul(vec![
+                Expr::Num(binom.clone()),
+                pow(b.clone(), Expr::int(j)),
+                pow(c.clone(), Expr::int(-m - j)),
+                pow(xs.clone(), Expr::int(-m - j)),
+            ]));
+            // binom(-m, j+1) = binom(-m, j) * (-m - j)/(j + 1)
+            binom = binom.mul(Number::rat(-m - j, j + 1).unwrap());
+        }
+        add(v)
+    };
+    match e {
+        Sym(_) => Some(Expr::sym(lx)),
+        Mul(fs) => Some(add(fs.iter().map(|f| st_log_raw(f, x, k, lx)).collect::<Option<Vec<_>>>()?)),
+        Pow(b, u) if **b == Const(Const::E) => Some((**u).clone()),
+        Pow(b, u) => Some(mul2((**u).clone(), st_log_raw(b, x, k, lx)?)),
+        Apply(f, a) if f == "gamma" && a.len() == 1 => {
+            let (c, b) = linear_pos(&a[0], x)?;
+            let u = a[0].clone();
+            let mut v = vec![
+                mul2(sub(u.clone(), rat(1, 2)), log_lin(c.clone(), b.clone())),
+                neg(u.clone()),
+                div(func(Func::Log, mul2(Expr::int(2), Const(Const::Pi))), Expr::int(2)),
+            ];
+            for (j, &(n, d)) in STIRLING.iter().take(k).enumerate() {
+                v.push(mul2(rat(n, d), inv_pow(&c, &b, 2 * j as i128 + 1)));
+            }
+            Some(add(v))
+        }
+        Add(_) if !has_gamma(e, x) => match linear_pos(e, x) {
+            Some((c, b)) => Some(log_lin(c, b)),
+            None => Some(func(Func::Log, e.clone())),
+        },
+        _ if !has_gamma(e, x) => Some(func(Func::Log, e.clone())),
+        _ => None,
+    }
 }
 
 /// Products of powers with a variable exponent and exponentials:

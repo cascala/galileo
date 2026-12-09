@@ -243,3 +243,30 @@ fn nested_square_roots() {
         assert_eq!(run(code), want, "{}", code);
     }
 }
+
+#[test]
+fn limits_with_factorial_and_gamma_at_infinity() {
+    let cases = [
+        ("limit(factorial(n)/(n^n*exp(-n)*sqrt(n)), n, inf)", "sqrt(2)*sqrt(pi)"),
+        ("limit(gamma(n+1)/(n^n*exp(-n)*sqrt(n)), n, inf)", "sqrt(2)*sqrt(pi)"),
+        ("limit(gamma(x+1)/(gamma(x+1/2)*sqrt(x)), x, inf)", "1"),
+        ("limit(log(factorial(n))/(n*log(n)), n, inf)", "1"),
+        ("limit(factorial(n)^(1/n)/n, n, inf)", "1/e"),
+        ("limit(factorial(2*n)/(4^n*factorial(n)^2)*sqrt(n), n, inf)", "1/sqrt(pi)"),
+        ("limit(gamma(x+a)/(gamma(x)*x^a), x, inf)", "1"),
+        ("limit(n*(factorial(n)/(sqrt(2*pi*n)*(n/e)^n) - 1), n, inf)", "1/12"),
+        ("limit(binomial(2*n, n)*sqrt(n)/4^n, n, inf)", "1/sqrt(pi)"),
+        ("limit(binomial(n, 2)/n^2, n, inf)", "1/2"),
+        ("limit(2^n/factorial(n), n, inf)", "0"),
+        ("limit(factorial(n)/2^n, n, inf)", "inf"),
+        ("limit(n^n/factorial(n), n, inf)", "inf"),
+        ("limit(factorial(n)/factorial(n+1), n, inf)", "0"),
+        // finite points stay with the other rules
+        ("limit(gamma(x), x, 2)", "1"),
+    ];
+    for (code, want) in cases {
+        let t = std::time::Instant::now();
+        assert_eq!(run(code), want, "{}", code);
+        assert!(t.elapsed().as_secs_f64() < 10.0, "{} took {:?}", code, t.elapsed());
+    }
+}
