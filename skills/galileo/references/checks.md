@@ -102,17 +102,17 @@ galileo> simplify(trigexpand(lhs - rhs))
 0
 ```
 
-Nested roots are not always brought to one form either: the largest root of
-`x^4 - 10*x^2 + 1` prints as `sqrt(2*sqrt(6)+5)`, which is `sqrt(2) + sqrt(3)`. Compare
-squares (and signs) instead, or show that the other form is a root too:
+Nested roots are not always brought to one form either. A root that can be written without
+nesting is denested (`sqrt(5 + 2*sqrt(6))` gives `sqrt(2) + sqrt(3)`), but
+`sqrt(1 + sqrt(2))` cannot, and another way of writing it may stay different. Compare
+squares (and signs) instead:
 
 ```galileo
-galileo> p = x^4 - 10*x^2 + 1;
-galileo> s = solve(p == 0, x);
-galileo> r = sqrt(2) + sqrt(3);
-galileo> simplify(max(s) - r)
-sqrt(2*sqrt(6)+5)-sqrt(2)-sqrt(3)
-galileo> simplify(max(s)^2 - r^2)
+galileo> r = sqrt(1 + sqrt(2));
+galileo> q = sqrt(2 + 2*sqrt(2))/sqrt(2);
+galileo> simplify(r - q)
+sqrt(sqrt(2)+1)-sqrt(2)*sqrt(2*(sqrt(2)+1))/2
+galileo> simplify(r^2 - q^2)
 0
 ```
 

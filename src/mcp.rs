@@ -957,12 +957,13 @@ fn tools() -> Json {
     ])
 }
 
-/// The engine version, from the crate version at build time
+/// The engine version, from the crate version at build time (with the
+/// commit and its date when the build knew them, as the version command shows)
 fn version() -> Json {
     let v = env!("CARGO_PKG_VERSION");
     tool_result(
-        vec![text_block(&format!("Galileo {}", v))],
-        Some(obj(vec![("version", s(v))])),
+        vec![text_block(&format!("Galileo {}", crate::version()))],
+        Some(obj(vec![("version", s(v)), ("build", s(&crate::version()))])),
         false,
     )
 }

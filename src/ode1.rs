@@ -465,6 +465,16 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
                 let nu = simplify(&pow(neg(c[0].clone()), rat(1, 2)));
                 let k = simplify(&pow(c[2].clone(), rat(1, 2)));
                 let z = simplify(&mul2(k, xs.clone()));
+                // half-integer order: elementary solutions, the factor sqrt(2/pi) dropped
+                let jy = crate::special::half_bessel("besselj", &[nu.clone(), z.clone()])
+                    .zip(crate::special::half_bessel("bessely", &[nu.clone(), z.clone()]));
+                if let Some((j, y)) = jy {
+                    let c = div(sqrt(Expr::Const(crate::expr::Const::Pi)), sqrt(Expr::int(2)));
+                    return Some((
+                        vec![simplify(&mul2(c.clone(), j)), simplify(&mul2(neg(c), y))],
+                        "Bessel's equation x^2 y'' + x y' + (k^2 x^2 - nu^2) y = 0 with nu = n + 1/2: besselj(nu, k x) and bessely(nu, k x) are elementary, sines and cosines over powers of x.".into(),
+                    ));
+                }
                 return Some((
                     vec![
                         Expr::Apply("besselj".into(), vec![nu.clone(), z.clone()]),

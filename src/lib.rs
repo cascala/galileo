@@ -21,6 +21,7 @@ pub mod quantum_cmd;
 pub mod schrod_cmd;
 pub mod algext;
 pub mod algfactor;
+pub mod mfactor;
 pub mod auri_families;
 pub mod build;
 pub mod calc;
@@ -132,3 +133,19 @@ pub mod wasm;
 
 pub use eval::{Output, Session};
 pub use expr::Expr;
+
+/// The engine version: the crate version, then the commit and its date when
+/// the build knew them, as in "0.7.5 (40c808a, 2026-12-09)". The `version`
+/// command and the MCP server's version tool both report this.
+pub fn version() -> String {
+    let v = env!("CARGO_PKG_VERSION");
+    let parts: Vec<&str> = [env!("GALILEO_COMMIT"), env!("GALILEO_COMMIT_DATE")]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect();
+    if parts.is_empty() {
+        v.to_string()
+    } else {
+        format!("{} ({})", v, parts.join(", "))
+    }
+}

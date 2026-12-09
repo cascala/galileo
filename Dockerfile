@@ -6,6 +6,10 @@
 
 FROM rust:1-slim-bookworm AS build
 WORKDIR /src
+# the commit for `version` (.git is not copied in)
+ARG GALILEO_COMMIT=""
+ARG GALILEO_COMMIT_DATE=""
+ENV GALILEO_COMMIT=$GALILEO_COMMIT GALILEO_COMMIT_DATE=$GALILEO_COMMIT_DATE
 COPY . .
 RUN cargo build --release --locked --bin galileo && mkdir -p /work /home/galileo
 

@@ -22,6 +22,13 @@ macro_rules! e {
 
 pub const ENTRIES: &[Entry] = &[
     e!(
+        "version",
+        "Basics",
+        "version or version()",
+        "The engine version as a string, with the commit and its date when the build recorded them, as in \"0.7.6 (1a2b3c4, 2026-12-09)\".",
+        "version"
+    ),
+    e!(
         "help",
         "Basics",
         "help or help(name)",

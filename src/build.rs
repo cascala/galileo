@@ -301,6 +301,57 @@ fn combine_sqrts(groups: &mut Vec<(Expr, Expr)>, coeff: &mut Number) {
     groups.push((Expr::int(pq), Expr::Num(Number::rat(1, 2).unwrap())));
 }
 
+/// sqrt(a + b*sqrt(c)) = sqrt((a + r)/2) + sign(b)*sqrt((a - r)/2) with
+/// r = sqrt(a^2 - b^2 c), for rational a > 0, b, c > 0 when r is rational.
+/// Then a >= |b| sqrt(c), so the radicand is >= 0 and both sides are the
+/// nonnegative real root: sqrt(5 + 2*sqrt(6)) = sqrt(2) + sqrt(3).
+fn denest_sqrt(e: &Expr) -> Option<Expr> {
+    // k*(a + b*sqrt(c)) with a number k: multiply in
+    if let Mul(v) = e {
+        if let ([Num(k), Add(ts)], true) = (v.as_slice(), v.len() == 2) {
+            if ts.len() == 2 && k.is_exact() {
+                return denest_sqrt(&add(ts.iter().map(|t| mul2(Num(k.clone()), t.clone())).collect()));
+            }
+        }
+        return None;
+    }
+    let Add(ts) = e else { return None };
+    if ts.len() != 2 {
+        return None;
+    }
+    let rat = |x: &Expr| x.num().filter(|n| n.is_exact());
+    let surd = |x: &Expr| -> Option<(Number, Number)> {
+        let (k, r) = match x {
+            Mul(v) if v.len() == 2 => (rat(&v[0])?, &v[1]),
+            other => (Number::one(), other),
+        };
+        let Pow(c, h) = r else { return None };
+        (h.num()? == Number::rat(1, 2).unwrap()).then_some(())?;
+        let c = rat(c)?;
+        (!c.is_negative() && !c.is_zero()).then_some((k, c))
+    };
+    let (a, (b, c)) = match (rat(&ts[0]), rat(&ts[1])) {
+        (Some(a), None) => (a, surd(&ts[1])?),
+        (None, Some(a)) => (a, surd(&ts[0])?),
+        _ => return None,
+    };
+    if a.is_negative() || a.is_zero() {
+        return None;
+    }
+    let d = a.mul(&a).sub(b.mul(&b).mul(&c));
+    if d.is_negative() {
+        return None;
+    }
+    let r = d.pow(&Number::rat(1, 2).unwrap()).filter(|r| r.is_exact())?;
+    let half = Number::rat(1, 2).unwrap();
+    let p = a.add(&r).mul(&half);
+    let q = a.sub(&r).mul(&half);
+    let sp = pow(Num(p), Num(half.clone()));
+    let sq = pow(Num(q), Num(half));
+    // the result must be simpler: no nested root left
+    Some(if b.is_negative() { add2(sp, neg(sq)) } else { add2(sp, sq) })
+}
+
 pub fn pow(b: Expr, e: Expr) -> Expr {
     // an integral float exponent means the same as the exact integer: x^2.0 = x^2
     let e = match e {
@@ -346,6 +397,11 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
         }
         if en.is_one() {
             return b;
+        }
+        if en == Number::rat(1, 2).unwrap() {
+            if let Some(r) = denest_sqrt(&b) {
+                return r;
+            }
         }
         match &b {
             Num(bn) => {

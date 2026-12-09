@@ -117,8 +117,10 @@ fn tools_and_resources() {
     assert_eq!(names, ["execute", "inspect", "complete", "reset", "version"]);
     let (t, st, err, _) = c.call("version", "{}");
     let v = env!("CARGO_PKG_VERSION");
-    assert_eq!((t, err), (format!("Galileo {}", v), false));
+    assert_eq!((t, err), (format!("Galileo {}", galileo_rs::version()), false));
     assert_eq!(st.get("version").unwrap().as_str(), Some(v));
+    assert_eq!(st.get("build").unwrap().as_str(), Some(galileo_rs::version().as_str()));
+    assert!(galileo_rs::version().starts_with(v));
     let r = c.request("initialize", r#"{"protocolVersion":"2025-06-18"}"#);
     let init = r.get("result").unwrap();
     assert!(init.get("instructions").unwrap().as_str().unwrap().contains(v));

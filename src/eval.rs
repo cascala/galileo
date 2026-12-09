@@ -1238,6 +1238,9 @@ impl Session {
             Node::Ident(name) if name == ":" => {
                 return Err("a lone : (every position) only goes inside x(...) or x[...]".into());
             }
+            Node::Ident(name) if name == "version" && !self.vars.contains_key(name) => {
+                Expr::Str(crate::version())
+            }
             Node::Ident(name) => {
                 let v = self.lookup(name);
                 if has_held(&v) {
@@ -1456,6 +1459,10 @@ impl Session {
                 ))
             }
         };
+        if f == "version" && !self.vars.contains_key(f) && !self.funcs.contains_key(f) && !self.procs.contains_key(f) {
+            arity(0)?;
+            return Ok(Expr::Str(crate::version()));
+        }
         if self.procs.contains_key(f) || self.funcs.contains_key(f) {
             let r = self.call_either(f, args);
             return match r {

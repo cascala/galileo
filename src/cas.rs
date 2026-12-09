@@ -1417,7 +1417,69 @@ fn lim(e: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
 /// limit of e as x approaches the point
 fn lim_top(e: &Expr, x: &str, p: &Point) -> Option<L> {
     BUDGET.with(|b| b.set(3000));
-    lim(e, x, p, 0).or_else(|| series_limit(e, x, p))
+    lim(e, x, p, 0)
+        .or_else(|| series_limit(e, x, p))
+        .or_else(|| exp_merge_limit(e, x, p))
+}
+
+/// Products of powers with a variable exponent and exponentials:
+/// f^g = exp(g*log(f)), all exponential factors merged into one exp(S),
+/// the limit of S taken, and exponentiated. (1+1/x)^(x^2)*exp(-x) at inf
+/// becomes exp(x^2*log(1+1/x) - x) -> exp(-1/2).
+fn exp_merge_limit(e: &Expr, x: &str, p: &Point) -> Option<L> {
+    let factors: Vec<Expr> = match e {
+        Mul(fs) => fs.clone(),
+        _ => vec![e.clone()],
+    };
+    let mut expo = vec![];
+    let mut rest = vec![];
+    for f in factors {
+        match &f {
+            Pow(b, u) if u.contains_sym(x) => {
+                if **b == Const(Const::E) {
+                    expo.push((**u).clone());
+                } else {
+                    expo.push(mul2((**u).clone(), func(Func::Log, (**b).clone())));
+                }
+            }
+            _ => rest.push(f),
+        }
+    }
+    if expo.is_empty() {
+        return None;
+    }
+    let s = add(expo);
+    BUDGET.with(|b| b.set(3000));
+    let ls = lim(&s, x, p, 0).or_else(|| series_limit(&s, x, p))?;
+    let lr = if rest.is_empty() {
+        L::F(Expr::one())
+    } else {
+        let r = mul(rest);
+        BUDGET.with(|b| b.set(3000));
+        lim(&r, x, p, 0).or_else(|| series_limit(&r, x, p))?
+    };
+    // the sign of a finite, nonzero, numeric limit
+    let sign = |v: &Expr| {
+        let n = numeric::value(v);
+        if v.symbols().is_empty() && n.is_finite() && n != 0.0 {
+            Some(if n > 0.0 { 1 } else { -1 })
+        } else {
+            None
+        }
+    };
+    match (ls, lr) {
+        (L::F(v), L::F(r)) => Some(L::F(simplify(&mul2(r, pow(Const(Const::E), v))))),
+        (L::F(v), l) => {
+            // exp(v) > 0 keeps the sign of the infinite factor
+            sign(&pow(Const(Const::E), v))?;
+            Some(l)
+        }
+        (L::NInf, L::F(_)) => Some(L::F(Expr::zero())),
+        (L::Inf, L::F(r)) => Some(signed_inf(sign(&r)?)),
+        (L::Inf, L::Inf) => Some(L::Inf),
+        (L::Inf, L::NInf) => Some(L::NInf),
+        _ => None,
+    }
 }
 
 /// The limit from the leading term of the Laurent series, for quotients whose

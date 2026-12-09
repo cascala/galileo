@@ -1330,6 +1330,14 @@ fn mp_normalize(f: &MPolyZ) -> (BigInt, MPolyZ) {
 /// polynomial's), the univariate image is factored, and products of its
 /// factors are unpacked and kept when they divide exactly.
 pub fn factor_multi(terms: &[MTerm], nv: usize) -> Option<(BigInt, Vec<(Vec<MTerm>, u32)>)> {
+    if let Some(r) = crate::mfactor::factor(terms, nv) {
+        return Some(r);
+    }
+    factor_kronecker(terms, nv)
+}
+
+/// The older method, kept as a fallback for small inputs the lifting declines.
+fn factor_kronecker(terms: &[MTerm], nv: usize) -> Option<(BigInt, Vec<(Vec<MTerm>, u32)>)> {
     let f = mp_from(terms);
     if f.is_empty() {
         return None;

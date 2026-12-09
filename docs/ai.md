@@ -86,24 +86,22 @@ substituting the largest one gives `0`:
 galileo> p = x^4 - 10*x^2 + 1
 x^4-10*x^2+1
 galileo> s = solve(p == 0, x)
-[-sqrt(2*sqrt(6)+5), -sqrt(5-2*sqrt(6)), sqrt(5-2*sqrt(6)), sqrt(2*sqrt(6)+5)]
+[-(sqrt(2)+sqrt(3)), sqrt(2)-sqrt(3), sqrt(3)-sqrt(2), sqrt(2)+sqrt(3)]
 galileo> simplify(subs(p, x, max(s)))
 0
 ```
 
-You go on: *"Is the largest one sqrt(2) + sqrt(3)?"* The session still holds `p` and `s`.
-`sqrt(2*sqrt(6)+5)` and `sqrt(2) + sqrt(3)` do not look alike, so a careful assistant takes
-two exact steps: `r` is a root of `p`, and `r` and the largest root have the same square.
-Both are positive, so they are equal:
+You go on: *"Is the largest one sqrt(2) + sqrt(3)?"* The session still holds `p` and `s`,
+so the assistant compares exactly, and also checks that `sqrt(2) + sqrt(3)` is a root:
 
 ```galileo
 galileo> p = x^4 - 10*x^2 + 1;
 galileo> s = solve(p == 0, x);
 galileo> r = sqrt(2) + sqrt(3)
 sqrt(2)+sqrt(3)
-galileo> simplify(subs(p, x, r))
+galileo> simplify(max(s) - r)
 0
-galileo> simplify(max(s)^2 - r^2)
+galileo> simplify(subs(p, x, r))
 0
 ```
 

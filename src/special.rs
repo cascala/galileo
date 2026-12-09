@@ -336,6 +336,9 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
             return Expr::float(r);
         }
     }
+    if let Some(r) = half_bessel(f, &args) {
+        return r;
+    }
     match f {
         "gamma" => gamma_exact(&args[0]).unwrap_or_else(|| app(f, args)),
         "factorial" => match int_of(&args[0]) {
@@ -1732,4 +1735,59 @@ mod tests {
         assert_eq!(b[2], Number::rat(1, 6).unwrap());
         assert_eq!(b[12], Number::rat(-691, 2730).unwrap());
     }
+}
+
+/// Bessel functions of half-integer order n + 1/2 are elementary:
+/// besselj(1/2, z) = sqrt(2/(pi z)) sin z, besselj(-1/2, z) = sqrt(2/(pi z)) cos z,
+/// bessely(1/2, z) = -sqrt(2/(pi z)) cos z, bessely(-1/2, z) = sqrt(2/(pi z)) sin z,
+/// besseli(1/2, z) = sqrt(2/(pi z)) sinh z, besseli(-1/2, z) = sqrt(2/(pi z)) cosh z,
+/// and the others follow from the recurrence Z(v+1) = (2v/z) Z(v) - Z(v-1)
+/// (for besseli, I(v+1) = I(v-1) - (2v/z) I(v)). Orders up to 21/2.
+pub fn half_bessel(f: &str, args: &[Expr]) -> Option<Expr> {
+    if !matches!(f, "besselj" | "bessely" | "besseli") || args.len() != 2 {
+        return None;
+    }
+    let nu = args[0].num().filter(|n| n.is_exact())?;
+    let twice = nu.mul(Number::int(2)).as_int()?;
+    if twice % 2 == 0 || twice.abs() > 21 {
+        return None;
+    }
+    let z = args[1].clone();
+    if z.num().is_some_and(|n| !n.is_exact()) {
+        return None;
+    }
+    use crate::expr::Func;
+    let s = div(sqrt(Expr::int(2)), mul2(sqrt(Expr::Const(Const::Pi)), sqrt(z.clone())));
+    let fz = |g: Func| mul2(s.clone(), func(g, z.clone()));
+    // values at -1/2 and 1/2
+    let (mut lo, mut hi) = match f {
+        "besselj" => (fz(Func::Cos), fz(Func::Sin)),
+        "bessely" => (fz(Func::Sin), neg(fz(Func::Cos))),
+        _ => (fz(Func::Cosh), fz(Func::Sinh)),
+    };
+    let sign = if f == "besseli" { -1 } else { 1 };
+    // 2v/z * Z(v), with v = k/2
+    let step = |k: i128, zv: &Expr| mul(vec![Expr::int(k), pow(z.clone(), Expr::int(-1)), zv.clone()]);
+    let r = if twice > 0 {
+        // up from (lo, hi) = (Z(-1/2), Z(1/2)): Z(v+1) = (2v/z) Z(v) - Z(v-1)
+        let mut k = 1; // hi = Z(k/2)
+        while k < twice {
+            let next = if sign == 1 { sub(step(k, &hi), lo.clone()) } else { sub(lo.clone(), step(k, &hi)) };
+            lo = hi;
+            hi = next;
+            k += 2;
+        }
+        hi
+    } else {
+        // down: Z(v-1) = (2v/z) Z(v) - Z(v+1), for besseli Z(v-1) = Z(v+1) + (2v/z) Z(v)
+        let mut k = -1; // lo = Z(k/2), hi = Z(k/2 + 1)
+        while k > twice {
+            let next = if sign == 1 { sub(step(k, &lo), hi.clone()) } else { add2(hi.clone(), step(k, &lo)) };
+            hi = lo;
+            lo = next;
+            k -= 2;
+        }
+        lo
+    };
+    Some(crate::calc::simplify(&r))
 }

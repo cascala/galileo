@@ -35,6 +35,7 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
+          build-args: GALILEO_COMMIT=${{ github.sha }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
       - name: Keep the digest
         run: |

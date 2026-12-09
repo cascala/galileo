@@ -8,6 +8,14 @@ Every built-in command, by topic. Inside Galileo, `help` lists them and `help(na
 
 ## Basics
 
+### version
+
+`version or version()`
+
+The engine version as a string, with the commit and its date when the build recorded them, as in "0.7.6 (1a2b3c4, 2026-12-09)".
+
+Example: `version`
+
 ### help
 
 `help or help(name)`
