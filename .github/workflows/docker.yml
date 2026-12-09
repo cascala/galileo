@@ -25,6 +25,8 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
+      - id: commit
+        run: echo "date=$(git log -1 --format=%cs)" >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v3
       - uses: docker/login-action@v3
         with:
@@ -35,7 +37,9 @@ jobs:
         with:
           context: .
           platforms: ${{ matrix.platform }}
-          build-args: GALILEO_COMMIT=${{ github.sha }}
+          build-args: |
+            GALILEO_COMMIT=${{ github.sha }}
+            GALILEO_COMMIT_DATE=${{ steps.commit.outputs.date }}
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
       - name: Keep the digest
         run: |
