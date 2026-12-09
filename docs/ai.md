@@ -10,7 +10,7 @@ computer, or on a server for the web, phone and tablet apps) is described in the
 
 ## What the assistant can do with Galileo
 
-The connector gives the assistant four tools:
+The connector gives the assistant five tools:
 
 | Tool | What it does |
 |---|---|
@@ -18,6 +18,7 @@ The connector gives the assistant four tools:
 | `inspect` | the help for one command, or every command by topic |
 | `complete` | the commands and variables whose names start with some letters |
 | `reset` | forgets everything and starts a new session |
+| `version` | the Galileo version the server runs, such as 0.7.5 |
 
 It can also read the [language reference](language.md) and the [command reference](builtins.md).
 

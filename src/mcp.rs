@@ -839,7 +839,11 @@ struct Server {
     history: Vec<String>,
 }
 
-const INSTRUCTIONS: &str = "Galileo is a computer algebra system: exact symbolic math (algebra, calculus, \
+const INSTRUCTIONS: &str = concat!(
+    "This server runs Galileo ",
+    env!("CARGO_PKG_VERSION"),
+    " (the version tool reports it). ",
+    "Galileo is a computer algebra system: exact symbolic math (algebra, calculus, \
 linear algebra, differential equations, number theory, groups, tensors and differential geometry), \
 numerics, statistics and plots. Use the execute tool for any calculation whose answer must be exact or \
 checked: it runs Galileo code in a session that keeps its variables between calls. Syntax: \
@@ -854,7 +858,8 @@ so write p = title(p, \"text\") or nest the calls. Results print as Galileo inpu
 Explanations come separately as notes; set explain = \"off\", \"brief\" (default) or \"teach\". \
 Use inspect for help on a command (inspect with no name lists every command by topic), and \
 complete to find names. The resources galileo://docs/language and galileo://docs/commands \
-hold the full language and command references.";
+hold the full language and command references."
+);
 
 const LANGUAGE: &str = include_str!("../docs/language.md");
 const COMMANDS: &str = include_str!("../docs/builtins.md");
@@ -942,7 +947,24 @@ fn tools() -> Json {
             schema(vec![], vec![]),
             false,
         ),
+        tool(
+            "version",
+            "Galileo version",
+            "The version of the Galileo engine this server runs, e.g. 0.7.5.",
+            schema(vec![], vec![]),
+            true,
+        ),
     ])
+}
+
+/// The engine version, from the crate version at build time
+fn version() -> Json {
+    let v = env!("CARGO_PKG_VERSION");
+    tool_result(
+        vec![text_block(&format!("Galileo {}", v))],
+        Some(obj(vec![("version", s(v))])),
+        false,
+    )
 }
 
 fn text_block(t: &str) -> Json {
@@ -1223,6 +1245,7 @@ impl Server {
             "inspect" => self.inspect(args),
             "complete" => self.complete(args),
             "reset" => self.reset(),
+            "version" => version(),
             _ => return Err((-32602, format!("unknown tool {}", name))),
         })
     }

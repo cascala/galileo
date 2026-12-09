@@ -182,7 +182,7 @@ Plotly). [iGalileo](https://github.com/cascala/igalileo) wraps it in a small Pyt
 ## AI assistants (MCP)
 
 `galileo mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server, so an AI
-assistant can hand its math to Galileo and get exact answers back. It offers four tools:
+assistant can hand its math to Galileo and get exact answers back. It offers five tools:
 
 * `execute` runs Galileo code in a session that keeps its variables and functions between
   calls. Each result comes back as Galileo text (plus LaTeX where it helps), plots come back
@@ -190,7 +190,8 @@ assistant can hand its math to Galileo and get exact answers back. It offers fou
   errors with their message;
 * `inspect` gives the help for a command (with no name, the list of commands by topic);
 * `complete` lists the commands and variables that start with a prefix;
-* `reset` starts a new session.
+* `reset` starts a new session;
+* `version` gives the Galileo version the server runs.
 
 The language and command references are there as resources too.
 
