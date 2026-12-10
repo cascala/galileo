@@ -336,7 +336,23 @@ fn lift_int(x: &Elem) -> BigInt {
 
 pub fn inverse(a: &FM, r: &Rc<Ring>) -> R<FM> {
     let n = square(a, "inv")?;
-    solve_square(a, &identity(r, n), r)
+    solve_square(a, &identity(r, n), r).map_err(|e| {
+        // name the factor: over zmod(n) a matrix is invertible exactly when its determinant is a unit
+        match det(a, r) {
+            Ok(d) if r.k == 1 && !d.is_zero() && !d.is_unit() => {
+                let dv = lift_int(&d);
+                format!(
+                    "the matrix has no inverse over {}: its determinant {} shares the factor {} with {}",
+                    r.name(),
+                    dv,
+                    dv.gcd(&r.n),
+                    r.n
+                )
+            }
+            Ok(d) if d.is_zero() => format!("the matrix has no inverse over {}: its determinant is 0", r.name()),
+            _ => e,
+        }
+    })
 }
 
 /// a \ b: the unique solution of a*x = b

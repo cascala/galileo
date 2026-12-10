@@ -794,6 +794,71 @@ galileo> solve([x + y == 1, x == 1], [x, y], gf(2))
 gf(2, [1, 0])
 ```
 
+## Rings and fields
+
+`zmod(n)`, `gf(q)`, `quotientring(f, x, n)` and `numfield(f)` are rings as values. The
+wrap form `R(expr)` works out a whole typed expression inside the ring `R`: every number
+becomes an element of `R`, `+ - *` are the ring's operations, and a division multiplies by
+an inverse. Exponents, positions and counts are never reduced: they say how many times, so
+they stay whole numbers, and `R(3^96)` is found by repeated squaring. Names that hold
+values are worked out first and then brought into the ring.
+
+```galileo
+galileo> R = zmod(97);
+galileo> R(29/12)
+zmod(97, 59)
+galileo> R(3^96)
+zmod(97, 1)
+galileo> x = 3; y = 6;
+galileo> R((3*x^2 + 2)/(2*y))
+zmod(97, 59)
+```
+
+A letter that holds no value makes a polynomial over the ring, with every coefficient
+reduced; it prints as `zmod(n, p)`, which reads back. Once a value is in a ring, arithmetic
+with plain numbers and letters stays there (contagion), while two different rings never
+mix. `subs`, `degree`, `d`, `coeff`, `gcd`, `factor` (over a prime field), `solve`,
+`polydiv` and `lift` work on these polynomials.
+
+```galileo
+galileo> R = zmod(97);
+galileo> f = R((x + 50)^2)
+zmod(97, x^2+3*x+75)
+galileo> f == zmod(97, x^2 + 3*x + 75)
+true
+galileo> R(5)*x + 1
+zmod(97, 5*x+1)
+galileo> solve(f, x)
+zmod(97, [47])
+galileo> E = R(y^2 - x^3 - 2*x - 3);
+galileo> subs(E, [x y], [3 6])
+zmod(97, 0)
+```
+
+When the modulus is composite, a division by a zero divisor is an error that names the
+shared factor; matrices over `zmod(n)` invert when their determinant is a unit. `crt` joins
+elements of rings with coprime moduli, `zmod(m)(x)` reduces an element of `zmod(n)` when
+`m` divides `n`, and `hensel` lifts a simple root mod `p` to a root mod `p^k`. A quotient ring
+takes its coefficients mod any `n`.
+
+```galileo
+galileo> zmod(91)(1/7)
+Error: zmod(91, 7) has no inverse in zmod(91) (it shares the factor 7 with 91)
+galileo> A = zmod(91, [1 2; 3 4]);
+galileo> inv(A)
+zmod(91, [89,  1;
+          47, 45])
+galileo> crt(zmod(3, 2), zmod(5, 3))
+zmod(15, 8)
+galileo> zmod(5)(zmod(15, 8))
+zmod(5, 3)
+galileo> hensel(x^2 + 1, zmod(5, 2), 4)
+zmod(625, 182)
+galileo> Q = quotientring(x^2 + 1, x, 15);
+galileo> Q((x + 1)^3)
+quotientring(x^2+1, x, 15, 2*x+13)
+```
+
 ## Strings
 
 Strings are written in double quotes. `+` joins a string with anything.

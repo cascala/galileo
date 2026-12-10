@@ -1356,6 +1356,20 @@ impl Session {
             Node::Pick(a, idx) => {
                 let target = self.eval(a)?;
                 let target = if has_held(&target) { self.lower(&target)? } else { target };
+                // zmod(5)(8): a ring computed on the spot, used as R(expr)
+                if let Expr::Obj(o) = &target {
+                    let w = match &**o {
+                        crate::expr::Obj::Ring(r) => Some(Wrap::F(r.clone())),
+                        crate::expr::Obj::QRing(r) => Some(Wrap::Q(r.clone())),
+                        _ => None,
+                    };
+                    if let Some(w) = w {
+                        let [x] = idx.as_slice() else {
+                            return Err(format!("{}(x) takes one argument", crate::parser::source(a)));
+                        };
+                        return self.wrap_top(x, &w);
+                    }
+                }
                 let what = crate::parser::source(a);
                 if idx.len() > 2 {
                     return Err(format!("{}(...) takes one or two positions", what));
@@ -1463,6 +1477,12 @@ impl Session {
             arity(0)?;
             return Ok(Expr::Str(crate::version()));
         }
+        if let Some(r) = self.rpoly_call(f, args) {
+            return r;
+        }
+        if f == "hensel" && !self.vars.contains_key(f) && !self.procs.contains_key(f) && !self.funcs.contains_key(f) {
+            return self.hensel_cmd(args);
+        }
         if self.procs.contains_key(f) || self.funcs.contains_key(f) {
             let r = self.call_either(f, args);
             return match r {
@@ -1529,15 +1549,13 @@ impl Session {
                 if args.len() != 1 {
                     return Err(format!("{}(x) takes one argument", f));
                 }
-                let x = self.eval_hidden(&args[0], &["a".to_string()])?;
-                return crate::ffield::embed(r, &x);
+                return self.wrap_top(&args[0], &Wrap::F(r.clone()));
             }
             if let crate::expr::Obj::QRing(r) = &*o {
                 if args.len() != 1 {
                     return Err(format!("{}(x) takes one argument", f));
                 }
-                let x = self.eval_hidden(&args[0], std::slice::from_ref(&r.var))?;
-                return r.from_expr(&x).map(crate::qring::value);
+                return self.wrap_top(&args[0], &Wrap::Q(r.clone()));
             }
             if let crate::expr::Obj::Report(r) = &*o {
                 if let Some(m @ Expr::Matrix(_)) = r.shown_value() {
@@ -2610,6 +2628,9 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
     {
         return crate::qring::arith(op, &a, &b);
     }
+    if crate::rpoly::claims(&a, &b) {
+        return crate::rpoly::arith(op, &a, &b);
+    }
     if crate::ffield::as_elem(&a).is_some() || crate::ffield::as_elem(&b).is_some() {
         if !matches!(&a, M(_)) && !matches!(&b, M(_)) {
             return crate::ffield::arith(op, &a, &b);
@@ -2765,6 +2786,14 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
             _ => return Err(format!("can't compare quantities with units {}", show(&d))),
         };
         return compare(op, c, Expr::int(0));
+    }
+    if crate::rpoly::as_poly(&a).is_some() || crate::rpoly::as_poly(&b).is_some() {
+        let eq = crate::rpoly::equal(&a, &b)?;
+        return match op {
+            Op::Eq => Ok(Expr::Bool(eq)),
+            Op::Ne => Ok(Expr::Bool(!eq)),
+            _ => Err("polynomials over a finite ring can't be ordered".into()),
+        };
     }
     if crate::ffield::as_elem(&a).is_some() || crate::ffield::as_elem(&b).is_some() {
         let eq = crate::ffield::equal(&a, &b)?;
@@ -3612,5 +3641,137 @@ fn unpack_items(v: &Expr) -> Option<Vec<Expr>> {
         Expr::Matrix(m) if m.len() == 1 => Some(m[0].clone()),
         Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => Some(m.iter().map(|r| r[0].clone()).collect()),
         _ => None,
+    }
+}
+
+
+/// The ring of a wrap form R(expr)
+pub(crate) enum Wrap {
+    F(std::rc::Rc<crate::ffield::Ring>),
+    Q(std::rc::Rc<crate::qring::QRing>),
+}
+
+impl Wrap {
+    fn name(&self) -> String {
+        match self {
+            Wrap::F(r) => r.name(),
+            Wrap::Q(r) => r.name(),
+        }
+    }
+    /// the letter that names the ring's generator inside the wrap
+    fn letter(&self) -> Option<String> {
+        match self {
+            Wrap::F(r) if r.k > 1 => Some("a".into()),
+            Wrap::F(_) => None,
+            Wrap::Q(r) => Some(r.var.clone()),
+        }
+    }
+    /// a plain value brought into the ring
+    fn leaf(&self, v: &Expr) -> R<Expr> {
+        match self {
+            Wrap::F(r) => crate::rpoly::to_ring(r, v),
+            Wrap::Q(r) => {
+                if matches!(v, Expr::Matrix(_)) {
+                    return Err(format!("{}: matrices over this ring are not supported", r.name()));
+                }
+                crate::qring::to_ring(r, v).map(crate::qring::value)
+            }
+        }
+    }
+}
+
+impl Session {
+    /// R(expr): the typed expression worked out in the ring R. Numbers become
+    /// ring elements, + - * / are the ring's operations (a division multiplies
+    /// by an inverse), exponents stay whole numbers, and anything else (a
+    /// variable, a call, an index) is worked out as usual first, then brought in.
+    pub(crate) fn wrap_top(&mut self, n: &Node, w: &Wrap) -> R<Expr> {
+        let mut steps = vec![];
+        let v = self.wrap(n, w, &mut steps)?;
+        // a note when the ring did something a reader might not expect: a
+        // division (an inverse) or a power (by repeated squaring)
+        if self.explaining() && (self.teaching() || !steps.is_empty()) {
+            let name = w.name();
+            let mut md = format!(
+                "Worked out in {}: sums, products and powers are reduced there, and dividing means multiplying by an inverse; exponents stay whole numbers.",
+                name
+            );
+            if self.teaching() && !steps.is_empty() {
+                md.push_str("\n\n");
+                md.push_str(&steps.join("\n"));
+            }
+            self.note(md);
+        }
+        Ok(v)
+    }
+
+    fn wrap(&mut self, n: &Node, w: &Wrap, steps: &mut Vec<String>) -> R<Expr> {
+        let hidden: Vec<String> = w.letter().into_iter().collect();
+        match n {
+            Node::Bin(op @ (Op::Add | Op::Sub | Op::Mul | Op::Div | Op::EMul | Op::EDiv | Op::Solve), a, b) => {
+                let x = self.wrap(a, w, steps)?;
+                let y = self.wrap(b, w, steps)?;
+                if matches!(op, Op::Div | Op::EDiv) {
+                    if let Some(d) = crate::ffield::as_elem(&y).filter(|d| d.ring.k == 1) {
+                        if let Ok(inv) = d.inv() {
+                            let (dv, iv, m) = (d.lift(), inv.lift(), d.ring.n.clone());
+                            let (dv, iv) = (dv.num().and_then(|n| n.as_bigint()).unwrap_or_default(), iv.num().and_then(|n| n.as_bigint()).unwrap_or_default());
+                            let prod = &dv * &iv;
+                            let line = format!(
+                                "- Dividing by {} multiplies by its inverse {}, because {}*{} = {} = {}*{} + 1.",
+                                dv, iv, dv, iv, prod, &prod / &m, m
+                            );
+                            if !steps.contains(&line) {
+                                steps.push(line);
+                            }
+                        }
+                    }
+                }
+                arith(*op, x, y)
+            }
+            Node::Bin(Op::Pow | Op::EPow, a, b) => {
+                let x = self.wrap(a, w, steps)?;
+                let k = self.eval_hidden(b, &hidden)?;
+                if let (Some(e), Some(kk)) = (crate::ffield::as_elem(&x), k.num().and_then(|n| n.as_bigint())) {
+                    if kk > num_bigint::BigInt::from(3) {
+                        let line = format!(
+                            "- {}^{} is found by repeated squaring, reducing after every step; the exponent {} counts repetitions, so it is never reduced in the ring.",
+                            show(&e.lift()),
+                            kk,
+                            kk
+                        );
+                        if !steps.contains(&line) {
+                            steps.push(line);
+                        }
+                    }
+                }
+                arith(Op::Pow, x, k)
+            }
+            Node::Bin(op @ (Op::Eq | Op::Ne), a, b) => {
+                let x = self.wrap(a, w, steps)?;
+                let y = self.wrap(b, w, steps)?;
+                compare(*op, x, y)
+            }
+            Node::Neg(a) => {
+                let x = self.wrap(a, w, steps)?;
+                arith(Op::Mul, Expr::int(-1), x)
+            }
+            Node::Matrix(rows) => {
+                let mut out = vec![];
+                for row in rows {
+                    let mut r = vec![];
+                    for x in row {
+                        r.push(self.wrap(x, w, steps)?);
+                    }
+                    out.push(r);
+                }
+                w.leaf(&Expr::Matrix(out))
+            }
+            Node::Ident(s) if hidden.contains(s) => w.leaf(&Expr::Sym(s.clone())),
+            _ => {
+                let v = self.eval_hidden(n, &hidden)?;
+                w.leaf(&v)
+            }
+        }
     }
 }

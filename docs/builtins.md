@@ -1380,7 +1380,7 @@ Also found as `primroot`.
 
 `crt([r1, r2, ...], [m1, m2, ...])`
 
-Chinese remainder theorem: the smallest x >= 0 with x = r_i mod m_i (moduli without common factors).
+Chinese remainder theorem: the smallest x >= 0 with x = r_i mod m_i (moduli without common factors). With ring elements, crt(zmod(3, 2), zmod(5, 3)) joins them into the one element of zmod(15) that reduces to each; zmod(3)(x) reduces it back.
 
 Example: `crt([2, 3, 2], [3, 5, 7])`
 
@@ -1670,6 +1670,40 @@ Example: `F = gf(9); F(a + 1)^2`
 
 Also found as `characteristic`, `modulus`, `lift`, `isfield`.
 
+### ring
+
+`R = zmod(n); R(expr), F = gf(q); F(expr), Q = quotientring(f, x, n); Q(expr)`
+
+The wrap form: R(expr) works out the typed expression inside the ring R. Every number becomes an element of R, + - * are the ring's operations and a division multiplies by an inverse (an error names the shared factor when there is none, as in zmod(91)(1/7)); exponents, positions and counts stay whole numbers, so R(3^96) is found by repeated squaring and never reduces the 96. Variables and calls inside are worked out first and then brought into R. Letters that hold no value make a polynomial over R: R((x + 50)^2) is zmod(97, x^2 + 3*x + 75), with every coefficient reduced. Once a value is in R, arithmetic with plain numbers and letters stays in R (R(5)*x + 1), while values of two different rings never mix. R(A) for a matrix gives a matrix over R. An element of zmod(m) moves to zmod(n) when n divides m: zmod(5)(zmod(15, 8)) is zmod(5, 3).
+
+Example: `R = zmod(97); x = 3; y = 6; R((3*x^2 + 2)/(2*y))`
+
+### ringpoly
+
+`R(p) for a polynomial p; subs, degree, d, coeff, gcd, factor, solve, polydiv, lift`
+
+Polynomials whose coefficients live in zmod(n) or gf(q), made by the wrap form or by contagion (R(5)*x). They print as zmod(n, p) and read back. subs(p, [x y], [3 6]) evaluates in the ring; degree(p[, x]), d(p, x) and coeff(p, x, k) work coefficient by coefficient; polydiv(p, q) gives {quotient, remainder} when the leading coefficient of q is a unit; gcd(p, q) is the monic gcd over a field; factor(p) factors into monic irreducibles over gf(p); solve(p, x) lists the roots in the ring (over zmod(n) mod each prime power, then the Chinese remainder theorem); lift(p) writes the coefficients as whole numbers. A division of polynomials is allowed only when it is exact; otherwise polydiv or quotientring is the tool.
+
+Example: `F = zmod(7); factor(F(x^4 + 1))`
+
+### hensel
+
+`hensel(f, r, k)`
+
+Lifts a root r = zmod(p, ...) (or zmod(p^j, ...)) of the integer polynomial f to a root mod p^k by Newton's method one power of p at a time. The root must be simple: f'(r) must not be 0 mod p. The result reduces back to r.
+
+Example: `hensel(x^2 + 1, zmod(5, 2), 4)`
+
+### isunit
+
+`isunit(x), zerodivisors(R), units(R)`
+
+Whether a ring element has an inverse (in zmod(n): whether it shares no factor with n), the list of nonzero zero divisors of a small ring (the nonzero elements that are not units), and the group of units of zmod(n) or gf(q) under multiplication.
+
+Example: `zerodivisors(zmod(12))`
+
+Also found as `zerodivisors`.
+
 ### generator
 
 `generator(F), order(x), dlog(h, g)`
@@ -1688,9 +1722,9 @@ Example: `groebner([x^2 + y^2 - 1, x - y], [x, y])`
 
 ### numfield
 
-`numfield(f), quotientring(f, x), quotientring(f, x, p), K = numfield(x^2 - 2); K(x + 1)`
+`numfield(f), quotientring(f, x), quotientring(f, x, n), quotientring(f, x, zmod(n)), K = numfield(x^2 - 2); K(x + 1)`
 
-The number field Q[x]/(f) for f irreducible over Q, and the quotient ring K[x]/(f) with K = Q, or Z/p when a prime p is given. Elements are polynomials in x reduced mod f and support + - * / ^ (division fails on a zero divisor, naming the common factor). norm(a), trace(a) and minpoly(a) give the field norm, the trace and the minimal polynomial; modulus, isfield, characteristic, order and lift work as for gf.
+The number field Q[x]/(f) for f irreducible over Q, and the quotient ring K[x]/(f) with K = Q, or Z/n when a modulus n (or the ring zmod(n)) is given; quotientring(R(f), x) takes the ring from a polynomial over R. With a composite n the ring is not a field, the leading coefficient of f must be a unit, and an element has an inverse exactly when its norm is a unit mod n. Elements are polynomials in x reduced mod f and support + - * / ^ (division fails on a zero divisor, naming the common factor). norm(a), trace(a) and minpoly(a) give the field norm, the trace and the minimal polynomial; modulus, isfield, characteristic, order and lift work as for gf.
 
 Example: `K = numfield(x^3 - 2); minpoly(K(x^2 + x))`
 

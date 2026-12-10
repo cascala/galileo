@@ -88,6 +88,14 @@ impl QRing {
         }
         self.rem(&r, &self.f)
     }
+    /// coefficients mod a composite number (not a field, not even a domain)
+    pub fn composite(&self) -> bool {
+        self.p.as_ref().is_some_and(|p| !crate::numtheory::is_prime(p))
+    }
+    /// the coefficient ring zmod(n), for linear algebra over it
+    fn zmod(&self) -> R<Rc<crate::ffield::Ring>> {
+        crate::ffield::zmod(self.p.as_ref().unwrap())
+    }
     pub fn degree(&self) -> usize {
         self.f.len() - 1
     }
@@ -224,6 +232,15 @@ pub fn make(f: &Expr, var: &str, p: Option<BigInt>, numfield: bool) -> R<Rc<QRin
     if v.len() > MAX_DEG + 1 {
         return Err(format!("{}: degree up to {}", what, MAX_DEG));
     }
+    if let Some(n) = &ring.p {
+        let l = v.last().unwrap().numer().mod_floor(n);
+        if l.gcd(n) != BigInt::one() {
+            return Err(format!(
+                "{}: the leading coefficient {} has no inverse mod {}, so division by the polynomial is not possible; make the leading coefficient a unit, such as 1",
+                what, l, n
+            ));
+        }
+    }
     let lc = ring.inv_c(v.last().unwrap());
     v = v.into_iter().map(|c| ring.norm(c * &lc)).collect();
     ring.f = v;
@@ -253,6 +270,7 @@ fn irreducible(r: &QRing) -> bool {
                 None => false,
             }
         }
+        Some(p) if !crate::numtheory::is_prime(p) => false,
         Some(p) => {
             let f: Vec<BigInt> = r.f.iter().map(|c| c.to_integer()).collect();
             let x = vec![BigInt::zero(), BigInt::one()];
@@ -314,9 +332,33 @@ impl QElem {
             v: self.ring.mul(&self.v, &o.v),
         }
     }
-    /// inverse by the extended Euclidean algorithm
+    /// inverse by the extended Euclidean algorithm (over a field), or by
+    /// solving (multiplication by self) v = 1 over zmod(n) for composite n
     pub fn inv(&self) -> R<QElem> {
         let r = &self.ring;
+        if r.composite() {
+            let z = r.zmod()?;
+            let m: Vec<Vec<crate::ffield::Elem>> = self
+                .matrix()
+                .iter()
+                .map(|row| row.iter().map(|c| z.int(c.to_integer())).collect())
+                .collect();
+            return match crate::fmat::inverse(&m, &z) {
+                Ok(inv) => Ok(r.elem(inv.iter().map(|row| q(row[0].v.first().cloned().unwrap_or_default())).collect())),
+                Err(_) => {
+                    let d = self.norm().to_integer();
+                    let n = r.p.clone().unwrap();
+                    Err(format!(
+                        "{} has no inverse in {}: its norm {} shares the factor {} with {}",
+                        self.text(),
+                        r.name(),
+                        d,
+                        d.gcd(&n),
+                        n
+                    ))
+                }
+            };
+        }
         let (mut a, mut b) = (r.f.clone(), self.v.clone());
         let (mut sa, mut sb): (P, P) = (vec![], vec![Q::one()]);
         while !b.is_empty() {
@@ -406,6 +448,16 @@ impl QElem {
     }
     pub fn norm(&self) -> Q {
         let r = &self.ring;
+        if r.composite() {
+            let ints: Vec<Vec<Expr>> = self
+                .matrix()
+                .iter()
+                .map(|row| row.iter().map(|c| qnum(c.clone())).collect())
+                .collect();
+            let d = crate::calc::simplify(&crate::linalg::det(&ints).unwrap_or_else(|_| Expr::zero()));
+            let d = d.num().and_then(|n| n.big()).map(|b| b.to_integer()).unwrap_or_default();
+            return q(d.mod_floor(r.p.as_ref().unwrap()));
+        }
         let mut m = self.matrix();
         let n = m.len();
         let mut det = Q::one();
@@ -554,4 +606,50 @@ pub fn equal(a: &Expr, b: &Expr) -> R<bool> {
         (Some(x), Some(y)) => x == y,
         _ => false,
     })
+}
+
+/// R(value) for a quotient ring: numbers, the ring's variable and + - * / and
+/// whole-number powers of them, carried out in the ring
+pub fn to_ring(r: &Rc<QRing>, e: &Expr) -> R<QElem> {
+    use crate::expr::Hop;
+    if let Some(x) = as_elem(e) {
+        return r.from_expr(&value(x.clone()));
+    }
+    let rec = |x: &Expr| to_ring(r, x);
+    let one = || r.elem(vec![Q::one()]);
+    let expo = |k: &Expr| crate::rpoly::exponent(k);
+    let bad = || {
+        format!(
+            "{}: can't bring {} into the ring; only numbers, {}, + - * / and whole-number powers have a meaning there",
+            r.name(),
+            crate::print::show(e),
+            r.var
+        )
+    };
+    match e {
+        Expr::Num(n) => {
+            if !n.is_exact() {
+                return Err(format!(
+                    "{}: the decimal {} has no exact value in the ring; write a fraction such as 1/2",
+                    r.name(),
+                    crate::print::show(e)
+                ));
+            }
+            r.from_expr(e)
+        }
+        Expr::Sym(s) if *s == r.var => Ok(r.generator()),
+        Expr::Add(v) => v.iter().try_fold(r.elem(vec![]), |acc, t| Ok(acc.add(&rec(t)?))),
+        Expr::Mul(v) => v.iter().try_fold(one(), |acc, t| Ok(acc.mul(&rec(t)?))),
+        Expr::Pow(b, k) => rec(b)?.pow(&expo(k)?),
+        Expr::Held(op, v) => match (op, v.as_slice()) {
+            (Hop::Add, _) => v.iter().try_fold(r.elem(vec![]), |acc, t| Ok(acc.add(&rec(t)?))),
+            (Hop::Mul | Hop::EMul, _) => v.iter().try_fold(one(), |acc, t| Ok(acc.mul(&rec(t)?))),
+            (Hop::Sub, [a, b]) => Ok(rec(a)?.add(&rec(b)?.neg())),
+            (Hop::Neg, [a]) => Ok(rec(a)?.neg()),
+            (Hop::Div | Hop::EDiv, [a, b]) => Ok(rec(a)?.mul(&rec(b)?.inv()?)),
+            (Hop::Pow | Hop::EPow, [a, b]) => rec(a)?.pow(&expo(b)?),
+            _ => Err(bad()),
+        },
+        _ => Err(bad()),
+    }
 }

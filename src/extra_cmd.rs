@@ -1691,8 +1691,35 @@ impl Session {
 
     fn crt(&mut self, args: &[Node]) -> R<Expr> {
         let v = self.arg_vals(args)?;
+        // crt(zmod(3, 2), zmod(5, 3)): elements of rings with coprime moduli joined into one
+        let elems: Vec<&crate::ffield::Elem> = match v.as_slice() {
+            [Expr::Matrix(m)] => m.iter().flatten().filter_map(crate::ffield::as_elem).collect(),
+            [Expr::Obj(o)] if matches!(&**o, crate::expr::Obj::List(_)) => {
+                let crate::expr::Obj::List(l) = &**o else { unreachable!() };
+                l.iter().filter_map(crate::ffield::as_elem).collect()
+            }
+            vs => vs.iter().filter_map(crate::ffield::as_elem).collect(),
+        };
+        if !elems.is_empty() {
+            if elems.iter().any(|x| x.ring.k != 1) {
+                return Err("crt: join elements of zmod(m) and zmod(n), such as crt(zmod(3, 2), zmod(5, 3))".into());
+            }
+            let rs: Vec<BigInt> = elems.iter().map(|x| x.v.first().cloned().unwrap_or_default()).collect();
+            let ms: Vec<BigInt> = elems.iter().map(|x| x.ring.n.clone()).collect();
+            let Some((x, m)) = nt::crt(&rs, &ms) else {
+                return Err("crt: the moduli must have no common factors".into());
+            };
+            let r = crate::ffield::zmod(&m)?;
+            let parts: Vec<String> = elems.iter().map(|e| e.text()).collect();
+            self.note(format!(
+                "The one element of zmod({}) that reduces to {}; it exists and is unique because the moduli have no common factor (Chinese remainder theorem). Reducing it, as zmod(m)(x), gives the parts back.",
+                m,
+                parts.join(" and ")
+            ));
+            return Ok(crate::ffield::value(r.int(x)));
+        }
         let [r, m] = v.as_slice() else {
-            return Err("usage: crt([r1, r2, ...], [m1, m2, ...]) solves x = r_i mod m_i".into());
+            return Err("usage: crt([r1, r2, ...], [m1, m2, ...]) solves x = r_i mod m_i, or crt(zmod(m1, r1), zmod(m2, r2), ...) joins ring elements".into());
         };
         let flat = |e: &Expr| -> R<Vec<BigInt>> {
             match e {
