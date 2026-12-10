@@ -7,8 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
+      # the runner's preinstalled rustup; no third-party action
+      - run: rustup update stable --no-self-update && rustup default stable && rustup component add clippy
       - run: cargo test --all-targets
       - run: cargo clippy --all-targets
