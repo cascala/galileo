@@ -78,9 +78,20 @@ fn closed_forms_match_quadrature() {
 fn bars_in_closed_form() {
     let start = std::time::Instant::now();
     let bar = "integrate(integrate(integrate(integrate(integrate(integrate(1/sqrt((x - u)^2 + (y - v)^2 + (z - r)^2), x, 0, l), u, 0, l), y, 0, w), v, 0, w), z, 0, t), r, 0, t)";
-    let r = one(&format!("{POS}{bar}"));
-    assert!(!r.contains("ERROR") && !r.contains('.') && r.contains("atan"), "{}", r);
-    close(&format!("{POS}L = {bar}; eval(subs(L, [l, w, t], [3, 1, 1/2]))"), 3.018839139449266, 1e-10);
+    // the 6-fold closed form is the slow part: work it out once, then check its form and value
+    let mut s = Session::tidy();
+    let mut outs = vec![];
+    for r in s.run(&format!("{POS}L = {bar}; L")).into_iter().chain(s.run("eval(subs(L, [l, w, t], [3, 1, 1/2]))")) {
+        outs.push(match r {
+            Ok(Output::Value(v)) => show(&v),
+            Ok(o) => format!("{:?}", o),
+            Err(e) => format!("ERROR {}", e),
+        });
+    }
+    let (form, value) = (&outs[outs.len() - 2], &outs[outs.len() - 1]);
+    assert!(!form.contains("ERROR") && !form.contains('.') && form.contains("atan"), "{}", form);
+    let v: f64 = value.parse().unwrap_or_else(|_| panic!("bar self term gave {}", value));
+    assert!((v - 3.018839139449266).abs() <= 1e-10 * v.abs().max(1.0), "bar self term = {}", v);
     // two parallel bars side by side
     let two = "integrate(integrate(integrate(integrate(integrate(integrate(1/sqrt((x - u)^2 + (y - v)^2 + (z - r)^2), x, 0, l), u, 0, l), y, 0, w), v, D, D + w), z, 0, t), r, 0, t)";
     close(&format!("{POS}M = {two}; eval(subs(M, [l, w, t, D], [3, 1, 1/2, 2]))"), 1.0120892480765153, 1e-9);
