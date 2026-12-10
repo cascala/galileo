@@ -63,9 +63,70 @@ fn taylor_shows_the_derivatives_it_used() {
 fn sum_names_its_method_and_checks_a_few_terms() {
     let (r, n) = teach("sum(k^2, k, 1, n)");
     assert_eq!(r, "n*(n+1)*(2*n+1)/6");
-    has(&n, &["polynomial in k, of degree 2", "Faulhaber", "1 + 4 + 9 + 16 + 25 = 55"], "sum");
+    // the telescoping term of this very run, not a description of the method
+    has(
+        &n,
+        &[
+            "Write g(k) = k*(k+1)*(2*k+1)/6",
+            "g(k) \u{2212} g(k\u{2212}1) = k^2",
+            "Faulhaber",
+            "g(0) = 0",
+            "1 + 4 + 9 + 16 + 25 = 55",
+        ],
+        "sum",
+    );
     let (_, g) = teach("sum(k*2^k, k, 0, n)");
-    has(&g, &["Gosper", "0 + 2 + 8 + 24 + 64 = 98"], "sum");
+    has(
+        &g,
+        &[
+            "Write g(k) = 2^(k+1)*(k-1)+2",
+            "g(k) \u{2212} g(k\u{2212}1) = 2^k*k",
+            "degree 1 times 2^k",
+            "0 + 2 + 8 + 24 + 64 = 98",
+        ],
+        "sum",
+    );
+    let (_, fa) = teach("sum(k*factorial(k), k, 1, n)");
+    has(&fa, &["Write g(k) = factorial(k+1)-1", "g(k) \u{2212} g(k\u{2212}1) = k*factorial(k)"], "sum");
+    let (_, t) = teach("sum(1/(k*(k+1)), k, 1, n)");
+    has(&t, &["Write g(k) = k/(k+1)", "the total is g(n) = n/(n+1)"], "sum");
+}
+
+#[test]
+fn a_sum_of_numbers_shows_its_terms() {
+    let (r, n) = teach("sum(k^3, k, 1, 10)");
+    assert_eq!(r, "3025");
+    has(
+        &n,
+        &[
+            "Both limits are numbers",
+            "1 + 8 + 27 + 64 + 125 + ... = 3025",
+            "the last one, at k = 10, is 1000",
+        ],
+        "sum",
+    );
+    // a short one is written out whole
+    let (_, p) = teach("prod(k, k, 1, 6)");
+    has(&p, &["1 * 2 * 3 * 4 * 5 * 6 = 720"], "prod");
+}
+
+#[test]
+fn shifted_numeric_powers_and_factorials_meet_their_neighbours() {
+    // what the telescoping note needs from simplify, and useful on its own
+    for (code, want) in [
+        ("simplify(2^(k+1) - 2*2^k)", "0"),
+        ("simplify(factorial(k+1) - (k+1)*factorial(k))", "0"),
+        ("simplify((1/2)^k - 2^(-k))", "0"),
+        ("simplify(3^(n+2)/9)", "3^n"),
+        ("simplify(factorial(n+1)/factorial(n))", "n+1"),
+        // the display of an ordinary expression does not change
+        ("2^(k+1)", "2^(k+1)"),
+        ("factorial(k+1)", "factorial(k+1)"),
+        ("(1/2)^k", "(1/2)^k"),
+    ] {
+        let (r, _) = teach(code);
+        assert_eq!(r, want, "{}", code);
+    }
 }
 
 #[test]

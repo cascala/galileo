@@ -1368,6 +1368,15 @@ impl Session {
         if let Some(e) = err {
             return Err(e);
         }
+        // what the teach note needs: the first few terms, how many there are, the last one
+        // (kept small so a sum of 100000 terms is not copied)
+        let teach_bits = self.teaching().then(|| {
+            (
+                terms.iter().take(8).cloned().collect::<Vec<Expr>>(),
+                terms.len(),
+                terms.last().cloned().unwrap_or_else(Expr::zero),
+            )
+        });
         // exact fractions: added in a balanced tree, reduced once at the end
         // (adding them one by one reduces a huge fraction at every step)
         if terms.len() > 64 {
@@ -1380,11 +1389,37 @@ impl Session {
                         crate::parser::source(&Node::Call(fname.into(), args.to_vec()))
                     )
                 })?;
-                return Ok(Expr::Num(Number::from_big(v)));
+                let r = Expr::Num(Number::from_big(v));
+                self.finite_sum_teach(f, &k, a, b, product, &r, teach_bits);
+                return Ok(r);
             }
         }
         let r = if product { mul(terms) } else { add(terms) };
-        Ok(if r.size() < 200 { simplify(&r) } else { r })
+        let r = if r.size() < 200 { simplify(&r) } else { r };
+        self.finite_sum_teach(f, &k, a, b, product, &r, teach_bits);
+        Ok(r)
+    }
+
+    /// the teach note for a sum or product with both limits numbers
+    #[allow(clippy::too_many_arguments)]
+    fn finite_sum_teach(
+        &mut self,
+        f: &Node,
+        k: &str,
+        a: i128,
+        b: i128,
+        product: bool,
+        r: &Expr,
+        bits: Option<(Vec<Expr>, usize, Expr)>,
+    ) {
+        let Some((shown, count, last)) = bits else {
+            return;
+        };
+        if let Ok(fk) = self.eval_hidden(f, std::slice::from_ref(&k.to_string())) {
+            let md =
+                crate::teach_algebra::finite_sum_note(&fk, k, a, b, &shown, count, &last, product, r);
+            self.note2(crate::teach::plain(&md), md);
+        }
     }
 
     /// eval(sum(f, k, a, b), digits): a series with no closed form or a finite sum of

@@ -231,34 +231,80 @@ pub fn taylor_note(f: &Expr, x: &str, a: &Expr, n: usize, result: &Expr) -> Stri
 
 /// explain = "teach" for sum(f, k, a, b)
 pub fn sum_note(f: &Expr, k: &str, a: &Expr, b: &Expr, result: &Expr) -> String {
-    let mut md = vec![format!(
-        "**Adding {} for {k} from {} to {}.** A sum with a letter as its last index cannot be added term by term, so the method is to find a closed form: a formula in {} that gives the total.",
-        code(f),
-        show(a),
-        show(b),
-        show(b)
-    )];
-    let deg = degree(f, k);
-    if let Some(d) = deg.filter(|_| f.contains_sym(k)) {
-        md.push(format!(
-            "**A polynomial in {k}, of degree {d}.** The total is then a polynomial of degree {} in {}, because each step adds a term of degree {d}. Fixing its coefficients needs the known sums 1 + 1 + ... = n, 1 + 2 + ... + n = n(n+1)/2, 1 + 4 + ... + n² = n(n+1)(2n+1)/6, and so on (Faulhaber's formulas).",
-            d + 1,
+    let infinite = *b == crate::cas::infinity(1);
+    let mut md = vec![if infinite {
+        format!(
+            "**Adding {} for {k} = {} and on, for ever.** Such a sum has no last term, so what is asked is the value the partial sums settle on.",
+            code(f),
+            show(a)
+        )
+    } else {
+        format!(
+            "**Adding {} for {k} from {} to {}.** A sum whose last index is a letter cannot be added term by term, so the method is to find one formula in {} that gives the total.",
+            code(f),
+            show(a),
+            show(b),
             show(b)
-        ));
-    } else if let Expr::Pow(base, ex) = f {
-        if matches!(&**ex, Expr::Sym(s) if s == k) {
+        )
+    }];
+    let upper = (b.symbols().len() == 1).then(|| b.symbols()[0].clone());
+    // The antidifference, this run's own: g with g(k) - g(k-1) equal to the term.
+    // The closed form itself is one, which is what makes the telescoping concrete.
+    let mut told_method = false;
+    if let (Some(nm), Some(_)) = (&upper, a.num().and_then(|v| v.as_int())) {
+        if *b == Expr::sym(nm) {
+            let g = calc::subst(result, nm, &Expr::sym(k));
+            let gprev = calc::subst(result, nm, &crate::build::sub(Expr::sym(k), Expr::one()));
+            let step = calc::simplify(&crate::build::sub(g.clone(), gprev.clone()));
+            // the same term, however the two happen to be written
+            let low = calc::simplify(&crate::build::sub(a.clone(), Expr::one()));
+            let glow = calc::simplify(&calc::subst(result, nm, &low));
+            // g(a-1) has to vanish for g(n) alone to be the total, and it does
+            // whenever the closed form is the one the sum starts from.
+            if crate::cas::is_zero(&glow)
+                && crate::cas::is_zero(&calc::simplify(&crate::build::sub(step.clone(), f.clone())))
+            {
+                md.push(format!(
+                    "**The telescoping term.** Write g({k}) = {}, the closed form with {k} in place of {nm}. Then g({k}) − g({k}−1) = {}, exactly the term being added.{}",
+                    show(&g),
+                    show(&calc::simplify(f)),
+                    match shape_hint(f, k) {
+                        h if h.is_empty() => String::new(),
+                        h => format!(" {}", h),
+                    }
+                ));
+                md.push(format!(
+                    "**Why that finishes it.** Adding g({k}) − g({k}−1) for {k} = {} up to {nm}, every g in the middle cancels against the next one, and what is left is g({nm}) − g({}). Here g({}) = 0, so the total is g({nm}) = {}. Finding such a g is the whole job; Gosper's algorithm does it for any term built from polynomials, powers c^{k}, factorials and binomials, and proves there is none of that kind when it fails.",
+                    show(a),
+                    show(&low),
+                    show(&low),
+                    show(result)
+                ));
+                told_method = true;
+            }
+        }
+    }
+    if !told_method {
+        if let Some(d) = degree(f, k).filter(|_| f.contains_sym(k)) {
             md.push(format!(
-                "**A geometric series,** each term {} times the one before. Then (1 − r)·S leaves only the first and the last term: S = (first − r·last)/(1 − r) with r = {}.",
-                show(base),
-                show(base)
+                "**A polynomial in {k}, of degree {d}.** The total is a polynomial of degree {} in {}, because each step adds a term of degree {d}; its coefficients come from the known sums 1 + 2 + ... + n = n(n+1)/2, 1 + 4 + ... + n² = n(n+1)(2n+1)/6, and so on (Faulhaber's formulas).",
+                d + 1,
+                show(b)
+            ));
+        } else if infinite {
+            md.push(format!(
+                "**How it is found.** A rational function of {k} is split into partial fractions, and each piece is a shifted zeta value (sum of 1/({k}+c)^m); powers z^{k} over polynomials in {k} give logarithms, atan or polylog values; and anything whose pieces are known constants comes out exactly, while the rest stays as a sum with its numeric value.",
+                k = k
+            ));
+        } else {
+            md.push(format!(
+                "**A hypergeometric term** (polynomials, powers, factorials, binomials). Gosper's algorithm looks for a g with g({k}+1) − g({k}) equal to the term; the sum then telescopes to the two ends. When it finds none, no closed form of that kind exists.",
+                k = k
             ));
         }
-    } else {
-        md.push("**A hypergeometric term** (polynomials, powers, factorials and binomials). Gosper's algorithm looks for a term g with g(k+1) − g(k) equal to the term being added; then the sum telescopes and only the ends remain. When it finds none, no closed form of that kind exists, and the answer stays as a sum or comes out through known constants.".to_string());
     }
-    // the honest check: compare the closed form with the sum added by hand
-    if let (Some(a0), true) = (a.num().and_then(|v| v.as_int()), b.symbols().len() == 1) {
-        let nm = b.symbols()[0].clone();
+    // the plain check anyone can repeat: the first few terms against the formula
+    if let (Some(a0), Some(nm)) = (a.num().and_then(|v| v.as_int()), &upper) {
         let upto = 4i128;
         let mut terms = vec![];
         let mut total = Expr::zero();
@@ -267,10 +313,10 @@ pub fn sum_note(f: &Expr, k: &str, a: &Expr, b: &Expr, result: &Expr) -> String 
             terms.push(show(&t));
             total = calc::simplify(&add(vec![total, t]));
         }
-        let closed = calc::simplify(&calc::subst(result, &nm, &Expr::int(a0 + upto)));
+        let closed = calc::simplify(&calc::subst(result, nm, &Expr::int(a0 + upto)));
         if closed == total {
             md.push(format!(
-                "**Check with the first few terms.** {} = {}, and the closed form at {} = {} gives {} too.",
+                "**Check with the first few terms.** {} = {}, and the formula at {} = {} gives {} too.",
                 terms.join(" + "),
                 show(&total),
                 nm,
@@ -281,6 +327,47 @@ pub fn sum_note(f: &Expr, k: &str, a: &Expr, b: &Expr, result: &Expr) -> String 
     }
     md.push(format!("**Result.** {}.", code(result)));
     md.join("\n\n")
+}
+
+/// the shape of the term, which says what shape its telescoping term has
+fn shape_hint(f: &Expr, k: &str) -> String {
+    // (polynomial in k) * c^k
+    if let Expr::Mul(v) = f {
+        for p in v {
+            if let Expr::Pow(base, ex) = p {
+                if matches!(&**ex, Expr::Sym(s) if s == k) && !base.contains_sym(k) {
+                    let rest = mul(v.iter().filter(|q| *q != p).cloned().collect());
+                    if let Some(d) = degree(&rest, k) {
+                        return format!(
+                            "The term is a polynomial of degree {d} times {}^{k}, and g has the same shape: a polynomial of degree {d} times {}^{k}, whose coefficients are fixed by matching the two sides.",
+                            show(base),
+                            show(base),
+                            d = d,
+                            k = k
+                        );
+                    }
+                }
+            }
+        }
+    }
+    if let Expr::Pow(base, ex) = f {
+        if matches!(&**ex, Expr::Sym(s) if s == k) && !base.contains_sym(k) {
+            return format!(
+                "That is the geometric case: each term is {} times the one before, so g is a multiple of {}^{k} itself.",
+                show(base),
+                show(base),
+                k = k
+            );
+        }
+    }
+    if let Some(d) = degree(f, k) {
+        return format!(
+            "The term is a polynomial of degree {d}, so g is one of degree {}, and matching the two sides fixes its coefficients (that is where Faulhaber's formulas come from).",
+            d + 1,
+            d = d
+        );
+    }
+    String::new()
 }
 
 // ---------- dsolve ----------
@@ -453,5 +540,56 @@ pub fn eig_note(m: &Mat, poly: &Expr, var: &str, vals: &[Expr]) -> String {
         ));
     }
     md.push("**What to notice.** Eigenvalues say what the matrix does in the long run: powers of A grow like the largest one in size, and a system x' = A·x is stable exactly when every eigenvalue has a negative real part.".to_string());
+    md.join("\n\n")
+}
+
+/// explain = "teach" for sum/prod with both limits numbers: there is nothing to
+/// find, the terms are added (or multiplied) as they are, so the note shows them.
+#[allow(clippy::too_many_arguments)]
+pub fn finite_sum_note(
+    f: &Expr,
+    k: &str,
+    a: i128,
+    b: i128,
+    shown: &[Expr],
+    count: usize,
+    last: &Expr,
+    product: bool,
+    result: &Expr,
+) -> String {
+    let (word, joiner) = if product {
+        ("Multiplying", " * ")
+    } else {
+        ("Adding", " + ")
+    };
+    let mut md = vec![format!(
+        "**{} {} for {k} = {}, {}, ..., {}.** Both limits are numbers, so there is no formula to find: the {} terms are {} one after another.",
+        word,
+        code(f),
+        a,
+        a + 1,
+        b,
+        count,
+        if product { "multiplied" } else { "added" }
+    )];
+    // a short sum is written out whole; a long one shows its first terms
+    let keep = if count <= shown.len() { shown.len() } else { 5.min(shown.len()) };
+    let parts: Vec<String> = shown[..keep].iter().map(show).collect();
+    let listed = if count > parts.len() {
+        format!("{}{}...", parts.join(joiner), joiner)
+    } else {
+        parts.join(joiner)
+    };
+    md.push(format!("**The terms, in order.** {} = {}.", listed, show(result)));
+    if count > parts.len() {
+        md.push(format!(
+            "Only the first {} of the {} terms are written out here; the last one, at {k} = {}, is {}.",
+            parts.len(),
+            count,
+            b,
+            show(last)
+        ));
+    }
+    md.push(format!("**Result.** {}.", code(result)));
     md.join("\n\n")
 }

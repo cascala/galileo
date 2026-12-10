@@ -613,7 +613,15 @@ fn simplify_target_as_written(e: &Expr) -> Expr {
     } else {
         e
     };
-    let r = crate::ratfun::normal_form(e).unwrap_or_else(|| simplify(e));
+    let mut r = crate::ratfun::normal_form(e).unwrap_or_else(|| simplify(e));
+    // 2^(k+1) beside 2*2^k: splitting the shift lets like powers meet, which is
+    // what makes a telescoping sum collapse. Kept only when it is shorter.
+    if let Some(sp) = split_num_shifts(e) {
+        let r2 = crate::ratfun::normal_form(&sp).unwrap_or_else(|| simplify(&sp));
+        if cost(&r2) < cost(&r) {
+            r = r2;
+        }
+    }
     let r = if steps { crate::steps::macaulay(&crate::steps::sift(&r)) } else { r };
     if has_decimal(e) {
         decimals(&r)
@@ -880,6 +888,9 @@ fn simplify_as_written(e: &Expr) -> Expr {
     };
     let r = rationalize(&inner);
     consider(r.clone());
+    if let Some(sp) = split_num_shifts(&inner) {
+        consider(together(&expand(&sp)));
+    }
     consider(crate::ratfun::tidy(&inner));
     consider(together(&inner));
     let ex = expand(&inner);
@@ -892,6 +903,59 @@ fn simplify_as_written(e: &Expr) -> Expr {
         consider(crate::steps::macaulay(&crate::steps::sift(&ex)));
     }
     best
+}
+
+
+/// Shifted powers and factorials written so that they can meet: c^(k + n) as
+/// c^n * c^k for a positive number c, (1/c)^k as c^(-k), and factorial(k + n) as
+/// (k + n)...(k + 1)*factorial(k). None when there is nothing of the kind.
+fn split_num_shifts(e: &Expr) -> Option<Expr> {
+    fn walk(e: &Expr, hit: &mut bool) -> Expr {
+        let e = e.map_children(&mut |c| walk(c, hit));
+        if let Pow(b, p) = &e {
+            let positive = b.num().is_some_and(|n| n.is_exact() && !n.is_negative() && !n.is_zero());
+            // (1/2)^k and 2^(-k) are the same number: write both the second way
+            if let Some(n) = b.num().filter(|n| n.is_exact() && !n.is_integer() && !p.is_number()) {
+                if let Some(inv) = n.recip().filter(|r| r.is_integer()) {
+                    *hit = true;
+                    return pow(Num(inv), neg((**p).clone()));
+                }
+            }
+            if positive {
+                if let Add(terms) = &**p {
+                    let (nums, rest): (Vec<Expr>, Vec<Expr>) = terms.iter().cloned().partition(|t| t.num().is_some_and(|n| n.is_exact() && n.is_integer()));
+                    // only a shift upwards: splitting 2^(n-1) into 2^n/2 just moves
+                    // a factor into the denominator and reads worse
+                    let up = add(nums.clone()).num().and_then(|n| n.as_int()).is_some_and(|j| j > 0);
+                    if up && !rest.is_empty() {
+                        *hit = true;
+                        return mul(vec![pow((**b).clone(), add(nums)), pow((**b).clone(), add(rest))]);
+                    }
+                }
+            }
+        }
+        // factorial(k + 2) as (k + 2)*(k + 1)*factorial(k), so that factorials of
+        // shifted arguments can cancel against one another
+        if let Expr::Apply(f, args) = &e {
+            if f == "factorial" && args.len() == 1 {
+                if let Add(terms) = &args[0] {
+                    let (nums, rest): (Vec<Expr>, Vec<Expr>) = terms.iter().cloned().partition(|t| t.num().is_some_and(|n| n.is_exact() && n.is_integer()));
+                    let shift = add(nums).num().and_then(|n| n.as_int()).unwrap_or(0);
+                    if (1..=4).contains(&shift) && !rest.is_empty() {
+                        let base = add(rest);
+                        let mut fs: Vec<Expr> = (1..=shift).map(|j| add(vec![base.clone(), Expr::int(j)])).collect();
+                        fs.push(Expr::Apply("factorial".into(), vec![base]));
+                        *hit = true;
+                        return mul(fs);
+                    }
+                }
+            }
+        }
+        e
+    }
+    let mut hit = false;
+    let r = walk(e, &mut hit);
+    hit.then_some(r)
 }
 
 /// Size, with a penalty for fractions nested inside sums (d - b*c/a)

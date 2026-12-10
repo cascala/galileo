@@ -1095,8 +1095,10 @@ inequality, the sign table.
 The algebra, series and matrix commands do the same: `simplify` shows the numerator and the
 denominator it cancelled and checks both forms at a sample value, `expand` gives Pascal's row
 for a binomial power, `factor` lists the rational roots and multiplies the factors back,
-`taylor` tabulates the derivatives and the coefficients f⁽ᵏ⁾(a)/k!, `sum` names its method
-(Faulhaber, geometric, Gosper) and checks the closed form against the first few terms,
+`taylor` tabulates the derivatives and the coefficients f⁽ᵏ⁾(a)/k!, `sum` writes down the
+g with g(k) − g(k−1) equal to the term it was given, so the telescoping is there to see, and
+checks the closed form against the first few terms (a sum between two numbers lists its
+terms instead),
 `dsolve` explains the characteristic equation and puts the answer back into the equation,
 `det` walks the cofactors, `inv` gives the rule and multiplies A by the answer, `rref` counts
 the pivots and `eig` shows det(A − λI), its roots, and the trace and determinant as a check.
