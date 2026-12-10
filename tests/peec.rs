@@ -132,3 +132,17 @@ fn skewed_cells_in_closed_form() {
     assert!(!r.contains("ERROR") && !r.contains('.') && r.contains("log"), "{}", r);
     close(&format!("P = {p}; eval(P)"), 3.13417403211271, 1e-12);
 }
+
+#[test]
+fn nintegrate_nests() {
+    // nintegrate inside nintegrate: numbers only, no closed form tried
+    close("nintegrate(nintegrate(1/sqrt((x - u)^2 + 1), x, 0, 3), u, 0, 3)", 6.586123435055641, 1e-12);
+    // the skewed 60 degree cell with itself (exact: 2(1-sqrt3)/3 + log(3)/2 + (7/3)log(2+sqrt3))
+    close(
+        "nintegrate(nintegrate(nintegrate(nintegrate(1/sqrt((x - u)^2 + (y - v)^2 + (x - u)*(y - v)), x, 0, 1), u, 0, 1), y, 0, 1), v, 0, 1)",
+        3.13417403211271,
+        1e-10,
+    );
+    // an inner limit that depends on the outer variable
+    close("nintegrate(nintegrate(exp(-x*y)*sin(x + y^2), x, 0, y), y, 0, 2)", 0.41053838954434796, 1e-10);
+}

@@ -611,6 +611,24 @@ impl Session {
         let [f, x, a, b] = args else {
             return Err("usage: nintegrate(f, x, a, b)".into());
         };
+        // nintegrate(nintegrate(f, y, c, d), x, a, b): nested quadrature, no closed form tried
+        if matches!(f, Node::Call(n, a) if n == "nintegrate" && a.len() == 4) {
+            fn as_integrate(n: &Node) -> Node {
+                match n {
+                    Node::Call(c, a) if c == "nintegrate" && a.len() == 4 => {
+                        let mut a = a.clone();
+                        a[0] = as_integrate(&a[0]);
+                        Node::Call("integrate".into(), a)
+                    }
+                    other => other.clone(),
+                }
+            }
+            let mut nest = args.to_vec();
+            nest[0] = as_integrate(f);
+            if let Some(r) = self.integrate_numeric_nest(&nest) {
+                return r.map_err(|e| e.replacen("integrate:", "nintegrate:", 1));
+            }
+        }
         let x = name(x, "nintegrate: x")?;
         let fx = self.eval_hidden(f, std::slice::from_ref(&x))?;
         let free = numeric::free(&fx, &[x.as_str()]);

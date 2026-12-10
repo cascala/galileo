@@ -361,7 +361,7 @@ pub const ENTRIES: &[Entry] = &[
         "nintegrate",
         "Calculus",
         "nintegrate(f, x, a, b)",
-        "Numeric definite integral (adaptive Gauss-Kronrod); a and b can be inf or -inf.",
+        "Numeric definite integral (adaptive Gauss-Kronrod); a and b can be inf or -inf. Nested, nintegrate(nintegrate(f, y, c, d), x, a, b) integrates numerically over a region (inner limits may depend on outer variables), with no closed form tried.",
         "nintegrate(exp(-x^2), x, -inf, inf)"
     ),
     e!(
