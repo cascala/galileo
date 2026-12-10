@@ -536,6 +536,10 @@ fn pythagoras(e: &Expr, sin_to_cos: bool) -> Expr {
 /// Numbers keep the look of the input: when a decimal took part, results with
 /// a finite decimal form print as decimals.
 pub fn simplify_target(e: &Expr) -> Expr {
+    repeated(e, simplify_target_once)
+}
+
+fn simplify_target_once(e: &Expr) -> Expr {
     // sin, cos, tan of u + k pi/2: cos(pi/2 - x) = sin(x), sin(x + pi) = -sin(x)
     let e = &crate::cas_cmd::reduce_pi_shift(e);
     // tan(x) beside sin(x) or cos(x): also try it as sin(x)/cos(x), and keep the shorter result
@@ -807,6 +811,43 @@ fn tan_with_sin_cos(e: &Expr) -> Option<Expr> {
 }
 
 pub fn simplify(e: &Expr) -> Expr {
+    // Assumed ranges let roots split (sqrt((1-u^2)*(1-v^2)) into its two roots),
+    // which opens cancelations the pass that caused them cannot see. Only the
+    // outermost call repeats, so nested simplifies cost nothing extra.
+    repeated(e, simplify_once)
+}
+
+thread_local! {
+    static OUTER: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run one simplification pass, and when ranges or relations are assumed repeat
+/// it while the result keeps getting shorter. Only the outermost call repeats,
+/// so the passes inside it cost nothing extra.
+fn repeated(e: &Expr, once: fn(&Expr) -> Expr) -> Expr {
+    if OUTER.with(|f| f.get()) || !crate::assume::has_bounds() {
+        return once(e);
+    }
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            OUTER.with(|f| f.set(false));
+        }
+    }
+    OUTER.with(|f| f.set(true));
+    let _g = Guard;
+    let mut cur = once(e);
+    for _ in 0..2 {
+        let next = once(&cur);
+        if next == cur || cost(&next) >= cost(&cur) {
+            break;
+        }
+        cur = next;
+    }
+    cur
+}
+
+fn simplify_once(e: &Expr) -> Expr {
     match tan_with_sin_cos(e) {
         Some(t) => {
             let (a, b) = (simplify_as_written(e), simplify_as_written(&t));

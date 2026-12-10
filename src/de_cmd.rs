@@ -36,21 +36,17 @@ impl Session {
     }
 
     fn assume_cmd(&mut self, args: &[Node]) -> R<Expr> {
-        let usage = "usage: assume(a > 0), assume(a < 0), assume(x, real), assume(n, integer) or assume(n, integer, positive)";
+        let usage = "usage: assume(a > 0), assume(u < 1), assume(0 < u, u < 1), assume(v < c), assume(x, real), assume(n, integer) or assume(n, integer, positive)";
         let first = args.first().ok_or(usage)?;
         match first {
-            Node::Bin(op @ (Op::Gt | Op::Lt | Op::Ge | Op::Le), a, b) => {
-                let (name, other, flip) = match (&**a, &**b) {
-                    (Node::Ident(n), o) => (n.clone(), o, false),
-                    (o, Node::Ident(n)) => (n.clone(), o, true),
-                    _ => return Err(usage.into()),
-                };
-                let v = self.eval(other)?;
-                if !v.is_zero() {
-                    return Err("assume: compare with 0, as in assume(a > 0)".into());
+            Node::Bin(Op::Gt | Op::Lt | Op::Ge | Op::Le, _, _) => {
+                // every argument is its own inequality: assume(u > 0, u < 1)
+                for a in args {
+                    let Node::Bin(op @ (Op::Gt | Op::Lt | Op::Ge | Op::Le), l, r) = a else {
+                        return Err(usage.into());
+                    };
+                    self.assume_compare(*op, l, r)?;
                 }
-                let gt = matches!(op, Op::Gt | Op::Ge) != flip;
-                assume::set_sign(&name, if gt { 1 } else { -1 });
             }
             Node::Ident(n) => {
                 let flags: Vec<String> = args[1..]
@@ -77,10 +73,56 @@ impl Session {
         }
         let all = assume::list();
         self.note(format!(
-            "Assumptions now: {}. They decide signs in limits and integrals (e^(-a t) → 0 as t → ∞ when a > 0, sqrt(a²) = a) and simplify sin(nπ) = 0, cos(nπ) = (−1)^n for an integer n. forget(a) removes them.",
+            "Assumptions now: {}. They decide signs in limits and integrals (e^(-a t) → 0 as t → ∞ when a > 0, sqrt(a²) = a) and simplify sin(nπ) = 0, cos(nπ) = (−1)^n for an integer n. A range such as 0 < u < 1 also gives the sign of a whole expression, so 1 − u² and 1 − u·v are positive and come out of a square root. forget(a) removes them.",
             all.join(", ")
         ));
         Ok(Expr::Str(all.join(", ")))
+    }
+
+    /// one inequality of assume: a > 0, u < 1, v < c
+    fn assume_compare(&mut self, op: Op, l: &Node, r: &Node) -> R<()> {
+        let usage = "assume: compare a symbol with a number or another expression, as in assume(a > 0), assume(u < 1) or assume(v < c)";
+        let strict = matches!(op, Op::Gt | Op::Lt);
+        // the symbol on the left: a > b means a - b > 0
+        let (name, other, flip) = match (l, r) {
+            (Node::Ident(n), o) => (Some(n.clone()), o, false),
+            (o, Node::Ident(n)) => (Some(n.clone()), o, true),
+            _ => (None, r, false),
+        };
+        let gt = matches!(op, Op::Gt | Op::Ge) != flip;
+        if let Some(name) = name {
+            let v = self.eval_hidden(other, &[name.clone()])?;
+            if let Expr::Num(n) = &v {
+                // a sign is all that a comparison with 0 says, and keeping it a sign
+                // alone saves every later expression a range to reason about
+                if n.is_zero() {
+                    crate::assume::set_sign(&name, if gt { 1 } else { -1 });
+                    return Ok(());
+                }
+                if gt {
+                    crate::assume::set_lower(&name, n.clone(), strict);
+                } else {
+                    crate::assume::set_upper(&name, n.clone(), strict);
+                }
+                return Ok(());
+            }
+            // a symbol against an expression: keep the difference as a relation
+            let sym = Expr::sym(&name);
+            let pos = if gt { crate::build::sub(sym, v) } else { crate::build::sub(v, sym) };
+            if pos.symbols().is_empty() {
+                return Err(usage.into());
+            }
+            crate::assume::set_relation(crate::calc::simplify(&pos), strict);
+            return Ok(());
+        }
+        // neither side is a plain symbol: still usable as a relation
+        let (a, b) = (self.eval(l)?, self.eval(r)?);
+        let pos = if matches!(op, Op::Gt | Op::Ge) { crate::build::sub(a, b) } else { crate::build::sub(b, a) };
+        if pos.symbols().is_empty() {
+            return Err(usage.into());
+        }
+        crate::assume::set_relation(crate::calc::simplify(&pos), strict);
+        Ok(())
     }
 
     fn laplace_cmd(&mut self, args: &[Node]) -> R<Expr> {

@@ -438,8 +438,10 @@ fn round_exact(v: &Expr, f: &str) -> Option<R<Expr>> {
             }
             Some(out.into_iter().collect::<R<Vec<_>>>().map(Expr::Matrix))
         }
-        Expr::Num(n) if n.is_exact() => {
-            let r = n.big()?;
+        // many-digit decimals too: floor(eval(pi, 300)*10^20) keeps every digit,
+        // which it would lose through a 64-bit float
+        Expr::Num(n) if n.is_exact() || n.digits().is_some() => {
+            let r = n.rational()?;
             let r = match f {
                 "floor" => r.floor(),
                 "ceil" => r.ceil(),
