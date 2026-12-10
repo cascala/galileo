@@ -235,6 +235,14 @@ every complex value. `sqrt(x^2)` stays as typed: it is `x` for `x = 3`, but `3` 
 - `assume(x > 0)` (or `positive`): `sqrt(x^2)` is `x`, `log(x^3)` is `3*log(x)`.
 - `assume(x < 0)` (or `negative`): `sqrt(x^2)` is `-x`.
 - `assume(n, integer)`: `n` is real too, and `sin(n*pi)` is `0`.
+- `assume(u < 1)`, `assume(0 < u, u < 1)`: a range, which also decides the sign of a whole
+  expression. With `0 < u < 1` and `0 < v < 1`, `1 - u^2` and `1 - u*v` are positive, so
+  they come out of a square root and a root of their product splits in two.
+- `assume(v < c)`: a bound against another expression, kept as the relation `c - v > 0`,
+  which decides the sign of `c - v` and of `(c - v)/c`.
+
+Each argument of `assume` is its own fact, so several can be given at once:
+`assume(a > 0, u < 1, n, integer)` is read left to right.
 
 `forget(x)` removes what was assumed about `x`, and `forget()` removes everything.
 
@@ -250,6 +258,12 @@ galileo> forget(x);
 galileo> assume(x < 0);
 galileo> sqrt(x^2)
 -x
+galileo> forget();
+galileo> assume(0 < u, u < 1, 0 < v, v < 1);
+galileo> sqrt((1 - u^2)*(1 - v^2))
+sqrt(1-u^2)*sqrt(1-v^2)
+galileo> simplify(sqrt((1 - u*v)^2))
+1-u*v
 galileo> forget();
 ```
 
@@ -500,6 +514,20 @@ galileo> solve(x == 1 + 1/x, x)
 [(1-sqrt(5))/2, (sqrt(5)+1)/2]
 galileo> solve(x^2/(x - 1) == 1/(x - 1), x)
 -1
+```
+
+`solve` answers with the set of solutions, so a root that repeats appears once; the note
+says how often it repeats. Where each root is wanted as often as it repeats, as for the
+poles of a transfer function, `polyroots` lists them that way, and `eig` lists eigenvalues
+with their multiplicity:
+
+```galileo
+galileo> solve(s^2 + 12*s + 36 == 0, s)
+-6
+galileo> polyroots([1 12 36])
+[-6.0, -6.0]
+galileo> eig([2 0; 0 2])
+[2, 2]
 ```
 
 `solve` also takes one comparison and gives the set where it holds, as intervals

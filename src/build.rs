@@ -495,6 +495,14 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
                     return mul(out);
                 }
             }
+            // with assume(0 < u < 1, 0 < v < 1): ((1 - u^2)*(1 - v^2))^(1/2), typed or
+            // multiplied out, is (1 - u^2)^(1/2)*(1 - v^2)^(1/2): a root splits over
+            // factors in different symbols when each of them is positive
+            Add(_) | Mul(_) if crate::assume::any() && !en.is_integer() => {
+                if let Some(gs) = positive_groups(&b) {
+                    return mul(gs.into_iter().map(|g| pow(g, e.clone())).collect());
+                }
+            }
             _ => {}
         }
     } else if b.is_one() {
@@ -788,6 +796,73 @@ fn log_exp_inverts(w: &Expr) -> bool {
     crate::cnum::ceval(w, &[]).is_some_and(|c| c.im.abs() < std::f64::consts::PI)
 }
 
+/// x factors into pieces in different symbols, each of them positive under the
+/// assumptions: (1 - u^2)*(1 - v^2) as [1 - u^2, 1 - v^2]. None when it does not
+/// factor that way, so a root of one symbol such as (1 - u^2)^(1/2) stays as it is.
+fn positive_groups(x: &Expr) -> Option<Vec<Expr>> {
+    if x.symbols().len() < 2 {
+        return None;
+    }
+    let (c, fs) = crate::factor_cmd::factor_parts(x)?;
+    if fs.len() < 2 {
+        return None;
+    }
+    // a negative factor is negated, which the constant pays for: (u^2-1)*(v^2-1)
+    let mut cs = c;
+    let mut parts: Vec<(Expr, u32)> = vec![];
+    for (f, m) in fs {
+        match crate::assume::sign(&f) {
+            Some(1) => parts.push((f, m)),
+            Some(-1) => {
+                if m % 2 == 1 {
+                    cs = cs.neg();
+                }
+                parts.push((neg(f), m));
+            }
+            _ => return None,
+        }
+    }
+    if cs.is_negative() {
+        return None;
+    }
+    // group the factors by the symbols they use; only disjoint groups may split
+    let mut groups: Vec<(Vec<String>, Vec<Expr>)> = vec![];
+    for (f, m) in parts {
+        let syms = f.symbols();
+        let piece = if m == 1 { f } else { pow(f, Expr::int(m as i128)) };
+        match groups.iter_mut().find(|(gs, _)| gs.iter().any(|s| syms.contains(s))) {
+            Some((gs, v)) => {
+                for s in syms {
+                    if !gs.contains(&s) {
+                        gs.push(s);
+                    }
+                }
+                v.push(piece);
+            }
+            None => groups.push((syms, vec![piece])),
+        }
+    }
+    // a group may have picked up symbols that another group also uses
+    for i in 0..groups.len() {
+        for j in (i + 1)..groups.len() {
+            if groups[i].0.iter().any(|s| groups[j].0.contains(s)) {
+                return None;
+            }
+        }
+    }
+    if groups.len() < 2 {
+        return None;
+    }
+    let mut out: Vec<Expr> = vec![];
+    if !cs.is_one() {
+        out.push(Num(cs));
+    }
+    // each group multiplied out, so that a root of 1 - u^2 reads the same however
+    // the expression it came from was written
+    out.extend(groups.into_iter().map(|(_, v)| crate::calc::expand(&mul(v))));
+    Some(out)
+}
+
 fn positive_by_assumption(x: &Expr) -> bool {
     let assumed = |f: &Expr| matches!(f, Sym(n) if crate::assume::facts(n).sign == Some(1));
     let base_assumed = |f: &Expr| assumed(f) || matches!(f, Pow(b, _) if assumed(b));
@@ -986,6 +1061,14 @@ pub fn func(f: Func, x: Expr) -> Expr {
             }
             if let Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan) = x {
                 return x;
+            }
+            // with assume(0 < u, u < 1): abs(1 - u^2) is 1 - u^2
+            if crate::assume::any() && !x.symbols().is_empty() {
+                match crate::assume::sign(&x) {
+                    Some(1) => return x,
+                    Some(-1) => return neg(x),
+                    _ => {}
+                }
             }
         }
         _ => {}
