@@ -312,7 +312,7 @@ Example: `subs(x^2 + 1, x, 3)`
 
 `solve(f, x), solve(f, x, N), solve([f1 f2], [x y]) or solve([f1 f2], [x y], F)`
 
-Solves f = 0 (or an equation lhs == rhs) for x and returns all solutions in a row. An equation in one of sin(x), cos(x), tan(x) gives the solutions with 0 <= x < 2*pi. Polynomials are solved exactly up to degree 4: rational roots first, then the quadratic formula, Cardano's formula for cubics (written with cos when all three roots are real) and Ferrari's method for quartics, also with symbolic coefficients. Higher degrees are factored over the rationals and the pieces of degree 4 or less are solved exactly; numeric (complex) roots otherwise. explain = "teach" walks through the formula with the numbers of the equation. Rational functions work too. An inequality, solve(x^2 - 4 > 0, x) with <, >, <= or >=, gives the set where it holds for a polynomial or a quotient of polynomials, as rows [from, to] of intervals (-inf and inf for unbounded ones; [] when no number works); the note says which ends are included, and explain = "teach" shows the sign table. solve(f, x, N) gives the roots of a polynomial in Z/N (integers mod N): roots mod each prime with gcd(f, x^p - x), lifted to prime powers (Hensel) and combined (Chinese remainder theorem). With a list of equations and unknowns, solves a linear system, or a polynomial system (by substitution, factoring and resultants), giving the real solutions one per row. With a finite field F = gf(q) (or zmod(n), or a prime p) as last argument, the equations are solved in F: linear systems by elimination (free unknowns stay as symbols), one polynomial by its roots in F, other systems by trying every point. Equations with quantities, solve(P*L^3/(48*E*I) == 10 mm, P), are solved in SI base units and the answer comes in a simple unit (here kN). One solution is still a row of one, and solve(...)(1) is that number. For other equations use fsolve.
+Solves f = 0 (or an equation lhs == rhs) for x and returns all solutions in a row. An equation in one of sin(x), cos(x), tan(x) gives the solutions with 0 <= x < 2*pi. Polynomials are solved exactly up to degree 4: rational roots first, then the quadratic formula, Cardano's formula for cubics (written with cos when all three roots are real) and Ferrari's method for quartics, also with symbolic coefficients. Higher degrees are factored over the rationals and the pieces of degree 4 or less are solved exactly; numeric (complex) roots otherwise. explain = "teach" walks through the formula with the numbers of the equation. Rational functions work too. An inequality, solve(x^2 - 4 > 0, x) with <, >, <= or >=, gives the set where it holds for a polynomial or a quotient of polynomials, as rows [from, to] of intervals (-inf and inf for unbounded ones; [] when no number works); the note says which ends are included, and explain = "teach" shows the sign table. solve(f, x, N) gives the roots of a polynomial in Z/N (integers mod N): roots mod each prime with gcd(f, x^p - x), lifted to prime powers (Hensel) and combined (Chinese remainder theorem). With a list of equations and unknowns, solves a linear system, or a polynomial system (by substitution, factoring and resultants), giving the real solutions one per row. With a finite field F = gf(q) (or zmod(n), or a prime p) as last argument, the equations are solved in F: linear systems by elimination (free unknowns stay as symbols), one polynomial by its roots in F, other systems by trying every point. Equations with quantities, solve(P*L^3/(48*E*I) == 10 mm, P), are solved in SI base units and the answer comes in a simple unit (here kN). One solution is still a row of one, and solve(...)(1) is that number. The answer is the set of solutions, so a repeated root is listed once (solve(s^2 + 12*s + 36 == 0, s) is -6) and the note says how often it repeats; polyroots lists a root as often as it repeats, and eig lists eigenvalues with multiplicity. For other equations use fsolve.
 
 Example: `solve(x^3 - 3*x + 1, x)`
 
@@ -774,7 +774,7 @@ Also found as `cross`.
 
 `norm(A), norm(A, 1), norm(A, inf), norm(A, fro)`
 
-Matrix norms: 2-norm (largest singular value, the default), 1-norm (largest column sum), inf-norm (largest row sum), Frobenius.
+Matrix norms: 2-norm (largest singular value, the default), 1-norm (largest column sum), inf-norm (largest row sum), Frobenius. For a row or column the 2-norm is its length, exact: norm([1 1]) is sqrt(2), and norm([a b]) is sqrt(abs(a)^2+abs(b)^2), which reads as sqrt(a^2+b^2) once assume(a, real), assume(b, real) say the entries are real.
 
 Example: `norm([1 -2; 3 4], 1)`
 
@@ -1380,7 +1380,7 @@ Also found as `primroot`.
 
 `crt([r1, r2, ...], [m1, m2, ...])`
 
-Chinese remainder theorem: the smallest x >= 0 with x = r_i mod m_i (moduli without common factors).
+Chinese remainder theorem: the smallest x >= 0 with x = r_i mod m_i (moduli without common factors). With ring elements, crt(zmod(3, 2), zmod(5, 3)) joins them into the one element of zmod(15) that reduces to each; zmod(3)(x) reduces it back.
 
 Example: `crt([2, 3, 2], [3, 5, 7])`
 
@@ -1670,6 +1670,40 @@ Example: `F = gf(9); F(a + 1)^2`
 
 Also found as `characteristic`, `modulus`, `lift`, `isfield`.
 
+### ring
+
+`R = zmod(n); R(expr), F = gf(q); F(expr), Q = quotientring(f, x, n); Q(expr)`
+
+The wrap form: R(expr) works out the typed expression inside the ring R. Every number becomes an element of R, + - * are the ring's operations and a division multiplies by an inverse (an error names the shared factor when there is none, as in zmod(91)(1/7)); exponents, positions and counts stay whole numbers, so R(3^96) is found by repeated squaring and never reduces the 96. Variables and calls inside are worked out first and then brought into R. Letters that hold no value make a polynomial over R: R((x + 50)^2) is zmod(97, x^2 + 3*x + 75), with every coefficient reduced. Once a value is in R, arithmetic with plain numbers and letters stays in R (R(5)*x + 1), while values of two different rings never mix. R(A) for a matrix gives a matrix over R. An element of zmod(m) moves to zmod(n) when n divides m: zmod(5)(zmod(15, 8)) is zmod(5, 3).
+
+Example: `R = zmod(97); x = 3; y = 6; R((3*x^2 + 2)/(2*y))`
+
+### ringpoly
+
+`R(p) for a polynomial p; subs, degree, d, coeff, gcd, factor, solve, polydiv, lift`
+
+Polynomials whose coefficients live in zmod(n) or gf(q), made by the wrap form or by contagion (R(5)*x). They print as zmod(n, p) and read back. subs(p, [x y], [3 6]) evaluates in the ring; degree(p[, x]), d(p, x) and coeff(p, x, k) work coefficient by coefficient; polydiv(p, q) gives {quotient, remainder} when the leading coefficient of q is a unit; gcd(p, q) is the monic gcd over a field; factor(p) factors into monic irreducibles over gf(p); solve(p, x) lists the roots in the ring (over zmod(n) mod each prime power, then the Chinese remainder theorem); lift(p) writes the coefficients as whole numbers. A division of polynomials is allowed only when it is exact; otherwise polydiv or quotientring is the tool. Matrices hold these polynomials too, R([x 1; 2 x^2]), printed as zmod(7, [x, 1; 2, x^2]): + - *, powers, det, trace and charpoly work without division, subs, d and lift entry by entry, and inv when the determinant is a unit.
+
+Example: `F = zmod(7); factor(F(x^4 + 1))`
+
+### hensel
+
+`hensel(f, r, k)`
+
+Lifts a root r = zmod(p, ...) (or zmod(p^j, ...)) of the integer polynomial f to a root mod p^k by Newton's method one power of p at a time. The root must be simple: f'(r) must not be 0 mod p. The result reduces back to r.
+
+Example: `hensel(x^2 + 1, zmod(5, 2), 4)`
+
+### isunit
+
+`isunit(x), zerodivisors(R), units(R)`
+
+Whether a ring element has an inverse (in zmod(n): whether it shares no factor with n), the list of nonzero zero divisors of a small ring (the nonzero elements that are not units), and the group of units of zmod(n) or gf(q) under multiplication.
+
+Example: `zerodivisors(zmod(12))`
+
+Also found as `zerodivisors`.
+
 ### generator
 
 `generator(F), order(x), dlog(h, g)`
@@ -1688,9 +1722,9 @@ Example: `groebner([x^2 + y^2 - 1, x - y], [x, y])`
 
 ### numfield
 
-`numfield(f), quotientring(f, x), quotientring(f, x, p), K = numfield(x^2 - 2); K(x + 1)`
+`numfield(f), quotientring(f, x), quotientring(f, x, n), quotientring(f, x, zmod(n)), K = numfield(x^2 - 2); K(x + 1)`
 
-The number field Q[x]/(f) for f irreducible over Q, and the quotient ring K[x]/(f) with K = Q, or Z/p when a prime p is given. Elements are polynomials in x reduced mod f and support + - * / ^ (division fails on a zero divisor, naming the common factor). norm(a), trace(a) and minpoly(a) give the field norm, the trace and the minimal polynomial; modulus, isfield, characteristic, order and lift work as for gf.
+The number field Q[x]/(f) for f irreducible over Q, and the quotient ring K[x]/(f) with K = Q, or Z/n when a modulus n (or the ring zmod(n)) is given; quotientring(R(f), x) takes the ring from a polynomial over R. With a composite n the ring is not a field, the leading coefficient of f must be a unit, and an element has an inverse exactly when its norm is a unit mod n. Elements are polynomials in x reduced mod f and support + - * / ^ (division fails on a zero divisor, naming the common factor). norm(a), trace(a) and minpoly(a) give the field norm, the trace and the minimal polynomial; modulus, isfield, characteristic, order and lift work as for gf.
 
 Example: `K = numfield(x^3 - 2); minpoly(K(x^2 + x))`
 
@@ -1960,7 +1994,7 @@ Also found as `dirac`, `sign`.
 
 `assume(a > 0), assume(a < 0), assume(x, real), assume(n, integer), assume(n, integer, positive); forget(a); assumptions`
 
-Facts about symbols that limits, integrals and simplification use. A symbol is complex until assumed otherwise, so sqrt(x^2) and log(exp(x)) stay as typed; with assume(x, real) they are abs(x) and x, with x > 0 sqrt(x^2) = x, with x < 0 it is -x. Also e^(-a t) -> 0 as t -> inf when a > 0, sin(n pi) = 0 and cos(n pi) = (-1)^n for an integer n, and abs(f)^2 = f^2 when f is real (assume(x, real), or any sign or integer assumption, makes x real). forget(a) removes them, forget() removes all, assumptions lists them.
+Facts about symbols that limits, integrals and simplification use. A symbol is complex until assumed otherwise, so sqrt(x^2) and log(exp(x)) stay as typed; with assume(x, real) they are abs(x) and x, with x > 0 sqrt(x^2) = x, with x < 0 it is -x. assume(u < 1), or assume(0 < u, u < 1), gives a range, which also decides the sign of a whole expression: with 0 < u < 1 and 0 < v < 1, 1 - u^2 and 1 - u*v are positive, so they come out of a square root and a root of their product splits in two. assume(v < c), against another expression, is kept as the relation c - v > 0. Every argument is its own fact, so assume(a > 0, u < 1, n, integer) sets three. Also e^(-a t) -> 0 as t -> inf when a > 0, sin(n pi) = 0 and cos(n pi) = (-1)^n for an integer n, and abs(f)^2 = f^2 when f is real (assume(x, real), or any sign or integer assumption, makes x real). forget(a) removes them, forget() removes all, assumptions lists them.
 
 Example: `assume(a > 0); int(exp(-a*x), x, 0, inf)`
 

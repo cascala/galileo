@@ -156,6 +156,8 @@ pub enum Obj {
     Elem(crate::ffield::Elem),
     QRing(std::rc::Rc<crate::qring::QRing>),
     QElem(crate::qring::QElem),
+    /// a polynomial with coefficients in zmod(n) or gf(q)
+    RPoly(crate::rpoly::RPoly),
     Quat(crate::quat::Quat),
     Graph(crate::graph::Graph),
 }
@@ -175,6 +177,7 @@ impl Obj {
             Obj::Elem(_) => "RingElement",
             Obj::QRing(_) => "Ring",
             Obj::QElem(_) => "RingElement",
+            Obj::RPoly(_) => "RingPolynomial",
             Obj::Quat(_) => "Quaternion",
             Obj::Graph(_) => "Graph",
         }
@@ -193,6 +196,7 @@ impl Obj {
             Obj::Elem(x) => x.text(),
             Obj::QRing(r) => r.name(),
             Obj::QElem(x) => x.text(),
+            Obj::RPoly(p) => p.text(),
             Obj::Quat(q) => q.text(),
             Obj::Graph(g) => g.name.clone(),
             Obj::Report(r) => r

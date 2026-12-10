@@ -235,6 +235,14 @@ every complex value. `sqrt(x^2)` stays as typed: it is `x` for `x = 3`, but `3` 
 - `assume(x > 0)` (or `positive`): `sqrt(x^2)` is `x`, `log(x^3)` is `3*log(x)`.
 - `assume(x < 0)` (or `negative`): `sqrt(x^2)` is `-x`.
 - `assume(n, integer)`: `n` is real too, and `sin(n*pi)` is `0`.
+- `assume(u < 1)`, `assume(0 < u, u < 1)`: a range, which also decides the sign of a whole
+  expression. With `0 < u < 1` and `0 < v < 1`, `1 - u^2` and `1 - u*v` are positive, so
+  they come out of a square root and a root of their product splits in two.
+- `assume(v < c)`: a bound against another expression, kept as the relation `c - v > 0`,
+  which decides the sign of `c - v` and of `(c - v)/c`.
+
+Each argument of `assume` is its own fact, so several can be given at once:
+`assume(a > 0, u < 1, n, integer)` is read left to right.
 
 `forget(x)` removes what was assumed about `x`, and `forget()` removes everything.
 
@@ -250,6 +258,12 @@ galileo> forget(x);
 galileo> assume(x < 0);
 galileo> sqrt(x^2)
 -x
+galileo> forget();
+galileo> assume(0 < u, u < 1, 0 < v, v < 1);
+galileo> sqrt((1 - u^2)*(1 - v^2))
+sqrt(1-u^2)*sqrt(1-v^2)
+galileo> simplify(sqrt((1 - u*v)^2))
+1-u*v
 galileo> forget();
 ```
 
@@ -500,6 +514,20 @@ galileo> solve(x == 1 + 1/x, x)
 [(1-sqrt(5))/2, (sqrt(5)+1)/2]
 galileo> solve(x^2/(x - 1) == 1/(x - 1), x)
 -1
+```
+
+`solve` answers with the set of solutions, so a root that repeats appears once; the note
+says how often it repeats. Where each root is wanted as often as it repeats, as for the
+poles of a transfer function, `polyroots` lists them that way, and `eig` lists eigenvalues
+with their multiplicity:
+
+```galileo
+galileo> solve(s^2 + 12*s + 36 == 0, s)
+-6
+galileo> polyroots([1 12 36])
+[-6.0, -6.0]
+galileo> eig([2 0; 0 2])
+[2, 2]
 ```
 
 `solve` also takes one comparison and gives the set where it holds, as intervals
@@ -792,6 +820,86 @@ galileo> rank(gf(2, [1 1 0; 0 1 1; 1 0 1]))
 2
 galileo> solve([x + y == 1, x == 1], [x, y], gf(2))
 gf(2, [1, 0])
+```
+
+## Rings and fields
+
+`zmod(n)`, `gf(q)`, `quotientring(f, x, n)` and `numfield(f)` are rings as values. The
+wrap form `R(expr)` works out a whole typed expression inside the ring `R`: every number
+becomes an element of `R`, `+ - *` are the ring's operations, and a division multiplies by
+an inverse. Exponents, positions and counts are never reduced: they say how many times, so
+they stay whole numbers, and `R(3^96)` is found by repeated squaring. Names that hold
+values are worked out first and then brought into the ring.
+
+```galileo
+galileo> R = zmod(97);
+galileo> R(29/12)
+zmod(97, 59)
+galileo> R(3^96)
+zmod(97, 1)
+galileo> x = 3; y = 6;
+galileo> R((3*x^2 + 2)/(2*y))
+zmod(97, 59)
+```
+
+A letter that holds no value makes a polynomial over the ring, with every coefficient
+reduced; it prints as `zmod(n, p)`, which reads back. Once a value is in a ring, arithmetic
+with plain numbers and letters stays there (contagion), while two different rings never
+mix. `subs`, `degree`, `d`, `coeff`, `gcd`, `factor` (over a prime field), `solve`,
+`polydiv` and `lift` work on these polynomials.
+
+```galileo
+galileo> R = zmod(97);
+galileo> f = R((x + 50)^2)
+zmod(97, x^2+3*x+75)
+galileo> f == zmod(97, x^2 + 3*x + 75)
+true
+galileo> R(5)*x + 1
+zmod(97, 5*x+1)
+galileo> solve(f, x)
+zmod(97, [47])
+galileo> E = R(y^2 - x^3 - 2*x - 3);
+galileo> subs(E, [x y], [3 6])
+zmod(97, 0)
+```
+
+Matrices hold polynomials over a ring as well; `det`, `trace`, `charpoly`, powers and
+`subs` work on them, and `inv` when the determinant is a unit:
+
+```galileo
+galileo> F = zmod(7);
+galileo> A = F([x 1; 2 x^2])
+zmod(7, [x,   1;
+         2, x^2])
+galileo> det(A)
+zmod(7, x^3+5)
+galileo> inv(F([1 x; 0 1]))
+zmod(7, [1, 6*x;
+         0,   1])
+```
+
+When the modulus is composite, a division by a zero divisor is an error that names the
+shared factor; matrices over `zmod(n)` invert when their determinant is a unit. `crt` joins
+elements of rings with coprime moduli, `zmod(m)(x)` reduces an element of `zmod(n)` when
+`m` divides `n`, and `hensel` lifts a simple root mod `p` to a root mod `p^k`. A quotient ring
+takes its coefficients mod any `n`.
+
+```galileo
+galileo> zmod(91)(1/7)
+Error: zmod(91, 7) has no inverse in zmod(91) (it shares the factor 7 with 91)
+galileo> A = zmod(91, [1 2; 3 4]);
+galileo> inv(A)
+zmod(91, [89,  1;
+          47, 45])
+galileo> crt(zmod(3, 2), zmod(5, 3))
+zmod(15, 8)
+galileo> zmod(5)(zmod(15, 8))
+zmod(5, 3)
+galileo> hensel(x^2 + 1, zmod(5, 2), 4)
+zmod(625, 182)
+galileo> Q = quotientring(x^2 + 1, x, 15);
+galileo> Q((x + 1)^3)
+quotientring(x^2+1, x, 15, 2*x+13)
 ```
 
 ## Strings

@@ -14,7 +14,7 @@ fn ring_matrix(rows: &[Vec<Expr>], one_line: bool) -> Option<String> {
     let r = crate::fmat::all_elems(rows)?;
     let lifts: Vec<Vec<Expr>> = rows
         .iter()
-        .map(|row| row.iter().map(|x| crate::ffield::as_elem(x).unwrap().lift()).collect())
+        .map(|row| row.iter().map(|x| crate::pmat::lift_entry(x).unwrap()).collect())
         .collect();
     let size = if r.gf { r.size() } else { r.n.clone() };
     let head = format!("{}({}, ", if r.gf { "gf" } else { "zmod" }, size);
@@ -156,7 +156,7 @@ fn fmt(e: &Expr) -> (String, u8) {
                     | crate::expr::Obj::Record(_)
                     | crate::expr::Obj::Group(_)
                     | crate::expr::Obj::Ring(_)
-                    | crate::expr::Obj::Elem(_) | crate::expr::Obj::QRing(_) | crate::expr::Obj::QElem(_) | crate::expr::Obj::Quat(_)
+                    | crate::expr::Obj::Elem(_) | crate::expr::Obj::QRing(_) | crate::expr::Obj::QElem(_) | crate::expr::Obj::RPoly(_) | crate::expr::Obj::Quat(_)
                     | crate::expr::Obj::Graph(_)
             ) =>
         {

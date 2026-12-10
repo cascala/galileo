@@ -158,7 +158,7 @@ fn number_fields_and_quotients() {
         ("order(quotientring(x^3 + x + 1, x, 2))", "8"),
         (
             "quotientring(x^2+1, x, 3, x+1) == quotientring(x^2 + 1, x, 3)(x + 1)",
-            "ERROR",
+            "true",
         ),
         (
             "F = quotientring(x^2 + 1, x, 3); quotientring(x^2+1, x, 3, x+1) == F(x+1)",
