@@ -264,6 +264,23 @@ fn is_unit_factor(f: &Expr) -> Option<(String, Number)> {
 /// a quantity split into (coefficient, units); None for a sum whose terms
 /// have different units
 pub fn split(e: &Expr) -> Option<(Expr, Units)> {
+    // a power of a quantity that is still written as a power, sqrt(4 s^2) reached through a
+    // variable assigned later: worked out first, so that it counts as 2 s
+    let unit_power = |f: &Expr| match f {
+        Expr::Pow(b, k) if is_unit_factor(f).is_none() && k.num().is_some() && has_units(b) => pow(b, k),
+        _ => None,
+    };
+    match e {
+        Expr::Mul(fs) if fs.iter().any(|f| unit_power(f).is_some()) => {
+            return split(&build::mul(fs.iter().map(|f| unit_power(f).unwrap_or_else(|| f.clone())).collect()));
+        }
+        Expr::Pow(..) => {
+            if let Some(r) = unit_power(e) {
+                return split(&r);
+            }
+        }
+        _ => {}
+    }
     match e {
         Expr::Mul(fs) => {
             let mut rest = vec![];

@@ -181,3 +181,21 @@ fn conjugate_transpose_conjugates_symbolic_entries() {
     // once assumed real, A' and A.' agree
     assert_eq!(one("assume(a, real); assume(b, real)\n[a; b]'"), "[a, b]");
 }
+
+#[test]
+fn negative_cube_root_of_a_fraction_is_not_a_square_root() {
+    // found 2026-12-10: (9/4)^(-1/3) gave 3/2 and 2/(9/2)^(1/3) gave 3*sqrt(2), since a
+    // negative exponent was treated as -1/2 when moving roots out of denominators
+    assert_eq!(one("(9/4)^(-1/3)"), "1/(9/4)^(1/3)");
+    assert_eq!(one("simplify((27/8)^(-1/3))"), "2/3");
+    assert_eq!(one("simplify((9/4)^(-1/2))"), "2/3");
+    assert_eq!(one("simplify(sqrt(1/2))"), "sqrt(2)/2");
+    assert_eq!(one("af = (9/2)^(1/3)*t^(2/3)\nsimplify(d(af, t)^2 - 2/af)"), "0");
+}
+
+#[test]
+fn power_of_a_quantity_reached_through_a_later_variable() {
+    // found 2026-12-10: z = sqrt(w); w = 4 s^2; convert(z, min) said "dimensionless is not time"
+    assert_eq!(one("z = sqrt(w)\nw = 4 s^2\nconvert(z, min)"), "0.0333333333333333 min");
+    assert_eq!(one("A = sqrt(R^3/(8*M))\nR = const.Rsun; M = const.G*const.Msun\nround(eval(convert(pi*A, min)))"), "29 min");
+}
