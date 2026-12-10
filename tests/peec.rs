@@ -92,10 +92,11 @@ fn nested_numbers_without_closed_form() {
     // the inner limit depends on the outer variable
     close("integrate(integrate(exp(-x*y)*sin(x + y^2), x, 0, y), y, 0, 2)", 0.41053838954434796, 1e-10);
     // skewed cells: 1/r with a cross term, singular where the cells meet
+    // a 4-fold with a cross term now has a closed form too (see skewed_cells_in_closed_form)
     close(
-        "integrate(integrate(integrate(integrate(1/sqrt((x - u)^2 + (y - v)^2 + (x - u)*(y - v)/2), x, 0, 1), u, 0, 1), y, 0, 1), v, 0, 1)",
+        "P = integrate(integrate(integrate(integrate(1/sqrt((x - u)^2 + (y - v)^2 + (x - u)*(y - v)/2), x, 0, 1), u, 0, 1), y, 0, 1), v, 0, 1); eval(P)",
         3.0089601197949797,
-        1e-9,
+        1e-12,
     );
     close(
         "integrate(integrate(integrate(integrate(integrate(integrate(1/sqrt((x - u)^2 + (y - v)^2 + (z - r)^2 + (x - u)*(y - v)/2), x, 0, 3), u, 0, 3), y, 0, 1), v, 0, 1), z, 0, 1/2), r, 0, 1/2)",
@@ -113,4 +114,21 @@ fn inner_variables_are_real_on_a_real_interval() {
     );
     // the assumption ends with the integral
     assert_eq!(one("integrate(integrate(1, x, 0, y), y, 0, 1); sqrt(y^2)"), one("sqrt(y^2)"));
+}
+
+#[test]
+fn logs_of_a_root_by_parts() {
+    // d/dt log(2s + t + 2R) = 1/t - s/(t R), R = sqrt(s^2 + s t + t^2): rationalized first
+    let r = one("assume(s > 0); assume(t > 0); integrate(t*log(2*s + t + 2*sqrt(s^2 + s*t + t^2)), t)");
+    assert!(!r.contains("ERROR"), "{}", r);
+}
+
+#[test]
+fn skewed_cells_in_closed_form() {
+    // two unit cells sheared by 60 degrees: the kernel has a cross term, and the corner sum
+    // takes it with the sign of each difference
+    let p = "integrate(integrate(integrate(integrate(1/sqrt((x - u)^2 + (y - v)^2 + (x - u)*(y - v)), x, 0, 1), u, 0, 1), y, 0, 1), v, 0, 1)";
+    let r = one(p);
+    assert!(!r.contains("ERROR") && !r.contains('.') && r.contains("log"), "{}", r);
+    close(&format!("P = {p}; eval(P)"), 3.13417403211271, 1e-12);
 }

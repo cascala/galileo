@@ -75,6 +75,30 @@ fn put_w(e: &Expr, q: &Expr) -> Expr {
     e.map_children(&mut |c| put_w(c, q))
 }
 
+/// w^(-k) left in a numerator or denominator
+fn has_neg_w(e: &Expr) -> bool {
+    match e {
+        Pow(b, k) if matches!(&**b, Sym(n) if n == W) => k.num().is_some_and(|n| n.is_negative()),
+        Add(v) | Mul(v) => v.iter().any(has_neg_w),
+        Pow(b, _) => has_neg_w(b),
+        _ => false,
+    }
+}
+
+/// num/den with no negative powers of w: multiply both by w until none is left
+fn clear_w(num: Expr, den: Expr) -> Option<(Expr, Expr)> {
+    let (mut n, mut d) = (calc::expand(&num), calc::expand(&den));
+    for _ in 0..4 {
+        if !has_neg_w(&n) && !has_neg_w(&d) {
+            return Some((n, d));
+        }
+        let w = Expr::sym(W);
+        n = calc::expand(&mul2(n, w.clone()));
+        d = calc::expand(&mul2(d, w));
+    }
+    None
+}
+
 /// a polynomial in w reduced by w^2 = q: (part without w, coefficient of w)
 fn reduce_w(p: &Expr, q: &Expr) -> Option<(Expr, Expr)> {
     let c = cas::poly_coeffs(p, W)?;
@@ -384,6 +408,7 @@ pub fn even_root(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>)
         return None;
     }
     let (num, den) = calc::num_den(&calc::together(&ew));
+    let (num, den) = clear_w(num, den)?;
     let (a, b) = reduce_w(&num, &q)?;
     let (cc, dd) = reduce_w(&den, &q)?;
     // (a + b w)/(cc + dd w) = ((a + b w)(cc - dd w))/(cc^2 - dd^2 q)
@@ -487,5 +512,87 @@ impl SymOf for Expr {
     fn contains_sym_of(&self, other: &Expr) -> bool {
         let mine = self.symbols();
         other.symbols().iter().any(|s| mine.contains(s))
+    }
+}
+
+/// a quotient with one square root of a quadratic in x in it, as P0/E + (P1/E) sqrt(q):
+/// times the conjugate, so that d/dt log(2s + t + 2 sqrt(s^2 + s t + t^2)) becomes
+/// 1/t - s/(t sqrt(s^2 + s t + t^2)). None when there is no such root or nothing changes
+pub fn conj_rationalize(e: &Expr, x: &str) -> Option<Expr> {
+    let mut found = None;
+    if !find_root(e, x, &mut found) {
+        return None;
+    }
+    let raw = found?;
+    let q = calc::expand(&raw);
+    let qc = cas::poly_coeffs(&q, x)?;
+    if qc.len() != 3 {
+        return None;
+    }
+    let ew = put_w(e, &raw);
+    if ew.contains_func_arg(x) {
+        return None;
+    }
+    let (num, den) = calc::num_den(&calc::together(&ew));
+    let (num, den) = clear_w(num, den)?;
+    let (a, b) = reduce_w(&num, &q)?;
+    let (cc, dd) = reduce_w(&den, &q)?;
+    if simplify(&dd).is_zero() {
+        return None;
+    }
+    let p0 = sub(mul2(a.clone(), cc.clone()), mul(vec![b.clone(), dd.clone(), q.clone()]));
+    let p1 = sub(mul2(b, cc.clone()), mul2(a, dd.clone()));
+    let e2 = calc::expand(&sub(pow(cc, int(2)), mul2(pow(dd, int(2)), q.clone())));
+    let cancel = |p: &Expr| -> Expr {
+        let p = calc::expand(p);
+        if p.is_zero() {
+            return Expr::zero();
+        }
+        // common factors of numerator and denominator, found by factoring both
+        let fac = |t: &Expr| -> Expr {
+            match crate::factor_cmd::factor_parts(t) {
+                Some((k, fs)) => {
+                    let mut v = vec![Expr::Num(k)];
+                    for (f, m) in fs {
+                        v.push(pow(f, int(m as i128)));
+                    }
+                    mul(v)
+                }
+                None => t.clone(),
+            }
+        };
+        simplify(&div(fac(&p), fac(&e2)))
+    };
+    let r = add2(cancel(&p0), mul2(cancel(&p1), sqrt(raw.clone())));
+    (r != *e).then_some(r)
+}
+
+/// asinh(u/v) with v > 0 as log(u + sqrt(u^2 + v^2)) - log(v), and sqrt(N/D) with D > 0 as
+/// sqrt(N)/sqrt(D): the forms that integrate once more in the skewed 1/r kernels
+pub fn asinh_to_log(e: &Expr) -> Expr {
+    let e = e.map_children(&mut |c| asinh_to_log(c));
+    let positive = |v: &Expr| {
+        assume::sign(v) == Some(1) || {
+            let x = numeric::value(v);
+            x.is_finite() && x > 0.0
+        }
+    };
+    match &e {
+        Func(Func::Asinh, arg) => {
+            let (u, v) = calc::num_den(&calc::together(arg));
+            if v.is_one() || !positive(&v) {
+                return e;
+            }
+            let r = simplify(&sqrt(calc::expand(&add2(pow(u.clone(), int(2)), pow(v.clone(), int(2))))));
+            sub(func(Func::Log, add2(u, r)), func(Func::Log, v))
+        }
+        Pow(b, k) if k.num().is_some_and(|n| n.denom() == Some(2) && n.numer() == Some(1)) => {
+            let (n, d) = calc::num_den(&calc::together(b));
+            if d.is_one() || !positive(&d) {
+                return e;
+            }
+            div(simplify(&sqrt(calc::expand(&n))), simplify(&sqrt(d)))
+        }
+        _ => e,
     }
 }

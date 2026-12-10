@@ -2631,7 +2631,10 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     if log_like {
         let pi = integ(&p, x, depth + 1)?;
         let rest = simplify(&mul2(pi.clone(), deriv(g, x)));
-        let ri = integ(&calc::expand(&rest), x, depth + 1)?;
+        let ri = integ(&calc::expand(&rest), x, depth + 1).or_else(|| {
+            // a log of a sum with a square root: rationalize its derivative first
+            integ(&calc::expand(&crate::introot::conj_rationalize(&rest, x)?), x, depth + 1)
+        })?;
         Some(sub(mul2(pi, g.clone()), ri))
     } else {
         let gi = integ(g, x, depth + 1)?;
@@ -2678,7 +2681,10 @@ fn liate(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         }
         let Some(v) = integ(&rest, x, depth + 2) else { continue };
         let w = simplify(&mul2(v.clone(), deriv(&g, x)));
-        if let Some(r) = integ(&w, x, depth + 2).or_else(|| integ(&calc::expand(&w), x, depth + 2)) {
+        if let Some(r) = integ(&w, x, depth + 2)
+            .or_else(|| integ(&calc::expand(&w), x, depth + 2))
+            .or_else(|| integ(&calc::expand(&crate::introot::conj_rationalize(&w, x)?), x, depth + 2))
+        {
             return Some(sub(mul2(v, g), r));
         }
     }
