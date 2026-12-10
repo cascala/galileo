@@ -102,6 +102,20 @@ galileo> isabelian(sym(3))
 false
 ```
 
+Mod n, name the ring once and wrap whole expressions in it: `R = zmod(97); R(expr)`. Numbers
+become ring elements, a division multiplies by an inverse (an error names the shared factor
+when there is none), exponents stay whole numbers, and letters make polynomials over the
+ring (`subs`, `solve`, `factor`, `gcd`, `polydiv`). Values carry their ring, so later
+arithmetic stays in it. `crt`, `zmod(m)(x)` and `hensel` move between rings.
+
+```galileo
+galileo> R = zmod(97);
+galileo> R(29/12)
+zmod(97, 59)
+galileo> R((x + 50)^2)
+zmod(97, x^2+3*x+75)
+```
+
 ## Differential geometry
 
 `metric(coords, ds2)`, the built-in metrics `metric.polar`, `metric.sphere2`,

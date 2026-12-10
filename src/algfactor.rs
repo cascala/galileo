@@ -2200,3 +2200,4 @@ pub fn fermat(n: &BigInt, steps: u64) -> Option<(BigInt, BigInt)> {
     }
     None
 }
+

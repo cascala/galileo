@@ -152,6 +152,8 @@ impl Session {
             "modulus",
             "lift",
             "isfield",
+            "isunit",
+            "zerodivisors",
             "groebner",
             "polyrem",
             "inideal",
@@ -186,7 +188,7 @@ impl Session {
         if !NAMES.contains(&f) {
             return None;
         }
-        let hide = |i: usize| (f == "gf" || f == "zmod") && i == 1;
+        let hide = |i: usize| f == "gf" && i == 1;
         let v = match args
             .iter()
             .enumerate()
@@ -283,6 +285,8 @@ impl Session {
                 | "modulus"
                 | "lift"
                 | "isfield"
+                | "isunit"
+                | "zerodivisors"
         ) || v.first().is_some_and(ringish)
         {
             return Some(self.ring_cmd(f, &v));
@@ -501,6 +505,8 @@ impl Session {
                 None => {
                     let kind = if r.field {
                         "a field"
+                    } else if r.composite() {
+                        "not a field (the coefficients are taken mod a composite number)"
                     } else {
                         "not a field (the modulus factors)"
                     };
@@ -522,18 +528,29 @@ impl Session {
             }
         };
         let prime = |e: &Expr| -> R<Option<num_bigint::BigInt>> {
+            // the coefficient ring as a value: zmod(n) or gf(p)
+            if let Some(r) = ff::as_ring(e) {
+                if r.k > 1 {
+                    return Err(format!(
+                        "{}: quotients over {} (a field with p^k elements, k > 1) are not supported; use a prime p or zmod(n) for the coefficients",
+                        f,
+                        r.name()
+                    ));
+                }
+                return Ok(Some(r.n.clone()));
+            }
             let n = e
                 .num()
                 .filter(|n| n.is_integer())
                 .and_then(|n| n.as_bigint())
-                .ok_or_else(|| format!("{}: the characteristic must be 0 or a prime", f))?;
+                .ok_or_else(|| format!("{}: the coefficients are mod n: give 0 (rational coefficients), a whole number n >= 2, or a ring zmod(n)", f))?;
             if n.is_zero() {
                 Ok(None)
-            } else if crate::numtheory::is_prime(&n) {
+            } else if n >= num_bigint::BigInt::from(2) {
                 Ok(Some(n))
             } else {
                 Err(format!(
-                    "{}: the characteristic must be 0 or a prime, got {}",
+                    "{}: the coefficients are mod n with n = 0 (rationals) or n >= 2, got {}",
                     f, n
                 ))
             }
@@ -552,15 +569,36 @@ impl Session {
                 made(self, r, rest.first())
             }
             ("quotientring", [p, x, rest @ ..]) if rest.len() <= 2 => {
-                let ch = match rest.first() {
-                    Some(c) => prime(c)?,
-                    None => None,
+                // a polynomial over zmod(n) brings its ring along
+                let (p, from) = match crate::rpoly::as_poly(p) {
+                    Some(q) => (q.lift(), Some(q.ring.clone())),
+                    None => (p.clone(), None),
                 };
-                let r = qr::make(p, &var_of(x)?, ch, false)?;
+                let ch = match (rest.first(), &from) {
+                    (Some(c), _) => prime(c)?,
+                    (None, Some(r)) => prime(&ff::ring_value(r.clone()))?,
+                    (None, None) => None,
+                };
+                if let (Some(r), Some(c)) = (&from, &ch) {
+                    if r.n != *c {
+                        return Err(format!(
+                            "quotientring: the polynomial is over {} but the coefficients were asked mod {}",
+                            r.name(),
+                            c
+                        ));
+                    }
+                }
+                let r = qr::make(&p, &var_of(x)?, ch, false)?;
                 made(self, r, rest.get(1))
             }
             ("minpoly", [a]) => {
                 let a = elem(a)?;
+                if a.ring.composite() {
+                    return Err(format!(
+                        "minpoly: {} has coefficients mod a composite number, where a least polynomial need not be unique; use a prime modulus",
+                        a.ring.name()
+                    ));
+                }
                 let m = a.minpoly();
                 self.note(&format!(
                     "The monic polynomial of least degree over {} that vanishes at {}; it has degree {}, at most {}, the degree of the ring.",
@@ -1070,7 +1108,7 @@ impl Session {
                     ff::zmod(&n)?
                 };
                 match rest {
-                    [x] => ff::embed(&r, x),
+                    [x] => crate::rpoly::to_ring(&r, x),
                     _ => {
                         let field = if r.is_field() {
                             "a field"
@@ -1152,6 +1190,66 @@ impl Session {
             }
             ("lift", [x]) => Ok(elem(x)?.lift()),
             ("isfield", [r]) => Ok(Expr::Bool(ring(r)?.is_field())),
+            ("isunit", [x]) => {
+                let x = elem(x)?;
+                let u = x.is_unit();
+                if x.ring.k == 1 && !x.is_zero() {
+                    let c = x.v[0].clone();
+                    let g = num_integer::Integer::gcd(&c, &x.ring.n);
+                    self.note(&format!(
+                        "gcd({}, {}) = {}, so {} {} a unit{}.",
+                        c,
+                        x.ring.n,
+                        g,
+                        x.text(),
+                        if u { "is" } else { "is not" },
+                        if u {
+                            format!(": it has the inverse {}", x.inv()?.text())
+                        } else {
+                            format!(" (no multiple of it is 1 mod {})", x.ring.n)
+                        }
+                    ));
+                }
+                Ok(Expr::Bool(u))
+            }
+            ("zerodivisors", [r]) => {
+                let r = ring(r)?;
+                let es = r.elements()?;
+                let zd: Vec<Expr> = es
+                    .into_iter()
+                    .filter(|x| !x.is_zero() && !x.is_unit())
+                    .map(ff::value)
+                    .collect();
+                self.note(&format!(
+                    "The nonzero elements of {} that multiply some nonzero element to 0{}: {} of them.",
+                    r.name(),
+                    if r.k == 1 {
+                        format!(", the numbers that share a factor with {}", r.n)
+                    } else {
+                        String::new()
+                    },
+                    zd.len()
+                ));
+                Ok(Expr::Obj(Rc::new(Obj::List(zd))))
+            }
+            ("units", [r]) => {
+                let r = ring(r)?;
+                let g = if r.k == 1 {
+                    let n = r.n.to_string().parse::<usize>().ok().filter(|&n| n <= 1000).ok_or_else(|| {
+                        format!("units: the unit group is built for n up to 1000; {} has {} units", r.name(), r.units())
+                    })?;
+                    fg::units(n)?
+                } else {
+                    let q = r.units().to_string().parse::<usize>().ok().filter(|&n| n <= 1000).ok_or("units: the unit group is built up to 1000 elements")?;
+                    fg::cyclic(q)?
+                };
+                self.note(format!(
+                    "The units of {} (the elements with an inverse) form a group of order {} under multiplication.",
+                    r.name(),
+                    r.units()
+                ));
+                Ok(gval(g))
+            }
             _ => Err(format!(
                 "{}: wrong arguments for a ring command; see help(\"{}\")",
                 f, f
