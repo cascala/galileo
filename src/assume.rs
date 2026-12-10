@@ -175,21 +175,21 @@ pub fn list() -> Vec<String> {
             .flat_map(|(n, x)| {
                 let mut v = vec![];
                 let show = |b: &Bound| crate::print::show(&Expr::Num(b.0.clone()));
-                match (&x.lo, &x.hi) {
+                // a sign is a bound at 0 for the reader: x > 0 with x < 1 is 0 < x < 1
+                let zero = Some((num(0), true));
+                let lo = x.lo.clone().or_else(|| if x.sign == Some(1) { zero.clone() } else { None });
+                let hi = x.hi.clone().or_else(|| if x.sign == Some(-1) { zero } else { None });
+                match (&lo, &hi) {
                     // a range on both sides reads as one line, 0 < u < 1
                     (Some(lo), Some(hi)) => v.push(format!("{} {} {} {} {}", show(lo), if lo.1 { "<" } else { "<=" }, n, if hi.1 { "<" } else { "<=" }, show(hi))),
                     (Some(lo), None) => v.push(format!("{} {} {}", n, if lo.1 { ">" } else { ">=" }, show(lo))),
                     (None, Some(hi)) => v.push(format!("{} {} {}", n, if hi.1 { "<" } else { "<=" }, show(hi))),
-                    (None, None) => match x.sign {
-                        Some(1) => v.push(format!("{} > 0", n)),
-                        Some(_) => v.push(format!("{} < 0", n)),
-                        None => {}
-                    },
+                    (None, None) => {}
                 }
                 if x.integer {
                     v.push(format!("{} integer", n));
                 }
-                if x.real && x.sign.is_none() && !x.integer && x.lo.is_none() && x.hi.is_none() {
+                if x.real && x.sign.is_none() && !x.integer && lo.is_none() && hi.is_none() {
                     v.push(format!("{} real", n));
                 }
                 v

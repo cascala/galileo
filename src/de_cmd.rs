@@ -93,8 +93,11 @@ impl Session {
         if let Some(name) = name {
             let v = self.eval_hidden(other, &[name.clone()])?;
             if let Expr::Num(n) = &v {
+                // a sign is all that a comparison with 0 says, and keeping it a sign
+                // alone saves every later expression a range to reason about
                 if n.is_zero() {
                     crate::assume::set_sign(&name, if gt { 1 } else { -1 });
+                    return Ok(());
                 }
                 if gt {
                     crate::assume::set_lower(&name, n.clone(), strict);
