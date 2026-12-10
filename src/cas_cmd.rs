@@ -505,6 +505,47 @@ impl Session {
             return Err(usage.into());
         }
         let x = name(&args[1], "integrate(f, x): x")?;
+        // integrals over a box of a function of differences x - u: the corner formula
+        if args.len() == 4 && matches!(&args[0], Node::Call(n, a) if (n == "integrate" || n == "int") && a.len() == 4) {
+            if let Some(Ok(r)) = self.integrate_pairs(args) {
+                return Ok(r);
+            }
+        }
+        // over a real interval x is real, and positive or negative when the interval is:
+        // an inner integral, integrate(integrate(f, y, 0, b), x, 0, a), knows it
+        let saved = crate::assume::facts(&x);
+        if args.len() == 4 {
+            if let (Ok(a), Ok(b)) = (self.eval(&args[2]), self.eval(&args[3])) {
+                let real_end = |e: &Expr| is_inf(e) != 0 || crate::assume::is_real(e);
+                if real_end(&a) && real_end(&b) {
+                    let side = |e: &Expr| if is_inf(e) != 0 { Some(is_inf(e)) } else { crate::assume::sign(e) };
+                    let (sa, sb) = (side(&a), side(&b));
+                    let both_zero = sa == Some(0) && sb == Some(0);
+                    crate::assume::set_real(&x);
+                    if saved.sign.is_none() && !both_zero {
+                        if sa.is_some_and(|s| s >= 0) && sb.is_some_and(|s| s >= 0) {
+                            crate::assume::set_sign(&x, 1);
+                        } else if sa.is_some_and(|s| s <= 0) && sb.is_some_and(|s| s <= 0) {
+                            crate::assume::set_sign(&x, -1);
+                        }
+                    }
+                }
+            }
+        }
+        let r = self.integrate_scoped(args, &x);
+        crate::assume::restore(&x, saved);
+        // nested integrals with number limits and no closed form: their value
+        if r.is_err() && args.len() == 4 && matches!(&args[0], Node::Call(n, a) if (n == "integrate" || n == "int") && a.len() == 4) {
+            let nn = self.integrate_numeric_nest(args);
+            if let Some(Ok(v)) = nn {
+                return Ok(v);
+            }
+        }
+        r
+    }
+
+    fn integrate_scoped(&mut self, args: &[Node], x: &String) -> R<Expr> {
+        let x = x.clone();
         let fx = self.eval_hidden(&args[0], std::slice::from_ref(&x))?;
         if let Expr::Matrix(m) = &fx {
             // element by element

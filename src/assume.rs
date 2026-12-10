@@ -66,6 +66,35 @@ pub fn is_real(e: &Expr) -> bool {
     }
 }
 
+/// put back facts saved with facts(name), as when a scope that assumed something ends
+pub fn restore(name: &str, f: Facts) {
+    FACTS.with(|m| {
+        let mut m = m.borrow_mut();
+        if f == Facts::default() {
+            m.remove(name);
+        } else {
+            m.insert(name.to_string(), f);
+        }
+    });
+}
+
+/// e is real and >= 0 under the assumptions: a positive or zero sign, an even power of a
+/// real, abs, and sums and products of those
+pub fn nonneg(e: &Expr) -> bool {
+    if sign(e).is_some_and(|s| s >= 0) {
+        return true;
+    }
+    match e {
+        Expr::Pow(b, k) => {
+            k.num().is_some_and(|n| n.is_integer() && !n.is_negative() && n.as_int().is_some_and(|i| i % 2 == 0)) && is_real(b)
+                || nonneg(b) && is_real(k) && sign(b) == Some(1)
+        }
+        Expr::Func(Func::Abs, a) => is_real(a),
+        Expr::Add(v) | Expr::Mul(v) => v.iter().all(nonneg),
+        _ => false,
+    }
+}
+
 pub fn facts(name: &str) -> Facts {
     FACTS.with(|f| f.borrow().get(name).copied().unwrap_or_default())
 }
@@ -123,6 +152,10 @@ pub fn sign(e: &Expr) -> Option<i32> {
             Some(s)
         }
         Expr::Add(v) => {
+            // a positive term plus terms >= 0, such as d^2 + y^2 with d > 0 and y real
+            if v.iter().any(|t| sign(t) == Some(1)) && v.iter().all(nonneg) {
+                return Some(1);
+            }
             let signs: Option<Vec<i32>> = v.iter().map(sign).collect();
             let signs = signs?;
             if signs.iter().all(|&s| s >= 0) && signs.iter().any(|&s| s > 0) {

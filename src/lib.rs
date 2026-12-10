@@ -91,6 +91,8 @@ pub mod ratfun;
 pub mod ratint;
 pub mod intsub;
 pub mod intmore;
+pub mod introot;
+pub mod nest;
 pub mod summation;
 pub mod recur;
 pub mod transform;

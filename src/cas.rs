@@ -961,14 +961,54 @@ fn near(e: &Expr, x: &str, p: &Point) -> Vec<f64> {
 
 /// +1 / -1 if e has that sign on every side of the point, else None
 fn sign_near(e: &Expr, x: &str, p: &Point) -> Option<i32> {
-    let v = near(e, x, p);
-    if v.iter().all(|t| *t > 0.0) {
-        Some(1)
-    } else if v.iter().all(|t| *t < 0.0) {
-        Some(-1)
-    } else {
-        None
+    let of = |v: Vec<f64>| {
+        if v.iter().all(|t| *t > 0.0) {
+            Some(1)
+        } else if v.iter().all(|t| *t < 0.0) {
+            Some(-1)
+        } else {
+            None
+        }
+    };
+    if let Some(s) = of(near(e, x, p)) {
+        return Some(s);
     }
+    // letters with an assumed sign (a/y as y -> 0+ with a > 0): the same sign for
+    // several sample values on their sides
+    let mut others: Vec<String> = e.symbols().into_iter().filter(|s| s != x).collect();
+    if let Point::At(a, _) = p {
+        for s in a.symbols() {
+            if s != x && !others.contains(&s) {
+                others.push(s);
+            }
+        }
+    }
+    let signs: Option<Vec<i32>> = others.iter().map(|n| crate::assume::facts(n).sign).collect();
+    let signs = signs?;
+    if others.is_empty() {
+        return None;
+    }
+    let mut seen = None;
+    for scale in [0.7, 1.9, 4.3] {
+        let put = |t: &Expr| {
+            let mut t = t.clone();
+            for (j, (n, sg)) in others.iter().zip(&signs).enumerate() {
+                let v = *sg as f64 * scale * (1.0 + 0.137 * j as f64);
+                t = subst(&t, n, &Expr::float(v));
+            }
+            t
+        };
+        let q = match p {
+            Point::At(a, side) => Point::At(put(a), *side),
+            o => o.clone(),
+        };
+        let s = of(near(&put(e), x, &q))?;
+        if seen.is_some_and(|t| t != s) {
+            return None;
+        }
+        seen = Some(s);
+    }
+    seen
 }
 
 fn lzero(l: &L) -> bool {
@@ -1276,7 +1316,7 @@ fn lim(e: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
                     // inf / (1/0) usually works (x log x = log x / x^-1); else 0 / (1/inf)
                     let (z, i) = (mul(zeros), mul(infs));
                     let has = |e: &Expr, pred: &dyn Fn(&Expr) -> bool| contains(e, pred);
-                    let inf_on_top = has(&i, &|t| matches!(t, Func(Func::Log, _)))
+                    let inf_on_top = has(&i, &|t| matches!(t, Func(Func::Log | Func::Asinh | Func::Acosh | Func::Atanh, _)))
                         || has(
                             &z,
                             &|t| matches!(t, Pow(b, q) if !q.is_number() && **b == Const(Const::E)),
@@ -2175,11 +2215,11 @@ fn table(e: &Expr, x: &str) -> Option<Expr> {
                 if c.len() == 3 && is_zero(&c[1]) {
                     let (c0, s) = (numeric::value(&c[0]), numeric::value(&c[2]));
                     if c0 > 0.0 && s < 0.0 {
-                        let k = sqrt(div(neg(c[2].clone()), c[0].clone()));
+                        let k = rsqrt(&simplify(&div(neg(c[2].clone()), c[0].clone())));
                         return Some(div(func(Func::Asin, mul2(k, xv)), sqrt(neg(c[2].clone()))));
                     }
                     if c0 > 0.0 && s > 0.0 {
-                        let k = sqrt(div(c[2].clone(), c[0].clone()));
+                        let k = rsqrt(&simplify(&div(c[2].clone(), c[0].clone())));
                         return Some(div(func(Func::Asinh, mul2(k, xv)), sqrt(c[2].clone())));
                     }
                 }
@@ -2728,6 +2768,11 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     if let Some(r) = rational(e, x) {
         return Some(r);
     }
+    if depth <= 8 {
+        if let Some(r) = crate::introot::even_root(e, x, &|g: &Expr, v: &str| integ(g, v, depth + 2)) {
+            return Some(r);
+        }
+    }
     if let Some(r) = substitution(e, x, depth) {
         return Some(r);
     }
@@ -2859,10 +2904,20 @@ fn verify(f: &Expr, big_f: &Expr, x: &str) -> bool {
     let (cf, cd) = (numeric::compile(f, &nm), numeric::compile(&d, &nm));
     let mut good = 0;
     let xs = [0.37, 0.71, 1.13, 1.61, 2.3, 3.7, -0.43, -1.27, 0.09, 5.3];
+    // a symbol assumed positive or negative is sampled on its side only: with y > 0,
+    // y*asinh(a/y) + a*asinh(y/a) is an antiderivative of asinh(a/y) for y > 0 only
+    let side = |n: &str| crate::assume::facts(n).sign.unwrap_or(0);
     for (k, &xv) in xs.iter().enumerate() {
+        let xv: f64 = xv;
+        let xv = match side(x) {
+            1 => xv.abs(),
+            -1 => -xv.abs(),
+            _ => xv,
+        };
         let mut v = vec![xv];
         for j in 1..names.len() {
-            v.push(0.6 + 0.37 * ((j * 7 + k * 3) % 5) as f64);
+            let t = 0.6 + 0.37 * ((j * 7 + k * 3) % 5) as f64;
+            v.push(if side(&names[j]) == -1 { -t } else { t });
         }
         let (a, mut b) = (numeric::run(&cf, &v), numeric::run(&cd, &v));
         if a.is_finite() && !b.is_finite() {
