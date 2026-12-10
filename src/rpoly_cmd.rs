@@ -22,6 +22,11 @@ fn name_of(n: &Node, what: &str) -> R<String> {
     }
 }
 
+/// a matrix with a polynomial over a ring among its entries
+fn poly_matrix(v: &Expr) -> bool {
+    matches!(v, Expr::Matrix(m) if crate::pmat::ring_of(m).ok().flatten().is_some())
+}
+
 fn list(v: Vec<Expr>) -> Expr {
     Expr::Obj(Rc::new(Obj::List(v)))
 }
@@ -33,11 +38,11 @@ impl Session {
         match n {
             Node::Ident(s) => {
                 let v = self.vars.get(s)?;
-                rp::as_poly(v).is_some().then(|| v.clone())
+                (rp::as_poly(v).is_some() || poly_matrix(v)).then(|| v.clone())
             }
             Node::Call(g, _) if self.vars.get(g).is_some_and(|v| ff::as_ring(v).is_some()) => {
                 let v = self.eval(n).ok()?;
-                rp::as_poly(&v).is_some().then_some(v)
+                (rp::as_poly(&v).is_some() || poly_matrix(&v)).then_some(v)
             }
             Node::Bin(Op::Eq, l, r) => {
                 let a = self.rpoly_node(l);
@@ -52,7 +57,7 @@ impl Session {
             // an expression built from ring values: p + q, R(..)*x
             _ if self.mentions_ring(n) => {
                 let v = self.eval(n).ok()?;
-                rp::as_poly(&v).is_some().then_some(v)
+                (rp::as_poly(&v).is_some() || poly_matrix(&v)).then_some(v)
             }
             _ => None,
         }
@@ -63,7 +68,10 @@ impl Session {
         let ringy = |s: &str| {
             matches!(s, "zmod" | "gf")
                 || self.vars.get(s).is_some_and(|v| {
-                    rp::as_poly(v).is_some() || ff::as_ring(v).is_some() || ff::as_elem(v).is_some()
+                    rp::as_poly(v).is_some()
+                        || ff::as_ring(v).is_some()
+                        || ff::as_elem(v).is_some()
+                        || matches!(v, Expr::Matrix(m) if m.iter().flatten().any(|e| rp::ring_of(e).is_some()))
                 })
         };
         match n {
@@ -91,7 +99,7 @@ impl Session {
         let (p, rest) = match first {
             Some(p) => (p, &args[1..]),
             None if f == "gcd" && args.len() == 2 => {
-                let p = self.rpoly_node(&args[1])?;
+                let p = self.rpoly_node(&args[1]).filter(|v| rp::as_poly(v).is_some())?;
                 let q = match self.eval(&args[0]) {
                     Ok(q) => q,
                     Err(e) => return Some(Err(e)),
@@ -100,6 +108,29 @@ impl Session {
             }
             None => return None,
         };
+        if let Expr::Matrix(m) = &p {
+            // entry by entry
+            if !matches!(f, "subs" | "d" | "deriv" | "diff" | "lift") {
+                return None;
+            }
+            let r = crate::pmat::ring_of(m).ok()??;
+            let mut out = vec![];
+            for row in m {
+                let mut o = vec![];
+                for e in row {
+                    let q = match rp::to_poly(&r, e, false) {
+                        Ok(q) => q,
+                        Err(e) => return Some(Err(e)),
+                    };
+                    match self.rpoly_cmd(f, &q, rest) {
+                        Ok(v) => o.push(v),
+                        Err(e) => return Some(Err(e)),
+                    }
+                }
+                out.push(o);
+            }
+            return Some(Ok(Expr::Matrix(out)));
+        }
         let p = rp::as_poly(&p).unwrap().clone();
         Some(self.rpoly_cmd(f, &p, rest))
     }

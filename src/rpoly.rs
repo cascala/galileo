@@ -598,15 +598,7 @@ pub fn to_ring(r: &Rc<Ring>, e: &Expr) -> R<Expr> {
                 .map(|row| {
                     row.iter()
                         .map(|x| {
-                            let v = value(to_poly(r, x, true)?);
-                            if as_poly(&v).is_some() {
-                                return Err(format!(
-                                    "{}: a matrix entry must be a number, not the polynomial {}",
-                                    r.name(),
-                                    crate::print::show(x)
-                                ));
-                            }
-                            Ok(v)
+                            Ok(value(to_poly(r, x, true)?))
                         })
                         .collect::<R<Vec<_>>>()
                 })

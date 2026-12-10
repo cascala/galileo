@@ -613,6 +613,24 @@ impl Session {
         let [f, x, a, b] = args else {
             return Err("usage: nintegrate(f, x, a, b)".into());
         };
+        // nintegrate(nintegrate(f, y, c, d), x, a, b): nested quadrature, no closed form tried
+        if matches!(f, Node::Call(n, a) if n == "nintegrate" && a.len() == 4) {
+            fn as_integrate(n: &Node) -> Node {
+                match n {
+                    Node::Call(c, a) if c == "nintegrate" && a.len() == 4 => {
+                        let mut a = a.clone();
+                        a[0] = as_integrate(&a[0]);
+                        Node::Call("integrate".into(), a)
+                    }
+                    other => other.clone(),
+                }
+            }
+            let mut nest = args.to_vec();
+            nest[0] = as_integrate(f);
+            if let Some(r) = self.integrate_numeric_nest(&nest) {
+                return r.map_err(|e| e.replacen("integrate:", "nintegrate:", 1));
+            }
+        }
         let x = name(x, "nintegrate: x")?;
         let fx = self.eval_hidden(f, std::slice::from_ref(&x))?;
         let free = numeric::free(&fx, &[x.as_str()]);
@@ -1557,6 +1575,11 @@ impl Session {
                         Expr::int(c as i128),
                     ]])),
                     _ if r != c => Err(format!("{} needs a square matrix", f)),
+                    "trace" if crate::pmat::ring_of(&m)?.is_some() => {
+                        let ring = crate::pmat::ring_of(&m)?.unwrap();
+                        let a = crate::pmat::lift(&m, &ring)?;
+                        Ok(crate::rpoly::value(crate::pmat::trace(&a, &ring)?))
+                    }
                     _ if crate::fmat::ring_of(&m)?.is_some() => {
                         let ring = crate::fmat::ring_of(&m)?.unwrap();
                         let a = crate::fmat::lift(&m, &ring)?;
@@ -1808,6 +1831,11 @@ impl Session {
             let Expr::Matrix(m) = v else {
                 return Err("charpoly needs a matrix".into());
             };
+            if let Some(r) = crate::pmat::ring_of(&m)? {
+                let a = crate::pmat::lift(&m, &r)?;
+                self.note(&format!("det(A - {} I) over {}, computed without division (Berkowitz).", x, r.name()));
+                return Ok(crate::rpoly::value(crate::pmat::charpoly(&a, &r, &x)?));
+            }
             if let Some(r) = crate::fmat::ring_of(&m)? {
                 let a = crate::fmat::lift(&m, &r)?;
                 let c = crate::fmat::charpoly(&a, &r)?;
