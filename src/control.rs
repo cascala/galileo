@@ -24,12 +24,16 @@ pub fn cabs(a: C) -> f64 {
 
 /// the value of the polynomial with real coefficients c (low to high) at z
 pub fn horner(c: &[f64], z: C) -> C {
-    c.iter().rev().fold((0.0, 0.0), |acc, &k| cadd(cmul(acc, z), (k, 0.0)))
+    c.iter()
+        .rev()
+        .fold((0.0, 0.0), |acc, &k| cadd(cmul(acc, z), (k, 0.0)))
 }
 
 /// the value of the polynomial with complex coefficients c (low to high) at z
 pub fn chorner(c: &[C], z: C) -> C {
-    c.iter().rev().fold((0.0, 0.0), |acc, &k| cadd(cmul(acc, z), k))
+    c.iter()
+        .rev()
+        .fold((0.0, 0.0), |acc, &k| cadd(cmul(acc, z), k))
 }
 
 fn balance(a: &mut [Vec<f64>]) {
@@ -313,7 +317,11 @@ pub fn eigvals(a: &[Vec<f64>]) -> Option<Vec<C>> {
     balance(&mut m);
     hessenberg(&mut m);
     let mut ev = hqr(&m)?;
-    let scale = a.iter().flatten().fold(0.0f64, |s, x| s.max(x.abs())).max(1e-300);
+    let scale = a
+        .iter()
+        .flatten()
+        .fold(0.0f64, |s, x| s.max(x.abs()))
+        .max(1e-300);
     clean(&mut ev, scale);
     Some(ev)
 }
@@ -408,7 +416,10 @@ pub fn roots(c: &[f64]) -> Option<Vec<C>> {
     // Newton polish on the original polynomial, for simple roots (a repeated root
     // is best as the mean of its cluster)
     let d: Vec<f64> = (1..=n).map(|k| k as f64 * c[k]).collect();
-    let counts: Vec<usize> = z.iter().map(|r| z.iter().filter(|q| *q == r).count()).collect();
+    let counts: Vec<usize> = z
+        .iter()
+        .map(|r| z.iter().filter(|q| *q == r).count())
+        .collect();
     for (r, cnt) in z.iter_mut().zip(counts) {
         if cnt > 1 {
             continue;
@@ -464,7 +475,10 @@ pub fn cexpr(r: C) -> Expr {
     } else if re == 0.0 {
         crate::build::mul2(Expr::float(im), Expr::Const(Const::I))
     } else {
-        crate::build::add2(Expr::float(re), crate::build::mul2(Expr::float(im), Expr::Const(Const::I)))
+        crate::build::add2(
+            Expr::float(re),
+            crate::build::mul2(Expr::float(im), Expr::Const(Const::I)),
+        )
     }
 }
 
@@ -597,7 +611,11 @@ pub fn inverse_laplace(num: &[f64], den: &[f64]) -> Option<(f64, Vec<Mode>)> {
         }
         // c_k for 1/(s-p)^k is g[m-k]
         for k in 1..=m {
-            modes.push(Mode { pole: p, k, c: g[m - k] });
+            modes.push(Mode {
+                pole: p,
+                k,
+                c: g[m - k],
+            });
         }
     }
     Some((dirac, modes))
@@ -606,16 +624,27 @@ pub fn inverse_laplace(num: &[f64], den: &[f64]) -> Option<(f64, Vec<Mode>)> {
 /// the modes as an expression in t: complex pairs as e^(a t) (A cos(b t) + B sin(b t))
 pub fn modes_expr(dirac: f64, modes: &[Mode], t: &Expr) -> Expr {
     use crate::build::*;
-    let scale = modes.iter().fold(0.0f64, |s, m| s.max(cabs(m.c))).max(dirac.abs()).max(1e-300);
+    let scale = modes
+        .iter()
+        .fold(0.0f64, |s, m| s.max(cabs(m.c)))
+        .max(dirac.abs())
+        .max(1e-300);
     let small = |x: f64| x.abs() < 1e-11 * scale;
     let mut terms = vec![];
     if dirac != 0.0 && !small(dirac) {
-        terms.push(mul2(Expr::float(round12(dirac)), crate::special::apply("dirac", vec![t.clone()])));
+        terms.push(mul2(
+            Expr::float(round12(dirac)),
+            crate::special::apply("dirac", vec![t.clone()]),
+        ));
     }
     let fact = |k: usize| (1..k).map(|j| j as f64).product::<f64>();
     let num = |x: f64| -> Expr {
         let r = round12(x);
-        if r == r.round() && r.abs() < 1e15 { Expr::int(r as i128) } else { Expr::float(r) }
+        if r == r.round() && r.abs() < 1e15 {
+            Expr::int(r as i128)
+        } else {
+            Expr::float(r)
+        }
     };
     let rate = |a: f64| -> Option<Expr> {
         let a = round12(a);
@@ -626,7 +655,11 @@ pub fn modes_expr(dirac: f64, modes: &[Mode], t: &Expr) -> Expr {
         if b < 0.0 {
             continue; // the conjugate's term covers it
         }
-        let tk = if m.k > 1 { pow(t.clone(), Expr::int(m.k as i128 - 1)) } else { Expr::one() };
+        let tk = if m.k > 1 {
+            pow(t.clone(), Expr::int(m.k as i128 - 1))
+        } else {
+            Expr::one()
+        };
         let f = fact(m.k);
         if b == 0.0 {
             if small(m.c.0) {
@@ -662,7 +695,11 @@ pub fn modes_expr(dirac: f64, modes: &[Mode], t: &Expr) -> Expr {
 
 /// Nelder–Mead simplex search for a minimum of f from x0 (no derivatives,
 /// so f can be any numeric procedure). Returns (x, f(x), evaluations).
-pub fn nelder_mead(mut f: impl FnMut(&[f64]) -> f64, x0: &[f64], max_evals: usize) -> (Vec<f64>, f64, usize) {
+pub fn nelder_mead(
+    mut f: impl FnMut(&[f64]) -> f64,
+    x0: &[f64],
+    max_evals: usize,
+) -> (Vec<f64>, f64, usize) {
     let n = x0.len();
     let mut evals = 0;
     let mut call = |x: &[f64], evals: &mut usize| {
@@ -683,7 +720,14 @@ pub fn nelder_mead(mut f: impl FnMut(&[f64]) -> f64, x0: &[f64], max_evals: usiz
         simplex.sort_by(|a, b| a.1.total_cmp(&b.1));
         let (best, worst) = (simplex[0].1, simplex[n].1);
         let size = (1..=n)
-            .map(|i| simplex[i].0.iter().zip(&simplex[0].0).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max))
+            .map(|i| {
+                simplex[i]
+                    .0
+                    .iter()
+                    .zip(&simplex[0].0)
+                    .map(|(a, b)| (a - b).abs())
+                    .fold(0.0, f64::max)
+            })
             .fold(0.0, f64::max);
         let scale = simplex[0].0.iter().fold(1e-12f64, |s, x| s.max(x.abs()));
         if (worst - best).abs() <= 1e-12 * (1.0 + best.abs()) && size <= 1e-9 * scale {
@@ -696,7 +740,9 @@ pub fn nelder_mead(mut f: impl FnMut(&[f64]) -> f64, x0: &[f64], max_evals: usiz
                 c[k] += x[k] / n as f64;
             }
         }
-        let at = |t: f64, w: &[f64]| -> Vec<f64> { c.iter().zip(w).map(|(ci, wi)| ci + t * (wi - ci)).collect() };
+        let at = |t: f64, w: &[f64]| -> Vec<f64> {
+            c.iter().zip(w).map(|(ci, wi)| ci + t * (wi - ci)).collect()
+        };
         let w = simplex[n].0.clone();
         let xr = at(-1.0, &w);
         let fr = call(&xr, &mut evals);
@@ -722,7 +768,12 @@ pub fn nelder_mead(mut f: impl FnMut(&[f64]) -> f64, x0: &[f64], max_evals: usiz
                 // shrink toward the best
                 let b = simplex[0].0.clone();
                 for i in 1..=n {
-                    let x: Vec<f64> = simplex[i].0.iter().zip(&b).map(|(xi, bi)| bi + 0.5 * (xi - bi)).collect();
+                    let x: Vec<f64> = simplex[i]
+                        .0
+                        .iter()
+                        .zip(&b)
+                        .map(|(xi, bi)| bi + 0.5 * (xi - bi))
+                        .collect();
                     let v = call(&x, &mut evals);
                     simplex[i] = (x, v);
                 }
@@ -761,8 +812,16 @@ pub fn mtrans(a: &M) -> M {
 pub fn msolve(a: &M, b: &M) -> Option<M> {
     let n = a.len();
     let m = b.first().map_or(0, |r| r.len());
-    let mut aa: M = a.iter().zip(b).map(|(r, s)| r.iter().chain(s).copied().collect()).collect();
-    let scale = a.iter().flatten().fold(0.0f64, |s, x| s.max(x.abs())).max(1e-300);
+    let mut aa: M = a
+        .iter()
+        .zip(b)
+        .map(|(r, s)| r.iter().chain(s).copied().collect())
+        .collect();
+    let scale = a
+        .iter()
+        .flatten()
+        .fold(0.0f64, |s, x| s.max(x.abs()))
+        .max(1e-300);
     for c in 0..n {
         let p = (c..n).max_by(|&i, &j| aa[i][c].abs().total_cmp(&aa[j][c].abs()))?;
         if aa[p][c].abs() < 1e-14 * scale {
@@ -788,7 +847,9 @@ pub fn msolve(a: &M, b: &M) -> Option<M> {
 }
 
 pub fn eye(n: usize) -> M {
-    (0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect()
+    (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect()
 }
 
 /// The stabilizing solution P of the Riccati equation A'P + PA - P B R^-1 B' P + Q = 0
@@ -811,9 +872,24 @@ pub fn care(a: &M, b: &M, q: &M, r: &M) -> Option<M> {
         let zi = msolve(&z, &i2)?;
         // determinant scaling speeds up convergence
         let det_abs = lu_det(&z).abs();
-        let c = if det_abs > 0.0 && det_abs.is_finite() { det_abs.powf(-1.0 / (2 * n) as f64) } else { 1.0 };
-        let nz: M = (0..2 * n).map(|i| (0..2 * n).map(|j| 0.5 * (c * z[i][j] + zi[i][j] / c)).collect()).collect();
-        let diff = nz.iter().flatten().zip(z.iter().flatten()).map(|(x, y)| (x - y).abs()).fold(0.0, f64::max);
+        let c = if det_abs > 0.0 && det_abs.is_finite() {
+            det_abs.powf(-1.0 / (2 * n) as f64)
+        } else {
+            1.0
+        };
+        let nz: M = (0..2 * n)
+            .map(|i| {
+                (0..2 * n)
+                    .map(|j| 0.5 * (c * z[i][j] + zi[i][j] / c))
+                    .collect()
+            })
+            .collect();
+        let diff = nz
+            .iter()
+            .flatten()
+            .zip(z.iter().flatten())
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0, f64::max);
         let size = nz.iter().flatten().fold(0.0f64, |s, x| s.max(x.abs()));
         z = nz;
         if diff <= 1e-13 * size {
@@ -834,7 +910,11 @@ pub fn care(a: &M, b: &M, q: &M, r: &M) -> Option<M> {
     let lt = mtrans(&lhs);
     let p = msolve(&mmul(&lt, &lhs), &mmul(&lt, &rhs))?;
     // symmetric
-    Some((0..n).map(|i| (0..n).map(|j| 0.5 * (p[i][j] + p[j][i])).collect()).collect())
+    Some(
+        (0..n)
+            .map(|i| (0..n).map(|j| 0.5 * (p[i][j] + p[j][i])).collect())
+            .collect(),
+    )
 }
 
 fn lu_det(a: &M) -> f64 {
@@ -842,7 +922,9 @@ fn lu_det(a: &M) -> f64 {
     let mut m = a.clone();
     let mut d = 1.0;
     for c in 0..n {
-        let p = (c..n).max_by(|&i, &j| m[i][c].abs().total_cmp(&m[j][c].abs())).unwrap();
+        let p = (c..n)
+            .max_by(|&i, &j| m[i][c].abs().total_cmp(&m[j][c].abs()))
+            .unwrap();
         if m[p][c] == 0.0 {
             return 0.0;
         }

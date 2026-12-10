@@ -222,7 +222,9 @@ pub fn has_i(e: &Expr) -> bool {
 
 /// every free symbol takes real values, so real/imag/conj can be worked out (units peeled already)
 pub fn splittable(e: &Expr) -> bool {
-    e.symbols().iter().all(|s| crate::assume::is_real(&Expr::sym(s)))
+    e.symbols()
+        .iter()
+        .all(|s| crate::assume::is_real(&Expr::sym(s)))
 }
 
 /// symbolic complex conjugate: it distributes over sums, products and whole powers, flips i,
@@ -240,9 +242,10 @@ pub fn conjugate(e: &Expr) -> Expr {
             pow(conjugate(b), (**k).clone())
         }
         // entire functions commute with conjugation: conj(sin(z)) = sin(conj(z))
-        Expr::Func(f @ (Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Tanh), a) => {
-            func(*f, conjugate(a))
-        }
+        Expr::Func(
+            f @ (Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Tanh),
+            a,
+        ) => func(*f, conjugate(a)),
         Expr::Apply(g, v) if g == "conj" && v.len() == 1 => v[0].clone(),
         _ => Expr::Apply("conj".into(), vec![e.clone()]),
     }
@@ -370,13 +373,21 @@ const MAX_MULTIPLE: i128 = 12;
 /// a = n*x with a whole number 2 <= n <= MAX_MULTIPLE
 fn multiple_angle(a: &Expr) -> Option<(i128, Expr)> {
     let Expr::Mul(f) = a else { return None };
-    let n = f[0].num().filter(|n| n.is_exact() && n.is_integer())?.as_int()?;
-    (2..=MAX_MULTIPLE).contains(&n).then(|| (n, mul(f[1..].to_vec())))
+    let n = f[0]
+        .num()
+        .filter(|n| n.is_exact() && n.is_integer())?
+        .as_int()?;
+    (2..=MAX_MULTIPLE)
+        .contains(&n)
+        .then(|| (n, mul(f[1..].to_vec())))
 }
 
 /// (sin a, cos a), expanded
 fn sin_cos(a: &Expr) -> (Expr, Expr) {
-    (trig_expand(&func(Func::Sin, a.clone())), trig_expand(&func(Func::Cos, a.clone())))
+    (
+        trig_expand(&func(Func::Sin, a.clone())),
+        trig_expand(&func(Func::Cos, a.clone())),
+    )
 }
 
 /// sin(a+b) -> sin a cos b + cos a sin b, sin(2x) -> 2 sin x cos x, ...
@@ -391,7 +402,10 @@ pub fn trig_expand(e: &Expr) -> Expr {
                 None => return e,
             },
         };
-        let (tp, tq) = (trig_expand(&func(Func::Tan, p)), trig_expand(&func(Func::Tan, q)));
+        let (tp, tq) = (
+            trig_expand(&func(Func::Tan, p)),
+            trig_expand(&func(Func::Tan, q)),
+        );
         return div(add2(tp.clone(), tq.clone()), sub(Expr::one(), mul2(tp, tq)));
     }
     // sinh(p + q) = sinh p cosh q + cosh p sinh q, cosh(p + q) = cosh p cosh q + sinh p sinh q,
@@ -414,7 +428,10 @@ pub fn trig_expand(e: &Expr) -> Expr {
             )),
             _ => {
                 let (tp, tq) = (hx(Func::Tanh, &p), hx(Func::Tanh, &q));
-                div(add2(tp.clone(), tq.clone()), add2(Expr::one(), mul2(tp, tq)))
+                div(
+                    add2(tp.clone(), tq.clone()),
+                    add2(Expr::one(), mul2(tp, tq)),
+                )
             }
         };
     }
@@ -426,7 +443,10 @@ pub fn trig_expand(e: &Expr) -> Expr {
             let (sp, cp) = sin_cos(&v[0]);
             let (sq, cq) = sin_cos(&add(v[1..].to_vec()));
             (
-                expand(&add2(mul2(sp.clone(), cq.clone()), mul2(cp.clone(), sq.clone()))),
+                expand(&add2(
+                    mul2(sp.clone(), cq.clone()),
+                    mul2(cp.clone(), sq.clone()),
+                )),
                 expand(&sub(mul2(cp, cq), mul2(sp, sq))),
             )
         }
@@ -438,7 +458,10 @@ pub fn trig_expand(e: &Expr) -> Expr {
             let (s1, c1) = sin_cos(&x);
             let (mut s, mut c) = (s1.clone(), c1.clone());
             for _ in 1..n {
-                let sn = expand(&add2(mul2(s.clone(), c1.clone()), mul2(c.clone(), s1.clone())));
+                let sn = expand(&add2(
+                    mul2(s.clone(), c1.clone()),
+                    mul2(c.clone(), s1.clone()),
+                ));
                 c = expand(&sub(mul2(c, c1.clone()), mul2(s, s1.clone())));
                 s = sn;
             }
@@ -935,8 +958,13 @@ pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Exp
     if den.contains_sym(k) && den.symbols().len() == 1 {
         if let Ok(roots) = cas::solve(&den, k) {
             for r in roots {
-                if let Some(n) = r.num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int()) {
-                    if n >= a0 && (b_inf || b.num().and_then(|m| m.as_int()).is_none_or(|m| n <= m)) {
+                if let Some(n) = r
+                    .num()
+                    .filter(|n| n.is_exact() && n.is_integer())
+                    .and_then(|n| n.as_int())
+                {
+                    if n >= a0 && (b_inf || b.num().and_then(|m| m.as_int()).is_none_or(|m| n <= m))
+                    {
                         return Err(format!("sum: the term is infinite at {} = {}", k, n));
                     }
                 }
@@ -1054,14 +1082,17 @@ pub fn symbolic_sum(f: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Exp
     }
     // a series in other letters (a Fourier series in x, t) stays a sum
     if b_inf && f.symbols().iter().any(|s| s != k) {
-        return Ok(Expr::Apply("sum".into(), vec![f.clone(), Expr::sym(k), a.clone(), b.clone()]));
+        return Ok(Expr::Apply(
+            "sum".into(),
+            vec![f.clone(), Expr::sym(k), a.clone(), b.clone()],
+        ));
     }
     Err("sum: no closed form found; for a number, give numeric bounds".into())
 }
 
 /// sum over k >= a0 of c k^p r^k (p a whole number, r and c free of k)
 fn poly_geo_sum(f: &Expr, k: &str, a0: i128) -> R<Option<Expr>> {
-    use crate::cnum::{ceval, C};
+    use crate::cnum::{C, ceval};
     let a1 = a0.max(1);
     let at = |j: i128| simplify(&subst(f, k, &Expr::int(j)));
     let (f1, f2) = (at(a1), at(a1 + 1));
@@ -1070,12 +1101,26 @@ fn poly_geo_sum(f: &Expr, k: &str, a0: i128) -> R<Option<Expr>> {
     }
     // numeric check of f(k) = f(a1) (k/a1)^p r^(k - a1) at a few k
     let syms: Vec<String> = f.symbols().into_iter().filter(|s| s != k).collect();
-    let env: Vec<(&str, C)> = syms.iter().enumerate().map(|(j, s)| (s.as_str(), C::new(0.31 + 0.17 * j as f64, 0.0))).collect();
+    let env: Vec<(&str, C)> = syms
+        .iter()
+        .enumerate()
+        .map(|(j, s)| (s.as_str(), C::new(0.31 + 0.17 * j as f64, 0.0)))
+        .collect();
     for p in (-8i128..=8).filter(|p| *p != 0) {
-        let r = simplify(&mul2(div(f2.clone(), f1.clone()), pow(rat(a1, a1 + 1), Expr::int(p))));
+        let r = simplify(&mul2(
+            div(f2.clone(), f1.clone()),
+            pow(rat(a1, a1 + 1), Expr::int(p)),
+        ));
         let fits = [a1 + 2, a1 + 3, a1 + 6].iter().all(|&j| {
             let lhs = ceval(&at(j), &env);
-            let rhs = ceval(&mul(vec![f1.clone(), pow(rat(j, a1), Expr::int(p)), pow(r.clone(), Expr::int(j - a1))]), &env);
+            let rhs = ceval(
+                &mul(vec![
+                    f1.clone(),
+                    pow(rat(j, a1), Expr::int(p)),
+                    pow(r.clone(), Expr::int(j - a1)),
+                ]),
+                &env,
+            );
             match (lhs, rhs) {
                 (Some(u), Some(v)) => u.sub(v).abs() <= 1e-9 * u.abs().max(1e-300),
                 _ => false,
@@ -1086,16 +1131,29 @@ fn poly_geo_sum(f: &Expr, k: &str, a0: i128) -> R<Option<Expr>> {
         }
         let rv = numeric::value(&r);
         // on the unit circle, k^p r^k with p = -1 still converges when r != 1 (alternating harmonic series)
-        if rv.is_finite() && (rv.abs() > 1.0 || rv.abs() == 1.0 && (p >= 0 || p == -1 && rv == 1.0)) {
+        if rv.is_finite() && (rv.abs() > 1.0 || rv.abs() == 1.0 && (p >= 0 || p == -1 && rv == 1.0))
+        {
             return Err("sum: the series diverges (its terms do not shrink fast enough)".into());
         }
         if a0 <= 0 && p < 0 {
             return Err("sum: the term is infinite at k = 0".into());
         }
-        let c = simplify(&div(f1.clone(), mul2(pow(Expr::int(a1), Expr::int(p)), pow(r.clone(), Expr::int(a1)))));
+        let c = simplify(&div(
+            f1.clone(),
+            mul2(
+                pow(Expr::int(a1), Expr::int(p)),
+                pow(r.clone(), Expr::int(a1)),
+            ),
+        ));
         let mut li = crate::special::apply("polylog", vec![Expr::int(-p), r.clone()]);
         for j in 1..a0 {
-            li = sub(li, mul2(pow(Expr::int(j), Expr::int(p)), pow(r.clone(), Expr::int(j))));
+            li = sub(
+                li,
+                mul2(
+                    pow(Expr::int(j), Expr::int(p)),
+                    pow(r.clone(), Expr::int(j)),
+                ),
+            );
         }
         let out = simplify(&mul2(c, li));
         let fct = calc::factor(&out);
@@ -1127,7 +1185,9 @@ pub(crate) fn ode_node(n: &Node, y: &str, x: &str, order: &mut usize) -> R<Node>
                 && matches!(&args[1], Node::Ident(v) if v == x) =>
         {
             let k = match args.get(2) {
-                Some(Node::Num(s)) => s.parse::<usize>().map_err(|_| "d(y, x, k): bad derivative order")?,
+                Some(Node::Num(s)) => s
+                    .parse::<usize>()
+                    .map_err(|_| "d(y, x, k): bad derivative order")?,
                 None => 1,
                 _ => return Err("d(y, x, k): write the derivative order as a number".into()),
             };
@@ -1223,7 +1283,9 @@ impl Session {
             Node::Bin(op, a, b) => Node::Bin(*op, Box::new(rec(a)?), Box::new(rec(b)?)),
             Node::Call(f, args) => Node::Call(f.clone(), args.iter().map(rec).collect::<R<_>>()?),
             Node::Matrix(rows) => Node::Matrix(
-                rows.iter().map(|r| r.iter().map(rec).collect::<R<Vec<_>>>()).collect::<R<_>>()?,
+                rows.iter()
+                    .map(|r| r.iter().map(rec).collect::<R<Vec<_>>>())
+                    .collect::<R<_>>()?,
             ),
             Node::List(v) => Node::List(v.iter().map(rec).collect::<R<_>>()?),
             other => other.clone(),
@@ -1391,22 +1453,37 @@ impl Session {
             "polydiv" => self.polydiv(args),
             "all" | "any" => (|| {
                 let [a] = args else {
-                    return Err(format!("{}(v) takes 1 argument: a row, column or matrix of true/false or 1/0", f));
+                    return Err(format!(
+                        "{}(v) takes 1 argument: a row, column or matrix of true/false or 1/0",
+                        f
+                    ));
                 };
                 let v = self.eval(a)?;
                 let items: Vec<Expr> = match &v {
                     Expr::Matrix(m) => m.iter().flatten().cloned().collect(),
-                    other => crate::lang::as_list(other).cloned().unwrap_or_else(|| vec![other.clone()]),
+                    other => crate::lang::as_list(other)
+                        .cloned()
+                        .unwrap_or_else(|| vec![other.clone()]),
                 };
                 let mut bits = vec![];
                 for x in &items {
                     bits.push(match x {
                         Expr::Bool(b) => *b,
                         Expr::Num(n) => !n.is_zero(),
-                        other => return Err(format!("{}: {} is neither true/false nor a number", f, show(other))),
+                        other => {
+                            return Err(format!(
+                                "{}: {} is neither true/false nor a number",
+                                f,
+                                show(other)
+                            ));
+                        }
                     });
                 }
-                Ok(Expr::Bool(if f == "all" { bits.iter().all(|b| *b) } else { bits.iter().any(|b| *b) }))
+                Ok(Expr::Bool(if f == "all" {
+                    bits.iter().all(|b| *b)
+                } else {
+                    bits.iter().any(|b| *b)
+                }))
             })(),
             "setdiff" | "intersect" | "union" => (|| {
                 let [a, b] = args else {
@@ -1415,7 +1492,9 @@ impl Session {
                 let flat = |v: Expr| -> Vec<Expr> {
                     match v {
                         Expr::Matrix(m) => m.into_iter().flatten().collect(),
-                        other => crate::lang::as_list(&other).cloned().unwrap_or_else(|| vec![other]),
+                        other => crate::lang::as_list(&other)
+                            .cloned()
+                            .unwrap_or_else(|| vec![other]),
                     }
                 };
                 let (xa, xb) = (flat(self.eval(a)?), flat(self.eval(b)?));
@@ -1426,8 +1505,14 @@ impl Session {
                     }
                 };
                 match f {
-                    "setdiff" => xa.iter().filter(|x| !xb.contains(x)).for_each(|x| push(x, &mut out)),
-                    "intersect" => xa.iter().filter(|x| xb.contains(x)).for_each(|x| push(x, &mut out)),
+                    "setdiff" => xa
+                        .iter()
+                        .filter(|x| !xb.contains(x))
+                        .for_each(|x| push(x, &mut out)),
+                    "intersect" => xa
+                        .iter()
+                        .filter(|x| xb.contains(x))
+                        .for_each(|x| push(x, &mut out)),
                     _ => xa.iter().chain(xb.iter()).for_each(|x| push(x, &mut out)),
                 }
                 // numbers come out sorted, as sets are usually written
@@ -1441,7 +1526,9 @@ impl Session {
                     return Err("bezout(a, b) takes 2 whole numbers".into());
                 };
                 let int = |e: Expr| -> R<num_bigint::BigInt> {
-                    e.num().and_then(|n| n.as_bigint()).ok_or_else(|| format!("bezout needs whole numbers, got {}", show(&e)))
+                    e.num()
+                        .and_then(|n| n.as_bigint())
+                        .ok_or_else(|| format!("bezout needs whole numbers, got {}", show(&e)))
                 };
                 let (a0, b0) = (int(self.eval(a)?)?, int(self.eval(b)?)?);
                 use num_traits::{Signed, Zero};
@@ -1693,9 +1780,15 @@ impl Session {
         let v = self.arg_vals(args)?;
         // crt(zmod(3, 2), zmod(5, 3)): elements of rings with coprime moduli joined into one
         let elems: Vec<&crate::ffield::Elem> = match v.as_slice() {
-            [Expr::Matrix(m)] => m.iter().flatten().filter_map(crate::ffield::as_elem).collect(),
+            [Expr::Matrix(m)] => m
+                .iter()
+                .flatten()
+                .filter_map(crate::ffield::as_elem)
+                .collect(),
             [Expr::Obj(o)] if matches!(&**o, crate::expr::Obj::List(_)) => {
-                let crate::expr::Obj::List(l) = &**o else { unreachable!() };
+                let crate::expr::Obj::List(l) = &**o else {
+                    unreachable!()
+                };
                 l.iter().filter_map(crate::ffield::as_elem).collect()
             }
             vs => vs.iter().filter_map(crate::ffield::as_elem).collect(),
@@ -1704,7 +1797,10 @@ impl Session {
             if elems.iter().any(|x| x.ring.k != 1) {
                 return Err("crt: join elements of zmod(m) and zmod(n), such as crt(zmod(3, 2), zmod(5, 3))".into());
             }
-            let rs: Vec<BigInt> = elems.iter().map(|x| x.v.first().cloned().unwrap_or_default()).collect();
+            let rs: Vec<BigInt> = elems
+                .iter()
+                .map(|x| x.v.first().cloned().unwrap_or_default())
+                .collect();
             let ms: Vec<BigInt> = elems.iter().map(|x| x.ring.n.clone()).collect();
             let Some((x, m)) = nt::crt(&rs, &ms) else {
                 return Err("crt: the moduli must have no common factors".into());
@@ -1746,7 +1842,9 @@ impl Session {
         each(&v, &mut |z| {
             // a quantity: the parts of its number, with its units (the angle has none)
             if crate::units::has_units(z) {
-                if let Some((c, u)) = crate::units::split(z).filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c)) {
+                if let Some((c, u)) = crate::units::split(z)
+                    .filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c))
+                {
                     let (re, im) = tidy_parts(&c)?;
                     let un = crate::units::expr_of(&u);
                     let q = |x: Expr| crate::units::tidy(mul2(x, un.clone()));
@@ -1901,16 +1999,13 @@ impl Session {
             }
             return Err("table: the rows have different lengths".into());
         }
-        if out
-            .iter()
-            .any(|v| {
-                !v.is_scalar()
-                    && !matches!(v, Expr::Bool(_) | Expr::Str(_))
-                    && crate::ffield::as_elem(v).is_none()
-                    && crate::qring::as_elem(v).is_none()
-                    && crate::quat::as_quat(v).is_none()
-            })
-        {
+        if out.iter().any(|v| {
+            !v.is_scalar()
+                && !matches!(v, Expr::Bool(_) | Expr::Str(_))
+                && crate::ffield::as_elem(v).is_none()
+                && crate::qring::as_elem(v).is_none()
+                && crate::quat::as_quat(v).is_none()
+        }) {
             return Err("table: each entry must be a number, an expression or a row".into());
         }
         Ok(row(out))
@@ -2234,7 +2329,8 @@ impl Session {
     /// rootsum(p, t, f): f summed over the roots t of p; written out when the roots have
     /// a closed form, kept as rootsum(...) otherwise
     fn rootsum_cmd(&mut self, args: &[Node]) -> R<Expr> {
-        let usage = "usage: rootsum(p, t, f): the sum of f over the roots t of the polynomial p in t";
+        let usage =
+            "usage: rootsum(p, t, f): the sum of f over the roots t of the polynomial p in t";
         let [p, t, f] = args else {
             return Err(usage.into());
         };
@@ -2252,20 +2348,35 @@ impl Session {
     fn rootsum_values(&mut self, p: Expr, t: String, f: Expr) -> R<Expr> {
         let co = cas::poly_coeffs(&calc::expand(&p), &t)
             .filter(|c| c.len() >= 2 && !cas::is_zero(c.last().unwrap()))
-            .ok_or_else(|| format!("rootsum: p must be a polynomial in {} of degree 1 or more", t))?;
+            .ok_or_else(|| {
+                format!(
+                    "rootsum: p must be a polynomial in {} of degree 1 or more",
+                    t
+                )
+            })?;
         // f = a/b rational in t, exact numbers: a/b at the roots equals a polynomial
         // s(t) = a b^(-1) modulo p, so the sum is that of s
         let exact = |e: &Expr| -> Option<Vec<Number>> {
-            cas::poly_coeffs(&calc::expand(e), &t)?.iter().map(|c| c.num().filter(|n| n.is_exact())).collect()
+            cas::poly_coeffs(&calc::expand(e), &t)?
+                .iter()
+                .map(|c| c.num().filter(|n| n.is_exact()))
+                .collect()
         };
         let mut f = f;
         let mut reduced = None;
-        if cas::poly_coeffs(&calc::expand(&f), &t).is_none() && f.symbols().iter().all(|s| *s == t) {
+        if cas::poly_coeffs(&calc::expand(&f), &t).is_none() && f.symbols().iter().all(|s| *s == t)
+        {
             let (a, b) = calc::num_den(&calc::together(&f));
             if let (Some(pa), Some(pb), Some(pp)) = (exact(&a), exact(&b), exact(&p)) {
                 if let Some(s) = crate::ratint::reduce_mod(&pa, &pb, &pp) {
                     let tv = Expr::sym(&t);
-                    let se = add(s.iter().enumerate().map(|(k, c)| mul2(Expr::Num(c.clone()), pow(tv.clone(), Expr::int(k as i128)))).collect());
+                    let se = add(s
+                        .iter()
+                        .enumerate()
+                        .map(|(k, c)| {
+                            mul2(Expr::Num(c.clone()), pow(tv.clone(), Expr::int(k as i128)))
+                        })
+                        .collect());
                     reduced = Some((f.clone(), se.clone()));
                     f = se;
                 }
@@ -2288,21 +2399,41 @@ impl Session {
                 if j > n {
                     Expr::zero()
                 } else {
-                    mul2(Expr::int(if j % 2 == 0 { 1 } else { -1 }), div(co[n - j].clone(), lead.clone()))
+                    mul2(
+                        Expr::int(if j % 2 == 0 { 1 } else { -1 }),
+                        div(co[n - j].clone(), lead.clone()),
+                    )
                 }
             };
             let mut ps = vec![Expr::int(n as i128)];
             for m in 1..cf.len() {
                 let mut terms = vec![];
                 for j in 1..m {
-                    terms.push(mul(vec![Expr::int(if j % 2 == 1 { 1 } else { -1 }), e(j), ps[m - j].clone()]));
+                    terms.push(mul(vec![
+                        Expr::int(if j % 2 == 1 { 1 } else { -1 }),
+                        e(j),
+                        ps[m - j].clone(),
+                    ]));
                 }
-                terms.push(mul(vec![Expr::int(if m % 2 == 1 { 1 } else { -1 }), Expr::int(m as i128), e(m)]));
+                terms.push(mul(vec![
+                    Expr::int(if m % 2 == 1 { 1 } else { -1 }),
+                    Expr::int(m as i128),
+                    e(m),
+                ]));
                 ps.push(calc::simplify(&add(terms)));
             }
-            let terms: Vec<Expr> = cf.iter().zip(&ps).map(|(c, p)| mul2(c.clone(), p.clone())).collect();
+            let terms: Vec<Expr> = cf
+                .iter()
+                .zip(&ps)
+                .map(|(c, p)| mul2(c.clone(), p.clone()))
+                .collect();
             let r = calc::simplify(&add(terms));
-            let pw: Vec<String> = ps.iter().enumerate().skip(1).map(|(m, v)| format!("p{} = {}", m, show(v))).collect();
+            let pw: Vec<String> = ps
+                .iter()
+                .enumerate()
+                .skip(1)
+                .map(|(m, v)| format!("p{} = {}", m, show(v)))
+                .collect();
             if self.teaching() {
                 self.note(format!(
                     "Sum of f = {f} over the {n} roots {t} of {p}. Since f is a polynomial in {t}, the roots are never needed: sum f over the roots is a combination of the power sums p_m = (sum of the roots^m), m = 0, 1, ..., and these come from the coefficients of p alone. Write e_1, e_2, ... for the elementary symmetric functions of the roots, read off p (for p = c_n {t}^n + c_(n-1) {t}^(n-1) + ..., e_j = (-1)^j c_(n-j)/c_n). Newton's identities give p_m = e_1 p_(m-1) - e_2 p_(m-2) + ... + (-1)^(m-1) m e_m. Here p0 = {n}{sep}{pw}. Putting these into f gives {r}.",
@@ -2310,7 +2441,10 @@ impl Session {
                 ));
             } else {
                 let how = match &reduced {
-                    Some((_, q)) => format!("At every root of p, f equals the polynomial {} (f reduced modulo p), so", show(q)),
+                    Some((_, q)) => format!(
+                        "At every root of p, f equals the polynomial {} (f reduced modulo p), so",
+                        show(q)
+                    ),
                     None => format!("f is a polynomial in {}, so", t),
                 };
                 self.note(format!("{} its sum over the roots comes from the coefficients of p (power sums of the roots by Newton's identities), without the roots themselves.", how));
@@ -2324,13 +2458,17 @@ impl Session {
                 let r = calc::simplify(&add(terms.clone()));
                 let rs: Vec<String> = roots.iter().map(show).collect();
                 if self.teaching() {
-                    let each: Vec<String> = terms.iter().map(|v| show(&calc::simplify(v))).collect();
+                    let each: Vec<String> =
+                        terms.iter().map(|v| show(&calc::simplify(v))).collect();
                     self.note(format!(
                         "The roots of {} have a closed form: {} = {}. Put each into f = {}: {}. Added up and simplified: {}.",
                         show(&p), t, rs.join(", "), show(&f), each.join(", "), show(&r)
                     ));
                 } else {
-                    self.note(format!("The roots of p are {}; f at each, added up.", rs.join(", ")));
+                    self.note(format!(
+                        "The roots of p are {}; f at each, added up.",
+                        rs.join(", ")
+                    ));
                 }
                 return Ok(r);
             }
@@ -2357,12 +2495,18 @@ impl Session {
         };
         let mut h = self.eval_hidden(h, &vars)?;
         if eqs.len() != vars.len() {
-            return Err(format!("rootsum: give as many equations as unknowns ({} and {} here)", eqs.len(), vars.len()));
+            return Err(format!(
+                "rootsum: give as many equations as unknowns ({} and {} here)",
+                eqs.len(),
+                vars.len()
+            ));
         }
         let (eqs0, vars0, h0) = (eqs.clone(), vars.clone(), h.clone());
         let mut steps = vec![];
         while eqs.len() > 1 {
-            let Some((e2, v2, h2, how)) = crate::rootsys::eliminate(&eqs, &vars, &h) else { break };
+            let Some((e2, v2, h2, how)) = crate::rootsys::eliminate(&eqs, &vars, &h) else {
+                break;
+            };
             steps.push(how);
             (eqs, vars, h) = (e2, v2, h2);
         }
@@ -2377,7 +2521,11 @@ impl Session {
                     steps.join(", "), t, show(&eqs[0]), show(&h)
                 ));
             } else if !steps.is_empty() {
-                self.note(format!("Solved the linear equations ({}), leaving one polynomial in {}.", steps.join(", "), t));
+                self.note(format!(
+                    "Solved the linear equations ({}), leaving one polynomial in {}.",
+                    steps.join(", "),
+                    t
+                ));
             }
             return self.rootsum_values(eqs[0].clone(), t, h);
         }
@@ -2419,7 +2567,9 @@ impl Session {
             if let Ok(v) = self.eval(&args[0]) {
                 let v = unapply(&v, &y, &x);
                 if mentions(&v, &y) {
-                    if let Some(crate::parser::Stmt::Expr(e)) = crate::parser::parse(&format!("({})", show(&v)))?.pop() {
+                    if let Some(crate::parser::Stmt::Expr(e)) =
+                        crate::parser::parse(&format!("({})", show(&v)))?.pop()
+                    {
                         order = 0;
                         node = ode_node(&e, &y, &x, &mut order)?;
                     }
@@ -2449,7 +2599,9 @@ impl Session {
                     if !c2.contains_sym(&y2n) && !c2.is_zero() {
                         let rr = simplify(&div(neg(subst(&e, &y2n, &Expr::zero())), c2));
                         let rr = subst(&rr, &format!("{}__0", y), &Expr::sym(&y));
-                        if let Some((s, note)) = crate::ode1::autonomous2(&rr, &y, &format!("{}__1", y), &x) {
+                        if let Some((s, note)) =
+                            crate::ode1::autonomous2(&rr, &y, &format!("{}__1", y), &x)
+                        {
                             self.note(note);
                             return Ok(s);
                         }
@@ -2512,7 +2664,10 @@ impl Session {
             let eu = exp(Expr::sym(u));
             let an = a[order].clone();
             let gu = simplify(&subst(
-                &div(mul2(g.clone(), pow(xs.clone(), Expr::int(order as i128))), an),
+                &div(
+                    mul2(g.clone(), pow(xs.clone(), Expr::int(order as i128))),
+                    an,
+                ),
                 &x,
                 &eu,
             ));
@@ -2523,9 +2678,14 @@ impl Session {
                 show(&simplify(&add(alpha.iter().enumerate().map(|(k, c)| mul2(c.clone(), pow(Expr::sym("r"), Expr::int(k as i128)))).collect())))
             ));
             (back, cs)
-        } else if let Some((basis, note)) = (order == 2).then(|| crate::ode1::basis2(&a, &x)).flatten() {
+        } else if let Some((basis, note)) =
+            (order == 2).then(|| crate::ode1::basis2(&a, &x)).flatten()
+        {
             let cs = vec![Expr::sym("C1"), Expr::sym("C2")];
-            let mut sol = add2(mul2(cs[0].clone(), basis[0].clone()), mul2(cs[1].clone(), basis[1].clone()));
+            let mut sol = add2(
+                mul2(cs[0].clone(), basis[0].clone()),
+                mul2(cs[1].clone(), basis[1].clone()),
+            );
             if !cas::is_zero(&g) {
                 let yp = crate::ode1::variation(&basis[0], &basis[1], &a[2], &g, &x)
                     .ok_or("dsolve: can't do the integrals of variation of parameters for this right-hand side")?;
@@ -2589,7 +2749,15 @@ impl Session {
 
     /// Fix C1, C2, ... from conditions at any points: y(a) == v, d(y, a) == v
     /// (the slope at a), d(y, a, k) == v (the k-th derivative at a)
-    fn dsolve_conditions(&mut self, sol: &Expr, consts: &[Expr], y: &str, x: &str, order: usize, conds: &Node) -> R<Expr> {
+    fn dsolve_conditions(
+        &mut self,
+        sol: &Expr,
+        consts: &[Expr],
+        y: &str,
+        x: &str,
+        order: usize,
+        conds: &Node,
+    ) -> R<Expr> {
         let bad = || {
             format!(
                 "dsolve: conditions are a list like [{y}(0) == 0, d({y}, 0) == 0, d({y}, L, 2) == 0]: the value, slope or k-th derivative of {y} at a point"
@@ -2601,19 +2769,37 @@ impl Session {
             o => vec![o],
         };
         if items.len() != order {
-            return Err(format!("dsolve: an order-{} equation needs {} conditions, not {}", order, order, items.len()));
+            return Err(format!(
+                "dsolve: an order-{} equation needs {} conditions, not {}",
+                order,
+                order,
+                items.len()
+            ));
         }
         let mut eqs = vec![];
         for c in items {
-            let Node::Bin(Op::Eq, l, r) = c else { return Err(bad()) };
+            let Node::Bin(Op::Eq, l, r) = c else {
+                return Err(bad());
+            };
             let (pt, k) = match &**l {
                 Node::Call(f, a) if f == y && a.len() == 1 => (&a[0], 0),
-                Node::Index(f, a) if matches!(&**f, Node::Ident(g) if g == y) && a.len() == 1 => (&a[0], 0),
-                Node::Call(f, a) if f == "d" && (2..=3).contains(&a.len()) && matches!(&a[0], Node::Ident(g) if g == y) => {
+                Node::Index(f, a) if matches!(&**f, Node::Ident(g) if g == y) && a.len() == 1 => {
+                    (&a[0], 0)
+                }
+                Node::Call(f, a)
+                    if f == "d"
+                        && (2..=3).contains(&a.len())
+                        && matches!(&a[0], Node::Ident(g) if g == y) =>
+                {
                     let k = if a.len() == 3 {
                         match self.eval(&a[2])?.num().and_then(|n| n.as_int()) {
                             Some(k) if k >= 1 && (k as usize) < order => k as usize,
-                            _ => return Err(format!("dsolve: in d({y}, a, k), k must be a whole number from 1 to {}", order - 1)),
+                            _ => {
+                                return Err(format!(
+                                    "dsolve: in d({y}, a, k), k must be a whole number from 1 to {}",
+                                    order - 1
+                                ));
+                            }
                         }
                     } else {
                         1
@@ -2623,7 +2809,9 @@ impl Session {
                 _ => return Err(bad()),
             };
             if matches!(pt, Node::Ident(g) if g == x) {
-                return Err(format!("dsolve: a condition gives {y} at a point, such as {y}(0) or d({y}, L); not at {x}"));
+                return Err(format!(
+                    "dsolve: a condition gives {y} at a point, such as {y}(0) or d({y}, L); not at {x}"
+                ));
             }
             let p = self.eval(pt)?;
             let v = self.eval(r)?;
@@ -2664,10 +2852,16 @@ impl Session {
         let node = self.inline_unknowns(&args[0], std::slice::from_ref(&y))?;
         let node = ode_node(&node, &y, &x, &mut order)?;
         if order == 0 {
-            return Err(format!("seriessolve: the equation has no derivative of {}", y));
+            return Err(format!(
+                "seriessolve: the equation has no derivative of {}",
+                y
+            ));
         }
         if n < order {
-            return Err(format!("seriessolve: n must be at least the order {}", order));
+            return Err(format!(
+                "seriessolve: n must be at least the order {}",
+                order
+            ));
         }
         let mut hid: Vec<String> = (0..=order).map(|k| format!("{}__{}", y, k)).collect();
         hid.push(x.clone());
@@ -2676,7 +2870,9 @@ impl Session {
         for k in 0..=order {
             let c = simplify(&deriv(&e, &format!("{}__{}", y, k)));
             if hid[..=order].iter().any(|h| c.contains_sym(h)) {
-                return Err("seriessolve: only linear equations can be solved with a power series".into());
+                return Err(
+                    "seriessolve: only linear equations can be solved with a power series".into(),
+                );
             }
             a.push(c);
         }
@@ -2701,7 +2897,9 @@ impl Session {
         };
         let xs = Expr::sym(&x);
         let cs: Vec<Expr> = (0..=n).map(|k| Expr::sym(&format!("a{}", k))).collect();
-        let yser = add((0..=n).map(|k| mul2(cs[k].clone(), pow(xs.clone(), Expr::int(k as i128)))).collect());
+        let yser = add((0..=n)
+            .map(|k| mul2(cs[k].clone(), pow(xs.clone(), Expr::int(k as i128))))
+            .collect());
         let mut acc = vec![];
         let mut d = yser.clone();
         for ak in a.iter() {
@@ -2709,8 +2907,11 @@ impl Session {
             d = deriv(&d, &x);
         }
         acc.push(neg(trunc(&g)?));
-        let resid = cas::poly_coeffs(&add(acc), &x).ok_or("seriessolve: the coefficients must have power series at 0")?;
-        let eqs: Vec<Expr> = (0..=n - order).map(|k| resid.get(k).cloned().unwrap_or(Expr::zero())).collect();
+        let resid = cas::poly_coeffs(&add(acc), &x)
+            .ok_or("seriessolve: the coefficients must have power series at 0")?;
+        let eqs: Vec<Expr> = (0..=n - order)
+            .map(|k| resid.get(k).cloned().unwrap_or(Expr::zero()))
+            .collect();
         let unknowns: Vec<String> = (order..=n).map(|k| format!("a{}", k)).collect();
         let vals = cas::solve_linear(&eqs, &unknowns)?;
         let mut coef: Vec<Expr> = cs[..order].to_vec();
@@ -2722,7 +2923,10 @@ impl Session {
                 v => vec![v],
             };
             if ics.len() != order {
-                return Err(format!("seriessolve: an order-{} equation needs {} start values", order, order));
+                return Err(format!(
+                    "seriessolve: an order-{} equation needs {} start values",
+                    order, order
+                ));
             }
             let mut f = 1i128;
             for (k, v) in ics.iter().enumerate() {
@@ -2730,11 +2934,17 @@ impl Session {
                     f *= k as i128;
                 }
                 let ak = simplify(&div(v.clone(), Expr::int(f)));
-                coef = coef.iter().map(|c| simplify(&subst(c, &format!("a{}", k), &ak))).collect();
+                coef = coef
+                    .iter()
+                    .map(|c| simplify(&subst(c, &format!("a{}", k), &ak)))
+                    .collect();
             }
         }
         // the answer grouped by the free coefficients a0, a1, ...
-        let free: Vec<String> = (0..order).map(|k| format!("a{}", k)).filter(|_| args.len() == 4).collect();
+        let free: Vec<String> = (0..order)
+            .map(|k| format!("a{}", k))
+            .filter(|_| args.len() == 4)
+            .collect();
         let mut parts = vec![];
         let term = |c: &Expr, k: usize| mul2(c.clone(), pow(xs.clone(), Expr::int(k as i128)));
         for f in &free {
@@ -2804,13 +3014,20 @@ impl Session {
                     }
                 }
             }
-            return Err("dsolve: write the first-order equation so it can be solved for y' (y' = f(x, y))".into());
+            return Err(
+                "dsolve: write the first-order equation so it can be solved for y' (y' = f(x, y))"
+                    .into(),
+            );
         }
         let r = simplify(&div(neg(subst(e, &y1n, &Expr::zero())), c.clone()));
         let r = subst(&r, &y0n, &Expr::sym(y));
         // decimals: solve with exact fractions, report decimals
         let floats = crate::vcalc::has_float(&r);
-        let r = if floats { crate::vcalc::exactify(&r) } else { r };
+        let r = if floats {
+            crate::vcalc::exactify(&r)
+        } else {
+            r
+        };
         let ic = if args.len() == 5 {
             let x0 = self.eval(&args[3])?;
             let v = match self.eval(&args[4])? {
@@ -2824,7 +3041,13 @@ impl Session {
         } else {
             None
         };
-        let ic = ic.map(|(a, b)| if floats { (crate::vcalc::exactify(&a), crate::vcalc::exactify(&b)) } else { (a, b) });
+        let ic = ic.map(|(a, b)| {
+            if floats {
+                (crate::vcalc::exactify(&a), crate::vcalc::exactify(&b))
+            } else {
+                (a, b)
+            }
+        });
         let (sol, notes) = if crate::ode2::split_separable(&r, y, x).is_none() {
             // exact, homogeneous, Bernoulli, Riccati, y' = F(a x + b y)
             let m = subst(&subst(e, &y1n, &Expr::zero()), &y0n, &Expr::sym(y));
@@ -2844,7 +3067,9 @@ impl Session {
         let back = |e: Expr| if floats { crate::calc::evalf(&e) } else { e };
         Ok(match sol {
             crate::ode2::Separable::Explicit(s) => back(s),
-            crate::ode2::Separable::Implicit(l, r) => Expr::Apply("==".into(), vec![back(l), back(r)]),
+            crate::ode2::Separable::Implicit(l, r) => {
+                Expr::Apply("==".into(), vec![back(l), back(r)])
+            }
         })
     }
 
@@ -2854,13 +3079,25 @@ impl Session {
         if args.len() != 3 && args.len() != 5 {
             return Err(usage.into());
         }
-        let Node::Matrix(rows) = &args[0] else { return Err(usage.into()) };
+        let Node::Matrix(rows) = &args[0] else {
+            return Err(usage.into());
+        };
         let eqs: Vec<Node> = rows.iter().flatten().cloned().collect();
-        let Node::Matrix(vr) = &args[1] else { return Err(usage.into()) };
-        let vars: Vec<String> = vr.iter().flatten().map(|v| name(v, "dsolve: unknown")).collect::<R<_>>()?;
+        let Node::Matrix(vr) = &args[1] else {
+            return Err(usage.into());
+        };
+        let vars: Vec<String> = vr
+            .iter()
+            .flatten()
+            .map(|v| name(v, "dsolve: unknown"))
+            .collect::<R<_>>()?;
         let t = name(&args[2], "dsolve: t")?;
         if eqs.len() != vars.len() {
-            return Err(format!("dsolve: {} equations for {} unknowns", eqs.len(), vars.len()));
+            return Err(format!(
+                "dsolve: {} equations for {} unknowns",
+                eqs.len(),
+                vars.len()
+            ));
         }
         let mut hid = vec![t.clone()];
         for v in &vars {
@@ -2897,13 +3134,20 @@ impl Session {
                         Node::Call(f, a) if f == "d" && a.len() == 3 => {
                             if let (Node::Ident(v), Node::Num(k)) = (&a[0], &a[2]) {
                                 if k == "2" && second.contains(v) {
-                                    return Node::Call("d".into(), vec![Node::Ident(format!("{}__v", v)), a[1].clone()]);
+                                    return Node::Call(
+                                        "d".into(),
+                                        vec![Node::Ident(format!("{}__v", v)), a[1].clone()],
+                                    );
                                 }
                             }
                             Node::Call(f.clone(), a.iter().map(|c| lower(c, second)).collect())
                         }
-                        Node::Call(f, a) => Node::Call(f.clone(), a.iter().map(|c| lower(c, second)).collect()),
-                        Node::Bin(o, l, r) => Node::Bin(*o, Box::new(lower(l, second)), Box::new(lower(r, second))),
+                        Node::Call(f, a) => {
+                            Node::Call(f.clone(), a.iter().map(|c| lower(c, second)).collect())
+                        }
+                        Node::Bin(o, l, r) => {
+                            Node::Bin(*o, Box::new(lower(l, second)), Box::new(lower(r, second)))
+                        }
                         Node::Neg(c) => Node::Neg(Box::new(lower(c, second))),
                         o => o.clone(),
                     }
@@ -2913,16 +3157,27 @@ impl Session {
                 for v in &second {
                     new_eqs.push(Node::Bin(
                         crate::parser::Op::Eq,
-                        Box::new(Node::Call("d".into(), vec![Node::Ident(v.clone()), args[2].clone()])),
+                        Box::new(Node::Call(
+                            "d".into(),
+                            vec![Node::Ident(v.clone()), args[2].clone()],
+                        )),
                         Box::new(Node::Ident(format!("{}__v", v))),
                     ));
                     new_vars.push(Node::Ident(format!("{}__v", v)));
                 }
                 let rows: Vec<Vec<Node>> = vec![new_eqs];
-                let new_args = vec![Node::Matrix(rows), Node::Matrix(vec![new_vars]), args[2].clone()];
+                let new_args = vec![
+                    Node::Matrix(rows),
+                    Node::Matrix(vec![new_vars]),
+                    args[2].clone(),
+                ];
                 let r = self.dsolve_system(&new_args)?;
                 let Expr::Matrix(m) = r else { return Ok(r) };
-                return Ok(Expr::Matrix(m.into_iter().map(|row| row.into_iter().take(n).collect()).collect()));
+                return Ok(Expr::Matrix(
+                    m.into_iter()
+                        .map(|row| row.into_iter().take(n).collect())
+                        .collect(),
+                ));
             }
         }
         let mut m: Vec<Vec<Expr>> = vec![];
@@ -2966,12 +3221,30 @@ impl Session {
         }
         // M X' = A X + b  ->  X' = M^-1 A X + M^-1 b
         let bm: Vec<Vec<Expr>> = b.iter().map(|v| vec![v.clone()]).collect();
-        let a2 = crate::linalg::solve(&m, &a).map_err(|_| "dsolve: the equations don't determine every derivative")?;
-        let b2: Vec<Expr> = crate::linalg::solve(&m, &bm).map_err(|_| "dsolve: the equations don't determine every derivative")?.into_iter().map(|r| r[0].clone()).collect();
-        let a2: Vec<Vec<Expr>> = a2.iter().map(|r| r.iter().map(simplify).collect()).collect();
+        let a2 = crate::linalg::solve(&m, &a)
+            .map_err(|_| "dsolve: the equations don't determine every derivative")?;
+        let b2: Vec<Expr> = crate::linalg::solve(&m, &bm)
+            .map_err(|_| "dsolve: the equations don't determine every derivative")?
+            .into_iter()
+            .map(|r| r[0].clone())
+            .collect();
+        let a2: Vec<Vec<Expr>> = a2
+            .iter()
+            .map(|r| r.iter().map(simplify).collect())
+            .collect();
         // an Euler system t X' = A X: with s = log(t) it is X_s = A X
-        if args.len() == 3 && a2.iter().flatten().any(|e| e.contains_sym(&t)) && b2.iter().all(cas::is_zero) {
-            let ta: Vec<Vec<Expr>> = a2.iter().map(|r| r.iter().map(|e| simplify(&mul2(Expr::sym(&t), e.clone()))).collect()).collect();
+        if args.len() == 3
+            && a2.iter().flatten().any(|e| e.contains_sym(&t))
+            && b2.iter().all(cas::is_zero)
+        {
+            let ta: Vec<Vec<Expr>> = a2
+                .iter()
+                .map(|r| {
+                    r.iter()
+                        .map(|e| simplify(&mul2(Expr::sym(&t), e.clone())))
+                        .collect()
+                })
+                .collect();
             if ta.iter().flatten().all(|e| !e.contains_sym(&t)) {
                 let sname = "s__";
                 let (sol, notes) = crate::ode2::linear_system(&ta, &b2, sname, None)?;
@@ -2988,7 +3261,10 @@ impl Session {
                     }
                     e.map_children(&mut |c| powers(c, s, t))
                 }
-                let sol: Vec<Expr> = sol.iter().map(|e| simplify(&subst(&powers(e, sname, &t), sname, &lg))).collect();
+                let sol: Vec<Expr> = sol
+                    .iter()
+                    .map(|e| simplify(&subst(&powers(e, sname, &t), sname, &lg)))
+                    .collect();
                 self.note(format!(
                     "Euler system {} X' = A X with A = {}: the new variable s = log({}) gives X_s = A X, a system with constant coefficients. {} Then s = log({}) goes back in. The answer lists {} in that order.",
                     t, show(&Expr::Matrix(ta.clone())), t, notes.join(" "), t, vars.join(", ")
@@ -2996,7 +3272,9 @@ impl Session {
                 return Ok(Expr::Matrix(vec![sol]));
             }
         }
-        if a2.iter().flatten().chain(&b2).any(|e| e.contains_sym(&t)) && a2.iter().flatten().any(|e| e.contains_sym(&t)) {
+        if a2.iter().flatten().chain(&b2).any(|e| e.contains_sym(&t))
+            && a2.iter().flatten().any(|e| e.contains_sym(&t))
+        {
             return Err(NOT_CONSTANT.into());
         }
         let ic = if args.len() == 5 {
@@ -3009,13 +3287,20 @@ impl Session {
         } else {
             None
         };
-        let (mut sol, notes) = crate::ode2::linear_system(&a2, &b2, &t, ic.as_ref().map(|(a, b)| (a, b.as_slice())))?;
+        let (mut sol, notes) =
+            crate::ode2::linear_system(&a2, &b2, &t, ic.as_ref().map(|(a, b)| (a, b.as_slice())))?;
         // a real system with real starting values has a real solution: write
         // exp(i w t) + exp(-i w t) as 2 cos(w t)
         let real_data = a2.iter().flatten().chain(&b2).all(|e| !has_i(e))
-            && ic.as_ref().is_some_and(|(t0, v)| !has_i(t0) && v.iter().all(|e| !has_i(e)));
+            && ic
+                .as_ref()
+                .is_some_and(|(t0, v)| !has_i(t0) && v.iter().all(|e| !has_i(e)));
         if real_data && sol.iter().any(has_i) {
-            if let Ok(re) = sol.iter().map(|e| tidy_parts(e).map(|(r, _)| r)).collect::<R<Vec<_>>>() {
+            if let Ok(re) = sol
+                .iter()
+                .map(|e| tidy_parts(e).map(|(r, _)| r))
+                .collect::<R<Vec<_>>>()
+            {
                 if re.iter().all(|e| !has_i(e)) {
                     sol = re;
                 }
@@ -3028,7 +3313,10 @@ impl Session {
             show(&am)
         );
         msg.push_str(&notes.join(" "));
-        msg.push_str(&format!(" The answer lists {} in that order.", vars.join(", ")));
+        msg.push_str(&format!(
+            " The answer lists {} in that order.",
+            vars.join(", ")
+        ));
         self.note(msg);
         let _ = n;
         Ok(Expr::Matrix(vec![sol]))
@@ -3042,8 +3330,12 @@ impl Session {
         fn rewrite(n: &Node, u: &str, vars: &[String], u0: &str) -> R<Node> {
             match n {
                 Node::Ident(s) if s == u => return Ok(Node::Ident(u0.to_string())),
-                Node::Call(s, a) if s == u && a.len() == vars.len() => return Ok(Node::Ident(u0.to_string())),
-                Node::Call(s, a) if s == "d" && a.len() == 2 && matches!(&a[0], Node::Ident(w) if w == u) => {
+                Node::Call(s, a) if s == u && a.len() == vars.len() => {
+                    return Ok(Node::Ident(u0.to_string()));
+                }
+                Node::Call(s, a)
+                    if s == "d" && a.len() == 2 && matches!(&a[0], Node::Ident(w) if w == u) =>
+                {
                     if let Node::Ident(v) = &a[1] {
                         if let Some(i) = vars.iter().position(|w| w == v) {
                             return Ok(Node::Ident(format!("{}__d{}", u, i)));
@@ -3051,7 +3343,10 @@ impl Session {
                     }
                     return Err("dsolve: in three or more variables, first-order PDEs d(u, x), d(u, y), ...".into());
                 }
-                Node::Call(s, _) if s == "d" => return Err("dsolve: in three or more variables, first-order PDEs d(u, x), d(u, y), ...".into()),
+                Node::Call(s, _) if s == "d" => return Err(
+                    "dsolve: in three or more variables, first-order PDEs d(u, x), d(u, y), ..."
+                        .into(),
+                ),
                 _ => {}
             }
             let rec = |a: &Node| rewrite(a, u, vars, u0);
@@ -3068,7 +3363,9 @@ impl Session {
         hid.push(u0.clone());
         hid.extend((0..vars.len()).map(dn));
         let e = equation_lhs(&self.eval_hidden(&node, &hid)?);
-        let a: Vec<Expr> = (0..vars.len()).map(|i| simplify(&deriv(&e, &dn(i)))).collect();
+        let a: Vec<Expr> = (0..vars.len())
+            .map(|i| simplify(&deriv(&e, &dn(i))))
+            .collect();
         let c = simplify(&deriv(&e, &u0));
         let mut g = e.clone();
         for h in &hid[vars.len()..] {
@@ -3078,14 +3375,26 @@ impl Session {
         if !a.iter().all(constant) || !constant(&c) || !cas::is_zero(&simplify(&g)) {
             return Err("dsolve: in three or more variables, linear first-order PDEs with constant coefficients and no right-hand side".into());
         }
-        let k = a.iter().position(|w| !cas::is_zero(w)).ok_or("dsolve: the equation has no derivative of the unknown")?;
+        let k = a
+            .iter()
+            .position(|w| !cas::is_zero(w))
+            .ok_or("dsolve: the equation has no derivative of the unknown")?;
         let xk = Expr::sym(&vars[k]);
         let inv: Vec<Expr> = (0..vars.len())
             .filter(|&i| i != k)
-            .map(|i| simplify(&sub(mul2(a[k].clone(), Expr::sym(&vars[i])), mul2(a[i].clone(), xk.clone()))))
+            .map(|i| {
+                simplify(&sub(
+                    mul2(a[k].clone(), Expr::sym(&vars[i])),
+                    mul2(a[i].clone(), xk.clone()),
+                ))
+            })
             .collect();
         let f = Expr::Apply("F".into(), inv);
-        let sol = if cas::is_zero(&c) { f } else { mul2(exp(neg(div(mul2(c, xk), a[k].clone()))), f) };
+        let sol = if cas::is_zero(&c) {
+            f
+        } else {
+            mul2(exp(neg(div(mul2(c, xk), a[k].clone()))), f)
+        };
         self.note("Characteristics: u changes only along the direction (a1, ..., an), so it is a function F of the combinations a_k x_i - a_i x_k that stay constant there.".to_string());
         Ok(simplify(&sol))
     }
@@ -3095,7 +3404,9 @@ impl Session {
         let saved = self.vars.insert(u.to_string(), cand.clone());
         // the two sides apart: an equation that holds would come back as true
         let r = match eq {
-            Node::Bin(Op::Eq, l, r) => self.eval_hidden(l, hid).and_then(|l| Ok(sub(l, self.eval_hidden(r, hid)?))),
+            Node::Bin(Op::Eq, l, r) => self
+                .eval_hidden(l, hid)
+                .and_then(|l| Ok(sub(l, self.eval_hidden(r, hid)?))),
             o => self.eval_hidden(o, hid),
         };
         match saved {
@@ -3112,23 +3423,38 @@ impl Session {
         let fail = "dsolve: with three or more variables and conditions, the start u(x, y, 0) must be a sum of modes that each keep their shape (such as sin(x)*sin(2*y) for the heat equation on a rectangle), with time as the last variable";
         let n = vars.len();
         let t = vars[n - 1].clone();
-        let Some(Node::Matrix(rows)) = args.get(3) else { return Err(fail.into()) };
+        let Some(Node::Matrix(rows)) = args.get(3) else {
+            return Err(fail.into());
+        };
         let lam = "lam__".to_string();
         let mut hid: Vec<String> = vars.to_vec();
         hid.push(lam.clone());
         let mut conds: Vec<(Vec<Expr>, Expr)> = vec![];
         for c in rows.iter().flatten() {
-            let Node::Bin(Op::Eq, lhs, rhs) = c else { return Err("dsolve: write each condition as u(a, b, c) == value".into()) };
-            let Node::Call(s, a) = &**lhs else { return Err("dsolve: write each condition as u(a, b, c) == value".into()) };
+            let Node::Bin(Op::Eq, lhs, rhs) = c else {
+                return Err("dsolve: write each condition as u(a, b, c) == value".into());
+            };
+            let Node::Call(s, a) = &**lhs else {
+                return Err("dsolve: write each condition as u(a, b, c) == value".into());
+            };
             if s != u || a.len() != n {
                 return Err("dsolve: write each condition as u(a, b, c) == value".into());
             }
-            let at = a.iter().map(|q| self.eval_hidden(q, &hid)).collect::<R<Vec<_>>>()?;
+            let at = a
+                .iter()
+                .map(|q| self.eval_hidden(q, &hid))
+                .collect::<R<Vec<_>>>()?;
             conds.push((at, self.eval_hidden(rhs, &hid)?));
         }
         let start = conds
             .iter()
-            .find(|(at, _)| at[n - 1].is_zero() && at[..n - 1].iter().zip(vars).all(|(a, v)| *a == Expr::sym(v)))
+            .find(|(at, _)| {
+                at[n - 1].is_zero()
+                    && at[..n - 1]
+                        .iter()
+                        .zip(vars)
+                        .all(|(a, v)| *a == Expr::sym(v))
+            })
             .map(|(_, v)| v.clone())
             .ok_or(fail)?;
         let modes = match crate::calc::expand(&start) {
@@ -3138,16 +3464,24 @@ impl Session {
         let mut parts = vec![];
         let mut rates = vec![];
         for m in &modes {
-            let cand = mul2(m.clone(), crate::build::exp(mul2(Expr::sym(&lam), Expr::sym(&t))));
+            let cand = mul2(
+                m.clone(),
+                crate::build::exp(mul2(Expr::sym(&lam), Expr::sym(&t))),
+            );
             let res = self.pde_residual(&args[0], u, &cand, &hid)?;
             let q = simplify(&div(res, cand));
             let roots = cas::solve(&q, &lam).map_err(|_| fail.to_string())?;
-            let [r] = &roots[..] else { return Err(fail.into()) };
+            let [r] = &roots[..] else {
+                return Err(fail.into());
+            };
             if vars.iter().any(|v| r.contains_sym(v)) {
                 return Err(fail.into());
             }
             rates.push(show(r));
-            parts.push(mul2(m.clone(), crate::build::exp(mul2(r.clone(), Expr::sym(&t)))));
+            parts.push(mul2(
+                m.clone(),
+                crate::build::exp(mul2(r.clone(), Expr::sym(&t))),
+            ));
         }
         let sol = simplify(&add(parts));
         let res = self.pde_residual(&args[0], u, &sol, &hid)?;
@@ -3162,7 +3496,11 @@ impl Session {
                 }
             }
             if !crate::ode1::vanishes(&simplify(&sub(here, value.clone()))) {
-                return Err(format!("dsolve: the modes of the start don't meet the condition at ({}); {}", at.iter().map(show).collect::<Vec<_>>().join(", "), &fail[8..]));
+                return Err(format!(
+                    "dsolve: the modes of the start don't meet the condition at ({}); {}",
+                    at.iter().map(show).collect::<Vec<_>>().join(", "),
+                    &fail[8..]
+                ));
             }
         }
         self.note(format!(
@@ -3180,15 +3518,23 @@ impl Session {
             return Err(usage.into());
         }
         let u = name(&args[1], "dsolve: u")?;
-        let Node::Matrix(vr) = &args[2] else { return Err(usage.into()) };
-        let vars: Vec<String> = vr.iter().flatten().map(|v| name(v, "dsolve: variable")).collect::<R<_>>()?;
+        let Node::Matrix(vr) = &args[2] else {
+            return Err(usage.into());
+        };
+        let vars: Vec<String> = vr
+            .iter()
+            .flatten()
+            .map(|v| name(v, "dsolve: variable"))
+            .collect::<R<_>>()?;
         if vars.len() >= 3 && args.len() == 3 {
             return self.dsolve_pde_n(&args[0], &u, &vars);
         }
         if vars.len() >= 3 && args.len() == 4 {
             return self.dsolve_pde_modes(args, &u, &vars);
         }
-        let [x, t] = &vars[..] else { return Err("dsolve: a PDE in two variables, [x, t] (or a first-order one in more variables, with no conditions)".into()) };
+        let [x, t] = &vars[..] else {
+            return Err("dsolve: a PDE in two variables, [x, t] (or a first-order one in more variables, with no conditions)".into());
+        };
         let vars2 = [x.clone(), t.clone()];
         let mut hid: Vec<String> = vec![x.clone(), t.clone()];
         for i in 0..=2 {
@@ -3238,13 +3584,30 @@ impl Session {
         let mut conds = vec![];
         if let Some(Node::Matrix(rows)) = args.get(3) {
             for c in rows.iter().flatten() {
-                let Node::Bin(Op::Eq, lhs, rhs) = c else { return Err(format!("dsolve: write each condition as u(a, b) == value; {}", usage)) };
+                let Node::Bin(Op::Eq, lhs, rhs) = c else {
+                    return Err(format!(
+                        "dsolve: write each condition as u(a, b) == value; {}",
+                        usage
+                    ));
+                };
                 let (d, at) = match &**lhs {
                     Node::Call(s, a) if *s == u && a.len() == 2 => ((0, 0), a.clone()),
-                    Node::Pick(inner, a) if a.len() == 2 => (orders(inner, &u, &vars2).ok_or("dsolve: a condition d(u, x)(a, b) == value")?, a.clone()),
-                    _ => return Err(format!("dsolve: write each condition as u(a, b) == value or d(u, x)(a, b) == value; {}", usage)),
+                    Node::Pick(inner, a) if a.len() == 2 => (
+                        orders(inner, &u, &vars2)
+                            .ok_or("dsolve: a condition d(u, x)(a, b) == value")?,
+                        a.clone(),
+                    ),
+                    _ => {
+                        return Err(format!(
+                            "dsolve: write each condition as u(a, b) == value or d(u, x)(a, b) == value; {}",
+                            usage
+                        ));
+                    }
                 };
-                let at = [self.eval_hidden(&at[0], &hid)?, self.eval_hidden(&at[1], &hid)?];
+                let at = [
+                    self.eval_hidden(&at[0], &hid)?,
+                    self.eval_hidden(&at[1], &hid)?,
+                ];
                 let value = self.eval_hidden(rhs, &hid)?;
                 conds.push(crate::pde_solve::Cond { d, at, value });
             }
@@ -3261,10 +3624,18 @@ impl Session {
         if args.len() != 3 {
             return Err("dsolve: start values are not supported for this system".into());
         }
-        let Node::Matrix(rows) = &args[0] else { return Err("dsolve: system".into()) };
+        let Node::Matrix(rows) = &args[0] else {
+            return Err("dsolve: system".into());
+        };
         let eqs: Vec<Node> = rows.iter().flatten().cloned().collect();
-        let Node::Matrix(vr) = &args[1] else { return Err("dsolve: system".into()) };
-        let vars: Vec<String> = vr.iter().flatten().map(|v| name(v, "dsolve: unknown")).collect::<R<_>>()?;
+        let Node::Matrix(vr) = &args[1] else {
+            return Err("dsolve: system".into());
+        };
+        let vars: Vec<String> = vr
+            .iter()
+            .flatten()
+            .map(|v| name(v, "dsolve: unknown"))
+            .collect::<R<_>>()?;
         let t = name(&args[2], "dsolve: t")?;
         let mut hid = vec![t.clone()];
         for v in &vars {
@@ -3283,7 +3654,9 @@ impl Session {
                 }
             }
             let e = equation_lhs(&self.eval_hidden(&node, &hid)?);
-            let which: Vec<usize> = (0..vars.len()).filter(|&i| e.contains_sym(&format!("{}__1", vars[i]))).collect();
+            let which: Vec<usize> = (0..vars.len())
+                .filter(|&i| e.contains_sym(&format!("{}__1", vars[i])))
+                .collect();
             if which.len() != 1 {
                 return Err("dsolve: one derivative per equation".into());
             }
@@ -3292,7 +3665,10 @@ impl Session {
             if c.contains_sym(&d1) {
                 return Err("dsolve: not solvable for the derivative".into());
             }
-            rhs.push(Some((which[0], simplify(&div(neg(subst(&e, &d1, &Expr::zero())), c)))));
+            rhs.push(Some((
+                which[0],
+                simplify(&div(neg(subst(&e, &d1, &Expr::zero())), c)),
+            )));
         }
         let n = vars.len();
         let mut sol: Vec<Option<Expr>> = vec![None; n];
@@ -3301,7 +3677,9 @@ impl Session {
             let mut progress = false;
             for slot in rhs.iter_mut() {
                 let Some((i, r)) = slot.clone() else { continue };
-                let others_done = (0..n).all(|j| j == i || sol[j].is_some() || !r.contains_sym(&format!("{}__0", vars[j])));
+                let others_done = (0..n).all(|j| {
+                    j == i || sol[j].is_some() || !r.contains_sym(&format!("{}__0", vars[j]))
+                });
                 if !others_done {
                     continue;
                 }
@@ -3312,8 +3690,11 @@ impl Session {
                     }
                 }
                 let r = subst(&r, &format!("{}__0", vars[i]), &Expr::sym(&vars[i]));
-                let (s, _) = crate::ode1::solve_first(&r, &vars[i], &t).ok_or("dsolve: no method for one of the equations")?;
-                let crate::ode2::Separable::Explicit(s) = s else { return Err("dsolve: implicit".into()) };
+                let (s, _) = crate::ode1::solve_first(&r, &vars[i], &t)
+                    .ok_or("dsolve: no method for one of the equations")?;
+                let crate::ode2::Separable::Explicit(s) = s else {
+                    return Err("dsolve: implicit".into());
+                };
                 k += 1;
                 sol[i] = Some(simplify(&subst(&s, "C1", &Expr::sym(&format!("K__{}", k)))));
                 *slot = None;
@@ -3323,9 +3704,18 @@ impl Session {
                 return Err("dsolve: the system is coupled".into());
             }
         }
-        self.note(format!("The equations can be solved one at a time; the answer lists {} in that order.", vars.join(", ")));
-        let rename = |e: Expr| (1..=k).fold(e, |e, j| subst(&e, &format!("K__{}", j), &Expr::sym(&format!("C{}", j))));
-        Ok(Expr::Matrix(vec![sol.into_iter().map(|s| rename(s.unwrap())).collect()]))
+        self.note(format!(
+            "The equations can be solved one at a time; the answer lists {} in that order.",
+            vars.join(", ")
+        ));
+        let rename = |e: Expr| {
+            (1..=k).fold(e, |e, j| {
+                subst(&e, &format!("K__{}", j), &Expr::sym(&format!("C{}", j)))
+            })
+        };
+        Ok(Expr::Matrix(vec![
+            sol.into_iter().map(|s| rename(s.unwrap())).collect(),
+        ]))
     }
 
     /// constant coefficients: characteristic roots + undetermined coefficients
@@ -3417,11 +3807,16 @@ impl Session {
             let mut extra = vec![];
             for (pt, c, imp) in parts {
                 let shifted = subst(&c, x, &add2(Expr::sym(s), pt.clone()));
-                let (z, zc) = self.dsolve_constant(a, &if imp { Expr::zero() } else { shifted }, s)?;
+                let (z, zc) =
+                    self.dsolve_constant(a, &if imp { Expr::zero() } else { shifted }, s)?;
                 let mut eqs = vec![];
                 let mut d = z.clone();
                 for k in 0..n {
-                    let want = if imp && k == n - 1 { div(c.clone(), a[n].clone()) } else { Expr::zero() };
+                    let want = if imp && k == n - 1 {
+                        div(c.clone(), a[n].clone())
+                    } else {
+                        Expr::zero()
+                    };
                     eqs.push(sub(subst(&d, s, &Expr::zero()), want));
                     d = deriv(&d, s);
                 }
@@ -3614,7 +4009,10 @@ fn euler_coeffs(a: &[Expr], x: &str) -> Option<Vec<Expr>> {
     let an = a[n].clone();
     let mut b = vec![];
     for (k, c) in a.iter().enumerate() {
-        let bk = simplify(&div(mul2(c.clone(), pow(xs.clone(), Expr::int((n - k) as i128))), an.clone()));
+        let bk = simplify(&div(
+            mul2(c.clone(), pow(xs.clone(), Expr::int((n - k) as i128))),
+            an.clone(),
+        ));
         if bk.contains_sym(x) {
             return None;
         }
@@ -3794,7 +4192,10 @@ mod tests {
     }
     #[test]
     fn odes() {
-        assert_eq!(run("dsolve(d(y, x, 2) + y == 0, y, x, 0, [1, 0])"), "cos(x)");
+        assert_eq!(
+            run("dsolve(d(y, x, 2) + y == 0, y, x, 0, [1, 0])"),
+            "cos(x)"
+        );
         assert_eq!(run("dsolve(d(y, x) == 2*y, y, x, 0, [3])"), "3*exp(2*x)");
     }
 }

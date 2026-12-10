@@ -82,7 +82,12 @@ fn elem_in(g: &Group, e: &Expr, f: &str) -> R<Perm> {
     if let (Some(a), Expr::Matrix(m)) = (&g.mats, e) {
         let r = crate::fmat::ring_of(m)?.unwrap_or_else(|| a.ring.clone());
         if r != a.ring {
-            return Err(format!("{}: the matrix is over {}, the group over {}", f, r.name(), a.ring.name()));
+            return Err(format!(
+                "{}: the matrix is over {}, the group over {}",
+                f,
+                r.name(),
+                a.ring.name()
+            ));
         }
         return a.perm(&crate::fmat::lift(m, &r)?);
     }
@@ -215,10 +220,7 @@ impl Session {
                 "usage: quotient(G, N), the quotient group G/N; the quotient ring K[x]/(f) is quotientring(f, x)".into(),
             ));
         }
-        if f == "numfield"
-            || f == "quotientring"
-            || v.first().is_some_and(qringish)
-        {
+        if f == "numfield" || f == "quotientring" || v.first().is_some_and(qringish) {
             return Some(self.qring_cmd(f, &v));
         }
         if f == "minpoly" {
@@ -239,7 +241,9 @@ impl Session {
             return Some(self.algebra(f, &v));
         }
         if f == "gl" {
-            return Some(Err("usage: gl(n, q), the invertible n x n matrices over gf(q)".into()));
+            return Some(Err(
+                "usage: gl(n, q), the invertible n x n matrices over gf(q)".into(),
+            ));
         }
         if f == "sl" {
             return Some(Err(
@@ -249,22 +253,42 @@ impl Session {
         if f == "order" {
             if let Some(Expr::Matrix(m)) = v.first() {
                 return Some((|| {
-                    let r = crate::fmat::ring_of(m)?.ok_or("order(A) needs a matrix over a finite field, such as gf(3, [1, 1; 0, 1])")?;
+                    let r = crate::fmat::ring_of(m)?.ok_or(
+                        "order(A) needs a matrix over a finite field, such as gf(3, [1, 1; 0, 1])",
+                    )?;
                     let o = crate::matgroup::order(&crate::fmat::lift(m, &r)?, &r)?;
-                    self.note(format!("A^{} = I and no smaller positive power is the identity.", o));
+                    self.note(format!(
+                        "A^{} = I and no smaller positive power is the identity.",
+                        o
+                    ));
                     Ok(Expr::Num(crate::num::Number::from_bigint(o)))
                 })());
             }
         }
         if matches!(
             f,
-            "lie.su" | "lie.so" | "lie.sl" | "bracket" | "coords" | "coeffs" | "adjoint" | "killing"
+            "lie.su"
+                | "lie.so"
+                | "lie.sl"
+                | "bracket"
+                | "coords"
+                | "coeffs"
+                | "adjoint"
+                | "killing"
         ) {
             return Some(self.lie_cmd(f, &v));
         }
         if matches!(
             f,
-            "gellmann" | "structure" | "cartan" | "roots" | "dim" | "casimir" | "rep" | "weights" | "decompose"
+            "gellmann"
+                | "structure"
+                | "cartan"
+                | "roots"
+                | "dim"
+                | "casimir"
+                | "rep"
+                | "weights"
+                | "decompose"
         ) {
             return Some(self.lie2_cmd(f, &v));
         }
@@ -453,14 +477,21 @@ impl Session {
                             Ok(ring.reduce(&ring.poly(acc)?, g))
                         }
                         Expr::Mul(fs) => {
-                            let mut acc = ring.poly(vec![(vec![0; n], num_rational::BigRational::from_integer(1.into()))])?;
+                            let mut acc = ring.poly(vec![(
+                                vec![0; n],
+                                num_rational::BigRational::from_integer(1.into()),
+                            )])?;
                             for f in fs {
                                 let r = rem_of(f, ring, g, n, to_poly)?;
                                 acc = ring.mul_rem(&acc, &r, g);
                             }
                             Ok(acc)
                         }
-                        Expr::Pow(b, k) => match k.num().filter(|k| k.is_exact() && k.is_integer() && !k.is_negative()).and_then(|k| k.as_int()) {
+                        Expr::Pow(b, k) => match k
+                            .num()
+                            .filter(|k| k.is_exact() && k.is_integer() && !k.is_negative())
+                            .and_then(|k| k.as_int())
+                        {
                             Some(k) if k <= 1_000_000_000 => {
                                 let r = rem_of(b, ring, g, n, to_poly)?;
                                 Ok(ring.pow_rem(&r, k as u64, g, n))
@@ -735,9 +766,15 @@ impl Session {
             match e {
                 Expr::Obj(o) => match &**o {
                     Obj::List(l) => l.iter().map(mat).collect(),
-                    _ => Err(format!("{}: expected a list of matrices such as lie.su(2)", f)),
+                    _ => Err(format!(
+                        "{}: expected a list of matrices such as lie.su(2)",
+                        f
+                    )),
                 },
-                _ => Err(format!("{}: expected a list of matrices such as lie.su(2)", f)),
+                _ => Err(format!(
+                    "{}: expected a list of matrices such as lie.su(2)",
+                    f
+                )),
             }
         };
         let list = |ms: Vec<crate::linalg::Mat>| {
@@ -804,7 +841,9 @@ impl Session {
                     Obj::List(l) => l
                         .iter()
                         .map(|m| match m {
-                            Expr::Matrix(m) if !m.is_empty() && m.len() == m[0].len() => Some(m.clone()),
+                            Expr::Matrix(m) if !m.is_empty() && m.len() == m[0].len() => {
+                                Some(m.clone())
+                            }
                             _ => None,
                         })
                         .collect(),
@@ -814,7 +853,12 @@ impl Session {
             }
         };
         let need_basis = |e: &Expr| -> R<Vec<crate::linalg::Mat>> {
-            basis(e).ok_or_else(|| format!("{}: expected a list of matrices such as lie.su(3) or gellmann()", f))
+            basis(e).ok_or_else(|| {
+                format!(
+                    "{}: expected a list of matrices such as lie.su(3) or gellmann()",
+                    f
+                )
+            })
         };
         // the root system of a list of matrices or a type such as "G2"
         let system = |e: &Expr| -> R<la::RootSystem> {
@@ -849,14 +893,20 @@ impl Session {
             }
             Ok(w)
         };
-        let int_row = |w: &[i64]| Expr::Matrix(vec![w.iter().map(|&k| Expr::int(k as i128)).collect()]);
+        let int_row =
+            |w: &[i64]| Expr::Matrix(vec![w.iter().map(|&k| Expr::int(k as i128)).collect()]);
         let qe = |r: &num_rational::BigRational| Expr::Num(crate::num::Number::from_big(r.clone()));
-        let list = |ms: Vec<crate::linalg::Mat>| crate::lang::list(ms.into_iter().map(Expr::Matrix).collect());
+        let list = |ms: Vec<crate::linalg::Mat>| {
+            crate::lang::list(ms.into_iter().map(Expr::Matrix).collect())
+        };
         // n for su(n) from a list, or from "A(n-1)"
         let type_a = |e: &Expr| -> R<usize> {
             let s = system(e)?;
             if !s.name.starts_with('A') {
-                return Err(format!("{}: representations are built for su(n) (type A); this is {}", f, s.name));
+                return Err(format!(
+                    "{}: representations are built for su(n) (type A); this is {}",
+                    f, s.name
+                ));
             }
             Ok(s.rank() + 1)
         };
@@ -1235,12 +1285,28 @@ impl Session {
             ("units", [r]) => {
                 let r = ring(r)?;
                 let g = if r.k == 1 {
-                    let n = r.n.to_string().parse::<usize>().ok().filter(|&n| n <= 1000).ok_or_else(|| {
-                        format!("units: the unit group is built for n up to 1000; {} has {} units", r.name(), r.units())
-                    })?;
+                    let n = r
+                        .n
+                        .to_string()
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|&n| n <= 1000)
+                        .ok_or_else(|| {
+                            format!(
+                                "units: the unit group is built for n up to 1000; {} has {} units",
+                                r.name(),
+                                r.units()
+                            )
+                        })?;
                     fg::units(n)?
                 } else {
-                    let q = r.units().to_string().parse::<usize>().ok().filter(|&n| n <= 1000).ok_or("units: the unit group is built up to 1000 elements")?;
+                    let q = r
+                        .units()
+                        .to_string()
+                        .parse::<usize>()
+                        .ok()
+                        .filter(|&n| n <= 1000)
+                        .ok_or("units: the unit group is built up to 1000 elements")?;
                     fg::cyclic(q)?
                 };
                 self.note(format!(

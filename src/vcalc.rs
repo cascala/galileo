@@ -8,10 +8,9 @@ use crate::calc::{deriv, expand, simplify, subst};
 use crate::cas;
 use crate::eval::R;
 use crate::expr::{Expr, Func};
-use crate::numeric;
 use crate::num::Number;
+use crate::numeric;
 use crate::ratfun::tidy;
-
 
 fn clean(e: &Expr) -> Expr {
     tidy(&simplify(e))
@@ -56,7 +55,12 @@ pub fn scale_factors(system: &str, vars: &[String]) -> R<Vec<Expr>> {
             need(3)?;
             vec![Expr::one(), v(0), mul2(v(0), func(Func::Sin, v(1)))]
         }
-        other => return Err(format!("unknown coordinate system \"{}\"; use {}", other, SYSTEMS)),
+        other => {
+            return Err(format!(
+                "unknown coordinate system \"{}\"; use {}",
+                other, SYSTEMS
+            ));
+        }
     })
 }
 
@@ -151,7 +155,8 @@ pub fn potential(fs: &[Expr], vars: &[String]) -> Option<Expr> {
 fn numerator(e: &Expr) -> Expr {
     let t = crate::calc::together(e);
     let (n, _) = crate::calc::num_den(&t);
-    let is_exp = |f: &Expr| matches!(f, Expr::Pow(b, _) if **b == Expr::Const(crate::expr::Const::E));
+    let is_exp =
+        |f: &Expr| matches!(f, Expr::Pow(b, _) if **b == Expr::Const(crate::expr::Const::E));
     let has_exp = |e: &Expr| {
         let mut found = false;
         let mut stack = vec![e.clone()];
@@ -171,7 +176,11 @@ fn numerator(e: &Expr) -> Expr {
         }
         found
     };
-    let n = if has_exp(&n) { crate::calc::factor(&n) } else { n };
+    let n = if has_exp(&n) {
+        crate::calc::factor(&n)
+    } else {
+        n
+    };
     let n = match n {
         Expr::Mul(fs) => mul(fs.into_iter().filter(|f| !is_exp(f)).collect()),
         f if is_exp(&f) => Expr::one(),
@@ -251,13 +260,22 @@ fn squares_out_of_roots(e: &Expr) -> Expr {
     let (mut out, mut rest) = (vec![], vec![]);
     for f in fs {
         match f {
-            Expr::Pow(s, n) if n.num().and_then(|n| n.as_int()).is_some_and(|n| n > 0 && n % 2 == 0) => {
-                out.push(pow((**s).clone(), Expr::int(n.num().unwrap().as_int().unwrap() / 2)))
+            Expr::Pow(s, n)
+                if n.num()
+                    .and_then(|n| n.as_int())
+                    .is_some_and(|n| n > 0 && n % 2 == 0) =>
+            {
+                out.push(pow(
+                    (**s).clone(),
+                    Expr::int(n.num().unwrap().as_int().unwrap() / 2),
+                ))
             }
-            Expr::Num(c) if !c.is_negative() && c.is_exact() => match pow(f.clone(), Expr::Num(Number::rat(1, 2).unwrap())) {
-                r @ Expr::Num(_) => out.push(r),
-                _ => rest.push(f.clone()),
-            },
+            Expr::Num(c) if !c.is_negative() && c.is_exact() => {
+                match pow(f.clone(), Expr::Num(Number::rat(1, 2).unwrap())) {
+                    r @ Expr::Num(_) => out.push(r),
+                    _ => rest.push(f.clone()),
+                }
+            }
             _ => rest.push(f.clone()),
         }
     }
@@ -278,17 +296,40 @@ const MAX_BACK_SUBSTITUTED: usize = 1500;
 /// None when a root with parameters in it is too large to work with
 fn real_roots(p: &Expr, x: &str) -> Option<Vec<Expr>> {
     if let Ok(rs) = cas::solve(p, x) {
-        if rs.iter().any(|r| !r.symbols().is_empty() && r.size() > MAX_SYMBOLIC_ROOT) {
+        if rs
+            .iter()
+            .any(|r| !r.symbols().is_empty() && r.size() > MAX_SYMBOLIC_ROOT)
+        {
             return None;
         }
         let tidy: Vec<Expr> = rs.iter().map(|r| clean(&squares_out_of_roots(r))).collect();
-        let rs = if tidy != rs && tidy.iter().all(|r| cas::is_zero(&simplify(&subst(p, x, r)))) { tidy } else { rs };
+        let rs = if tidy != rs
+            && tidy
+                .iter()
+                .all(|r| cas::is_zero(&simplify(&subst(p, x, r))))
+        {
+            tidy
+        } else {
+            rs
+        };
         let reals: Vec<Expr> = rs
             .into_iter()
             // roots with parameters in them (k/sqrt(m)) are kept when they hold no i
-            .filter(|r| if r.symbols().is_empty() { real_value(r).is_some() } else { !r.contains_const_i() })
+            .filter(|r| {
+                if r.symbols().is_empty() {
+                    real_value(r).is_some()
+                } else {
+                    !r.contains_const_i()
+                }
+            })
             // a long numeric radical as its value; one with parameters in it has no value
-            .map(|r| if r.size() > 80 && r.symbols().is_empty() { Expr::float(numeric::value(&r)) } else { r })
+            .map(|r| {
+                if r.size() > 80 && r.symbols().is_empty() {
+                    Expr::float(numeric::value(&r))
+                } else {
+                    r
+                }
+            })
             .collect();
         return Some(reals);
     }
@@ -300,12 +341,14 @@ fn real_roots(p: &Expr, x: &str) -> Option<Vec<Expr>> {
         return Some(vec![]);
     }
     let scale = cf.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-    Some(cas::numeric_roots(&cf)
-        .into_iter()
-        .filter(|(re, im)| im.abs() <= 1e-9 * (1.0 + re.abs()))
-        .map(|(re, _)| Expr::float(re))
-        .filter(|_| scale > 0.0)
-        .collect())
+    Some(
+        cas::numeric_roots(&cf)
+            .into_iter()
+            .filter(|(re, im)| im.abs() <= 1e-9 * (1.0 + re.abs()))
+            .map(|(re, _)| Expr::float(re))
+            .filter(|_| scale > 0.0)
+            .collect(),
+    )
 }
 
 /// all eqs vanish (numerically) at the point
@@ -486,7 +529,9 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
     // an equation linear in some variable with a constant coefficient: substitute
     for (i, e) in eqs.iter().enumerate() {
         for (k, v) in vars.iter().enumerate() {
-            let Some(c) = cas::poly_coeffs(e, v) else { continue };
+            let Some(c) = cas::poly_coeffs(e, v) else {
+                continue;
+            };
             if c.len() != 2 || vars.iter().any(|w| c[1].contains_sym(w)) || cas::is_zero(&c[1]) {
                 continue;
             }
@@ -521,7 +566,9 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
     let mut best: Option<(usize, usize, Expr, Expr)> = None;
     for (i, e) in eqs.iter().enumerate() {
         for (k, v) in vars.iter().enumerate() {
-            let Some(c) = cas::poly_coeffs(e, v) else { continue };
+            let Some(c) = cas::poly_coeffs(e, v) else {
+                continue;
+            };
             if c.len() != 2 || cas::is_zero(&c[1]) {
                 continue;
             }
@@ -550,7 +597,8 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
                 x = subst(&x, w, sv);
             }
             // c = 0 belongs to the other branch
-            if cas::is_zero(&c) || real_value(&c).is_some_and(|cv| cv.abs() < 1e-12) || complex(&c) {
+            if cas::is_zero(&c) || real_value(&c).is_some_and(|cv| cv.abs() < 1e-12) || complex(&c)
+            {
                 continue;
             }
             let x = clean(&x);
@@ -571,7 +619,9 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
     }
     // an equation in one variable: solve it and substitute
     for (i, e) in eqs.iter().enumerate() {
-        let present: Vec<usize> = (0..vars.len()).filter(|&k| e.contains_sym(&vars[k])).collect();
+        let present: Vec<usize> = (0..vars.len())
+            .filter(|&k| e.contains_sym(&vars[k]))
+            .collect();
         if present.len() != 1 {
             continue;
         }
@@ -599,12 +649,24 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
     let (k, _) = vars
         .iter()
         .enumerate()
-        .map(|(k, v)| (k, eqs.iter().filter_map(|e| degree_in(e, v)).max().unwrap_or(0)))
+        .map(|(k, v)| {
+            (
+                k,
+                eqs.iter()
+                    .filter_map(|e| degree_in(e, v))
+                    .max()
+                    .unwrap_or(0),
+            )
+        })
         .filter(|(_, d)| *d > 0)
         .min_by_key(|(_, d)| *d)?;
     let v = vars[k].clone();
     let with: Vec<&Expr> = eqs.iter().filter(|e| e.contains_sym(&v)).collect();
-    let without: Vec<Expr> = eqs.iter().filter(|e| !e.contains_sym(&v)).cloned().collect();
+    let without: Vec<Expr> = eqs
+        .iter()
+        .filter(|e| !e.contains_sym(&v))
+        .cloned()
+        .collect();
     let pivot = with
         .iter()
         .min_by_key(|e| degree_in(e, &v).unwrap_or(99))
@@ -632,7 +694,11 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
         for (w, sv) in others.iter().zip(&s) {
             here = here.iter().map(|e| subst(e, w, sv)).collect();
         }
-        let here: Vec<Expr> = here.into_iter().map(|e| expand(&e)).filter(|e| !cas::is_zero(e)).collect();
+        let here: Vec<Expr> = here
+            .into_iter()
+            .map(|e| expand(&e))
+            .filter(|e| !cas::is_zero(e))
+            .collect();
         let Some(p) = here
             .iter()
             .filter(|e| e.contains_sym(&v))
@@ -670,7 +736,11 @@ pub fn newton(eqs: &[Expr], vars: &[String], x0: &[f64]) -> R<Vec<f64>> {
     let f: Vec<numeric::Code> = eqs.iter().map(|e| numeric::compile(e, &names)).collect();
     let jac: Vec<Vec<numeric::Code>> = eqs
         .iter()
-        .map(|e| vars.iter().map(|v| numeric::compile(&deriv(e, v), &names)).collect())
+        .map(|e| {
+            vars.iter()
+                .map(|v| numeric::compile(&deriv(e, v), &names))
+                .collect()
+        })
         .collect();
     let n = vars.len();
     if eqs.len() != n {
@@ -690,7 +760,8 @@ pub fn newton(eqs: &[Expr], vars: &[String], x0: &[f64]) -> R<Vec<f64>> {
             .iter()
             .map(|r| r.iter().map(|c| numeric::run(c, &x)).collect())
             .collect();
-        let dx = lin_solve(j, fv.iter().map(|v| -v).collect()).ok_or("the Jacobian is singular at the guess; try another one")?;
+        let dx = lin_solve(j, fv.iter().map(|v| -v).collect())
+            .ok_or("the Jacobian is singular at the guess; try another one")?;
         // damped step: halve until the residual goes down
         let mut t = 1.0;
         loop {
@@ -806,7 +877,10 @@ pub fn classify(h: &[Vec<f64>]) -> &'static str {
 pub fn bfgs(f: &Expr, vars: &[String], x0: &[f64]) -> R<(Vec<f64>, f64, usize)> {
     let names: Vec<&str> = vars.iter().map(|s| s.as_str()).collect();
     let fc = numeric::compile(f, &names);
-    let gc: Vec<numeric::Code> = vars.iter().map(|v| numeric::compile(&deriv(f, v), &names)).collect();
+    let gc: Vec<numeric::Code> = vars
+        .iter()
+        .map(|v| numeric::compile(&deriv(f, v), &names))
+        .collect();
     let n = vars.len();
     let val = |x: &[f64]| numeric::run(&fc, x);
     let grad = |x: &[f64]| gc.iter().map(|c| numeric::run(c, x)).collect::<Vec<f64>>();
@@ -816,13 +890,17 @@ pub fn bfgs(f: &Expr, vars: &[String], x0: &[f64]) -> R<(Vec<f64>, f64, usize)> 
         return Err("the function has no real value at the starting point".into());
     }
     let mut g = grad(&x);
-    let mut h: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
+    let mut h: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
     for it in 0..2000 {
         let gn = g.iter().map(|v| v * v).sum::<f64>().sqrt();
         if gn < 1e-10 * (1.0 + fx.abs()) {
             return Ok((x, fx, it));
         }
-        let mut d: Vec<f64> = (0..n).map(|i| -(0..n).map(|j| h[i][j] * g[j]).sum::<f64>()).collect();
+        let mut d: Vec<f64> = (0..n)
+            .map(|i| -(0..n).map(|j| h[i][j] * g[j]).sum::<f64>())
+            .collect();
         let mut slope: f64 = d.iter().zip(&g).map(|(a, b)| a * b).sum();
         if slope >= 0.0 {
             // not a descent direction: reset to steepest descent
@@ -851,11 +929,14 @@ pub fn bfgs(f: &Expr, vars: &[String], x0: &[f64]) -> R<(Vec<f64>, f64, usize)> 
         let y: Vec<f64> = gnew.iter().zip(&g).map(|(a, b)| a - b).collect();
         let sy: f64 = s.iter().zip(&y).map(|(a, b)| a * b).sum();
         if sy > 1e-300 {
-            let hy: Vec<f64> = (0..n).map(|i| (0..n).map(|j| h[i][j] * y[j]).sum()).collect();
+            let hy: Vec<f64> = (0..n)
+                .map(|i| (0..n).map(|j| h[i][j] * y[j]).sum())
+                .collect();
             let yhy: f64 = y.iter().zip(&hy).map(|(a, b)| a * b).sum();
             for i in 0..n {
                 for j in 0..n {
-                    h[i][j] += (sy + yhy) * s[i] * s[j] / (sy * sy) - (hy[i] * s[j] + s[i] * hy[j]) / sy;
+                    h[i][j] +=
+                        (sy + yhy) * s[i] * s[j] / (sy * sy) - (hy[i] * s[j] + s[i] * hy[j]) / sy;
                 }
             }
         }
@@ -885,14 +966,21 @@ pub fn hessian_at(f: &Expr, vars: &[String], point: &[f64]) -> Vec<Vec<f64>> {
     let names: Vec<&str> = vars.iter().map(|s| s.as_str()).collect();
     hessian(f, vars)
         .iter()
-        .map(|r| r.iter().map(|e| numeric::run(&numeric::compile(e, &names), point)).collect())
+        .map(|r| {
+            r.iter()
+                .map(|e| numeric::run(&numeric::compile(e, &names), point))
+                .collect()
+        })
         .collect()
 }
 
 /// The sentence for notes when some solutions have free unknowns
 pub fn family_note(sols: &[Vec<Expr>], vars: &[String]) -> &'static str {
     // a parameter in a row (M in r = 6*M) is not a free unknown; only the unknowns count
-    if sols.iter().any(|s| s.iter().any(|x| vars.iter().any(|v| x.contains_sym(v)))) {
+    if sols
+        .iter()
+        .any(|s| s.iter().any(|x| vars.iter().any(|v| x.contains_sym(v))))
+    {
         " A row that still contains an unknown is a whole family of solutions: that unknown can take any value (for example [y, y] means every point with x = y)."
     } else {
         ""

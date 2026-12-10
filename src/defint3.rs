@@ -39,11 +39,14 @@ fn switches(e: &Expr, out: &mut Vec<Expr>) {
     match e {
         Expr::Func(Func::Abs, g) => out.push((**g).clone()),
         Expr::Apply(n, v) if n == "sign" && v.len() == 1 => out.push(v[0].clone()),
-        Expr::Apply(n, v) if (n == "max" || n == "min") && v.len() == 2 => out.push(sub(v[0].clone(), v[1].clone())),
-        // floor and ceil jump where the argument is a whole number: the zeros of sin(pi u)
-        Expr::Apply(n, v) if (n == "floor" || n == "ceil") && v.len() == 1 => {
-            out.push(Expr::Func(Func::Sin, Box::new(mul2(Expr::Const(Const::Pi), v[0].clone()))))
+        Expr::Apply(n, v) if (n == "max" || n == "min") && v.len() == 2 => {
+            out.push(sub(v[0].clone(), v[1].clone()))
         }
+        // floor and ceil jump where the argument is a whole number: the zeros of sin(pi u)
+        Expr::Apply(n, v) if (n == "floor" || n == "ceil") && v.len() == 1 => out.push(Expr::Func(
+            Func::Sin,
+            Box::new(mul2(Expr::Const(Const::Pi), v[0].clone())),
+        )),
         _ => {}
     }
     e.map_children(&mut |c| {
@@ -72,20 +75,38 @@ fn choose_in(e: &Expr, x: &str, m: f64, ok: &mut bool) -> Expr {
     };
     match &e {
         Expr::Func(Func::Abs, g) if g.contains_sym(x) => {
-            if sign(g) > 0.0 { (**g).clone() } else { neg((**g).clone()) }
-        }
-        Expr::Apply(n, v) if n == "sign" && v.len() == 1 && v[0].contains_sym(x) => Expr::int(sign(&v[0]) as i128),
-        Expr::Apply(n, v) if (n == "max" || n == "min") && v.len() == 2 && (v[0].contains_sym(x) || v[1].contains_sym(x)) => {
-            let first_larger = sign(&sub(v[0].clone(), v[1].clone())) > 0.0;
-            if first_larger == (n == "max") { v[0].clone() } else { v[1].clone() }
-        }
-        Expr::Apply(n, v) if (n == "floor" || n == "ceil") && v.len() == 1 && v[0].contains_sym(x) => match at(&v[0], x, m) {
-            Some(u) => Expr::int(if n == "floor" { u.floor() } else { u.ceil() } as i128),
-            None => {
-                *ok = false;
-                e.clone()
+            if sign(g) > 0.0 {
+                (**g).clone()
+            } else {
+                neg((**g).clone())
             }
-        },
+        }
+        Expr::Apply(n, v) if n == "sign" && v.len() == 1 && v[0].contains_sym(x) => {
+            Expr::int(sign(&v[0]) as i128)
+        }
+        Expr::Apply(n, v)
+            if (n == "max" || n == "min")
+                && v.len() == 2
+                && (v[0].contains_sym(x) || v[1].contains_sym(x)) =>
+        {
+            let first_larger = sign(&sub(v[0].clone(), v[1].clone())) > 0.0;
+            if first_larger == (n == "max") {
+                v[0].clone()
+            } else {
+                v[1].clone()
+            }
+        }
+        Expr::Apply(n, v)
+            if (n == "floor" || n == "ceil") && v.len() == 1 && v[0].contains_sym(x) =>
+        {
+            match at(&v[0], x, m) {
+                Some(u) => Expr::int(if n == "floor" { u.floor() } else { u.ceil() } as i128),
+                None => {
+                    *ok = false;
+                    e.clone()
+                }
+            }
+        }
         _ => e,
     }
 }
@@ -110,15 +131,25 @@ fn zeros(g: &Expr, x: &str, lo: f64, hi: f64) -> Option<Vec<Expr>> {
         let dv = num(&d)?;
         let shift = if *f == Func::Sin { 0.0 } else { 0.5 };
         // c x + d = (k + shift) pi
-        let (u0, u1) = ((cv * lo + dv) / std::f64::consts::PI - shift, (cv * hi + dv) / std::f64::consts::PI - shift);
+        let (u0, u1) = (
+            (cv * lo + dv) / std::f64::consts::PI - shift,
+            (cv * hi + dv) / std::f64::consts::PI - shift,
+        );
         let (k0, k1) = (u0.min(u1).floor() as i128, u0.max(u1).ceil() as i128);
         if k1 - k0 > 400 {
             return None;
         }
         let mut out = vec![];
         for k in k0..=k1 {
-            let kk = if *f == Func::Sin { Expr::int(k) } else { add2(Expr::int(k), rat(1, 2)) };
-            let r = simplify(&div(sub(mul2(kk, Expr::Const(Const::Pi)), d.clone()), c1.clone()));
+            let kk = if *f == Func::Sin {
+                Expr::int(k)
+            } else {
+                add2(Expr::int(k), rat(1, 2))
+            };
+            let r = simplify(&div(
+                sub(mul2(kk, Expr::Const(Const::Pi)), d.clone()),
+                c1.clone(),
+            ));
             if inside(&r) {
                 out.push(r);
             }
@@ -158,7 +189,10 @@ pub fn piecewise(
     for g in &sw {
         for z in zeros(g, x, lo, hi)? {
             let zv = num(&z)?;
-            if !cuts.iter().any(|c| num(c).is_some_and(|cv| (cv - zv).abs() < 1e-12)) {
+            if !cuts
+                .iter()
+                .any(|c| num(c).is_some_and(|cv| (cv - zv).abs() < 1e-12))
+            {
                 cuts.push(z);
             }
         }
@@ -183,14 +217,19 @@ pub fn piecewise(
 
 /// log(A + B cos x) on [0, pi] = pi log((A + sqrt(A^2 - B^2))/2), for A >= |B|
 fn log_cos(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
-    let Expr::Func(Func::Log, g) = fx else { return None };
+    let Expr::Func(Func::Log, g) = fx else {
+        return None;
+    };
     if !a.is_zero() || *b != Expr::Const(Const::Pi) {
         return None;
     }
     let pi = Expr::Const(Const::Pi);
     let aa = simplify(&subst(g, x, &div(pi.clone(), Expr::int(2))));
     let bb = simplify(&sub(subst(g, x, &Expr::zero()), aa.clone()));
-    let rest = sub((**g).clone(), add2(aa.clone(), mul2(bb.clone(), func(Func::Cos, Expr::sym(x)))));
+    let rest = sub(
+        (**g).clone(),
+        add2(aa.clone(), mul2(bb.clone(), func(Func::Cos, Expr::sym(x)))),
+    );
     if !cas::is_zero(&simplify(&rest)) {
         return None;
     }
@@ -212,13 +251,20 @@ fn log_sin_squared(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     if !p.num().is_some_and(|n| n.as_int() == Some(2)) {
         return None;
     }
-    let Expr::Func(Func::Log, g) = &**base else { return None };
-    let Expr::Func(Func::Sin | Func::Cos, u) = &**g else { return None };
+    let Expr::Func(Func::Log, g) = &**base else {
+        return None;
+    };
+    let Expr::Func(Func::Sin | Func::Cos, u) = &**g else {
+        return None;
+    };
     if !matches!(&**u, Expr::Sym(s) if s == x) {
         return None;
     }
     let l2 = func(Func::Log, Expr::int(2));
-    Some(add2(div(mul2(pi.clone(), pow(l2, Expr::int(2))), Expr::int(2)), div(pow(pi, Expr::int(3)), Expr::int(24))))
+    Some(add2(
+        div(mul2(pi.clone(), pow(l2, Expr::int(2))), Expr::int(2)),
+        div(pow(pi, Expr::int(3)), Expr::int(24)),
+    ))
 }
 
 /// sin(a x)/sinh(b x) = pi tanh(a pi/(2 b))/(2 b) and cos(a x)/cosh(b x) = pi/(2 b cosh(a pi/(2 b))) on [0, inf)
@@ -231,12 +277,16 @@ fn trig_over_hyperbolic(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> 
         return None;
     }
     for (p, q) in [(&v[0], &v[1]), (&v[1], &v[0])] {
-        let Expr::Func(t @ (Func::Sin | Func::Cos), u) = p else { continue };
+        let Expr::Func(t @ (Func::Sin | Func::Cos), u) = p else {
+            continue;
+        };
         let Expr::Pow(base, e) = q else { continue };
         if !e.num().is_some_and(|n| n.is_minus_one()) {
             continue;
         }
-        let Expr::Func(h @ (Func::Sinh | Func::Cosh), w) = &**base else { continue };
+        let Expr::Func(h @ (Func::Sinh | Func::Cosh), w) = &**base else {
+            continue;
+        };
         if (*t == Func::Sin) != (*h == Func::Sinh) {
             continue;
         }
@@ -271,7 +321,10 @@ fn gauss_inverse(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     let aa = simplify(&mul2(rat(-4, 15), sub(u2, div(u1.clone(), Expr::int(4)))));
     let bb = simplify(&sub(neg(u1), aa.clone()));
     let xv = Expr::sym(x);
-    let model = add2(mul2(aa.clone(), pow(xv.clone(), Expr::int(2))), div(bb.clone(), pow(xv, Expr::int(2))));
+    let model = add2(
+        mul2(aa.clone(), pow(xv.clone(), Expr::int(2))),
+        div(bb.clone(), pow(xv, Expr::int(2))),
+    );
     if !cas::is_zero(&simplify(&add2((**u).clone(), model))) {
         return None;
     }
@@ -279,7 +332,13 @@ fn gauss_inverse(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
         return None;
     }
     let pi = Expr::Const(Const::Pi);
-    Some(div(mul2(sqrt(div(pi, aa.clone())), exp(mul2(Expr::int(-2), sqrt(mul2(aa, bb))))), Expr::int(2)))
+    Some(div(
+        mul2(
+            sqrt(div(pi, aa.clone())),
+            exp(mul2(Expr::int(-2), sqrt(mul2(aa, bb)))),
+        ),
+        Expr::int(2),
+    ))
 }
 
 /// (cos(a x) - exp(-b x))/x on [0, inf) = log(b/a), for a, b > 0
@@ -293,7 +352,9 @@ fn cos_minus_exp(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
         return None;
     }
     for (p, q) in [(&ts[0], &ts[1]), (&ts[1], &ts[0])] {
-        let Expr::Func(Func::Cos, u) = p else { continue };
+        let Expr::Func(Func::Cos, u) = p else {
+            continue;
+        };
         let e = simplify(&neg(q.clone()));
         let Expr::Pow(base, w) = &e else { continue };
         if **base != Expr::Const(Const::E) {
@@ -325,7 +386,9 @@ fn log_over_quadratic(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     let Expr::Mul(v) = fx else { return None };
     let [p, q] = &v[..] else { return None };
     for (lg, den) in [(p, q), (q, p)] {
-        let (Expr::Func(Func::Log, u), Expr::Pow(d, e)) = (lg, den) else { continue };
+        let (Expr::Func(Func::Log, u), Expr::Pow(d, e)) = (lg, den) else {
+            continue;
+        };
         if **u != Expr::sym(x) || !e.num().is_some_and(|n| n.is_minus_one()) {
             continue;
         }
@@ -335,7 +398,10 @@ fn log_over_quadratic(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
         }
         let r = crate::build::sqrt(div(c[0].clone(), c[2].clone()));
         return Some(div(
-            mul(vec![Expr::Const(Const::Pi), Expr::Func(Func::Log, Box::new(r.clone()))]),
+            mul(vec![
+                Expr::Const(Const::Pi),
+                Expr::Func(Func::Log, Box::new(r.clone())),
+            ]),
             mul(vec![Expr::int(2), r, c[2].clone()]),
         ));
     }
@@ -358,13 +424,20 @@ pub fn exact_forms(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
         let Expr::Mul(v) = fx else { return None };
         let [p, q] = &v[..] else { return None };
         for (ex, cs) in [(p, q), (q, p)] {
-            let (Expr::Pow(e, w), Expr::Func(Func::Cos, u)) = (ex, cs) else { continue };
+            let (Expr::Pow(e, w), Expr::Func(Func::Cos, u)) = (ex, cs) else {
+                continue;
+            };
             if **e != Expr::Const(Const::E) {
                 continue;
             }
             let cw = cas::poly_coeffs(&calc::expand(w), x)?;
             let cu = cas::poly_coeffs(&calc::expand(u), x)?;
-            if cw.len() != 3 || !cas::is_zero(&cw[0]) || !cas::is_zero(&cw[1]) || cu.len() != 2 || !cas::is_zero(&cu[0]) {
+            if cw.len() != 3
+                || !cas::is_zero(&cw[0])
+                || !cas::is_zero(&cw[1])
+                || cu.len() != 2
+                || !cas::is_zero(&cu[0])
+            {
                 return None;
             }
             let aa = simplify(&neg(cw[2].clone()));
@@ -379,7 +452,10 @@ pub fn exact_forms(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
             return Some(simplify(&mul(vec![
                 crate::build::sqrt(div(Expr::Const(Const::Pi), aa.clone())),
                 rat(1, 2),
-                crate::build::exp(neg(div(crate::build::pow(bb, Expr::int(2)), mul2(Expr::int(4), aa)))),
+                crate::build::exp(neg(div(
+                    crate::build::pow(bb, Expr::int(2)),
+                    mul2(Expr::int(4), aa),
+                ))),
             ])));
         }
     }

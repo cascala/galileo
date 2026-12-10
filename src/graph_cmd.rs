@@ -12,7 +12,17 @@ use std::rc::Rc;
 
 /// Commands that build a graph
 const BUILD: &[&str] = &[
-    "graph", "digraph", "complete", "cycle", "path", "star", "wheel", "grid", "hypercube", "petersen", "randgraph",
+    "graph",
+    "digraph",
+    "complete",
+    "cycle",
+    "path",
+    "star",
+    "wheel",
+    "grid",
+    "hypercube",
+    "petersen",
+    "randgraph",
 ];
 
 /// Commands that only take graphs
@@ -89,7 +99,9 @@ fn number(n: &Option<Number>) -> Expr {
 fn items(e: &Expr) -> Option<Vec<Expr>> {
     match e {
         Expr::Matrix(m) if m.len() == 1 => Some(m[0].clone()),
-        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => Some(m.iter().map(|r| r[0].clone()).collect()),
+        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => {
+            Some(m.iter().map(|r| r[0].clone()).collect())
+        }
         Expr::Obj(o) => match &**o {
             Obj::List(l) => Some(l.clone()),
             _ => None,
@@ -136,7 +148,11 @@ fn weight_of(e: &Expr, f: &str) -> R<Number> {
     }
     match crate::calc::evalf(e).num() {
         Some(n) => Ok(n),
-        None => Err(format!("{}: an edge weight must be a number, got {}", f, show(e))),
+        None => Err(format!(
+            "{}: an edge weight must be a number, got {}",
+            f,
+            show(e)
+        )),
     }
 }
 
@@ -179,18 +195,27 @@ fn build(f: &str, v: &[Expr]) -> R<Graph> {
             let mut ls: Vec<Expr> = vec![];
             for r in &rows {
                 for x in &r[..2] {
-                    if !ls.iter().any(|l| crate::print::show_value(l) == crate::print::show_value(x)) {
+                    if !ls
+                        .iter()
+                        .any(|l| crate::print::show_value(l) == crate::print::show_value(x))
+                    {
                         ls.push(x.clone());
                     }
                 }
             }
             // numbered vertices: 1..max, so a missing number is an isolated vertex
-            let ints: Option<Vec<i128>> = ls.iter().map(|l| l.num().filter(|n| n.is_exact()).and_then(|n| n.as_int())).collect();
+            let ints: Option<Vec<i128>> = ls
+                .iter()
+                .map(|l| l.num().filter(|n| n.is_exact()).and_then(|n| n.as_int()))
+                .collect();
             match ints {
                 Some(is) if !is.is_empty() && is.iter().all(|&i| i >= 1) => {
                     let n = *is.iter().max().unwrap() as usize;
                     if n > 100_000 {
-                        return Err(format!("{}: vertex {} is too large (at most 100000 vertices)", f, n));
+                        return Err(format!(
+                            "{}: vertex {} is too large (at most 100000 vertices)",
+                            f, n
+                        ));
                     }
                     Graph::numbered(n, directed)
                 }
@@ -201,8 +226,15 @@ fn build(f: &str, v: &[Expr]) -> R<Graph> {
         Some(e) => {
             let ls = items(e).ok_or_else(usage)?;
             for (i, l) in ls.iter().enumerate() {
-                if ls[..i].iter().any(|m| crate::print::show_value(m) == crate::print::show_value(l)) {
-                    return Err(format!("{}: vertex {} is listed twice", f, crate::print::show_value(l)));
+                if ls[..i]
+                    .iter()
+                    .any(|m| crate::print::show_value(m) == crate::print::show_value(l))
+                {
+                    return Err(format!(
+                        "{}: vertex {} is listed twice",
+                        f,
+                        crate::print::show_value(l)
+                    ));
                 }
             }
             Graph::new(ls, directed)
@@ -225,7 +257,8 @@ fn build(f: &str, v: &[Expr]) -> R<Graph> {
 fn circle(n: usize, r: f64, turn: f64) -> Vec<(f64, f64)> {
     (0..n)
         .map(|k| {
-            let t = std::f64::consts::TAU * k as f64 / n as f64 + std::f64::consts::FRAC_PI_2 + turn;
+            let t =
+                std::f64::consts::TAU * k as f64 / n as f64 + std::f64::consts::FRAC_PI_2 + turn;
             (r * t.cos(), r * t.sin())
         })
         .collect()
@@ -251,7 +284,8 @@ impl Session {
             let graphy = match args.first() {
                 Some(Node::Ident(x)) => self.get(x).is_some_and(|v| as_graph(v).is_some()),
                 Some(Node::Call(h, _)) => {
-                    BUILD.contains(&h.as_str()) || matches!(h.as_str(), "mst" | "complement" | "subgraph" | "draw")
+                    BUILD.contains(&h.as_str())
+                        || matches!(h.as_str(), "mst" | "complement" | "subgraph" | "draw")
                 }
                 _ => false,
             };
@@ -306,8 +340,17 @@ impl Session {
                         g.add(i, a + j, one())?;
                     }
                 }
-                let span = |k: usize, m: usize| if m > 1 { k as f64 / (m - 1) as f64 * (a.max(b) - 1) as f64 } else { (a.max(b) - 1) as f64 / 2.0 };
-                let pos = (0..a).map(|i| (span(i, a), 1.0)).chain((0..b).map(|j| (span(j, b), 0.0))).collect();
+                let span = |k: usize, m: usize| {
+                    if m > 1 {
+                        k as f64 / (m - 1) as f64 * (a.max(b) - 1) as f64
+                    } else {
+                        (a.max(b) - 1) as f64 / 2.0
+                    }
+                };
+                let pos = (0..a)
+                    .map(|i| (span(i, a), 1.0))
+                    .chain((0..b).map(|j| (span(j, b), 0.0)))
+                    .collect();
                 self.note(format!("the complete bipartite graph K({a}, {b}): every one of the first {a} vertices joined to every one of the last {b}"));
                 Ok(named(g, format!("complete({a}, {b})"), pos))
             }
@@ -319,7 +362,10 @@ impl Session {
                         g.add(i, j, one())?;
                     }
                 }
-                self.note(format!("the complete graph K{n}: all {} pairs of vertices joined", n * (n - 1) / 2));
+                self.note(format!(
+                    "the complete graph K{n}: all {} pairs of vertices joined",
+                    n * (n - 1) / 2
+                ));
                 Ok(named(g, format!("complete({n})"), circle(n, 1.0, 0.0)))
             }
             "cycle" => {
@@ -336,7 +382,11 @@ impl Session {
                 for i in 0..n.saturating_sub(1) {
                     g.add(i, i + 1, one())?;
                 }
-                Ok(named(g, format!("path({n})"), (0..n).map(|i| (i as f64, 0.0)).collect()))
+                Ok(named(
+                    g,
+                    format!("path({n})"),
+                    (0..n).map(|i| (i as f64, 0.0)).collect(),
+                ))
             }
             "star" => {
                 let n = arg(0, 1, 100_000)?;
@@ -358,11 +408,21 @@ impl Session {
                 }
                 let mut pos = vec![(0.0, 0.0)];
                 pos.extend(circle(n, 1.0, 0.0));
-                self.note(format!("a hub (vertex 1) joined to a cycle of {} vertices", n));
+                self.note(format!(
+                    "a hub (vertex 1) joined to a cycle of {} vertices",
+                    n
+                ));
                 Ok(named(g, format!("wheel({n})"), pos))
             }
             "grid" => {
-                let (r, c) = (arg(0, 1, 1000)?, if v.len() > 1 { arg(1, 1, 1000)? } else { arg(0, 1, 1000)? });
+                let (r, c) = (
+                    arg(0, 1, 1000)?,
+                    if v.len() > 1 {
+                        arg(1, 1, 1000)?
+                    } else {
+                        arg(0, 1, 1000)?
+                    },
+                );
                 let mut g = Graph::numbered(r * c, false);
                 let at = |i: usize, j: usize| i * c + j;
                 let mut pos = vec![];
@@ -428,13 +488,19 @@ impl Session {
             "randgraph" => {
                 let n = arg(0, 1, 5000)?;
                 let p = v.get(1).ok_or("usage: randgraph(n, p) joins each pair with probability p, randgraph(n, m) picks m edges")?;
-                let pf = crate::calc::evalf(p).num().map(|x| x.to_f64()).ok_or("randgraph: p must be a number")?;
+                let pf = crate::calc::evalf(p)
+                    .num()
+                    .map(|x| x.to_f64())
+                    .ok_or("randgraph: p must be a number")?;
                 let mut g = Graph::numbered(n, false);
                 let pairs = n * (n - 1) / 2;
                 if pf >= 1.0 && p.num().is_some_and(|x| x.is_integer()) {
                     let m = pf as usize;
                     if m > pairs {
-                        return Err(format!("randgraph: {} vertices have only {} pairs", n, pairs));
+                        return Err(format!(
+                            "randgraph: {} vertices have only {} pairs",
+                            n, pairs
+                        ));
                     }
                     while g.edges.len() < m {
                         let a = (crate::eval::rand_f64() * n as f64) as usize;
@@ -445,7 +511,10 @@ impl Session {
                     }
                 } else {
                     if !(0.0..=1.0).contains(&pf) {
-                        return Err("randgraph: p is a probability from 0 to 1, or a whole number of edges".into());
+                        return Err(
+                            "randgraph: p is a probability from 0 to 1, or a whole number of edges"
+                                .into(),
+                        );
                     }
                     for i in 0..n {
                         for j in i + 1..n {
@@ -494,7 +563,13 @@ impl Session {
                 self.note(format!(
                     "{} edges, one per row{}",
                     g.edges.len(),
-                    if g.weighted { ": from, to, weight" } else if g.directed { ": from, to" } else { "" }
+                    if g.weighted {
+                        ": from, to, weight"
+                    } else if g.directed {
+                        ": from, to"
+                    } else {
+                        ""
+                    }
                 ));
                 Ok(g.edge_rows())
             }
@@ -529,7 +604,11 @@ impl Session {
                 self.note(format!(
                     "the {} vertices {} {}",
                     nb.len(),
-                    if g.directed { "that arrows lead to from" } else { "joined to" },
+                    if g.directed {
+                        "that arrows lead to from"
+                    } else {
+                        "joined to"
+                    },
                     g.label(i)
                 ));
                 Ok(labels(g, &nb))
@@ -537,7 +616,11 @@ impl Session {
             "adjacency" | "graphlaplacian" => {
                 let mut a = vec![vec![Expr::int(0); n]; n];
                 for e in &g.edges {
-                    let w = if g.weighted { Expr::Num(e.w.clone()) } else { Expr::int(1) };
+                    let w = if g.weighted {
+                        Expr::Num(e.w.clone())
+                    } else {
+                        Expr::int(1)
+                    };
                     a[e.u][e.v] = w.clone();
                     if !g.directed {
                         a[e.v][e.u] = w;
@@ -569,7 +652,9 @@ impl Session {
             }
             "subgraph" => {
                 need(1, "{vertices}")?;
-                let vs = items(&v[0]).ok_or("usage: subgraph(G, {1, 2, 3}) keeps those vertices and the edges between them")?;
+                let vs = items(&v[0]).ok_or(
+                    "usage: subgraph(G, {1, 2, 3}) keeps those vertices and the edges between them",
+                )?;
                 let keep = vs.iter().map(|x| vertex(g, x, f)).collect::<R<Vec<_>>>()?;
                 Ok(gval(g.induced(&keep)))
             }
@@ -583,7 +668,11 @@ impl Session {
                     self.note(format!(
                         "{} {}components",
                         c.len(),
-                        if g.directed { "strongly connected " } else { "" }
+                        if g.directed {
+                            "strongly connected "
+                        } else {
+                            ""
+                        }
                     ));
                 }
                 Ok(Expr::Bool(gr::is_connected(g)))
@@ -628,7 +717,11 @@ impl Session {
             "bfs" | "dfs" => {
                 need(1, "start")?;
                 let s = vertex(g, &v[0], f)?;
-                let order = if f == "bfs" { gr::bfs(g, s) } else { gr::dfs(g, s) };
+                let order = if f == "bfs" {
+                    gr::bfs(g, s)
+                } else {
+                    gr::dfs(g, s)
+                };
                 self.note(if f == "bfs" {
                     "breadth-first: the start, then all its neighbours, then their new neighbours, and so on (smaller vertices first); the order is by distance from the start"
                 } else {
@@ -641,7 +734,11 @@ impl Session {
                 let (s, t) = (vertex(g, &v[0], f)?, vertex(g, &v[1], f)?);
                 let (d, prev) = gr::shortest_from(g, s).map_err(|e| format!("shortest: {}", e))?;
                 if d[t].is_none() {
-                    self.note(format!("there is no path from {} to {}", g.label(s), g.label(t)));
+                    self.note(format!(
+                        "there is no path from {} to {}",
+                        g.label(s),
+                        g.label(t)
+                    ));
                     return Ok(list(vec![]));
                 }
                 let p = gr::path_to(&prev, s, t);
@@ -664,14 +761,20 @@ impl Session {
                 [] => {
                     let d = gr::all_pairs(g).map_err(|e| format!("dist: {}", e))?;
                     self.note("entry (i, j) is the distance from vertex i to vertex j; inf means no path (Floyd–Warshall)");
-                    Ok(Expr::Matrix(d.iter().map(|r| r.iter().map(number).collect()).collect()))
+                    Ok(Expr::Matrix(
+                        d.iter().map(|r| r.iter().map(number).collect()).collect(),
+                    ))
                 }
                 [a, b] => {
                     let (s, t) = (vertex(g, a, f)?, vertex(g, b, f)?);
                     let (d, _) = gr::shortest_from(g, s).map_err(|e| format!("dist: {}", e))?;
                     self.note(format!(
                         "the {} of a shortest path from {} to {}",
-                        if g.weighted { "total weight" } else { "number of edges" },
+                        if g.weighted {
+                            "total weight"
+                        } else {
+                            "number of edges"
+                        },
                         g.label(s),
                         g.label(t)
                     ));
@@ -686,19 +789,31 @@ impl Session {
                     for j in 0..n {
                         match &d[i][j] {
                             None => {
-                                self.note(format!("no path from {} to {}, so the diameter is infinite", g.label(i), g.label(j)));
+                                self.note(format!(
+                                    "no path from {} to {}, so the diameter is infinite",
+                                    g.label(i),
+                                    g.label(j)
+                                ));
                                 return Ok(Expr::sym("inf"));
                             }
                             Some(x) => {
-                                if best.as_ref().is_none_or(|b| x.cmp_value(&b.0) == std::cmp::Ordering::Greater) {
+                                if best.as_ref().is_none_or(|b| {
+                                    x.cmp_value(&b.0) == std::cmp::Ordering::Greater
+                                }) {
                                     best = Some((x.clone(), i, j));
                                 }
                             }
                         }
                     }
                 }
-                let Some((x, i, j)) = best else { return Ok(Expr::int(0)) };
-                self.note(format!("the largest distance between two vertices, e.g. from {} to {}", g.label(i), g.label(j)));
+                let Some((x, i, j)) = best else {
+                    return Ok(Expr::int(0));
+                };
+                self.note(format!(
+                    "the largest distance between two vertices, e.g. from {} to {}",
+                    g.label(i),
+                    g.label(j)
+                ));
                 Ok(Expr::Num(x))
             }
             "spanningtrees" => {
@@ -777,7 +892,11 @@ impl Session {
                 let cut_rows = Expr::Matrix(
                     cut.iter()
                         .map(|e| {
-                            let (a, b) = if fl.source_side[e.u] { (e.u, e.v) } else { (e.v, e.u) };
+                            let (a, b) = if fl.source_side[e.u] {
+                                (e.u, e.v)
+                            } else {
+                                (e.v, e.u)
+                            };
                             let mut r = vec![g.labels[a].clone(), g.labels[b].clone()];
                             if g.weighted {
                                 r.push(Expr::Num(e.w.clone()));
@@ -800,8 +919,17 @@ impl Session {
                 for (k, e) in g.edges.iter().enumerate() {
                     let x = &fl.on[k];
                     if !x.is_zero() {
-                        let (a, b, x) = if x.is_negative() { (e.v, e.u, x.neg()) } else { (e.u, e.v, x.clone()) };
-                        lines.push(format!("{} → {}: {}", g.label(a), g.label(b), show(&Expr::Num(x))));
+                        let (a, b, x) = if x.is_negative() {
+                            (e.v, e.u, x.neg())
+                        } else {
+                            (e.u, e.v, x.clone())
+                        };
+                        lines.push(format!(
+                            "{} → {}: {}",
+                            g.label(a),
+                            g.label(b),
+                            show(&Expr::Num(x))
+                        ));
                     }
                 }
                 self.note(format!(
@@ -827,7 +955,11 @@ impl Session {
                 self.note(format!(
                     "{} pairs, the most possible (Edmonds' blossom algorithm){}",
                     k,
-                    if 2 * k == n { "; a perfect matching: every vertex is paired" } else { "" }
+                    if 2 * k == n {
+                        "; a perfect matching: every vertex is paired"
+                    } else {
+                        ""
+                    }
                 ));
                 Ok(Expr::Matrix(pairs))
             }
@@ -844,7 +976,10 @@ impl Session {
                             k
                         ));
                     }
-                    self.note(format!("{} colors are enough for neighbours to differ, and fewer are not", k));
+                    self.note(format!(
+                        "{} colors are enough for neighbours to differ, and fewer are not",
+                        k
+                    ));
                     return Ok(Expr::int(k as i128));
                 }
                 self.note(if exact {
@@ -883,7 +1018,8 @@ impl Session {
                 }
                 None => {
                     let d = if g.directed { vec![] } else { g.degrees() };
-                    let odd: Vec<usize> = (0..n).filter(|&i| !d.is_empty() && d[i] % 2 == 1).collect();
+                    let odd: Vec<usize> =
+                        (0..n).filter(|&i| !d.is_empty() && d[i] % 2 == 1).collect();
                     self.note(if !odd.is_empty() && odd.len() > 2 {
                         format!(
                             "no walk uses every edge once: {} vertices have odd degree ({}), and at most 2 may",
@@ -920,7 +1056,11 @@ impl Session {
             }
             "pagerank" => {
                 let d = match v.first() {
-                    Some(x) => crate::calc::evalf(x).num().map(|n| n.to_f64()).filter(|d| (0.0..1.0).contains(d)).ok_or("pagerank: the damping d is a number from 0 to 1 (0.85 is usual)")?,
+                    Some(x) => crate::calc::evalf(x)
+                        .num()
+                        .map(|n| n.to_f64())
+                        .filter(|d| (0.0..1.0).contains(d))
+                        .ok_or("pagerank: the damping d is a number from 0 to 1 (0.85 is usual)")?,
                     None => 0.85,
                 };
                 let r = gr::pagerank(g, d);
@@ -931,22 +1071,40 @@ impl Session {
                 let kind = match v.first() {
                     Some(Expr::Str(s)) => s.as_str(),
                     None => "betweenness",
-                    Some(e) => return Err(format!("centrality: the kind is \"betweenness\", \"closeness\" or \"degree\", got {}", show(e))),
+                    Some(e) => {
+                        return Err(format!(
+                            "centrality: the kind is \"betweenness\", \"closeness\" or \"degree\", got {}",
+                            show(e)
+                        ));
+                    }
                 };
                 let xs: Vec<Expr> = match kind {
                     "betweenness" => {
                         self.note("betweenness: for each vertex, how many shortest paths between other pairs pass through it (split evenly when there are several)");
                         gr::betweenness(g)
                             .iter()
-                            .map(|&x| if (x - x.round()).abs() < 1e-9 { Expr::int(x.round() as i128) } else { Expr::float(x) })
+                            .map(|&x| {
+                                if (x - x.round()).abs() < 1e-9 {
+                                    Expr::int(x.round() as i128)
+                                } else {
+                                    Expr::float(x)
+                                }
+                            })
                             .collect()
                     }
                     "closeness" => {
-                        self.note("closeness: 1 over the average distance to the vertices it can reach");
+                        self.note(
+                            "closeness: 1 over the average distance to the vertices it can reach",
+                        );
                         gr::closeness(g)?.iter().map(|&x| Expr::float(x)).collect()
                     }
                     "degree" => g.degrees().iter().map(|&d| Expr::int(d as i128)).collect(),
-                    _ => return Err(format!("centrality: the kind is \"betweenness\", \"closeness\" or \"degree\", not \"{}\"", kind)),
+                    _ => {
+                        return Err(format!(
+                            "centrality: the kind is \"betweenness\", \"closeness\" or \"degree\", not \"{}\"",
+                            kind
+                        ));
+                    }
                 };
                 Ok(row(xs))
             }
@@ -973,7 +1131,9 @@ impl Session {
             if let Expr::Matrix(m) = x {
                 if m.len() > 1 && m.iter().all(|r| r.len() == 2 || r.len() == 3) {
                     for r in m {
-                        d.marks.edges.push((vertex(g, &r[0], "draw")?, vertex(g, &r[1], "draw")?));
+                        d.marks
+                            .edges
+                            .push((vertex(g, &r[0], "draw")?, vertex(g, &r[1], "draw")?));
                     }
                     continue;
                 }
@@ -983,17 +1143,34 @@ impl Session {
             };
             // a proper coloring of all the vertices?
             let colors: Option<Vec<usize>> = (it.len() == n)
-                .then(|| it.iter().map(|c| c.num().and_then(|c| c.as_int()).filter(|&c| c >= 1).map(|c| c as usize - 1)).collect::<Option<Vec<_>>>())
+                .then(|| {
+                    it.iter()
+                        .map(|c| {
+                            c.num()
+                                .and_then(|c| c.as_int())
+                                .filter(|&c| c >= 1)
+                                .map(|c| c as usize - 1)
+                        })
+                        .collect::<Option<Vec<_>>>()
+                })
                 .flatten()
                 .filter(|cs| g.edges.iter().all(|e| cs[e.u] != cs[e.v]));
             if let Some(cs) = colors {
                 d.marks.colors = cs;
                 continue;
             }
-            let vs = it.iter().map(|x| vertex(g, x, "draw")).collect::<R<Vec<_>>>()?;
+            let vs = it
+                .iter()
+                .map(|x| vertex(g, x, "draw"))
+                .collect::<R<Vec<_>>>()?;
             for w in vs.windows(2) {
                 if !g.has_edge(w[0], w[1]) {
-                    return Err(format!("draw: {} and {} are not joined, so {} is not a path in the graph", g.label(w[0]), g.label(w[1]), show(x)));
+                    return Err(format!(
+                        "draw: {} and {} are not joined, so {} is not a path in the graph",
+                        g.label(w[0]),
+                        g.label(w[1]),
+                        show(x)
+                    ));
                 }
                 d.marks.edges.push((w[0], w[1]));
             }

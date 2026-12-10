@@ -19,7 +19,12 @@ struct Problem {
 }
 
 fn problems(file: &str) -> Vec<Problem> {
-    let text = std::fs::read_to_string(format!("{}/tests/bench/{}", env!("CARGO_MANIFEST_DIR"), file)).unwrap();
+    let text = std::fs::read_to_string(format!(
+        "{}/tests/bench/{}",
+        env!("CARGO_MANIFEST_DIR"),
+        file
+    ))
+    .unwrap();
     let mut out = vec![];
     for line in text.lines() {
         let line = line.trim();
@@ -46,7 +51,14 @@ fn problems(file: &str) -> Vec<Problem> {
         }
         let kind = parts.remove(0);
         let id = parts.remove(0);
-        out.push(Problem { kind, id, f: parts, dom, lets, assume });
+        out.push(Problem {
+            kind,
+            id,
+            f: parts,
+            dom,
+            lets,
+            assume,
+        });
     }
     out
 }
@@ -66,15 +78,22 @@ fn run(s: &mut Session, code: &str) -> Result<String, String> {
 
 fn number(s: &mut Session, code: &str) -> Result<f64, String> {
     let out = run(s, code)?;
-    out.trim().parse::<f64>().map_err(|_| format!("not a number: {} = {}", code, out))
+    out.trim()
+        .parse::<f64>()
+        .map_err(|_| format!("not a number: {} = {}", code, out))
 }
 
 fn subs_lets(e: &str, p: &Problem) -> String {
-    p.lets.iter().fold(e.to_string(), |acc, (a, v)| format!("subs({}, {}, {})", acc, a, v))
+    p.lets.iter().fold(e.to_string(), |acc, (a, v)| {
+        format!("subs({}, {}, {})", acc, a, v)
+    })
 }
 
 fn points(p: &Problem) -> Vec<f64> {
-    [0.23, 0.51, 0.87].iter().map(|t| p.dom.0 + (p.dom.1 - p.dom.0) * t).collect()
+    [0.23, 0.51, 0.87]
+        .iter()
+        .map(|t| p.dom.0 + (p.dom.1 - p.dom.0) * t)
+        .collect()
 }
 
 fn session(p: &Problem) -> Session {
@@ -105,7 +124,9 @@ const CONSTS: [[&str; 6]; 3] = [
 ];
 
 fn with_consts(e: &str, set: &[&str; 6]) -> String {
-    set.iter().enumerate().fold(e.to_string(), |acc, (i, v)| format!("subs({}, C{}, {})", acc, i + 1, v))
+    set.iter().enumerate().fold(e.to_string(), |acc, (i, v)| {
+        format!("subs({}, C{}, {})", acc, i + 1, v)
+    })
 }
 
 /// the residual is 0 at every check point where it is a number (and at one at least),
@@ -141,8 +162,24 @@ fn check(p: &Problem) -> Result<(), String> {
             let mut t = session(p);
             run(&mut t, &format!("F = {}", big_f))?;
             for x in points(p) {
-                let r = number(&mut t, &format!("abs(eval({}))", subs_lets(&format!("subs(d(F, {v}) - ({}), {v}, {})", f[0], x, v = f[1]), p)))?;
-                let sc = number(&mut t, &format!("abs(eval({}))", subs_lets(&format!("subs({}, {}, {})", f[0], f[1], x), p))).unwrap_or(1.0);
+                let r = number(
+                    &mut t,
+                    &format!(
+                        "abs(eval({}))",
+                        subs_lets(
+                            &format!("subs(d(F, {v}) - ({}), {v}, {})", f[0], x, v = f[1]),
+                            p
+                        )
+                    ),
+                )?;
+                let sc = number(
+                    &mut t,
+                    &format!(
+                        "abs(eval({}))",
+                        subs_lets(&format!("subs({}, {}, {})", f[0], f[1], x), p)
+                    ),
+                )
+                .unwrap_or(1.0);
                 if !small(r, sc) {
                     return Err(format!("derivative misses by {} at {}", r, x));
                 }
@@ -155,7 +192,13 @@ fn check(p: &Problem) -> Result<(), String> {
                 return Err(format!("numeric answer {}", v));
             }
             let mut t = session(p);
-            let r = number(&mut t, &format!("abs(eval({}))", subs_lets(&format!("({}) - ({})", v, f[1]), p)))?;
+            let r = number(
+                &mut t,
+                &format!(
+                    "abs(eval({}))",
+                    subs_lets(&format!("({}) - ({})", v, f[1]), p)
+                ),
+            )?;
             let sc = number(&mut t, &format!("abs(eval({}))", subs_lets(&f[1], p))).unwrap_or(1.0);
             if !small(r, sc) {
                 return Err(format!("{} differs from {} by {}", v, f[1], r));
@@ -179,7 +222,14 @@ fn check(p: &Problem) -> Result<(), String> {
                 diff = format!("subs({}, n, 7)", diff);
             }
             let r = number(&mut t, &format!("abs(eval({}))", subs_lets(&diff, p)))?;
-            let sc = number(&mut t, &format!("abs(eval({}))", subs_lets(&format!("subs({}, n, 7)", f[4]), p))).unwrap_or(1.0);
+            let sc = number(
+                &mut t,
+                &format!(
+                    "abs(eval({}))",
+                    subs_lets(&format!("subs({}, n, 7)", f[4]), p)
+                ),
+            )
+            .unwrap_or(1.0);
             if !small(r, sc) {
                 return Err(format!("{} differs from {} by {}", v, f[4], r));
             }
@@ -209,7 +259,11 @@ fn check(p: &Problem) -> Result<(), String> {
                 format!("dsolve({}, {}, {})", f[0], f[1], f[2])
             };
             let sol = run(&mut s, &call)?;
-            let names: Vec<&str> = f[1].trim_matches(|c| c == '[' || c == ']').split(',').map(|v| v.trim()).collect();
+            let names: Vec<&str> = f[1]
+                .trim_matches(|c| c == '[' || c == ']')
+                .split(',')
+                .map(|v| v.trim())
+                .collect();
             let mut t = session(p);
             run(&mut t, &format!("S__ = {}", sol))?;
             for (i, v) in names.iter().enumerate() {
@@ -224,7 +278,11 @@ fn check(p: &Problem) -> Result<(), String> {
             }
         }
         "pde" => {
-            let call = if f[3] == "[]" { format!("dsolve({}, {}, {})", f[0], f[1], f[2]) } else { format!("dsolve({}, {}, {}, {})", f[0], f[1], f[2], f[3]) };
+            let call = if f[3] == "[]" {
+                format!("dsolve({}, {}, {})", f[0], f[1], f[2])
+            } else {
+                format!("dsolve({}, {}, {}, {})", f[0], f[1], f[2], f[3])
+            };
             let sol = run(&mut s, &call)?;
             if sol.contains("sum(") {
                 // a Fourier series: it must read back as a sum
@@ -232,7 +290,11 @@ fn check(p: &Problem) -> Result<(), String> {
                 run(&mut t, &format!("{} = {}", f[1], sol))?;
                 return Ok(());
             }
-            let vars: Vec<&str> = f[2].trim_matches(|c| c == '[' || c == ']').split(',').map(|v| v.trim()).collect();
+            let vars: Vec<&str> = f[2]
+                .trim_matches(|c| c == '[' || c == ']')
+                .split(',')
+                .map(|v| v.trim())
+                .collect();
             let (l, r) = split_eq(&f[0]);
             let mut t = session(p);
             if vars.len() > 2 {
@@ -243,7 +305,15 @@ fn check(p: &Problem) -> Result<(), String> {
             run(&mut t, "G(s) := sin(s)")?;
             run(&mut t, &format!("{} = {}", f[1], sol))?;
             for x in points(p) {
-                let mut e = format!("subs(subs(({}) - ({}), {}, {}), {}, {})", l, r, vars[0], x, vars[1], x + 1.0 / 7.0);
+                let mut e = format!(
+                    "subs(subs(({}) - ({}), {}, {}), {}, {})",
+                    l,
+                    r,
+                    vars[0],
+                    x,
+                    vars[1],
+                    x + 1.0 / 7.0
+                );
                 if let Some(z) = vars.get(2) {
                     e = format!("subs({}, {}, {})", e, z, x + 3.0 / 11.0);
                 }
@@ -281,19 +351,29 @@ fn split_top(s: &str) -> Vec<String> {
 /// check one problem in its own thread, giving up after two minutes
 fn check_timed(p: &Problem) -> Result<(), String> {
     let (tx, rx) = std::sync::mpsc::channel();
-    let q = Problem { kind: p.kind.clone(), id: p.id.clone(), f: p.f.clone(), dom: p.dom, lets: p.lets.clone(), assume: p.assume.clone() };
+    let q = Problem {
+        kind: p.kind.clone(),
+        id: p.id.clone(),
+        f: p.f.clone(),
+        dom: p.dom,
+        lets: p.lets.clone(),
+        assume: p.assume.clone(),
+    };
     std::thread::Builder::new()
         .stack_size(256 << 20)
         .spawn(move || {
             let _ = tx.send(check(&q));
         })
         .unwrap();
-    rx.recv_timeout(std::time::Duration::from_secs(120)).unwrap_or_else(|_| Err("timed out".into()))
+    rx.recv_timeout(std::time::Duration::from_secs(120))
+        .unwrap_or_else(|_| Err("timed out".into()))
 }
 
 /// check every problem, spread over the machine's cores
 fn check_all(ps: &[Problem]) -> Vec<Result<(), String>> {
-    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let n = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(4);
     let next = std::sync::atomic::AtomicUsize::new(0);
     let out = std::sync::Mutex::new((0..ps.len()).map(|_| Ok(())).collect::<Vec<_>>());
     std::thread::scope(|sc| {
@@ -323,8 +403,21 @@ fn check_all(ps: &[Problem]) -> Vec<Result<(), String>> {
 fn every_problem_is_solved() {
     let ps = problems("problems.txt");
     assert!(ps.len() >= 400, "{} problems", ps.len());
-    let fails: Vec<String> = ps.iter().filter_map(|p| check(p).err().map(|e| format!("{} {}: {}", p.kind, p.id, e))).collect();
-    assert!(fails.is_empty(), "{} of {} problems fail:\n{}", fails.len(), ps.len(), fails.join("\n"));
+    let fails: Vec<String> = ps
+        .iter()
+        .filter_map(|p| {
+            check(p)
+                .err()
+                .map(|e| format!("{} {}: {}", p.kind, p.id, e))
+        })
+        .collect();
+    assert!(
+        fails.is_empty(),
+        "{} of {} problems fail:\n{}",
+        fails.len(),
+        ps.len(),
+        fails.join("\n")
+    );
 }
 
 /// The second, harder set (tests/bench/problems2.txt): every problem not listed in
@@ -333,21 +426,45 @@ fn every_problem_is_solved() {
 #[test]
 fn second_set_is_solved() {
     let ps = problems("problems2.txt");
-    let open_text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bench/open2.txt")).unwrap_or_default();
-    let open: Vec<&str> = open_text.lines().map(|l| l.split('#').next().unwrap().trim()).filter(|l| !l.is_empty()).collect();
+    let open_text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/bench/open2.txt"
+    ))
+    .unwrap_or_default();
+    let open: Vec<&str> = open_text
+        .lines()
+        .map(|l| l.split('#').next().unwrap().trim())
+        .filter(|l| !l.is_empty())
+        .collect();
     let results = check_all(&ps);
     let mut fails = vec![];
     let mut solved_open = vec![];
     for (p, r) in ps.iter().zip(results) {
         match r {
-            Err(e) if !open.contains(&p.id.as_str()) => fails.push(format!("{} {}: {}", p.kind, p.id, e)),
+            Err(e) if !open.contains(&p.id.as_str()) => {
+                fails.push(format!("{} {}: {}", p.kind, p.id, e))
+            }
             Ok(()) if open.contains(&p.id.as_str()) => solved_open.push(p.id.clone()),
             _ => {}
         }
     }
-    eprintln!("second set: {} of {} solved", ps.len() - open.len() + solved_open.len() - fails.len(), ps.len());
-    assert!(fails.is_empty(), "{} of {} problems fail:\n{}", fails.len(), ps.len(), fails.join("\n"));
-    assert!(solved_open.is_empty(), "solved now, take them off tests/bench/open2.txt: {}", solved_open.join(" "));
+    eprintln!(
+        "second set: {} of {} solved",
+        ps.len() - open.len() + solved_open.len() - fails.len(),
+        ps.len()
+    );
+    assert!(
+        fails.is_empty(),
+        "{} of {} problems fail:\n{}",
+        fails.len(),
+        ps.len(),
+        fails.join("\n")
+    );
+    assert!(
+        solved_open.is_empty(),
+        "solved now, take them off tests/bench/open2.txt: {}",
+        solved_open.join(" ")
+    );
 }
 
 /// The third set (tests/bench/problems3.txt): every problem not listed in
@@ -356,19 +473,43 @@ fn second_set_is_solved() {
 #[test]
 fn third_set_is_solved() {
     let ps = problems("problems3.txt");
-    let open_text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/bench/open3.txt")).unwrap_or_default();
-    let open: Vec<&str> = open_text.lines().map(|l| l.split('#').next().unwrap().trim()).filter(|l| !l.is_empty()).collect();
+    let open_text = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/bench/open3.txt"
+    ))
+    .unwrap_or_default();
+    let open: Vec<&str> = open_text
+        .lines()
+        .map(|l| l.split('#').next().unwrap().trim())
+        .filter(|l| !l.is_empty())
+        .collect();
     let results = check_all(&ps);
     let mut fails = vec![];
     let mut solved_open = vec![];
     for (p, r) in ps.iter().zip(results) {
         match r {
-            Err(e) if !open.contains(&p.id.as_str()) => fails.push(format!("{} {}: {}", p.kind, p.id, e)),
+            Err(e) if !open.contains(&p.id.as_str()) => {
+                fails.push(format!("{} {}: {}", p.kind, p.id, e))
+            }
             Ok(()) if open.contains(&p.id.as_str()) => solved_open.push(p.id.clone()),
             _ => {}
         }
     }
-    eprintln!("third set: {} of {} solved", ps.len() - open.len() + solved_open.len() - fails.len(), ps.len());
-    assert!(fails.is_empty(), "{} of {} problems fail:\n{}", fails.len(), ps.len(), fails.join("\n"));
-    assert!(solved_open.is_empty(), "solved now, take them off tests/bench/open3.txt: {}", solved_open.join(" "));
+    eprintln!(
+        "third set: {} of {} solved",
+        ps.len() - open.len() + solved_open.len() - fails.len(),
+        ps.len()
+    );
+    assert!(
+        fails.is_empty(),
+        "{} of {} problems fail:\n{}",
+        fails.len(),
+        ps.len(),
+        fails.join("\n")
+    );
+    assert!(
+        solved_open.is_empty(),
+        "solved now, take them off tests/bench/open3.txt: {}",
+        solved_open.join(" ")
+    );
 }

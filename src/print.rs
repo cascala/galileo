@@ -14,13 +14,25 @@ fn ring_matrix(rows: &[Vec<Expr>], one_line: bool) -> Option<String> {
     let r = crate::fmat::all_elems(rows)?;
     let lifts: Vec<Vec<Expr>> = rows
         .iter()
-        .map(|row| row.iter().map(|x| crate::pmat::lift_entry(x).unwrap()).collect())
+        .map(|row| {
+            row.iter()
+                .map(|x| crate::pmat::lift_entry(x).unwrap())
+                .collect()
+        })
         .collect();
     let size = if r.gf { r.size() } else { r.n.clone() };
     let head = format!("{}({}, ", if r.gf { "gf" } else { "zmod" }, size);
-    let body = if one_line { fmt(&Matrix(lifts)).0 } else { show_matrix(&lifts) };
+    let body = if one_line {
+        fmt(&Matrix(lifts)).0
+    } else {
+        show_matrix(&lifts)
+    };
     let pad = " ".repeat(head.chars().count());
-    Some(format!("{}{})", head, body.replace('\n', &format!("\n{}", pad))))
+    Some(format!(
+        "{}{})",
+        head,
+        body.replace('\n', &format!("\n{}", pad))
+    ))
 }
 
 pub fn show(e: &Expr) -> String {
@@ -53,12 +65,13 @@ pub fn show_value(e: &Expr) -> String {
 fn show_matrix(rows: &[Vec<Expr>]) -> String {
     // inside [ ] a space separates entries, so quantities go in parentheses
     let cell = |x: &Expr| {
-        if crate::units::has_units(x) { format!("({})", fmt(x).0) } else { fmt(x).0 }
+        if crate::units::has_units(x) {
+            format!("({})", fmt(x).0)
+        } else {
+            fmt(x).0
+        }
     };
-    let cells: Vec<Vec<String>> = rows
-        .iter()
-        .map(|r| r.iter().map(cell).collect())
-        .collect();
+    let cells: Vec<Vec<String>> = rows.iter().map(|r| r.iter().map(cell).collect()).collect();
     if cells.len() <= 1 {
         return format!(
             "[{}]",
@@ -156,23 +169,40 @@ fn fmt(e: &Expr) -> (String, u8) {
                     | crate::expr::Obj::Record(_)
                     | crate::expr::Obj::Group(_)
                     | crate::expr::Obj::Ring(_)
-                    | crate::expr::Obj::Elem(_) | crate::expr::Obj::QRing(_) | crate::expr::Obj::QElem(_) | crate::expr::Obj::RPoly(_) | crate::expr::Obj::Quat(_)
+                    | crate::expr::Obj::Elem(_)
+                    | crate::expr::Obj::QRing(_)
+                    | crate::expr::Obj::QElem(_)
+                    | crate::expr::Obj::RPoly(_)
+                    | crate::expr::Obj::Quat(_)
                     | crate::expr::Obj::Graph(_)
             ) =>
         {
             (o.text(), P_ATOM)
         }
         Obj(o) => (format!("<{}>", o.kind()), P_ATOM),
-        Matrix(rows) if crate::fmat::all_elems(rows).is_some() => (ring_matrix(rows, true).unwrap(), P_ATOM),
+        Matrix(rows) if crate::fmat::all_elems(rows).is_some() => {
+            (ring_matrix(rows, true).unwrap(), P_ATOM)
+        }
         Matrix(rows) if crate::units::matrix_units(rows).is_some() => {
             let (m, u) = crate::units::matrix_units(rows).unwrap();
-            (format!("{} {}", fmt(&Matrix(m)).0, crate::units::text(&u)), P_MUL)
+            (
+                format!("{} {}", fmt(&Matrix(m)).0, crate::units::text(&u)),
+                P_MUL,
+            )
         }
         Matrix(rows) => (
             format!(
                 "[{}]",
                 rows.iter()
-                    .map(|r| r.iter().map(|x| if crate::units::has_units(x) { format!("({})", fmt(x).0) } else { fmt(x).0 }).collect::<Vec<_>>().join(", "))
+                    .map(|r| r
+                        .iter()
+                        .map(|x| if crate::units::has_units(x) {
+                            format!("({})", fmt(x).0)
+                        } else {
+                            fmt(x).0
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", "))
                     .collect::<Vec<_>>()
                     .join("; ")
             ),
@@ -186,7 +216,11 @@ fn fmt(e: &Expr) -> (String, u8) {
             // y'(t) is written d(y, t), y''(t) d(y, t, 2)
             let base = f.trim_end_matches('\'');
             let k = f.len() - base.len();
-            let order = if k > 1 { format!(", {}", k) } else { String::new() };
+            let order = if k > 1 {
+                format!(", {}", k)
+            } else {
+                String::new()
+            };
             (format!("d({}, {}{})", base, fmt(&v[0]).0, order), P_ATOM)
         }
         Apply(f, v) if partial(f, v).is_some() => (partial(f, v).unwrap(), P_ATOM),
@@ -261,7 +295,10 @@ fn fmt(e: &Expr) -> (String, u8) {
 fn fmt_held(op: &crate::expr::Hop, v: &[Expr]) -> (String, u8) {
     use crate::expr::Hop;
     let bin = |sym: &str, l: u8, r: u8, p: u8| {
-        (format!("{}{}{}", wrap(fmt(&v[0]), l), sym, wrap(fmt(&v[1]), r)), p)
+        (
+            format!("{}{}{}", wrap(fmt(&v[0]), l), sym, wrap(fmt(&v[1]), r)),
+            p,
+        )
     };
     match op {
         Hop::Add => bin("+", P_ADD, P_MUL, P_ADD),
@@ -274,7 +311,11 @@ fn fmt_held(op: &crate::expr::Hop, v: &[Expr]) -> (String, u8) {
         Hop::EPow => bin(".^", P_ATOM, P_POW, P_POW),
         Hop::Neg => (format!("-{}", wrap(fmt(&v[0]), P_POW)), P_ADD),
         Hop::Fn(f) => (
-            format!("{}({})", f, v.iter().map(|x| fmt(x).0).collect::<Vec<_>>().join(", ")),
+            format!(
+                "{}({})",
+                f,
+                v.iter().map(|x| fmt(x).0).collect::<Vec<_>>().join(", ")
+            ),
             P_ATOM,
         ),
     }
@@ -393,7 +434,16 @@ fn partial(f: &str, v: &[Expr]) -> Option<String> {
     if base.is_empty() || idx.is_empty() || !idx.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
-    let names: Vec<&str> = v.iter().map(|a| if let Sym(s) = a { Some(s.as_str()) } else { None }).collect::<Option<_>>()?;
+    let names: Vec<&str> = v
+        .iter()
+        .map(|a| {
+            if let Sym(s) = a {
+                Some(s.as_str())
+            } else {
+                None
+            }
+        })
+        .collect::<Option<_>>()?;
     if (1..names.len()).any(|j| names[..j].contains(&names[j])) {
         return None;
     }

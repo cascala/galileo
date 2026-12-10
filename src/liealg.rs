@@ -51,7 +51,10 @@ pub fn sqrt_q(r: &Q) -> Expr {
     if t.is_one() {
         c
     } else {
-        simplify(&mul2(c, sqrt(Expr::Num(crate::num::Number::from_bigint(t)))))
+        simplify(&mul2(
+            c,
+            sqrt(Expr::Num(crate::num::Number::from_bigint(t))),
+        ))
     }
 }
 
@@ -108,11 +111,7 @@ fn conj(e: &Expr) -> Expr {
 
 fn is_hermitian(m: &Mat) -> bool {
     let n = m.len();
-    (0..n).all(|i| {
-        (0..n).all(|j| {
-            simplify(&sub(m[i][j].clone(), conj(&m[j][i]))).is_zero()
-        })
-    })
+    (0..n).all(|i| (0..n).all(|j| simplify(&sub(m[i][j].clone(), conj(&m[j][i]))).is_zero()))
 }
 
 /// The structure constants, as rows [a, b, c, value]. For a Hermitian basis
@@ -258,7 +257,11 @@ impl RootSystem {
     pub fn cartan(&self) -> Vec<Vec<Q>> {
         let r = self.rank();
         (0..r)
-            .map(|i| (0..r).map(|j| q(2) * &self.b[i][j] / &self.b[j][j]).collect())
+            .map(|i| {
+                (0..r)
+                    .map(|j| q(2) * &self.b[i][j] / &self.b[j][j])
+                    .collect()
+            })
             .collect()
     }
     fn ip(&self, x: &[Q], y: &[Q]) -> Q {
@@ -306,7 +309,12 @@ impl RootSystem {
             }
             k += 1;
         }
-        roots.sort_by_key(|v| (v.iter().sum::<i64>(), v.iter().map(|x| -x).collect::<Vec<_>>()));
+        roots.sort_by_key(|v| {
+            (
+                v.iter().sum::<i64>(),
+                v.iter().map(|x| -x).collect::<Vec<_>>(),
+            )
+        });
         roots
     }
     /// (αj, αj) / 2: the pairing of the fundamental weight ωj with αj
@@ -366,9 +374,12 @@ impl RootSystem {
 pub fn root_system(name: &str) -> R<RootSystem> {
     let t = name.trim().to_uppercase();
     let (letter, rank) = t.split_at(1);
-    let n: usize = rank
-        .parse()
-        .map_err(|_| format!("a Lie type is a letter and a rank, such as \"A2\" or \"G2\", not \"{}\"", name))?;
+    let n: usize = rank.parse().map_err(|_| {
+        format!(
+            "a Lie type is a letter and a rank, such as \"A2\" or \"G2\", not \"{}\"",
+            name
+        )
+    })?;
     let ok = match letter {
         "A" => n >= 1,
         "B" => n >= 2,
@@ -548,7 +559,12 @@ pub fn gt_rep(w: &[i64]) -> R<(Vec<Pattern>, HashMap<(usize, usize), Mat>)> {
             d, MAX_REP_DIM
         ));
     }
-    let idx: HashMap<Pattern, usize> = pats.iter().cloned().enumerate().map(|(i, p)| (p, i)).collect();
+    let idx: HashMap<Pattern, usize> = pats
+        .iter()
+        .cloned()
+        .enumerate()
+        .map(|(i, p)| (p, i))
+        .collect();
     let l = |p: &Pattern, k: usize, i: usize| -> Q { q(row(p, k)[i - 1] - i as i64 + 1) };
     // unnormalized raising/lowering coefficients (Molev, Gelfand–Tsetlin bases, (2.3)–(2.5))
     let mut up: Vec<Vec<Vec<Q>>> = vec![vec![vec![Q::zero(); d]; d]; n]; // up[k][dst][src]
@@ -599,7 +615,9 @@ pub fn gt_rep(w: &[i64]) -> R<(Vec<Pattern>, HashMap<(usize, usize), Mat>)> {
                 if !b.is_zero() && norm2[t].is_none() {
                     let a = &up[k][s][t];
                     if a.is_zero() {
-                        return Err("Gelfand–Tsetlin: a lowering step has no raising partner".into());
+                        return Err(
+                            "Gelfand–Tsetlin: a lowering step has no raising partner".into()
+                        );
                     }
                     // (N_s / N_t)^2 = dn[t←s] / up[s←t]
                     norm2[t] = Some(&ns * a / b);
@@ -608,7 +626,10 @@ pub fn gt_rep(w: &[i64]) -> R<(Vec<Pattern>, HashMap<(usize, usize), Mat>)> {
             }
         }
     }
-    if norm2.iter().any(|v| v.as_ref().is_none_or(|x| !x.is_positive())) {
+    if norm2
+        .iter()
+        .any(|v| v.as_ref().is_none_or(|x| !x.is_positive()))
+    {
         return Err("Gelfand–Tsetlin: the basis did not normalize".into());
     }
     let norm2: Vec<Q> = norm2.into_iter().map(|v| v.unwrap()).collect();
@@ -647,11 +668,19 @@ pub fn gt_rep(w: &[i64]) -> R<(Vec<Pattern>, HashMap<(usize, usize), Mat>)> {
             // E_ij = [E_{i,i+1}, E_{i+1,j}],  E_ji = [E_{j,i+1}, E_{i+1,i}]
             let (a, b) = (&e[&(i, i + 1)], &e[&(i + 1, j)]);
             let (ab, ba) = (qmul(a, b), qmul(b, a));
-            let m: Vec<Vec<Q>> = ab.iter().zip(&ba).map(|(x, y)| x.iter().zip(y).map(|(p, r)| p - r).collect()).collect();
+            let m: Vec<Vec<Q>> = ab
+                .iter()
+                .zip(&ba)
+                .map(|(x, y)| x.iter().zip(y).map(|(p, r)| p - r).collect())
+                .collect();
             e.insert((i, j), m);
             let (a, b) = (&e[&(j, i + 1)], &e[&(i + 1, i)]);
             let (ab, ba) = (qmul(a, b), qmul(b, a));
-            let m: Vec<Vec<Q>> = ab.iter().zip(&ba).map(|(x, y)| x.iter().zip(y).map(|(p, r)| p - r).collect()).collect();
+            let m: Vec<Vec<Q>> = ab
+                .iter()
+                .zip(&ba)
+                .map(|(x, y)| x.iter().zip(y).map(|(p, r)| p - r).collect())
+                .collect();
             e.insert((j, i), m);
         }
     }
@@ -712,7 +741,17 @@ pub fn rep(basis: &[Mat], w: &[i64]) -> R<Vec<Mat>> {
             }
             Ok(terms
                 .into_iter()
-                .map(|r| r.into_iter().map(|v| if v.is_empty() { Expr::zero() } else { simplify(&add(v)) }).collect())
+                .map(|r| {
+                    r.into_iter()
+                        .map(|v| {
+                            if v.is_empty() {
+                                Expr::zero()
+                            } else {
+                                simplify(&add(v))
+                            }
+                        })
+                        .collect()
+                })
                 .collect())
         })
         .collect()
@@ -739,7 +778,10 @@ pub fn decompose(ws: &[Vec<i64>]) -> R<Vec<Vec<i64>>> {
         total = total.saturating_mul(patterns(&top_row(w)).len() as u64);
     }
     if total > 200_000 {
-        return Err(format!("decompose: the product has dimension {}, more than 200000", total));
+        return Err(format!(
+            "decompose: the product has dimension {}, more than 200000",
+            total
+        ));
     }
     // the character as a multiset of gl(n) weights
     let mut ch: HashMap<Vec<i64>, i64> = HashMap::new();
@@ -758,7 +800,9 @@ pub fn decompose(ws: &[Vec<i64>]) -> R<Vec<Vec<i64>>> {
     let mut out = vec![];
     loop {
         ch.retain(|_, m| *m != 0);
-        let Some(top) = ch.keys().max().cloned() else { break };
+        let Some(top) = ch.keys().max().cloned() else {
+            break;
+        };
         let m = ch[&top];
         if m < 0 || top.windows(2).any(|p| p[0] < p[1]) {
             return Err("decompose: the character did not split (internal error)".into());

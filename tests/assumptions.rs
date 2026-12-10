@@ -37,9 +37,15 @@ fn roots_of_products_and_powers_with_real_symbols() {
     assert_eq!(one("assume(x, real); sqrt(x^4)"), "x^2");
     assert_eq!(one("assume(x, real); sqrt(x^6)"), "abs(x)^3");
     assert_eq!(one("assume(x, real); sqrt(x^2*y)"), "sqrt(y)*abs(x)");
-    assert_eq!(one("assume(x, real); assume(y, real); sqrt(x^2*y^2)"), "abs(x)*abs(y)");
+    assert_eq!(
+        one("assume(x, real); assume(y, real); sqrt(x^2*y^2)"),
+        "abs(x)*abs(y)"
+    );
     assert_eq!(one("assume(x, real); simplify(sqrt((x+1)^2))"), "abs(x+1)");
-    assert_eq!(one("assume(x, real); simplify(sqrt(1 - cos(x)^2))"), "abs(sin(x))");
+    assert_eq!(
+        one("assume(x, real); simplify(sqrt(1 - cos(x)^2))"),
+        "abs(sin(x))"
+    );
     // without an assumption nothing is pulled out
     assert_eq!(one("sqrt(4*x^2)"), "sqrt(4*x^2)");
     assert_eq!(one("sqrt(x^2*y^2)"), "sqrt(x^2*y^2)");
@@ -65,7 +71,10 @@ fn powers_of_exponentials() {
     assert_eq!(one("simplify(sqrt(exp(2*x)))"), "sqrt(exp(2*x))");
     assert_eq!(one("assume(x, real); simplify(sqrt(exp(2*x)))"), "exp(x)");
     assert_eq!(one("assume(x > 0); (x^a)^(1/2)"), "sqrt(x^a)");
-    assert_eq!(one("assume(x > 0); assume(a, real); (x^a)^(1/2)"), "x^(a/2)");
+    assert_eq!(
+        one("assume(x > 0); assume(a, real); (x^a)^(1/2)"),
+        "x^(a/2)"
+    );
 }
 
 #[test]
@@ -83,7 +92,10 @@ fn rules_that_hold_for_every_complex_value_still_apply() {
     assert_eq!(one("simplify(sin(asin(x)))"), "x");
     // and the inverse the other way round needs a range, so it stays
     assert_eq!(one("simplify(asin(sin(x)))"), "asin(sin(x))");
-    assert_eq!(one("assume(x, real); simplify(asin(sin(x)))"), "asin(sin(x))");
+    assert_eq!(
+        one("assume(x, real); simplify(asin(sin(x)))"),
+        "asin(sin(x))"
+    );
     assert_eq!(one("simplify(atan(tan(x)))"), "atan(tan(x))");
 }
 

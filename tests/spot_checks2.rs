@@ -80,7 +80,11 @@ fn factor_vandermonde() {
     );
     let f5 = split_product(&v5);
     assert_eq!(f5.len(), 10, "{}", v5);
-    assert!(t.elapsed().as_secs_f64() < 5.0, "too slow: {:?}", t.elapsed());
+    assert!(
+        t.elapsed().as_secs_f64() < 5.0,
+        "too slow: {:?}",
+        t.elapsed()
+    );
     // the product is still the determinant
     assert_eq!(
         run(&format!(
@@ -102,7 +106,10 @@ fn factor_reaches_a_fixed_point() {
             "factor(expand((a-b)*(a-c)*(a-d)*(b-c)*(b-d)))",
             "(a-b)*(a-c)*(a-d)*(b-c)*(b-d)",
         ),
-        ("factor(b^2*c-b^2*d-b*c^2+b*d^2+c^2*d-c*d^2)", "(b-c)*(b-d)*(c-d)"),
+        (
+            "factor(b^2*c-b^2*d-b*c^2+b*d^2+c^2*d-c*d^2)",
+            "(b-c)*(b-d)*(c-d)",
+        ),
         (
             "factor(expand((a-c)^2*(a*b+c+1)*(b^2-c*d+3)^3))",
             "(a-c)^2*(b^2-c*d+3)^3*(a*b+c+1)",
@@ -121,7 +128,9 @@ fn factor_property_random_products() {
     let vars = ["a", "b", "c", "d"];
     let mut seed: u64 = 12345;
     let mut rnd = |n: u64| {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         (seed >> 33) % n
     };
     let t = std::time::Instant::now();
@@ -138,8 +147,24 @@ fn factor_property_random_products() {
             let m = 1 + rnd(4) as i64;
             let l = (j + 1 + rnd(2) as usize) % 4;
             let f = match rnd(6) {
-                4 => format!("{}*{}*{} + {}*{} - {}", k, vars[i], vars[j], m, vars[l], k + m),
-                5 => format!("{}*{}^2 + {}*{}*{} + {}", k, vars[i], m, vars[j], vars[l], 1 + rnd(3)),
+                4 => format!(
+                    "{}*{}*{} + {}*{} - {}",
+                    k,
+                    vars[i],
+                    vars[j],
+                    m,
+                    vars[l],
+                    k + m
+                ),
+                5 => format!(
+                    "{}*{}^2 + {}*{}*{} + {}",
+                    k,
+                    vars[i],
+                    m,
+                    vars[j],
+                    vars[l],
+                    1 + rnd(3)
+                ),
                 0 => format!("{}*{} - {}*{} + {}", k, vars[i], m, vars[j], rnd(5)),
                 1 => format!("{} + {} + {}", vars[i], vars[j], vars[(j + 1) % 4]),
                 2 => format!("{}*{} + {}", vars[i], vars[j], m),
@@ -166,7 +191,11 @@ fn factor_property_random_products() {
         }
         assert_eq!(run(&format!("expand({} - ({}))", got, p)), "0", "{}", p);
     }
-    assert!(t.elapsed().as_secs_f64() < 60.0, "too slow: {:?}", t.elapsed());
+    assert!(
+        t.elapsed().as_secs_f64() < 60.0,
+        "too slow: {:?}",
+        t.elapsed()
+    );
 }
 
 #[test]
@@ -193,7 +222,12 @@ fn version_command() {
     let v = env!("CARGO_PKG_VERSION");
     for code in ["version", "version()", "s = version; s"] {
         let got = run(code);
-        assert!(got.trim_start_matches('"').starts_with(v), "{} -> {}", code, got);
+        assert!(
+            got.trim_start_matches('"').starts_with(v),
+            "{} -> {}",
+            code,
+            got
+        );
     }
     assert!(run("version(1)").starts_with("ERROR"));
     // a variable of that name still wins
@@ -203,11 +237,17 @@ fn version_command() {
 #[test]
 fn half_integer_bessel_is_elementary() {
     let cases = [
-        ("simplify(besselj(1/2, x))", "sqrt(2)*sin(x)/(sqrt(pi)*sqrt(x))"),
+        (
+            "simplify(besselj(1/2, x))",
+            "sqrt(2)*sin(x)/(sqrt(pi)*sqrt(x))",
+        ),
         ("besselj(-1/2, x)", "sqrt(2)*cos(x)/(sqrt(pi)*sqrt(x))"),
         ("bessely(1/2, x)", "-sqrt(2)*cos(x)/(sqrt(pi)*sqrt(x))"),
         ("besseli(1/2, x)", "sqrt(2)*sinh(x)/(sqrt(pi)*sqrt(x))"),
-        ("besselj(3/2, x)", "sqrt(2)*(sin(x)-x*cos(x))/(sqrt(pi)*x^(3/2))"),
+        (
+            "besselj(3/2, x)",
+            "sqrt(2)*(sin(x)-x*cos(x))/(sqrt(pi)*x^(3/2))",
+        ),
         (
             "dsolve(x^2*d(y,x,2) + x*d(y,x) + (x^2 - 1/4)*y == 0, y, x)",
             "C1*sin(x)/sqrt(x)+C2*cos(x)/sqrt(x)",
@@ -217,11 +257,23 @@ fn half_integer_bessel_is_elementary() {
         assert_eq!(run(code), want, "{}", code);
     }
     // the elementary forms agree with the numeric Bessel functions
-    for (f, nu) in [("besselj", "5/2"), ("bessely", "-3/2"), ("besseli", "-5/2"), ("bessely", "7/2")] {
+    for (f, nu) in [
+        ("besselj", "5/2"),
+        ("bessely", "-3/2"),
+        ("besseli", "-5/2"),
+        ("bessely", "7/2"),
+    ] {
         let exact = run(&format!("eval({}({}, 17/10))", f, nu));
         let float = run(&format!("eval({}({}, 1.7))", f, nu));
         let (a, b): (f64, f64) = (exact.parse().unwrap(), float.parse().unwrap());
-        assert!((a - b).abs() < 1e-12 * a.abs().max(1.0), "{} {}: {} vs {}", f, nu, a, b);
+        assert!(
+            (a - b).abs() < 1e-12 * a.abs().max(1.0),
+            "{} {}: {} vs {}",
+            f,
+            nu,
+            a,
+            b
+        );
     }
 }
 
@@ -247,14 +299,26 @@ fn nested_square_roots() {
 #[test]
 fn limits_with_factorial_and_gamma_at_infinity() {
     let cases = [
-        ("limit(factorial(n)/(n^n*exp(-n)*sqrt(n)), n, inf)", "sqrt(2)*sqrt(pi)"),
-        ("limit(gamma(n+1)/(n^n*exp(-n)*sqrt(n)), n, inf)", "sqrt(2)*sqrt(pi)"),
+        (
+            "limit(factorial(n)/(n^n*exp(-n)*sqrt(n)), n, inf)",
+            "sqrt(2)*sqrt(pi)",
+        ),
+        (
+            "limit(gamma(n+1)/(n^n*exp(-n)*sqrt(n)), n, inf)",
+            "sqrt(2)*sqrt(pi)",
+        ),
         ("limit(gamma(x+1)/(gamma(x+1/2)*sqrt(x)), x, inf)", "1"),
         ("limit(log(factorial(n))/(n*log(n)), n, inf)", "1"),
         ("limit(factorial(n)^(1/n)/n, n, inf)", "1/e"),
-        ("limit(factorial(2*n)/(4^n*factorial(n)^2)*sqrt(n), n, inf)", "1/sqrt(pi)"),
+        (
+            "limit(factorial(2*n)/(4^n*factorial(n)^2)*sqrt(n), n, inf)",
+            "1/sqrt(pi)",
+        ),
         ("limit(gamma(x+a)/(gamma(x)*x^a), x, inf)", "1"),
-        ("limit(n*(factorial(n)/(sqrt(2*pi*n)*(n/e)^n) - 1), n, inf)", "1/12"),
+        (
+            "limit(n*(factorial(n)/(sqrt(2*pi*n)*(n/e)^n) - 1), n, inf)",
+            "1/12",
+        ),
         ("limit(binomial(2*n, n)*sqrt(n)/4^n, n, inf)", "1/sqrt(pi)"),
         ("limit(binomial(n, 2)/n^2, n, inf)", "1/2"),
         ("limit(2^n/factorial(n), n, inf)", "0"),
@@ -267,6 +331,11 @@ fn limits_with_factorial_and_gamma_at_infinity() {
     for (code, want) in cases {
         let t = std::time::Instant::now();
         assert_eq!(run(code), want, "{}", code);
-        assert!(t.elapsed().as_secs_f64() < 10.0, "{} took {:?}", code, t.elapsed());
+        assert!(
+            t.elapsed().as_secs_f64() < 10.0,
+            "{} took {:?}",
+            code,
+            t.elapsed()
+        );
     }
 }

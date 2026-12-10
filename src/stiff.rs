@@ -9,8 +9,16 @@ const S6: f64 = 2.449_489_742_783_178; // sqrt(6)
 fn tableau() -> ([f64; 3], [[f64; 3]; 3]) {
     let c = [(4.0 - S6) / 10.0, (4.0 + S6) / 10.0, 1.0];
     let a = [
-        [(88.0 - 7.0 * S6) / 360.0, (296.0 - 169.0 * S6) / 1800.0, (-2.0 + 3.0 * S6) / 225.0],
-        [(296.0 + 169.0 * S6) / 1800.0, (88.0 + 7.0 * S6) / 360.0, (-2.0 - 3.0 * S6) / 225.0],
+        [
+            (88.0 - 7.0 * S6) / 360.0,
+            (296.0 - 169.0 * S6) / 1800.0,
+            (-2.0 + 3.0 * S6) / 225.0,
+        ],
+        [
+            (296.0 + 169.0 * S6) / 1800.0,
+            (88.0 + 7.0 * S6) / 360.0,
+            (-2.0 - 3.0 * S6) / 225.0,
+        ],
         [(16.0 - S6) / 36.0, (16.0 + S6) / 36.0, 1.0 / 9.0],
     ];
     (c, a)
@@ -21,7 +29,12 @@ pub(crate) fn lu(a: &mut [Vec<f64>]) -> Option<Vec<usize>> {
     let n = a.len();
     let mut p: Vec<usize> = (0..n).collect();
     for k in 0..n {
-        let r = (k..n).max_by(|&i, &j| a[i][k].abs().partial_cmp(&a[j][k].abs()).unwrap_or(std::cmp::Ordering::Equal))?;
+        let r = (k..n).max_by(|&i, &j| {
+            a[i][k]
+                .abs()
+                .partial_cmp(&a[j][k].abs())
+                .unwrap_or(std::cmp::Ordering::Equal)
+        })?;
         if a[r][k] == 0.0 || !a[r][k].is_finite() {
             return None;
         }
@@ -65,7 +78,11 @@ pub struct Stiff<'a> {
 
 impl Stiff<'_> {
     fn norm(&self, v: &[f64], y: &[f64]) -> f64 {
-        let s: f64 = v.iter().zip(y).map(|(e, yi)| (e / (self.atol + self.rtol * yi.abs())).powi(2)).sum();
+        let s: f64 = v
+            .iter()
+            .zip(y)
+            .map(|(e, yi)| (e / (self.atol + self.rtol * yi.abs())).powi(2))
+            .sum();
         (s / v.len().max(1) as f64).sqrt()
     }
 
@@ -79,7 +96,8 @@ impl Stiff<'_> {
             for q in 0..3 {
                 for r in 0..n {
                     for s in 0..n {
-                        m[p * n + r][q * n + s] = -h * a[p][q] * j[r][s] + if p == q && r == s { 1.0 } else { 0.0 };
+                        m[p * n + r][q * n + s] =
+                            -h * a[p][q] * j[r][s] + if p == q && r == s { 1.0 } else { 0.0 };
                     }
                 }
             }
@@ -135,29 +153,45 @@ impl Stiff<'_> {
         while (t1 - t) * dir > 0.0 {
             steps += 1;
             if steps > 200_000 {
-                return Err(format!("the stiff solver needs too many steps (stopped at t = {})", t));
+                return Err(format!(
+                    "the stiff solver needs too many steps (stopped at t = {})",
+                    t
+                ));
             }
             if h < 1e-14 * t.abs().max(1.0) {
-                return Err(format!("the stiff solver's step size shrank to nothing at t = {}: the solution may blow up there", t));
+                return Err(format!(
+                    "the stiff solver's step size shrank to nothing at t = {}: the solution may blow up there",
+                    t
+                ));
             }
             let left = (t1 - t).abs();
             let last = h >= left;
             let hs = if last { left } else { h } * dir;
             let big = self.step(t, &y, hs);
-            let fine = self.step(t, &y, hs / 2.0).and_then(|m| self.step(t + hs / 2.0, &m, hs / 2.0));
+            let fine = self
+                .step(t, &y, hs / 2.0)
+                .and_then(|m| self.step(t + hs / 2.0, &m, hs / 2.0));
             let (Some(big), Some(fine)) = (big, fine) else {
                 // Newton did not converge: try a much smaller step
                 h = hs.abs() / 4.0;
                 continue;
             };
             let diff: Vec<f64> = big.iter().zip(&fine).map(|(a, b)| a - b).collect();
-            let scale: Vec<f64> = y.iter().zip(&fine).map(|(a, b)| a.abs().max(b.abs())).collect();
+            let scale: Vec<f64> = y
+                .iter()
+                .zip(&fine)
+                .map(|(a, b)| a.abs().max(b.abs()))
+                .collect();
             let err = self.norm(&diff, &scale) / 31.0;
             if !err.is_finite() {
                 h = hs.abs() / 4.0;
                 continue;
             }
-            let fac = if err == 0.0 { 4.0 } else { (0.9 * err.powf(-1.0 / 6.0)).clamp(0.2, 4.0) };
+            let fac = if err == 0.0 {
+                4.0
+            } else {
+                (0.9 * err.powf(-1.0 / 6.0)).clamp(0.2, 4.0)
+            };
             if err <= 1.0 {
                 t = if last { t1 } else { t + hs };
                 y = fine;
@@ -178,7 +212,12 @@ mod tests {
         // y' = -1000 (y - cos t): y follows cos t closely after a fast transient
         let f = |t: f64, y: &[f64]| vec![-1000.0 * (y[0] - t.cos())];
         let j = |_t: f64, _y: &[f64]| vec![vec![-1000.0]];
-        let s = Stiff { f: &f, jac: &j, rtol: 1e-8, atol: 1e-10 };
+        let s = Stiff {
+            f: &f,
+            jac: &j,
+            rtol: 1e-8,
+            atol: 1e-10,
+        };
         let out = s.solve(&[0.0], 0.0, 1.0, 1.0).unwrap();
         let (t, y) = out.last().unwrap();
         assert_eq!(*t, 1.0);

@@ -56,9 +56,22 @@ const UNITS: &[(&str, Scale, Dims, bool)] = &[
     ("H", Scale::Rat(1, 1), [2, 1, -2, -2, 0, 0], true),
     ("T", Scale::Rat(1, 1), [0, 1, -2, -1, 0, 0], true),
     ("Wb", Scale::Rat(1, 1), [2, 1, -2, -1, 0, 0], true),
-    ("eV", Scale::Rat(1602176634, 10_000_000_000_000_000_000_000_000_000), [2, 1, -2, 0, 0, 0], true),
+    (
+        "eV",
+        Scale::Rat(1602176634, 10_000_000_000_000_000_000_000_000_000),
+        [2, 1, -2, 0, 0, 0],
+        true,
+    ),
     // dalton (atomic mass unit), 1/12 of the mass of a carbon-12 atom; kDa with prefixes
-    ("Da", Scale::Rat(166053906892, 100_000_000_000_000_000_000_000_000_000_000_000_000), M, true),
+    (
+        "Da",
+        Scale::Rat(
+            166053906892,
+            100_000_000_000_000_000_000_000_000_000_000_000_000,
+        ),
+        M,
+        true,
+    ),
     ("L", Scale::Rat(1, 1000), [3, 0, 0, 0, 0, 0], true),
     // molar concentration: 1 M = 1 mol/L (mM, uM, nM with prefixes)
     ("M", Scale::Rat(1000, 1), [-3, 0, 0, 0, 0, 1], true),
@@ -73,14 +86,39 @@ const UNITS: &[(&str, Scale, Dims, bool)] = &[
     ("lb", Scale::Rat(45359237, 100_000_000), M, false),
     // tonne (1000 kg); kips, pound-force, psi and ksi (lbf = lb * 9.80665 m/s^2)
     ("t", Scale::Rat(1000, 1), M, false),
-    ("lbf", Scale::Rat(44482216152605, 10_000_000_000_000), [1, 1, -2, 0, 0, 0], false),
-    ("kip", Scale::Rat(44482216152605, 10_000_000_000), [1, 1, -2, 0, 0, 0], false),
-    ("psi", Scale::Rat(44482216152605, 6_451_600_000), [-1, 1, -2, 0, 0, 0], false),
-    ("ksi", Scale::Rat(44482216152605, 6_451_600), [-1, 1, -2, 0, 0, 0], false),
+    (
+        "lbf",
+        Scale::Rat(44482216152605, 10_000_000_000_000),
+        [1, 1, -2, 0, 0, 0],
+        false,
+    ),
+    (
+        "kip",
+        Scale::Rat(44482216152605, 10_000_000_000),
+        [1, 1, -2, 0, 0, 0],
+        false,
+    ),
+    (
+        "psi",
+        Scale::Rat(44482216152605, 6_451_600_000),
+        [-1, 1, -2, 0, 0, 0],
+        false,
+    ),
+    (
+        "ksi",
+        Scale::Rat(44482216152605, 6_451_600),
+        [-1, 1, -2, 0, 0, 0],
+        false,
+    ),
     ("ft", Scale::Rat(3048, 10000), L, false),
     ("inch", Scale::Rat(254, 10000), L, false),
     ("mi", Scale::Rat(1609344, 1000), L, false),
-    ("mph", Scale::Rat(1609344, 3600000), [1, 0, -1, 0, 0, 0], false),
+    (
+        "mph",
+        Scale::Rat(1609344, 3600000),
+        [1, 0, -1, 0, 0, 0],
+        false,
+    ),
     ("AU", Scale::Rat(149597870700, 1), L, false),
     ("ly", Scale::Rat(9460730472580800, 1), L, false),
     ("rad", Scale::Rat(1, 1), NONE, false),
@@ -217,7 +255,10 @@ fn factor(c: &[char], i: &mut usize) -> R<Units> {
             t = t.replace('(', "");
         }
         let k = match t.split_once('/') {
-            Some((a, b)) => Number::rat(a.parse().map_err(|_| "bad exponent")?, b.parse().map_err(|_| "bad exponent")?),
+            Some((a, b)) => Number::rat(
+                a.parse().map_err(|_| "bad exponent")?,
+                b.parse().map_err(|_| "bad exponent")?,
+            ),
             None => t.parse::<i128>().ok().map(|k| Number::rat(k, 1).unwrap()),
         }
         .ok_or("bad exponent in units")?;
@@ -267,12 +308,18 @@ pub fn split(e: &Expr) -> Option<(Expr, Units)> {
     // a power of a quantity that is still written as a power, sqrt(4 s^2) reached through a
     // variable assigned later: worked out first, so that it counts as 2 s
     let unit_power = |f: &Expr| match f {
-        Expr::Pow(b, k) if is_unit_factor(f).is_none() && k.num().is_some() && has_units(b) => pow(b, k),
+        Expr::Pow(b, k) if is_unit_factor(f).is_none() && k.num().is_some() && has_units(b) => {
+            pow(b, k)
+        }
         _ => None,
     };
     match e {
         Expr::Mul(fs) if fs.iter().any(|f| unit_power(f).is_some()) => {
-            return split(&build::mul(fs.iter().map(|f| unit_power(f).unwrap_or_else(|| f.clone())).collect()));
+            return split(&build::mul(
+                fs.iter()
+                    .map(|f| unit_power(f).unwrap_or_else(|| f.clone()))
+                    .collect(),
+            ));
         }
         Expr::Pow(..) => {
             if let Some(r) = unit_power(e) {
@@ -328,7 +375,9 @@ fn dims(u: &Units) -> R<Dims> {
     let mut d = NONE;
     for (n, e) in u {
         let (_, ud) = lookup(n).ok_or_else(|| format!("{} is not a unit", n))?;
-        let k = e.as_int().ok_or("units with fractional powers can't be compared")? as i32;
+        let k = e
+            .as_int()
+            .ok_or("units with fractional powers can't be compared")? as i32;
         for j in 0..6 {
             d[j] += k * ud[j];
         }
@@ -351,13 +400,21 @@ fn dim_text(d: &Dims) -> String {
             .filter(|&j| if pos { d[j] > 0 } else { d[j] < 0 })
             .map(|j| {
                 let k = d[j].abs();
-                if k == 1 { DIM_NAMES[j].to_string() } else { format!("{}^{}", DIM_NAMES[j], k) }
+                if k == 1 {
+                    DIM_NAMES[j].to_string()
+                } else {
+                    format!("{}^{}", DIM_NAMES[j], k)
+                }
             })
             .collect();
         v
     };
     let (n, dn) = (part(true), part(false));
-    let num = if n.is_empty() { "1".to_string() } else { n.join("*") };
+    let num = if n.is_empty() {
+        "1".to_string()
+    } else {
+        n.join("*")
+    };
     match dn.len() {
         0 if n.is_empty() => "dimensionless".into(),
         0 => num,
@@ -371,7 +428,9 @@ pub fn add(a: &Expr, b: &Expr, subtract: bool) -> R<Option<Expr>> {
     if !has_units(a) && !has_units(b) {
         return Ok(None);
     }
-    let (Some((ca, ua)), Some((cb, ub))) = (split(a), split(b)) else { return Ok(None) };
+    let (Some((ca, ua)), Some((cb, ub))) = (split(a), split(b)) else {
+        return Ok(None);
+    };
     if same(&ua, &ub) {
         return Ok(None);
     }
@@ -379,7 +438,11 @@ pub fn add(a: &Expr, b: &Expr, subtract: bool) -> R<Option<Expr>> {
     if ua.is_empty() || ub.is_empty() {
         let (plain, q) = if ua.is_empty() { (&ca, b) } else { (&cb, a) };
         if plain.is_zero() {
-            let r = if ua.is_empty() && subtract { build::neg(q.clone()) } else { q.clone() };
+            let r = if ua.is_empty() && subtract {
+                build::neg(q.clone())
+            } else {
+                q.clone()
+            };
             return Ok(Some(r));
         }
         if pure_number(plain) {
@@ -406,8 +469,15 @@ pub fn add(a: &Expr, b: &Expr, subtract: bool) -> R<Option<Expr>> {
         ));
     }
     let cb = build::mul(vec![cb, scale(&ub), build::pow(scale(&ua), Expr::int(-1))]);
-    let c = if subtract { build::sub(ca, cb) } else { build::add2(ca, cb) };
-    Ok(Some(build::mul2(decimal(crate::calc::simplify(&c)), expr_of(&ua))))
+    let c = if subtract {
+        build::sub(ca, cb)
+    } else {
+        build::add2(ca, cb)
+    };
+    Ok(Some(build::mul2(
+        decimal(crate::calc::simplify(&c)),
+        expr_of(&ua),
+    )))
 }
 
 /// a converted value: an exact fraction such as 250/9 becomes a decimal
@@ -420,8 +490,12 @@ pub(crate) fn decimal(c: Expr) -> Expr {
             Expr::float(format!("{:.14e}", f).parse().unwrap_or(f))
         }
         // a complex number, 23/10 + 23i/20: each part
-        Expr::Add(v) if c.contains_const_i() => build::add(v.iter().cloned().map(decimal).collect()),
-        Expr::Mul(v) if c.contains_const_i() => build::mul(v.iter().cloned().map(decimal).collect()),
+        Expr::Add(v) if c.contains_const_i() => {
+            build::add(v.iter().cloned().map(decimal).collect())
+        }
+        Expr::Mul(v) if c.contains_const_i() => {
+            build::mul(v.iter().cloned().map(decimal).collect())
+        }
         _ => c,
     }
 }
@@ -466,7 +540,11 @@ fn reduce(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
     if (d == N || d == PER_TIME || d == RATE) && u.iter().any(|(n, _)| chem(n)) {
         return reduce_chem(c, u, d);
     }
-    if d == CONC && !u.iter().all(|(n, _)| chem(n) || lookup(n).is_some_and(|(_, ud)| ud == L)) {
+    if d == CONC
+        && !u
+            .iter()
+            .all(|(n, _)| chem(n) || lookup(n).is_some_and(|(_, ud)| ud == L))
+    {
         return reduce_chem(c, u, d);
     }
     let (family, prefixes): (&str, &[&str]) = match d {
@@ -484,10 +562,17 @@ fn reduce(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
     }
     // a force or pressure unit already in the product is kept (kN stays kN);
     // a length is given in mm, m or km, whichever reads best (0.0366 m is 36.6 mm)
-    let kept = u.iter().map(|(n, _)| n.as_str()).find(|n| d != L && lookup(n).is_some_and(|(_, ud)| ud == d));
+    let kept = u
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .find(|n| d != L && lookup(n).is_some_and(|(_, ud)| ud == d));
     let si = build::mul(vec![c.clone(), scale(u)]);
     let si = crate::calc::simplify(&si);
-    let value = if si.symbols().is_empty() { Some(crate::numeric::value(&si)).filter(|v| v.is_finite()) } else { None };
+    let value = if si.symbols().is_empty() {
+        Some(crate::numeric::value(&si)).filter(|v| v.is_finite())
+    } else {
+        None
+    };
     let target = match (kept, value) {
         (Some(k), _) => k.to_string(),
         (None, Some(v)) => {
@@ -510,7 +595,10 @@ fn reduce(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
     };
     let tu: Units = vec![(target, Number::one())];
     let k = build::mul(vec![si, build::pow(scale(&tu), Expr::int(-1))]);
-    Some(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)))
+    Some(build::mul2(
+        decimal(crate::calc::simplify(&k)),
+        expr_of(&tu),
+    ))
 }
 
 const CONC: Dims = [-3, 0, 0, 0, 0, 1];
@@ -522,13 +610,25 @@ const RATE: Dims = [-3, 0, -1, 0, 0, 1];
 /// product), a rate in s^-1 (or the time unit already in the product, min^-1)
 fn reduce_chem(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
     let si = crate::calc::simplify(&build::mul(vec![c.clone(), scale(u)]));
-    let value = if si.symbols().is_empty() { Some(crate::numeric::value(&si)).filter(|v| v.is_finite()) } else { None };
-    let time = u.iter().map(|(n, _)| n.as_str()).find(|n| lookup(n).is_some_and(|(_, ud)| ud == T)).unwrap_or("s").to_string();
+    let value = if si.symbols().is_empty() {
+        Some(crate::numeric::value(&si)).filter(|v| v.is_finite())
+    } else {
+        None
+    };
+    let time = u
+        .iter()
+        .map(|(n, _)| n.as_str())
+        .find(|n| lookup(n).is_some_and(|(_, ud)| ud == T))
+        .unwrap_or("s")
+        .to_string();
     if d == RATE {
         // a reaction rate: M/s (or M per the time unit in the product)
         let tu: Units = vec![("M".to_string(), Number::one()), (time, Number::int(-1))];
         let k = build::mul(vec![si, build::pow(scale(&tu), Expr::int(-1))]);
-        return Some(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)));
+        return Some(build::mul2(
+            decimal(crate::calc::simplify(&k)),
+            expr_of(&tu),
+        ));
     }
     let (target, power): (String, i64) = if d == PER_TIME {
         (time, -1)
@@ -540,14 +640,19 @@ fn reduce_chem(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
         } else {
             &["nM", "uM", "mM", "M"]
         };
-        let kept = u.iter().map(|(n, _)| n.as_str()).find(|n| prefixes.contains(n));
+        let kept = u
+            .iter()
+            .map(|(n, _)| n.as_str())
+            .find(|n| prefixes.contains(n));
         match (kept, value) {
             (Some(k), _) => (k.to_string(), 1),
             (None, Some(v)) => {
                 let v = v.abs();
                 let mut pick = prefixes[0];
                 for p in prefixes {
-                    let (Scale::Rat(a, b), _) = lookup(p)? else { return None };
+                    let (Scale::Rat(a, b), _) = lookup(p)? else {
+                        return None;
+                    };
                     if v * b as f64 / a as f64 >= 1.0 {
                         pick = p;
                     }
@@ -559,7 +664,10 @@ fn reduce_chem(c: &Expr, u: &Units, d: Dims) -> Option<Expr> {
     };
     let tu: Units = vec![(target, Number::int(power as i128))];
     let k = build::mul(vec![si, build::pow(scale(&tu), Expr::int(-1))]);
-    Some(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)))
+    Some(build::mul2(
+        decimal(crate::calc::simplify(&k)),
+        expr_of(&tu),
+    ))
 }
 
 /// units of the same kind in one product become one unit: cm^2*kg/m^3 is
@@ -619,7 +727,10 @@ pub fn pow(a: &Expr, k: &Expr) -> Option<Expr> {
         (c, u)
     };
     let u: Units = u.into_iter().map(|(n, e)| (n, e.mul(&kn))).collect();
-    Some(build::mul2(crate::calc::simplify(&build::pow(c, k.clone())), expr_of(&merge(u))))
+    Some(build::mul2(
+        crate::calc::simplify(&build::pow(c, k.clone())),
+        expr_of(&merge(u)),
+    ))
 }
 
 /// the argument of sin, exp, log, ...: a plain number; angles in deg or rad
@@ -696,7 +807,10 @@ pub fn convert(q: &Expr, target: Option<&Expr>) -> R<Expr> {
         ));
     }
     let k = build::mul(vec![c, scale(&u), build::pow(scale(&tu), Expr::int(-1))]);
-    Ok(build::mul2(decimal(crate::calc::simplify(&k)), expr_of(&tu)))
+    Ok(build::mul2(
+        decimal(crate::calc::simplify(&k)),
+        expr_of(&tu),
+    ))
 }
 
 /// Every unit symbol replaced by its value in SI base units (kN is 1000 kg*m/s^2),
@@ -730,7 +844,9 @@ pub fn from_base(e: &Expr) -> Expr {
                 Some((c, u)) if !has_units(&c) => match dims(&u) {
                     Ok(d) if d == NONE => crate::calc::simplify(&build::mul2(c, scale(&u))),
                     // a volume in uL, mL or L, a concentration in nM .. M (solve gives m^3, mol/m^3)
-                    Ok(d) if d == VOLUME || d == CONC => reduce_chem(&c, &u, d).unwrap_or(s.clone()),
+                    Ok(d) if d == VOLUME || d == CONC => {
+                        reduce_chem(&c, &u, d).unwrap_or(s.clone())
+                    }
                     Ok(d) => reduce(&c, &u, d).unwrap_or_else(|| {
                         // a named unit for other SI combinations: kg*m^2/s^2 is J, ...
                         named(&c, d).unwrap_or(s.clone())
@@ -746,7 +862,9 @@ pub fn from_base(e: &Expr) -> Expr {
 
 /// c in the coherent SI unit named for the dimension d (J, W, V, ...), if one is
 fn named(c: &Expr, d: Dims) -> Option<Expr> {
-    let &(n, _, _, _) = UNITS.iter().find(|u| u.2 == d && matches!(u.1, Scale::Rat(1, 1)) && u.0 != "VA" && u.0 != "var")?;
+    let &(n, _, _, _) = UNITS
+        .iter()
+        .find(|u| u.2 == d && matches!(u.1, Scale::Rat(1, 1)) && u.0 != "VA" && u.0 != "var")?;
     Some(build::mul2(c.clone(), sym(n)))
 }
 
@@ -759,10 +877,20 @@ pub fn dimension(q: &Expr) -> R<String> {
 /// (name, value, units, description)
 pub const CONSTANTS: &[(&str, &str, &str, &str)] = &[
     ("c", "299792458", "m/s", "speed of light in vacuum"),
-    ("G", "6.67430e-11", "m^3/(kg*s^2)", "Newton's gravitational constant"),
+    (
+        "G",
+        "6.67430e-11",
+        "m^3/(kg*s^2)",
+        "Newton's gravitational constant",
+    ),
     ("g", "9.80665", "m/s^2", "standard acceleration of gravity"),
     ("h", "6.62607015e-34", "J*s", "Planck's constant"),
-    ("hbar", "1.054571817e-34", "J*s", "reduced Planck constant h/(2 pi)"),
+    (
+        "hbar",
+        "1.054571817e-34",
+        "J*s",
+        "reduced Planck constant h/(2 pi)",
+    ),
     ("k", "1.380649e-23", "J/K", "Boltzmann's constant"),
     ("kB", "1.380649e-23", "J/K", "Boltzmann's constant (as k)"),
     ("NA", "6.02214076e23", "1/mol", "Avogadro's number"),
@@ -770,10 +898,20 @@ pub const CONSTANTS: &[(&str, &str, &str, &str)] = &[
     ("e", "1.602176634e-19", "C", "elementary charge"),
     ("me", "9.1093837139e-31", "kg", "electron mass"),
     ("mp", "1.67262192595e-27", "kg", "proton mass"),
-    ("u", "1.66053906892e-27", "kg", "atomic mass unit (dalton), 1/12 of the mass of a carbon-12 atom"),
+    (
+        "u",
+        "1.66053906892e-27",
+        "kg",
+        "atomic mass unit (dalton), 1/12 of the mass of a carbon-12 atom",
+    ),
     ("eps0", "8.8541878188e-12", "F/m", "vacuum permittivity"),
     ("mu0", "1.25663706127e-6", "N/A^2", "vacuum permeability"),
-    ("sigma", "5.670374419e-8", "W/(m^2*K^4)", "Stefan-Boltzmann constant"),
+    (
+        "sigma",
+        "5.670374419e-8",
+        "W/(m^2*K^4)",
+        "Stefan-Boltzmann constant",
+    ),
     ("Mearth", "5.9722e24", "kg", "mass of the Earth"),
     ("Rearth", "6.371e6", "m", "mean radius of the Earth"),
     ("Msun", "1.98847e30", "kg", "mass of the Sun"),
@@ -799,11 +937,23 @@ pub fn text(u: &Units) -> String {
             format!("{}^({})", n, k)
         }
     };
-    let num: Vec<String> = u.iter().filter(|x| !x.1.is_negative()).map(|(n, k)| pow_text(n, k)).collect();
-    let den: Vec<String> = u.iter().filter(|x| x.1.is_negative()).map(|(n, k)| pow_text(n, &k.neg())).collect();
+    let num: Vec<String> = u
+        .iter()
+        .filter(|x| !x.1.is_negative())
+        .map(|(n, k)| pow_text(n, k))
+        .collect();
+    let den: Vec<String> = u
+        .iter()
+        .filter(|x| x.1.is_negative())
+        .map(|(n, k)| pow_text(n, &k.neg()))
+        .collect();
     if num.is_empty() {
         // s^-1, not 1/s, so that 5 s^-1 reads back as a quantity
-        return u.iter().map(|(n, k)| pow_text(n, k)).collect::<Vec<_>>().join("*");
+        return u
+            .iter()
+            .map(|(n, k)| pow_text(n, k))
+            .collect::<Vec<_>>()
+            .join("*");
     }
     let n = num.join("*");
     match den.len() {
@@ -820,7 +970,11 @@ pub fn latex(u: &Units) -> String {
             "\\Omega".to_string()
         } else if let Some(r) = n.strip_suffix("ohm") {
             format!("{}\\Omega", r.replace('u', "\\mu "))
-        } else if n.starts_with('u') && n.len() > 1 && lookup(n).is_some() && !UNITS.iter().any(|x| x.0 == n) {
+        } else if n.starts_with('u')
+            && n.len() > 1
+            && lookup(n).is_some()
+            && !UNITS.iter().any(|x| x.0 == n)
+        {
             format!("\\mu {}", &n[1..])
         } else {
             n.to_string()
@@ -828,11 +982,27 @@ pub fn latex(u: &Units) -> String {
         n
     };
     let pow_text = |n: &str, k: &Number| {
-        if k.is_one() { name(n) } else { format!("{}^{{{}}}", name(n), k) }
+        if k.is_one() {
+            name(n)
+        } else {
+            format!("{}^{{{}}}", name(n), k)
+        }
     };
-    let num: Vec<String> = u.iter().filter(|x| !x.1.is_negative()).map(|(n, k)| pow_text(n, k)).collect();
-    let den: Vec<String> = u.iter().filter(|x| x.1.is_negative()).map(|(n, k)| pow_text(n, &k.neg())).collect();
-    let n = if num.is_empty() { "1".to_string() } else { num.join("\\,") };
+    let num: Vec<String> = u
+        .iter()
+        .filter(|x| !x.1.is_negative())
+        .map(|(n, k)| pow_text(n, k))
+        .collect();
+    let den: Vec<String> = u
+        .iter()
+        .filter(|x| x.1.is_negative())
+        .map(|(n, k)| pow_text(n, &k.neg()))
+        .collect();
+    let n = if num.is_empty() {
+        "1".to_string()
+    } else {
+        num.join("\\,")
+    };
     let t = match den.len() {
         0 => n,
         1 => format!("{}/{}", n, den[0]),

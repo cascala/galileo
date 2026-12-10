@@ -37,7 +37,15 @@ impl Col {
 
 fn column(e: &Expr) -> Option<Col> {
     let text = |v: &[Expr]| -> Option<Vec<String>> {
-        v.iter().map(|x| if let Expr::Str(s) = x { Some(s.clone()) } else { None }).collect()
+        v.iter()
+            .map(|x| {
+                if let Expr::Str(s) = x {
+                    Some(s.clone())
+                } else {
+                    None
+                }
+            })
+            .collect()
     };
     if let Expr::Matrix(m) = e {
         let flat: Vec<Expr> = m.iter().flatten().cloned().collect();
@@ -49,10 +57,20 @@ fn column(e: &Expr) -> Option<Col> {
     }
     match e {
         Expr::Matrix(m) if m.len() == 1 => Some(Col::Num(m[0].clone())),
-        Expr::Matrix(m) if !m.is_empty() && m.iter().all(|r| r.len() == 1) => Some(Col::Num(m.iter().map(|r| r[0].clone()).collect())),
+        Expr::Matrix(m) if !m.is_empty() && m.iter().all(|r| r.len() == 1) => {
+            Some(Col::Num(m.iter().map(|r| r[0].clone()).collect()))
+        }
         Expr::Obj(o) => match &**o {
             Obj::List(v) if v.iter().all(|x| matches!(x, Expr::Str(_))) => Some(Col::Text(
-                v.iter().map(|x| if let Expr::Str(s) = x { s.clone() } else { unreachable!() }).collect(),
+                v.iter()
+                    .map(|x| {
+                        if let Expr::Str(s) = x {
+                            s.clone()
+                        } else {
+                            unreachable!()
+                        }
+                    })
+                    .collect(),
             )),
             Obj::List(v) if v.iter().all(|x| x.num().is_some()) => Some(Col::Num(v.clone())),
             _ => None,
@@ -133,8 +151,14 @@ fn solve_exact(mut m: Vec<Vec<Number>>, mut b: Vec<Number>) -> Option<Vec<Number
 fn inverse(a: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     let n = a.len();
     let mut m: Vec<Vec<f64>> = a.iter().cloned().collect();
-    let mut inv: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
-    let scale = a.iter().flatten().fold(0.0f64, |s, v| s.max(v.abs())).max(1e-300);
+    let mut inv: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
+    let scale = a
+        .iter()
+        .flatten()
+        .fold(0.0f64, |s, v| s.max(v.abs()))
+        .max(1e-300);
     for c in 0..n {
         let p = (c..n).max_by(|&x, &y| m[x][c].abs().partial_cmp(&m[y][c].abs()).unwrap())?;
         if m[p][c].abs() <= 1e-13 * scale {
@@ -231,7 +255,12 @@ fn fmt(v: f64) -> String {
         // keep about 6 significant digits
         let digits = s.chars().filter(|c| c.is_ascii_digit()).count();
         if digits > 7 {
-            return format!("{:.6e}", v).replace("e", "e").to_string().parse::<f64>().map(|x| format!("{}", x)).unwrap_or(s);
+            return format!("{:.6e}", v)
+                .replace("e", "e")
+                .to_string()
+                .parse::<f64>()
+                .map(|x| format!("{}", x))
+                .unwrap_or(s);
         }
         s
     } else {
@@ -240,11 +269,7 @@ fn fmt(v: f64) -> String {
 }
 
 fn fmt_p(p: f64) -> String {
-    if p <= 0.0 {
-        "< 1e-300".into()
-    } else {
-        fmt(p)
-    }
+    if p <= 0.0 { "< 1e-300".into() } else { fmt(p) }
 }
 
 /// one design column per term, with its name and its symbolic form
@@ -289,9 +314,15 @@ impl Session {
     }
 
     /// the data: the record given, or the session's vectors
-    fn model_data(&mut self, formula: &Node, data: Option<&Node>) -> R<(Vec<(String, Col)>, Node, Node)> {
+    fn model_data(
+        &mut self,
+        formula: &Node,
+        data: Option<&Node>,
+    ) -> R<(Vec<(String, Col)>, Node, Node)> {
         let Node::Bin(Op::Tilde, lhs, rhs) = formula else {
-            return Err("fit and anova take a model formula first, such as y ~ x or y ~ x1 + x2".into());
+            return Err(
+                "fit and anova take a model formula first, such as y ~ x or y ~ x1 + x2".into(),
+            );
         };
         let mut cols: Vec<(String, Col)> = vec![];
         match data {
@@ -322,7 +353,10 @@ impl Session {
             }
         }
         if cols.is_empty() {
-            return Err("no data columns found: name the data, fit(y ~ x, d), or define the vectors first".into());
+            return Err(
+                "no data columns found: name the data, fit(y ~ x, d), or define the vectors first"
+                    .into(),
+            );
         }
         let n = cols[0].1.len();
         if cols.iter().any(|(_, c)| c.len() != n) {
@@ -334,7 +368,10 @@ impl Session {
     /// evaluate a term on every row, with each numeric column bound to that row's value
     fn per_row(&mut self, term: &Node, cols: &[(String, Col)]) -> R<Vec<Expr>> {
         let n = cols[0].1.len();
-        let saved: Vec<(String, Option<Expr>)> = cols.iter().map(|(k, _)| (k.clone(), self.vars.get(k).cloned())).collect();
+        let saved: Vec<(String, Option<Expr>)> = cols
+            .iter()
+            .map(|(k, _)| (k.clone(), self.vars.get(k).cloned()))
+            .collect();
         let mut out = vec![];
         let mut err = None;
         for i in 0..n {
@@ -351,7 +388,12 @@ impl Session {
             match self.eval(term) {
                 Ok(v) if v.num().is_some() => out.push(v),
                 Ok(v) => {
-                    err = Some(format!("the term {} is not a number on row {} (it is {})", crate::parser::source(term), i + 1, show(&v)));
+                    err = Some(format!(
+                        "the term {} is not a number on row {} (it is {})",
+                        crate::parser::source(term),
+                        i + 1,
+                        show(&v)
+                    ));
                     break;
                 }
                 Err(e) => {
@@ -383,7 +425,15 @@ impl Session {
         split_terms(&rhs, &mut terms, &mut intercept);
         let y = self.per_row(&lhs, &cols)?;
         let n = y.len();
-        let mut d = Design { names: vec![], exprs: vec![], cols: vec![], term_of: vec![], term_names: vec![], y, factor: false };
+        let mut d = Design {
+            names: vec![],
+            exprs: vec![],
+            cols: vec![],
+            term_of: vec![],
+            term_names: vec![],
+            y,
+            factor: false,
+        };
         if intercept {
             d.names.push("intercept".into());
             d.exprs.push(Expr::one());
@@ -405,8 +455,13 @@ impl Session {
                     }
                     for lv in levels.iter().skip(if intercept { 1 } else { 0 }) {
                         d.names.push(format!("{}_{}", k, level_name(lv)));
-                        d.exprs.push(Expr::sym(&format!("{}_{}", k, level_name(lv))));
-                        d.cols.push(v.iter().map(|s| if s == lv { Expr::one() } else { Expr::zero() }).collect());
+                        d.exprs
+                            .push(Expr::sym(&format!("{}_{}", k, level_name(lv))));
+                        d.cols.push(
+                            v.iter()
+                                .map(|s| if s == lv { Expr::one() } else { Expr::zero() })
+                                .collect(),
+                        );
                         d.term_of.push(Some(ti));
                     }
                     d.factor = true;
@@ -440,9 +495,16 @@ impl Session {
             match a {
                 Node::Str(s) if s == "logistic" => kind = Kind::Logistic,
                 Node::Str(s) if s == "linear" => kind = Kind::Linear,
-                Node::Str(s) => return Err(format!("fit: unknown model \"{}\" (\"linear\" or \"logistic\")", s)),
+                Node::Str(s) => {
+                    return Err(format!(
+                        "fit: unknown model \"{}\" (\"linear\" or \"logistic\")",
+                        s
+                    ));
+                }
                 // a record of columns is the data ({x: [1 2 3], y: [...]}); a record of numbers, start values
-                Node::Record(_) if data.is_some() || !self.is_data_record(a)? => start = Some(a.clone()),
+                Node::Record(_) if data.is_some() || !self.is_data_record(a)? => {
+                    start = Some(a.clone())
+                }
                 other if data.is_none() => data = Some(other.clone()),
                 _ => return Err(usage.into()),
             }
@@ -459,14 +521,23 @@ impl Session {
         let is_const = |nm: &str| matches!(nm, "pi" | "e" | "i" | "j" | "inf" | "NaN");
         let params: Vec<String> = names
             .iter()
-            .filter(|nm| !cols.iter().any(|(c, _)| c == *nm) && (started.contains(nm) || !self.vars.contains_key(*nm)) && !is_const(nm))
+            .filter(|nm| {
+                !cols.iter().any(|(c, _)| c == *nm)
+                    && (started.contains(nm) || !self.vars.contains_key(*nm))
+                    && !is_const(nm)
+            })
             .cloned()
             .collect();
         // a variable of the session in the formula enters as the fixed number it holds: say so,
         // since a name like a or k often means a parameter to fit
         let fixed: Vec<String> = names
             .iter()
-            .filter(|nm| !cols.iter().any(|(c, _)| c == *nm) && !started.contains(nm) && !is_const(nm) && self.vars.contains_key(*nm))
+            .filter(|nm| {
+                !cols.iter().any(|(c, _)| c == *nm)
+                    && !started.contains(nm)
+                    && !is_const(nm)
+                    && self.vars.contains_key(*nm)
+            })
             .filter(|nm| self.vars.get(*nm).is_some_and(|v| v.is_number()))
             .map(|nm| format!("{} = {}", nm, show(&self.vars[nm])))
             .collect();
@@ -496,22 +567,32 @@ impl Session {
     /// whether a record written in fit(...) holds columns (the data) rather than start values
     fn is_data_record(&mut self, n: &Node) -> R<bool> {
         let v = self.eval(n)?;
-        Ok(crate::lang::as_record(&v).is_some_and(|f| f.iter().any(|(_, c)| column(c).is_some_and(|c| c.len() > 1))))
+        Ok(crate::lang::as_record(&v).is_some_and(|f| {
+            f.iter()
+                .any(|(_, c)| column(c).is_some_and(|c| c.len() > 1))
+        }))
     }
 
     fn linear_fit(&mut self, d: &Design) -> R<Expr> {
         let n = d.y.len();
         let p = d.cols.len();
         if n <= p {
-            return Err(format!("fit: {} rows are too few for {} coefficients", n, p));
+            return Err(format!(
+                "fit: {} rows are too few for {} coefficients",
+                n, p
+            ));
         }
         // exact data: exact normal equations; decimals come back as decimals
         let all: Vec<&Expr> = d.cols.iter().flatten().chain(d.y.iter()).collect();
         let exact = all.iter().all(|e| exact_of(e).is_some());
-        let xf: Vec<Vec<f64>> = (0..n).map(|i| d.cols.iter().map(|c| f64_of(&c[i])).collect()).collect();
+        let xf: Vec<Vec<f64>> = (0..n)
+            .map(|i| d.cols.iter().map(|c| f64_of(&c[i])).collect())
+            .collect();
         let yf: Vec<f64> = d.y.iter().map(f64_of).collect();
         let coefs: Vec<Expr> = if exact {
-            let x: Vec<Vec<Number>> = (0..n).map(|i| d.cols.iter().map(|c| exact_of(&c[i]).unwrap()).collect()).collect();
+            let x: Vec<Vec<Number>> = (0..n)
+                .map(|i| d.cols.iter().map(|c| exact_of(&c[i]).unwrap()).collect())
+                .collect();
             let y: Vec<Number> = d.y.iter().map(|e| exact_of(e).unwrap()).collect();
             let mut m = vec![vec![Number::zero(); p]; p];
             let mut b = vec![Number::zero(); p];
@@ -523,7 +604,9 @@ impl Session {
                     }
                 }
             }
-            let sol = solve_exact(m, b).ok_or("fit: the terms are linearly dependent (one is a combination of the others)")?;
+            let sol = solve_exact(m, b).ok_or(
+                "fit: the terms are linearly dependent (one is a combination of the others)",
+            )?;
             // with calc = "eval" fitted coefficients come out in digits, as other results do
             let digits = self.calc_mode() == "eval";
             sol.into_iter()
@@ -536,21 +619,35 @@ impl Session {
                 })
                 .collect()
         } else {
-            let c = ols_f64(&xf, &yf).ok_or("fit: the terms are linearly dependent (one is a combination of the others)")?;
+            let c = ols_f64(&xf, &yf).ok_or(
+                "fit: the terms are linearly dependent (one is a combination of the others)",
+            )?;
             c.into_iter().map(Expr::float).collect()
         };
         self.fit_coefs = d.names.iter().cloned().zip(coefs.iter().cloned()).collect();
         let cf: Vec<f64> = coefs.iter().map(f64_of).collect();
         // statistics in floats
-        let fitted: Vec<f64> = xf.iter().map(|r| r.iter().zip(&cf).map(|(a, b)| a * b).sum()).collect();
+        let fitted: Vec<f64> = xf
+            .iter()
+            .map(|r| r.iter().zip(&cf).map(|(a, b)| a * b).sum())
+            .collect();
         let sse: f64 = yf.iter().zip(&fitted).map(|(y, f)| (y - f).powi(2)).sum();
         let has_icpt = d.term_of.first() == Some(&None);
         let ybar = yf.iter().sum::<f64>() / n as f64;
-        let sst: f64 = if has_icpt { yf.iter().map(|y| (y - ybar).powi(2)).sum() } else { yf.iter().map(|y| y * y).sum() };
+        let sst: f64 = if has_icpt {
+            yf.iter().map(|y| (y - ybar).powi(2)).sum()
+        } else {
+            yf.iter().map(|y| y * y).sum()
+        };
         let df = (n - p) as f64;
         let s2 = sse / df;
         let inv = inverse(&xtx(&xf));
-        let mut lines = vec![format!("Least squares, {} rows, {} coefficients.", n, p), String::new(), "term | estimate | std. error | t | p".into(), "--- | --- | --- | --- | ---".into()];
+        let mut lines = vec![
+            format!("Least squares, {} rows, {} coefficients.", n, p),
+            String::new(),
+            "term | estimate | std. error | t | p".into(),
+            "--- | --- | --- | --- | ---".into(),
+        ];
         for j in 0..p {
             let (se, t, pv) = match &inv {
                 Some(iv) if s2 > 0.0 => {
@@ -560,15 +657,34 @@ impl Session {
                 }
                 _ => ("0".into(), "-".into(), "-".into()),
             };
-            lines.push(format!("{} | {} | {} | {} | {}", d.names[j], show(&coefs[j]), se, t, pv));
+            lines.push(format!(
+                "{} | {} | {} | {} | {}",
+                d.names[j],
+                show(&coefs[j]),
+                se,
+                t,
+                pv
+            ));
         }
         let r2 = if sst > 0.0 { 1.0 - sse / sst } else { 1.0 };
         let k = if has_icpt { p - 1 } else { p };
         let adj = 1.0 - (1.0 - r2) * ((n as f64) - if has_icpt { 1.0 } else { 0.0 }) / df;
-        let mut summary = format!("R² = {}, adjusted R² = {}, residual standard error {} on {} degrees of freedom.", fmt(r2), fmt(adj), fmt(s2.sqrt()), n - p);
+        let mut summary = format!(
+            "R² = {}, adjusted R² = {}, residual standard error {} on {} degrees of freedom.",
+            fmt(r2),
+            fmt(adj),
+            fmt(s2.sqrt()),
+            n - p
+        );
         if k > 0 && s2 > 0.0 {
             let f = ((sst - sse) / k as f64) / s2;
-            summary += &format!(" F = {} on {} and {} degrees of freedom, p = {}.", fmt(f), k, n - p, fmt_p(f_sf(f, k as f64, df)));
+            summary += &format!(
+                " F = {} on {} and {} degrees of freedom, p = {}.",
+                fmt(f),
+                k,
+                n - p,
+                fmt_p(f_sf(f, k as f64, df))
+            );
         }
         lines.push(String::new());
         lines.push(summary);
@@ -578,15 +694,24 @@ impl Session {
         self.note2(crate::teach::plain(&md), md);
         if d.factor {
             // factor columns have no single formula: the coefficients as a record
-            return Ok(crate::lang::record(d.names.iter().cloned().zip(coefs).collect()));
+            return Ok(crate::lang::record(
+                d.names.iter().cloned().zip(coefs).collect(),
+            ));
         }
-        Ok(simplify_model(add(d.exprs.iter().zip(coefs).map(|(e, c)| mul2(c, e.clone())).collect())))
+        Ok(simplify_model(add(d
+            .exprs
+            .iter()
+            .zip(coefs)
+            .map(|(e, c)| mul2(c, e.clone()))
+            .collect())))
     }
 
     fn logistic_fit(&mut self, d: &Design) -> R<Expr> {
         let n = d.y.len();
         let p = d.cols.len();
-        let x: Vec<Vec<f64>> = (0..n).map(|i| d.cols.iter().map(|c| f64_of(&c[i])).collect()).collect();
+        let x: Vec<Vec<f64>> = (0..n)
+            .map(|i| d.cols.iter().map(|c| f64_of(&c[i])).collect())
+            .collect();
         let y: Vec<f64> = d.y.iter().map(f64_of).collect();
         if y.iter().any(|v| *v != 0.0 && *v != 1.0) {
             return Err("fit(..., \"logistic\"): the response must be 0 or 1 on every row".into());
@@ -597,7 +722,10 @@ impl Session {
         let mut iters = 0;
         for it in 0..100 {
             iters = it + 1;
-            let eta: Vec<f64> = x.iter().map(|r| r.iter().zip(&b).map(|(a, c)| a * c).sum()).collect();
+            let eta: Vec<f64> = x
+                .iter()
+                .map(|r| r.iter().zip(&b).map(|(a, c)| a * c).sum())
+                .collect();
             let mu: Vec<f64> = eta.iter().map(|e| 1.0 / (1.0 + (-e).exp())).collect();
             let mut h = vec![vec![0.0; p]; p];
             let mut g = vec![0.0; p];
@@ -611,7 +739,9 @@ impl Session {
                 }
             }
             let hi = inverse(&h).ok_or("fit: the logistic model is singular (a term is constant or the classes are separated perfectly)")?;
-            let step: Vec<f64> = (0..p).map(|a| (0..p).map(|c| hi[a][c] * g[c]).sum()).collect();
+            let step: Vec<f64> = (0..p)
+                .map(|a| (0..p).map(|c| hi[a][c] * g[c]).sum())
+                .collect();
             for a in 0..p {
                 b[a] += step[a];
             }
@@ -626,7 +756,10 @@ impl Session {
         if !converged {
             return Err("fit: the logistic fit did not converge in 100 steps".into());
         }
-        let eta: Vec<f64> = x.iter().map(|r| r.iter().zip(&b).map(|(a, c)| a * c).sum()).collect();
+        let eta: Vec<f64> = x
+            .iter()
+            .map(|r| r.iter().zip(&b).map(|(a, c)| a * c).sum())
+            .collect();
         let mu: Vec<f64> = eta.iter().map(|e| 1.0 / (1.0 + (-e).exp())).collect();
         let mut h = vec![vec![0.0; p]; p];
         for i in 0..n {
@@ -638,12 +771,26 @@ impl Session {
             }
         }
         let cov = inverse(&h).unwrap_or(vec![vec![f64::NAN; p]; p]);
-        let ll = |m: &[f64]| -> f64 { y.iter().zip(m).map(|(y, m)| if *y == 1.0 { m.max(1e-300).ln() } else { (1.0 - m).max(1e-300).ln() }).sum() };
+        let ll = |m: &[f64]| -> f64 {
+            y.iter()
+                .zip(m)
+                .map(|(y, m)| {
+                    if *y == 1.0 {
+                        m.max(1e-300).ln()
+                    } else {
+                        (1.0 - m).max(1e-300).ln()
+                    }
+                })
+                .sum()
+        };
         let dev = -2.0 * ll(&mu);
         let ybar = y.iter().sum::<f64>() / n as f64;
         let null_dev = -2.0 * ll(&vec![ybar; n]);
         let mut lines = vec![
-            format!("Logistic regression, {} rows: P(y = 1) = 1/(1 + e^(−η)) with η linear in the terms, fitted by maximum likelihood ({} Newton steps).", n, iters),
+            format!(
+                "Logistic regression, {} rows: P(y = 1) = 1/(1 + e^(−η)) with η linear in the terms, fitted by maximum likelihood ({} Newton steps).",
+                n, iters
+            ),
             String::new(),
             "term | estimate | std. error | z | p | odds ratio e^estimate".into(),
             "--- | --- | --- | --- | --- | ---".into(),
@@ -652,7 +799,15 @@ impl Session {
             let se = cov[j][j].sqrt();
             let z = b[j] / se;
             let pv = crate::special::erfc(z.abs() / std::f64::consts::SQRT_2);
-            lines.push(format!("{} | {} | {} | {} | {} | {}", d.names[j], fmt(b[j]), fmt(se), fmt(z), fmt_p(pv), fmt(b[j].exp())));
+            lines.push(format!(
+                "{} | {} | {} | {} | {} | {}",
+                d.names[j],
+                fmt(b[j]),
+                fmt(se),
+                fmt(z),
+                fmt_p(pv),
+                fmt(b[j].exp())
+            ));
         }
         let k = (p - 1) as f64;
         let chi = null_dev - dev;
@@ -666,14 +821,27 @@ impl Session {
         let coefs: Vec<Expr> = b.iter().map(|v| Expr::float(*v)).collect();
         self.fit_coefs = d.names.iter().cloned().zip(coefs.iter().cloned()).collect();
         if d.factor {
-            return Ok(crate::lang::record(d.names.iter().cloned().zip(coefs).collect()));
+            return Ok(crate::lang::record(
+                d.names.iter().cloned().zip(coefs).collect(),
+            ));
         }
         // 1/(1 + exp(-eta)), with the signs of -eta written into its coefficients
-        let neg_eta = add(d.exprs.iter().zip(b.iter()).map(|(e, c)| mul2(Expr::float(-*c), e.clone())).collect());
+        let neg_eta = add(d
+            .exprs
+            .iter()
+            .zip(b.iter())
+            .map(|(e, c)| mul2(Expr::float(-*c), e.clone()))
+            .collect());
         Ok(div(Expr::one(), add2(Expr::one(), exp(neg_eta))))
     }
 
-    fn nonlinear_fit(&mut self, formula: &Node, data: Option<&Node>, params: &[String], start: Option<&Node>) -> R<Expr> {
+    fn nonlinear_fit(
+        &mut self,
+        formula: &Node,
+        data: Option<&Node>,
+        params: &[String],
+        start: Option<&Node>,
+    ) -> R<Expr> {
         let (cols, lhs, rhs) = self.model_data(formula, data)?;
         let col_names: Vec<String> = cols.iter().map(|(k, _)| k.clone()).collect();
         if cols.iter().any(|(_, c)| matches!(c, Col::Text(_))) {
@@ -712,15 +880,27 @@ impl Session {
         all.extend(num_cols.iter().map(|(k, _)| k.as_str()));
         let fcode = crate::numeric::compile(&model, &all);
         let ycode = crate::numeric::compile(&resp, &all);
-        let jcode: Vec<_> = names.iter().map(|p| crate::numeric::compile(&crate::calc::deriv(&model, p), &all)).collect();
-        let n = num_cols.first().map(|c| c.1.len()).ok_or("fit: no numeric columns")?;
+        let jcode: Vec<_> = names
+            .iter()
+            .map(|p| crate::numeric::compile(&crate::calc::deriv(&model, p), &all))
+            .collect();
+        let n = num_cols
+            .first()
+            .map(|c| c.1.len())
+            .ok_or("fit: no numeric columns")?;
         let row_args = |b: &[f64], i: usize| -> Vec<f64> {
             let mut v = b.to_vec();
             v.extend(num_cols.iter().map(|(_, c)| c[i]));
             v
         };
-        let ys: Vec<f64> = (0..n).map(|i| crate::numeric::run(&ycode, &row_args(&b, i))).collect();
-        let resid = |b: &[f64]| -> Vec<f64> { (0..n).map(|i| ys[i] - crate::numeric::run(&fcode, &row_args(b, i))).collect() };
+        let ys: Vec<f64> = (0..n)
+            .map(|i| crate::numeric::run(&ycode, &row_args(&b, i)))
+            .collect();
+        let resid = |b: &[f64]| -> Vec<f64> {
+            (0..n)
+                .map(|i| ys[i] - crate::numeric::run(&fcode, &row_args(b, i)))
+                .collect()
+        };
         let sse = |r: &[f64]| r.iter().map(|v| v * v).sum::<f64>();
         let p = names.len();
         if n <= p {
@@ -737,9 +917,18 @@ impl Session {
         let mut converged = false;
         for it in 0..500 {
             iters = it + 1;
-            let jac: Vec<Vec<f64>> = (0..n).map(|i| jcode.iter().map(|c| crate::numeric::run(c, &row_args(&b, i))).collect()).collect();
+            let jac: Vec<Vec<f64>> = (0..n)
+                .map(|i| {
+                    jcode
+                        .iter()
+                        .map(|c| crate::numeric::run(c, &row_args(&b, i)))
+                        .collect()
+                })
+                .collect();
             let mut a = xtx(&jac);
-            let g: Vec<f64> = (0..p).map(|k| (0..n).map(|i| jac[i][k] * r[i]).sum()).collect();
+            let g: Vec<f64> = (0..p)
+                .map(|k| (0..n).map(|i| jac[i][k] * r[i]).sum())
+                .collect();
             let mut improved = false;
             for _ in 0..30 {
                 let mut aa = a.clone();
@@ -750,13 +939,18 @@ impl Session {
                     lambda *= 10.0;
                     continue;
                 };
-                let step: Vec<f64> = (0..p).map(|k| (0..p).map(|c| inv[k][c] * g[c]).sum()).collect();
+                let step: Vec<f64> = (0..p)
+                    .map(|k| (0..p).map(|c| inv[k][c] * g[c]).sum())
+                    .collect();
                 let nb: Vec<f64> = b.iter().zip(&step).map(|(x, d)| x + d).collect();
                 let nr = resid(&nb);
                 let ns = sse(&nr);
                 if ns.is_finite() && ns <= s {
                     let rel = (s - ns) / s.max(1e-300);
-                    let small = step.iter().zip(&b).all(|(d, x)| d.abs() <= 1e-10 * (x.abs() + 1e-10));
+                    let small = step
+                        .iter()
+                        .zip(&b)
+                        .all(|(d, x)| d.abs() <= 1e-10 * (x.abs() + 1e-10));
                     b = nb;
                     r = nr;
                     s = ns;
@@ -776,14 +970,27 @@ impl Session {
             }
         }
         if !converged {
-            return Err("fit: the nonlinear fit did not converge in 500 steps; try other start values".into());
+            return Err(
+                "fit: the nonlinear fit did not converge in 500 steps; try other start values"
+                    .into(),
+            );
         }
-        let jac: Vec<Vec<f64>> = (0..n).map(|i| jcode.iter().map(|c| crate::numeric::run(c, &row_args(&b, i))).collect()).collect();
+        let jac: Vec<Vec<f64>> = (0..n)
+            .map(|i| {
+                jcode
+                    .iter()
+                    .map(|c| crate::numeric::run(c, &row_args(&b, i)))
+                    .collect()
+            })
+            .collect();
         let df = (n - p) as f64;
         let s2 = s / df;
         let cov = inverse(&xtx(&jac));
         let mut lines = vec![
-            format!("Nonlinear least squares (Levenberg–Marquardt), {} rows, {} parameters, {} steps.", n, p, iters),
+            format!(
+                "Nonlinear least squares (Levenberg–Marquardt), {} rows, {} parameters, {} steps.",
+                n, p, iters
+            ),
             String::new(),
             "parameter | estimate | std. error | t | p".into(),
             "--- | --- | --- | --- | ---".into(),
@@ -797,13 +1004,24 @@ impl Session {
                 }
                 None => ("-".into(), "-".into(), "-".into()),
             };
-            lines.push(format!("{} | {} | {} | {} | {}", names[k], fmt(b[k]), se, t, pv));
+            lines.push(format!(
+                "{} | {} | {} | {} | {}",
+                names[k],
+                fmt(b[k]),
+                se,
+                t,
+                pv
+            ));
         }
         lines.push(String::new());
         lines.push(format!("Residual standard error {} on {} degrees of freedom. The standard errors come from the linearized model at the estimate; another start can find another local minimum.", fmt(s2.sqrt()), n - p));
         let md = lines.join("\n");
         self.note2(crate::teach::plain(&md), md);
-        self.fit_coefs = names.iter().cloned().zip(b.iter().map(|v| Expr::float(*v))).collect();
+        self.fit_coefs = names
+            .iter()
+            .cloned()
+            .zip(b.iter().map(|v| Expr::float(*v)))
+            .collect();
         let mut out = model;
         for (k, v) in names.iter().zip(&b) {
             out = crate::calc::subst(&out, k, &Expr::float(*v));
@@ -823,15 +1041,26 @@ impl Session {
             return Err("anova: the model needs its intercept".into());
         }
         // exact data gives exact sums of squares; any float makes them floats
-        let exact: Option<(Vec<Number>, Vec<Vec<Number>>)> = d.y.iter().map(exact_of).collect::<Option<Vec<_>>>().and_then(|y| {
-            let x: Option<Vec<Vec<Number>>> = (0..n).map(|i| d.cols.iter().map(|c| exact_of(&c[i])).collect()).collect();
-            x.map(|x| (y, x))
-        });
+        let exact: Option<(Vec<Number>, Vec<Vec<Number>>)> =
+            d.y.iter()
+                .map(exact_of)
+                .collect::<Option<Vec<_>>>()
+                .and_then(|y| {
+                    let x: Option<Vec<Vec<Number>>> = (0..n)
+                        .map(|i| d.cols.iter().map(|c| exact_of(&c[i])).collect())
+                        .collect();
+                    x.map(|x| (y, x))
+                });
         let y: Vec<f64> = d.y.iter().map(f64_of).collect();
-        let x: Vec<Vec<f64>> = (0..n).map(|i| d.cols.iter().map(|c| f64_of(&c[i])).collect()).collect();
+        let x: Vec<Vec<f64>> = (0..n)
+            .map(|i| d.cols.iter().map(|c| f64_of(&c[i])).collect())
+            .collect();
         let sse_of = |cols: &[usize]| -> R<Number> {
             if let Some((ye, xe)) = &exact {
-                let xs: Vec<Vec<Number>> = xe.iter().map(|r| cols.iter().map(|&j| r[j].clone()).collect()).collect();
+                let xs: Vec<Vec<Number>> = xe
+                    .iter()
+                    .map(|r| cols.iter().map(|&j| r[j].clone()).collect())
+                    .collect();
                 let k = cols.len();
                 let mut m = vec![vec![Number::zero(); k]; k];
                 let mut b = vec![Number::zero(); k];
@@ -855,9 +1084,17 @@ impl Session {
                 }
                 return Ok(sse);
             }
-            let xs: Vec<Vec<f64>> = x.iter().map(|r| cols.iter().map(|&j| r[j]).collect()).collect();
+            let xs: Vec<Vec<f64>> = x
+                .iter()
+                .map(|r| cols.iter().map(|&j| r[j]).collect())
+                .collect();
             let c = ols_f64(&xs, &y).ok_or("anova: the terms are linearly dependent")?;
-            Ok(Number::Float(xs.iter().zip(&y).map(|(r, yi)| (yi - r.iter().zip(&c).map(|(a, b)| a * b).sum::<f64>()).powi(2)).sum()))
+            Ok(Number::Float(
+                xs.iter()
+                    .zip(&y)
+                    .map(|(r, yi)| (yi - r.iter().zip(&c).map(|(a, b)| a * b).sum::<f64>()).powi(2))
+                    .sum(),
+            ))
         };
         // sequential sums of squares: add the terms one at a time
         let nterms = d.term_names.len();
@@ -865,7 +1102,9 @@ impl Session {
         let mut prev = sse_of(&used)?;
         let mut rows: Vec<(String, usize, Number)> = vec![];
         for t in 0..nterms {
-            let cols: Vec<usize> = (0..d.cols.len()).filter(|&j| d.term_of[j] == Some(t)).collect();
+            let cols: Vec<usize> = (0..d.cols.len())
+                .filter(|&j| d.term_of[j] == Some(t))
+                .collect();
             used.extend(&cols);
             let now = sse_of(&used)?;
             rows.push((d.term_names[t].clone(), cols.len(), prev.sub(&now)));
@@ -886,16 +1125,37 @@ impl Session {
         let (mut dfs, mut sss, mut mss, mut fs, mut ps) = (vec![], vec![], vec![], vec![], vec![]);
         for (name, df, ss) in &rows {
             let ms = over(ss, *df);
-            let f = if msr.is_zero() { Number::Float(f64::INFINITY) } else { ms.div(&msr).unwrap() };
-            let p = if f.to_f64().is_infinite() { 0.0 } else { f_sf(f.to_f64(), *df as f64, dfr as f64) };
-            md.push(format!("{} | {} | {} | {} | {} | {}", name, df, fmt(ss.to_f64()), fmt(ms.to_f64()), fmt(f.to_f64()), fmt_p(p)));
+            let f = if msr.is_zero() {
+                Number::Float(f64::INFINITY)
+            } else {
+                ms.div(&msr).unwrap()
+            };
+            let p = if f.to_f64().is_infinite() {
+                0.0
+            } else {
+                f_sf(f.to_f64(), *df as f64, dfr as f64)
+            };
+            md.push(format!(
+                "{} | {} | {} | {} | {} | {}",
+                name,
+                df,
+                fmt(ss.to_f64()),
+                fmt(ms.to_f64()),
+                fmt(f.to_f64()),
+                fmt_p(p)
+            ));
             dfs.push(Expr::int(*df as i128));
             sss.push(Expr::Num(ss.clone()));
             mss.push(Expr::Num(ms));
             fs.push(Expr::Num(f));
             ps.push(Expr::float(p));
         }
-        md.push(format!("residuals | {} | {} | {} | | ", dfr, fmt(prev.to_f64()), fmt(msr.to_f64())));
+        md.push(format!(
+            "residuals | {} | {} | {} | | ",
+            dfr,
+            fmt(prev.to_f64()),
+            fmt(msr.to_f64())
+        ));
         md.push(String::new());
         md.push("F compares the variation a term explains with the variation left over; p is the chance of an F this large if the term had no effect.".into());
         let md = md.join("\n");
@@ -912,8 +1172,16 @@ impl Session {
         let mut terms: Vec<Expr> = rows.iter().map(|(n, _, _)| Expr::Str(n.clone())).collect();
         terms.push(Expr::Str("residuals".into()));
         dfs.push(Expr::int(dfr as i128));
-        sss.push(if decimals { Expr::float(prev.to_f64()) } else { Expr::Num(prev) });
-        mss.push(if decimals { Expr::float(msr.to_f64()) } else { Expr::Num(msr) });
+        sss.push(if decimals {
+            Expr::float(prev.to_f64())
+        } else {
+            Expr::Num(prev)
+        });
+        mss.push(if decimals {
+            Expr::float(msr.to_f64())
+        } else {
+            Expr::Num(msr)
+        });
         let rowv = |v: Vec<Expr>| Expr::Matrix(vec![v]);
         Ok(crate::lang::record(vec![
             ("term".into(), crate::lang::list(terms)),
@@ -932,7 +1200,9 @@ fn simplify_model(e: Expr) -> Expr {
 
 /// a factor level as part of a coefficient name: letters, digits and _ only
 fn level_name(s: &str) -> String {
-    s.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '_' }).collect()
+    s.chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect()
 }
 
 /// one Kaplan-Meier curve: the distinct event times, the number at risk and
@@ -946,15 +1216,33 @@ struct Curve {
 }
 
 fn km_curve(times: &[Number], events: &[bool]) -> Curve {
-    let mut ev: Vec<Number> = times.iter().zip(events).filter(|(_, e)| **e).map(|(t, _)| t.clone()).collect();
+    let mut ev: Vec<Number> = times
+        .iter()
+        .zip(events)
+        .filter(|(_, e)| **e)
+        .map(|(t, _)| t.clone())
+        .collect();
     ev.sort_by(|a, b| a.cmp_value(b));
     ev.dedup_by(|a, b| a.cmp_value(&*b) == std::cmp::Ordering::Equal);
-    let mut c = Curve { t: vec![], n: vec![], d: vec![], s: vec![], se: vec![] };
+    let mut c = Curve {
+        t: vec![],
+        n: vec![],
+        d: vec![],
+        s: vec![],
+        se: vec![],
+    };
     let mut surv = Number::one();
     let mut green = 0.0;
     for tk in ev {
-        let n = times.iter().filter(|t| t.cmp_value(&tk) != std::cmp::Ordering::Less).count() as i128;
-        let d = times.iter().zip(events).filter(|(t, e)| **e && t.cmp_value(&tk) == std::cmp::Ordering::Equal).count() as i128;
+        let n = times
+            .iter()
+            .filter(|t| t.cmp_value(&tk) != std::cmp::Ordering::Less)
+            .count() as i128;
+        let d = times
+            .iter()
+            .zip(events)
+            .filter(|(t, e)| **e && t.cmp_value(&tk) == std::cmp::Ordering::Equal)
+            .count() as i128;
         surv = surv.mul(Number::one().sub(Number::rat(d, n).unwrap()));
         if n > d {
             green += d as f64 / (n as f64 * (n - d) as f64);
@@ -972,23 +1260,52 @@ fn km_curve(times: &[Number], events: &[bool]) -> Curve {
 fn curve_record(c: &Curve) -> Expr {
     let rowv = |v: Vec<Expr>| Expr::Matrix(vec![v]);
     crate::lang::record(vec![
-        ("t".into(), rowv(c.t.iter().cloned().map(Expr::Num).collect())),
-        ("s".into(), rowv(c.s.iter().cloned().map(Expr::Num).collect())),
-        ("n".into(), rowv(c.n.iter().map(|v| Expr::int(*v)).collect())),
-        ("d".into(), rowv(c.d.iter().map(|v| Expr::int(*v)).collect())),
+        (
+            "t".into(),
+            rowv(c.t.iter().cloned().map(Expr::Num).collect()),
+        ),
+        (
+            "s".into(),
+            rowv(c.s.iter().cloned().map(Expr::Num).collect()),
+        ),
+        (
+            "n".into(),
+            rowv(c.n.iter().map(|v| Expr::int(*v)).collect()),
+        ),
+        (
+            "d".into(),
+            rowv(c.d.iter().map(|v| Expr::int(*v)).collect()),
+        ),
     ])
 }
 
 fn curve_table(c: &Curve) -> Vec<String> {
-    let mut md = vec!["time | at risk | events | survival | std. error".to_string(), "--- | --- | --- | --- | ---".into()];
+    let mut md = vec![
+        "time | at risk | events | survival | std. error".to_string(),
+        "--- | --- | --- | --- | ---".into(),
+    ];
     for k in 0..c.t.len() {
-        md.push(format!("{} | {} | {} | {} | {}", show(&Expr::Num(c.t[k].clone())), c.n[k], c.d[k], show(&Expr::Num(c.s[k].clone())), fmt(c.se[k])));
+        md.push(format!(
+            "{} | {} | {} | {} | {}",
+            show(&Expr::Num(c.t[k].clone())),
+            c.n[k],
+            c.d[k],
+            show(&Expr::Num(c.s[k].clone())),
+            fmt(c.se[k])
+        ));
     }
     let half = Number::rat(1, 2).unwrap();
-    let median = c.t.iter().zip(&c.s).find(|(_, s)| s.cmp_value(&half) != std::cmp::Ordering::Greater).map(|(t, _)| show(&Expr::Num(t.clone())));
+    let median =
+        c.t.iter()
+            .zip(&c.s)
+            .find(|(_, s)| s.cmp_value(&half) != std::cmp::Ordering::Greater)
+            .map(|(t, _)| show(&Expr::Num(t.clone())));
     md.push(String::new());
     md.push(match median {
-        Some(m) => format!("Median survival time {} (the first time the curve is at or below 1/2).", m),
+        Some(m) => format!(
+            "Median survival time {} (the first time the curve is at or below 1/2).",
+            m
+        ),
         None => "The curve stays above 1/2, so the median survival time is not reached.".into(),
     });
     md
@@ -1001,18 +1318,37 @@ impl Session {
             return Err(usage.into());
         }
         let vals: Vec<Expr> = args.iter().map(|a| self.eval(a)).collect::<R<_>>()?;
-        let Some(Col::Num(tv)) = column(&vals[0]) else { return Err(format!("survival: the times must be a vector of numbers; {}", usage)) };
-        let Some(Col::Num(ev)) = column(&vals[1]) else { return Err(format!("survival: the events must be a vector of 0s and 1s; {}", usage)) };
+        let Some(Col::Num(tv)) = column(&vals[0]) else {
+            return Err(format!(
+                "survival: the times must be a vector of numbers; {}",
+                usage
+            ));
+        };
+        let Some(Col::Num(ev)) = column(&vals[1]) else {
+            return Err(format!(
+                "survival: the events must be a vector of 0s and 1s; {}",
+                usage
+            ));
+        };
         if tv.len() != ev.len() {
             return Err("survival: the times and the events must have the same length".into());
         }
-        let times: Vec<Number> = tv.iter().map(|t| t.num().ok_or_else(|| "survival: the times must be numbers".to_string())).collect::<R<_>>()?;
+        let times: Vec<Number> = tv
+            .iter()
+            .map(|t| {
+                t.num()
+                    .ok_or_else(|| "survival: the times must be numbers".to_string())
+            })
+            .collect::<R<_>>()?;
         let events: Vec<bool> = ev
             .iter()
             .map(|e| match e.num().and_then(|n| n.as_int()) {
                 Some(0) => Ok(false),
                 Some(1) => Ok(true),
-                _ => Err("survival: each event must be 1 (the event happened) or 0 (censored)".to_string()),
+                _ => Err(
+                    "survival: each event must be 1 (the event happened) or 0 (censored)"
+                        .to_string(),
+                ),
             })
             .collect::<R<_>>()?;
         if args.len() == 2 {
@@ -1028,7 +1364,9 @@ impl Session {
         let groups: Vec<String> = match column(&vals[2]) {
             Some(Col::Text(v)) => v,
             Some(Col::Num(v)) => v.iter().map(show).collect(),
-            None => return Err("survival: the groups must be a vector of numbers or of text".into()),
+            None => {
+                return Err("survival: the groups must be a vector of numbers or of text".into());
+            }
         };
         if groups.len() != times.len() {
             return Err("survival: the groups must have the same length as the times".into());
@@ -1043,14 +1381,21 @@ impl Session {
         let mut md = vec![];
         for lv in &levels {
             let idx: Vec<usize> = (0..times.len()).filter(|&i| groups[i] == *lv).collect();
-            let c = km_curve(&idx.iter().map(|&i| times[i].clone()).collect::<Vec<_>>(), &idx.iter().map(|&i| events[i]).collect::<Vec<_>>());
+            let c = km_curve(
+                &idx.iter().map(|&i| times[i].clone()).collect::<Vec<_>>(),
+                &idx.iter().map(|&i| events[i]).collect::<Vec<_>>(),
+            );
             md.push(format!("Group {}:", lv));
             md.push(String::new());
             md.extend(curve_table(&c));
             md.push(String::new());
             // a field name: group 1 is g1
             let nm = level_name(lv);
-            let nm = if nm.starts_with(|c: char| c.is_ascii_alphabetic()) { nm } else { format!("g{}", nm) };
+            let nm = if nm.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                nm
+            } else {
+                format!("g{}", nm)
+            };
             fields.push((nm, curve_record(&c)));
         }
         // log-rank: observed minus expected events per group, over the pooled event times
@@ -1060,10 +1405,27 @@ impl Session {
         let mut v = vec![vec![0.0; k]; k];
         for (j, tj) in all.t.iter().enumerate() {
             let (n, d) = (all.n[j] as f64, all.d[j] as f64);
-            let ng: Vec<f64> = levels.iter().map(|lv| (0..times.len()).filter(|&i| groups[i] == *lv && times[i].cmp_value(tj) != std::cmp::Ordering::Less).count() as f64).collect();
+            let ng: Vec<f64> = levels
+                .iter()
+                .map(|lv| {
+                    (0..times.len())
+                        .filter(|&i| {
+                            groups[i] == *lv && times[i].cmp_value(tj) != std::cmp::Ordering::Less
+                        })
+                        .count() as f64
+                })
+                .collect();
             let dg: Vec<f64> = levels
                 .iter()
-                .map(|lv| (0..times.len()).filter(|&i| groups[i] == *lv && events[i] && times[i].cmp_value(tj) == std::cmp::Ordering::Equal).count() as f64)
+                .map(|lv| {
+                    (0..times.len())
+                        .filter(|&i| {
+                            groups[i] == *lv
+                                && events[i]
+                                && times[i].cmp_value(tj) == std::cmp::Ordering::Equal
+                        })
+                        .count() as f64
+                })
                 .collect();
             for a in 0..k {
                 o_e[a] += dg[a] - d * ng[a] / n;
@@ -1077,7 +1439,8 @@ impl Session {
         }
         let m = k - 1;
         let vs: Vec<Vec<f64>> = v[..m].iter().map(|r| r[..m].to_vec()).collect();
-        let vi = inverse(&vs).ok_or("survival: the log-rank variance is singular (too few events)")?;
+        let vi =
+            inverse(&vs).ok_or("survival: the log-rank variance is singular (too few events)")?;
         let mut chi = 0.0;
         for a in 0..m {
             for b in 0..m {

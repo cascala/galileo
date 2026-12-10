@@ -85,30 +85,50 @@ impl Ser {
         Ser { v: lo, c }.norm()
     }
     fn scale(&self, k: &Expr) -> Ser {
-        Ser { v: self.v, c: self.c.iter().map(|e| tidy(mul2(e.clone(), k.clone()))).collect() }.norm()
+        Ser {
+            v: self.v,
+            c: self
+                .c
+                .iter()
+                .map(|e| tidy(mul2(e.clone(), k.clone())))
+                .collect(),
+        }
+        .norm()
     }
     fn mul(&self, o: &Ser) -> Ser {
         let n = self.c.len().min(o.c.len());
         let c = (0..n)
-            .map(|k| tidy(add((0..=k).map(|j| mul2(self.c[j].clone(), o.c[k - j].clone())).collect())))
+            .map(|k| {
+                tidy(add((0..=k)
+                    .map(|j| mul2(self.c[j].clone(), o.c[k - j].clone()))
+                    .collect()))
+            })
             .collect();
         Ser { v: self.v + o.v, c }.norm()
     }
     fn inv(&self) -> SR {
         let a = self.clone().norm();
         if a.c.is_empty() {
-            return Err(SErr::Unsupported("division by a series that is zero to the working order".into()));
+            return Err(SErr::Unsupported(
+                "division by a series that is zero to the working order".into(),
+            ));
         }
         let b0 = tidy(pow(a.c[0].clone(), Expr::int(-1)));
         let mut b: Vec<Expr> = vec![b0.clone()];
         for k in 1..a.c.len() {
-            let s = add((1..=k).map(|j| mul2(a.c[j].clone(), b[k - j].clone())).collect());
+            let s = add((1..=k)
+                .map(|j| mul2(a.c[j].clone(), b[k - j].clone()))
+                .collect());
             b.push(tidy(neg(mul2(b0.clone(), s))));
         }
         Ok(Ser { v: -a.v, c: b })
     }
     fn powi(&self, n: i64) -> SR {
-        let base = if n < 0 { self.inv()? } else { self.clone().norm() };
+        let base = if n < 0 {
+            self.inv()?
+        } else {
+            self.clone().norm()
+        };
         let mut k = n.unsigned_abs();
         let mut r = Ser::konst(Expr::one(), base.c.len() as i64);
         let mut b = base;
@@ -153,7 +173,9 @@ impl Ser {
 }
 
 fn fact(k: usize) -> Expr {
-    Expr::Num(Number::from_bigint((1..=k as u64).fold(num_bigint::BigInt::from(1), |a, b| a * b)))
+    Expr::Num(Number::from_bigint(
+        (1..=k as u64).fold(num_bigint::BigInt::from(1), |a, b| a * b),
+    ))
 }
 
 fn recip(k: usize) -> Expr {
@@ -204,8 +226,12 @@ fn series(e: &Expr, x: &str, z: &Ser, prec: i64) -> SR {
             let s = series(a, x, z, prec)?;
             match f {
                 Func::Sin | Func::Cos | Func::Sinh | Func::Cosh => trig_s(*f, &s),
-                Func::Tan => trig_s(Func::Sin, &s)?.mul(&trig_s(Func::Cos, &s)?.inv()?).pipe(Ok),
-                Func::Tanh => trig_s(Func::Sinh, &s)?.mul(&trig_s(Func::Cosh, &s)?.inv()?).pipe(Ok),
+                Func::Tan => trig_s(Func::Sin, &s)?
+                    .mul(&trig_s(Func::Cos, &s)?.inv()?)
+                    .pipe(Ok),
+                Func::Tanh => trig_s(Func::Sinh, &s)?
+                    .mul(&trig_s(Func::Cosh, &s)?.inv()?)
+                    .pipe(Ok),
                 Func::Log => log_s(&s),
                 Func::Atan => {
                     // atan(c0 + u) = atan(c0) + integral of u'/(1 + s^2)
@@ -229,7 +255,9 @@ fn series(e: &Expr, x: &str, z: &Ser, prec: i64) -> SR {
                     let s2 = s.mul(&s);
                     let half = Number::rat(-1, 2).expect("-1/2");
                     let fp = match f {
-                        Func::Asin | Func::Acos => pow_rat(&one.add(&s2.scale(&Expr::int(-1))), &half)?,
+                        Func::Asin | Func::Acos => {
+                            pow_rat(&one.add(&s2.scale(&Expr::int(-1))), &half)?
+                        }
                         Func::Asinh => pow_rat(&one.add(&s2), &half)?,
                         _ => one.add(&s2.scale(&Expr::int(-1))).inv()?,
                     };
@@ -240,7 +268,10 @@ fn series(e: &Expr, x: &str, z: &Ser, prec: i64) -> SR {
                     };
                     let r = q.add(&Ser::konst(base, s.prec()));
                     Ok(if *f == Func::Acos {
-                        r.scale(&Expr::int(-1)).add(&Ser::konst(div(Expr::Const(Const::Pi), Expr::int(2)), s.prec()))
+                        r.scale(&Expr::int(-1)).add(&Ser::konst(
+                            div(Expr::Const(Const::Pi), Expr::int(2)),
+                            s.prec(),
+                        ))
                     } else {
                         r
                     })
@@ -298,9 +329,41 @@ fn trig_s(f: Func, s: &Ser) -> SR {
     let p = s.prec();
     let hyper = matches!(f, Func::Sinh | Func::Cosh);
     // sin u, cos u (or sinh, cosh) as power series
-    let su = Ser::compose(&u, &|k| if k % 2 == 1 { if hyper { recip(k) } else { with_sign(k / 2, recip(k)) } } else { Expr::zero() }, p);
-    let cu = Ser::compose(&u, &|k| if k % 2 == 0 { if hyper { recip(k) } else { with_sign(k / 2, recip(k)) } } else { Expr::zero() }, p);
-    let (sf, cf) = if hyper { (Func::Sinh, Func::Cosh) } else { (Func::Sin, Func::Cos) };
+    let su = Ser::compose(
+        &u,
+        &|k| {
+            if k % 2 == 1 {
+                if hyper {
+                    recip(k)
+                } else {
+                    with_sign(k / 2, recip(k))
+                }
+            } else {
+                Expr::zero()
+            }
+        },
+        p,
+    );
+    let cu = Ser::compose(
+        &u,
+        &|k| {
+            if k % 2 == 0 {
+                if hyper {
+                    recip(k)
+                } else {
+                    with_sign(k / 2, recip(k))
+                }
+            } else {
+                Expr::zero()
+            }
+        },
+        p,
+    );
+    let (sf, cf) = if hyper {
+        (Func::Sinh, Func::Cosh)
+    } else {
+        (Func::Sin, Func::Cos)
+    };
     let (s0, k0) = (func(sf, c0.clone()), func(cf, c0));
     Ok(match f {
         // sin(c + u) = sin c cos u + cos c sin u; cos(c + u) = cos c cos u - sin c sin u
@@ -318,22 +381,41 @@ fn log_s(s: &Ser) -> SR {
         return Err(SErr::Branch);
     }
     let c0 = a.c[0].clone();
-    let w = a.scale(&pow(c0.clone(), Expr::int(-1))).add(&Ser::konst(Expr::int(-1), a.prec()));
-    let l = Ser::compose(&w, &|k| if k == 0 { Expr::zero() } else { with_sign(k + 1, rat(1, k as i128)) }, a.prec());
+    let w = a
+        .scale(&pow(c0.clone(), Expr::int(-1)))
+        .add(&Ser::konst(Expr::int(-1), a.prec()));
+    let l = Ser::compose(
+        &w,
+        &|k| {
+            if k == 0 {
+                Expr::zero()
+            } else {
+                with_sign(k + 1, rat(1, k as i128))
+            }
+        },
+        a.prec(),
+    );
     Ok(l.add(&Ser::konst(func(Func::Log, c0), a.prec())))
 }
 
 fn pow_rat(s: &Ser, r: &Number) -> SR {
     let a = s.clone().norm();
     if a.c.is_empty() {
-        return Err(SErr::Unsupported("power of a series that is zero to the working order".into()));
+        return Err(SErr::Unsupported(
+            "power of a series that is zero to the working order".into(),
+        ));
     }
     let shift = Number::int(a.v as i128).mul(r);
     let Some(sh) = shift.as_int() else {
         return Err(SErr::Branch);
     };
     let c0 = a.c[0].clone();
-    let w = Ser { v: 0, c: a.c.clone() }.scale(&pow(c0.clone(), Expr::int(-1))).add(&Ser::konst(Expr::int(-1), a.c.len() as i64));
+    let w = Ser {
+        v: 0,
+        c: a.c.clone(),
+    }
+    .scale(&pow(c0.clone(), Expr::int(-1)))
+    .add(&Ser::konst(Expr::int(-1), a.c.len() as i64));
     let re = Expr::Num(r.clone());
     // binomial series (1 + w)^r
     let g = |k: usize| {
@@ -344,7 +426,10 @@ fn pow_rat(s: &Ser, r: &Number) -> SR {
         div(num, fact(k))
     };
     let b = Ser::compose(&w, &g, a.c.len() as i64).scale(&pow(c0, re.clone()));
-    Ok(Ser { v: b.v + sh as i64, c: b.c })
+    Ok(Ser {
+        v: b.v + sh as i64,
+        c: b.c,
+    })
 }
 
 /// The Laurent series of f around x = a (a = None: around infinity, in w = 1/x),
@@ -355,7 +440,14 @@ fn expand(f: &Expr, x: &str, a: &Expr, n: i64, inverse: bool) -> SR {
         let p = n + 1 + pad;
         let leaf = if inverse {
             // x = a + 1/w
-            Ser { v: -1, c: { let mut c = vec![Expr::one(), a.clone()]; c.resize((p + 1).max(2) as usize, Expr::zero()); c } }
+            Ser {
+                v: -1,
+                c: {
+                    let mut c = vec![Expr::one(), a.clone()];
+                    c.resize((p + 1).max(2) as usize, Expr::zero());
+                    c
+                },
+            }
         } else {
             let mut c = vec![a.clone(), Expr::one()];
             c.resize(p.max(2) as usize, Expr::zero());
@@ -391,21 +483,32 @@ fn has_neg(s: &Ser) -> bool {
 /// Laurent series of f around x = a: terms with exponents from -m (essential: at most m negative) up to n
 pub fn laurent(f: &Expr, x: &str, a: &Expr, n: i64, m: i64) -> Result<Laurent, String> {
     let err = |e: SErr| match e {
-        SErr::Branch => format!("{} = {} is a branch point (a log or root is zero there): no Laurent series", x, show(a)),
+        SErr::Branch => format!(
+            "{} = {} is a branch point (a log or root is zero there): no Laurent series",
+            x,
+            show(a)
+        ),
         SErr::Essential => "essential singularity".to_string(),
         SErr::Unsupported(s) => s,
     };
     match expand(f, x, a, n, false) {
         Ok(s) => {
-            let terms: Vec<(i64, Expr)> = (s.v..=n).map(|e| (e, s.get(e))).filter(|(_, c)| !c.is_zero()).collect();
+            let terms: Vec<(i64, Expr)> = (s.v..=n)
+                .map(|e| (e, s.get(e)))
+                .filter(|(_, c)| !c.is_zero())
+                .collect();
             let kind = if has_neg(&s) {
                 Kind::Pole(-s.v)
-            } else if crate::calc::subst(f, x, a) .pipe_ok() {
+            } else if crate::calc::subst(f, x, a).pipe_ok() {
                 Kind::Regular
             } else {
                 Kind::Removable
             };
-            Ok(Laurent { residue: s.get(-1), terms, kind })
+            Ok(Laurent {
+                residue: s.get(-1),
+                terms,
+                kind,
+            })
         }
         Err(SErr::Essential) => {
             // in w = 1/h: exponent k of w is exponent -k of h
@@ -413,9 +516,16 @@ pub fn laurent(f: &Expr, x: &str, a: &Expr, n: i64, m: i64) -> Result<Laurent, S
             if s.v < -n.max(0) - 60 {
                 return Err("essential singularity with an infinite regular part: no finite expansion shown".into());
             }
-            let mut terms: Vec<(i64, Expr)> = (s.v..=m).map(|k| (-k, s.get(k))).filter(|(e, c)| !c.is_zero() && *e <= n).collect();
+            let mut terms: Vec<(i64, Expr)> = (s.v..=m)
+                .map(|k| (-k, s.get(k)))
+                .filter(|(e, c)| !c.is_zero() && *e <= n)
+                .collect();
             terms.sort_by_key(|t| t.0);
-            Ok(Laurent { residue: s.get(1), terms, kind: Kind::Essential })
+            Ok(Laurent {
+                residue: s.get(1),
+                terms,
+                kind: Kind::Essential,
+            })
         }
         Err(e) => Err(err(e)),
     }
@@ -436,9 +546,17 @@ impl OkVal for Expr {
 }
 
 fn sum_terms(l: &Laurent, x: &str, a: &Expr) -> Expr {
-    let h = if a.is_zero() { Expr::sym(x) } else { sub(Expr::sym(x), a.clone()) };
+    let h = if a.is_zero() {
+        Expr::sym(x)
+    } else {
+        sub(Expr::sym(x), a.clone())
+    };
     // increasing powers, as a series is read
-    let ts: Vec<Expr> = l.terms.iter().map(|(e, c)| mul2(c.clone(), pow(h.clone(), Expr::int(*e as i128)))).collect();
+    let ts: Vec<Expr> = l
+        .terms
+        .iter()
+        .map(|(e, c)| mul2(c.clone(), pow(h.clone(), Expr::int(*e as i128))))
+        .collect();
     match ts.len() {
         0 => Expr::zero(),
         1 => ts[0].clone(),
@@ -462,7 +580,10 @@ fn cnum_expr(z: C) -> Expr {
     } else if re == 0.0 {
         mul2(Expr::float(im), Expr::Const(Const::I))
     } else {
-        add2(Expr::float(re), mul2(Expr::float(im), Expr::Const(Const::I)))
+        add2(
+            Expr::float(re),
+            mul2(Expr::float(im), Expr::Const(Const::I)),
+        )
     }
 }
 
@@ -473,11 +594,19 @@ fn color(w: C) -> [u8; 3] {
     }
     let m = w.abs();
     let h = (w.arg() / (2.0 * std::f64::consts::PI)).rem_euclid(1.0);
-    let ring = if m > 0.0 { m.log2().rem_euclid(1.0) } else { 0.0 };
+    let ring = if m > 0.0 {
+        m.log2().rem_euclid(1.0)
+    } else {
+        0.0
+    };
     let l = (0.08 + 0.84 * (2.0 / std::f64::consts::PI) * m.atan()) * (0.88 + 0.12 * ring);
     let s = 0.9;
     // HSL to RGB
-    let q = if l < 0.5 { l * (1.0 + s) } else { l + s - l * s };
+    let q = if l < 0.5 {
+        l * (1.0 + s)
+    } else {
+        l + s - l * s
+    };
     let p = 2.0 * l - q;
     let hue = |t: f64| {
         let t = t.rem_euclid(1.0);
@@ -506,7 +635,10 @@ pub(crate) struct CFn {
 impl CFn {
     pub(crate) fn at(&self, z: C) -> Option<C> {
         if self.split {
-            ceval(&self.e, &[("zre_", C::new(z.re, 0.0)), ("zim_", C::new(z.im, 0.0))])
+            ceval(
+                &self.e,
+                &[("zre_", C::new(z.re, 0.0)), ("zim_", C::new(z.im, 0.0))],
+            )
         } else {
             ceval(&self.e, &[(self.x.as_str(), z)])
         }
@@ -515,7 +647,10 @@ impl CFn {
 
 fn uses_parts(n: &Node) -> bool {
     match n {
-        Node::Call(f, a) => matches!(f.as_str(), "conj" | "abs" | "real" | "imag" | "arg") || a.iter().any(uses_parts),
+        Node::Call(f, a) => {
+            matches!(f.as_str(), "conj" | "abs" | "real" | "imag" | "arg")
+                || a.iter().any(uses_parts)
+        }
         Node::Neg(a) | Node::Transpose(a) => uses_parts(a),
         Node::Bin(_, a, b) => uses_parts(a) || uses_parts(b),
         _ => false,
@@ -526,9 +661,16 @@ impl Session {
     pub(crate) fn cfn(&mut self, f: &Node, x: &str) -> R<CFn> {
         if !uses_parts(f) {
             let e = self.eval_hidden(f, &[x.to_string()])?;
-            return Ok(CFn { e, x: x.into(), split: false });
+            return Ok(CFn {
+                e,
+                x: x.into(),
+                split: false,
+            });
         }
-        let z = add2(Expr::Sym("zre_".into()), mul2(Expr::Const(Const::I), Expr::Sym("zim_".into())));
+        let z = add2(
+            Expr::Sym("zre_".into()),
+            mul2(Expr::Const(Const::I), Expr::Sym("zim_".into())),
+        );
         let old = self.vars.insert(x.to_string(), z);
         // the real and imaginary parts of z are real, so conj/real/imag resolve to them
         crate::assume::set_real("zre_");
@@ -540,7 +682,11 @@ impl Session {
             Some(v) => self.vars.insert(x.to_string(), v),
             None => self.vars.remove(x),
         };
-        Ok(CFn { e: r?, x: x.into(), split: true })
+        Ok(CFn {
+            e: r?,
+            x: x.into(),
+            split: true,
+        })
     }
 }
 
@@ -560,7 +706,10 @@ impl Session {
 
     fn var_point(&mut self, f: &Node, x: &Node, a: &Node, cmd: &str) -> R<(Expr, String, Expr)> {
         let Node::Ident(x) = x else {
-            return Err(format!("{}: the second argument must be the variable, like z", cmd));
+            return Err(format!(
+                "{}: the second argument must be the variable, like z",
+                cmd
+            ));
         };
         let fx = self.eval_hidden(f, std::slice::from_ref(x))?;
         let a = simplify(&self.eval(a)?);
@@ -573,25 +722,59 @@ impl Session {
     fn laurent_cmd(&mut self, args: &[Node]) -> R<Expr> {
         let (f, x, a, n) = match args {
             [f, x, a, n] => (f, x, a, n),
-            _ => return Err("usage: laurent(f, z, a, n): the Laurent series of f around z = a, up to (z - a)^n".into()),
+            _ => return Err(
+                "usage: laurent(f, z, a, n): the Laurent series of f around z = a, up to (z - a)^n"
+                    .into(),
+            ),
         };
         let (fx, x, a) = self.var_point(f, x, a, "laurent")?;
-        let n = self.eval(n)?.num().and_then(|k| k.as_int()).filter(|k| (-20..=30).contains(k)).ok_or("laurent: n must be a whole number from -20 to 30")? as i64;
+        let n = self
+            .eval(n)?
+            .num()
+            .and_then(|k| k.as_int())
+            .filter(|k| (-20..=30).contains(k))
+            .ok_or("laurent: n must be a whole number from -20 to 30")? as i64;
         let l = laurent(&fx, &x, &a, n, 6)?;
-        let h = if a.is_zero() { x.clone() } else { format!("({} − {})", x, show(&a)) };
+        let h = if a.is_zero() {
+            x.clone()
+        } else {
+            format!("({} − {})", x, show(&a))
+        };
         let what = match l.kind {
-            Kind::Regular => format!("f is analytic at {} = {}, so this is its Taylor series", x, show(&a)),
-            Kind::Removable => format!("{} = {} is a removable singularity: the series has no negative powers", x, show(&a)),
+            Kind::Regular => format!(
+                "f is analytic at {} = {}, so this is its Taylor series",
+                x,
+                show(&a)
+            ),
+            Kind::Removable => format!(
+                "{} = {} is a removable singularity: the series has no negative powers",
+                x,
+                show(&a)
+            ),
             Kind::Pole(m) => format!(
                 "{} = {} is a pole of order {}: the principal part has powers down to {}^−{}",
-                x, show(&a), m, h, m
+                x,
+                show(&a),
+                m,
+                h,
+                m
             ),
             Kind::Essential => format!(
                 "{} = {} is an essential singularity: infinitely many negative powers, shown down to {}^−{}",
-                x, show(&a), h, -l.terms.first().map_or(0, |t| t.0).min(0)
+                x,
+                show(&a),
+                h,
+                -l.terms.first().map_or(0, |t| t.0).min(0)
             ),
         };
-        self.note(format!("Laurent series around {} = {}: {}. The residue (the coefficient of {}^−1) is {}.", x, show(&a), what, h, show(&l.residue)));
+        self.note(format!(
+            "Laurent series around {} = {}: {}. The residue (the coefficient of {}^−1) is {}.",
+            x,
+            show(&a),
+            what,
+            h,
+            show(&l.residue)
+        ));
         Ok(sum_terms(&l, &x, &a))
     }
 
@@ -661,14 +844,25 @@ impl Session {
         let mut acc = C::new(0.0, 0.0);
         for k in 0..=n {
             let tv = C::new(a + h * k as f64, 0.0);
-            let z = ceval(&gt, &[(t.as_str(), tv)]).ok_or("cint: can't evaluate the path numerically")?;
-            let dz = ceval(&dg, &[(t.as_str(), tv)]).ok_or("cint: can't evaluate the path's derivative")?;
+            let z = ceval(&gt, &[(t.as_str(), tv)])
+                .ok_or("cint: can't evaluate the path numerically")?;
+            let dz = ceval(&dg, &[(t.as_str(), tv)])
+                .ok_or("cint: can't evaluate the path's derivative")?;
             let w = fx.at(z).ok_or("cint: can't evaluate f numerically")?;
             let v = w.mul(dz);
             if !v.is_finite() {
-                return Err(format!("cint: f is infinite on the path (at t = {:.6}); move the path off the singularity", tv.re));
+                return Err(format!(
+                    "cint: f is infinite on the path (at t = {:.6}); move the path off the singularity",
+                    tv.re
+                ));
             }
-            let wgt = if k == 0 || k == n { 1.0 } else if k % 2 == 1 { 4.0 } else { 2.0 };
+            let wgt = if k == 0 || k == n {
+                1.0
+            } else if k % 2 == 1 {
+                4.0
+            } else {
+                2.0
+            };
             acc = acc.add(v.scale(wgt));
         }
         let r = acc.scale(h / 3.0);
@@ -684,13 +878,21 @@ impl Session {
 
     fn region(&mut self, args: &[Node], cmd: &str) -> R<(CFn, f64, f64, f64, f64)> {
         let [f, x, x0, x1, y0, y1] = args else {
-            return Err(format!("usage: {}(f, z, x0, x1, y0, y1) over the rectangle x0 ≤ Re z ≤ x1, y0 ≤ Im z ≤ y1", cmd));
+            return Err(format!(
+                "usage: {}(f, z, x0, x1, y0, y1) over the rectangle x0 ≤ Re z ≤ x1, y0 ≤ Im z ≤ y1",
+                cmd
+            ));
         };
         let Node::Ident(x) = x else {
             return Err(format!("{}: the second argument must be the variable", cmd));
         };
         let fx = self.cfn(f, x)?;
-        let r = (self.number(x0, "x0")?, self.number(x1, "x1")?, self.number(y0, "y0")?, self.number(y1, "y1")?);
+        let r = (
+            self.number(x0, "x0")?,
+            self.number(x1, "x1")?,
+            self.number(y0, "y0")?,
+            self.number(y1, "y1")?,
+        );
         if r.0 >= r.1 || r.2 >= r.3 {
             return Err(format!("{}: need x0 < x1 and y0 < y1", cmd));
         }
@@ -701,19 +903,40 @@ impl Session {
     fn cplot_cmd(&mut self, args: &[Node]) -> R<Expr> {
         let (fx, x0, x1, y0, y1) = self.region(args, "cplot")?;
         let w = 280usize;
-        let h = ((w as f64) * (y1 - y0) / (x1 - x0)).round().clamp(20.0, 400.0) as usize;
+        let h = ((w as f64) * (y1 - y0) / (x1 - x0))
+            .round()
+            .clamp(20.0, 400.0) as usize;
         let mut px = Vec::with_capacity(w * h * 3);
         for j in 0..h {
             let y = y1 - (j as f64 + 0.5) / h as f64 * (y1 - y0);
             for k in 0..w {
                 let xv = x0 + (k as f64 + 0.5) / w as f64 * (x1 - x0);
-                let v = fx.at(C::new(xv, y)).ok_or("cplot: can't evaluate f numerically")?;
+                let v = fx
+                    .at(C::new(xv, y))
+                    .ok_or("cplot: can't evaluate f numerically")?;
                 px.extend_from_slice(&color(v));
             }
         }
         self.note("Domain coloring: each point z is colored by f(z). The hue shows the argument (red for positive real values, then yellow, green, cyan, blue, magenta counterclockwise), the brightness the modulus (black near 0, white near infinity), with faint rings where |f| doubles. A zero is a point where all colors meet in a dark spot, a pole a white one; the colors circle once per order.");
-        let mut fig = Figure::new(vec![Series { label: "hue: arg f(z), brightness: |f(z)|".into(), points: vec![], ..Default::default() }], "Re z", "Im z", true);
-        fig.image = Some(Raster { w, h, rgb: px, x0, x1, y0, y1 });
+        let mut fig = Figure::new(
+            vec![Series {
+                label: "hue: arg f(z), brightness: |f(z)|".into(),
+                points: vec![],
+                ..Default::default()
+            }],
+            "Re z",
+            "Im z",
+            true,
+        );
+        fig.image = Some(Raster {
+            w,
+            h,
+            rgb: px,
+            x0,
+            x1,
+            y0,
+            y1,
+        });
         Ok(Expr::Obj(Rc::new(Obj::Figure(fig))))
     }
 
@@ -743,9 +966,24 @@ impl Session {
             vert.push((f64::NAN, f64::NAN));
         }
         self.note(format!("The images under f of the 11 horizontal lines Im z = const (blue) and the 11 vertical lines Re z = const (red) of the rectangle [{}, {}] × [{}, {}]. Where f is analytic with f' ≠ 0 the images still cross at right angles: the map is conformal.", x0, x1, y0, y1));
-        let s1 = Series { label: "images of Im z = const".into(), points: horiz, thin: true, ..Default::default() };
-        let s2 = Series { label: "images of Re z = const".into(), points: vert, thin: true, ..Default::default() };
-        Ok(Expr::Obj(Rc::new(Obj::Figure(Figure::new(vec![s1, s2], "Re w", "Im w", true)))))
+        let s1 = Series {
+            label: "images of Im z = const".into(),
+            points: horiz,
+            thin: true,
+            ..Default::default()
+        };
+        let s2 = Series {
+            label: "images of Re z = const".into(),
+            points: vert,
+            thin: true,
+            ..Default::default()
+        };
+        Ok(Expr::Obj(Rc::new(Obj::Figure(Figure::new(
+            vec![s1, s2],
+            "Re w",
+            "Im w",
+            true,
+        )))))
     }
 }
 
@@ -785,10 +1023,17 @@ pub fn fourier_integral(fx: &Expr, x: &str, half: bool) -> Option<Expr> {
     if !kv.is_finite() || kv == 0.0 {
         return None;
     }
-    let (k, sign) = if kv < 0.0 { (neg(k), if g == Func::Sin { -1 } else { 1 }) } else { (k, 1) };
+    let (k, sign) = if kv < 0.0 {
+        (neg(k), if g == Func::Sin { -1 } else { 1 })
+    } else {
+        (k, 1)
+    };
     let r = together(&mul(rest));
     let (n, d) = num_den(&r);
-    let (pn, pd) = (crate::cas::poly_coeffs(&crate::calc::expand(&n), x)?, crate::cas::poly_coeffs(&crate::calc::expand(&d), x)?);
+    let (pn, pd) = (
+        crate::cas::poly_coeffs(&crate::calc::expand(&n), x)?,
+        crate::cas::poly_coeffs(&crate::calc::expand(&d), x)?,
+    );
     if pd.len() < 2 || pd.len() <= pn.len() {
         return None;
     }
@@ -800,22 +1045,37 @@ pub fn fourier_integral(fx: &Expr, x: &str, half: bool) -> Option<Expr> {
         }
     }
     let roots = crate::cas::solve(&d, x).ok()?;
-    let ez = mul2(r.clone(), exp(mul(vec![Expr::Const(Const::I), k.clone(), Expr::sym(x)])));
+    let ez = mul2(
+        r.clone(),
+        exp(mul(vec![Expr::Const(Const::I), k.clone(), Expr::sym(x)])),
+    );
     let mut acc = vec![];
     for p in roots {
         let pv = ceval(&p, &[])?;
         if pv.im > 1e-12 {
             let l = laurent(&ez, x, &p, 0, 6).ok()?;
-            acc.push(mul(vec![Expr::int(2), Expr::Const(Const::Pi), Expr::Const(Const::I), l.residue]));
+            acc.push(mul(vec![
+                Expr::int(2),
+                Expr::Const(Const::Pi),
+                Expr::Const(Const::I),
+                l.residue,
+            ]));
         } else if pv.im.abs() <= 1e-12 {
             // allowed only where the integrand is finite (sin(x)/x at 0)
             let at = |h: f64| ceval(fx, &[(x, C::new(pv.re + h, 0.0))]).map(|c| c.re);
             match (at(1e-7), at(-1e-7)) {
-                (Some(u), Some(v)) if u.is_finite() && v.is_finite() && (u - v).abs() < 1e-3 * u.abs().max(1.0) => {}
+                (Some(u), Some(v))
+                    if u.is_finite()
+                        && v.is_finite()
+                        && (u - v).abs() < 1e-3 * u.abs().max(1.0) => {}
                 _ => return None,
             }
             let l = laurent(&ez, x, &p, 0, 6).ok()?;
-            acc.push(mul(vec![Expr::Const(Const::Pi), Expr::Const(Const::I), l.residue]));
+            acc.push(mul(vec![
+                Expr::Const(Const::Pi),
+                Expr::Const(Const::I),
+                l.residue,
+            ]));
         }
     }
     let total = simplify(&add(acc));
@@ -837,7 +1097,10 @@ fn rational_line_integral(fx: &Expr, x: &str, half: bool) -> Option<Expr> {
     use crate::calc::{num_den, together};
     let r = together(fx);
     let (n, d) = num_den(&r);
-    let (pn, pd) = (crate::cas::poly_coeffs(&crate::calc::expand(&n), x)?, crate::cas::poly_coeffs(&crate::calc::expand(&d), x)?);
+    let (pn, pd) = (
+        crate::cas::poly_coeffs(&crate::calc::expand(&n), x)?,
+        crate::cas::poly_coeffs(&crate::calc::expand(&d), x)?,
+    );
     if pd.len() < pn.len() + 2 {
         return None;
     }
@@ -855,7 +1118,12 @@ fn rational_line_integral(fx: &Expr, x: &str, half: bool) -> Option<Expr> {
         }
         if pv.im > 0.0 {
             let l = laurent(&r, x, &p, 0, 6).ok()?;
-            acc.push(mul(vec![Expr::int(2), Expr::Const(Const::Pi), Expr::Const(Const::I), l.residue]));
+            acc.push(mul(vec![
+                Expr::int(2),
+                Expr::Const(Const::Pi),
+                Expr::Const(Const::I),
+                l.residue,
+            ]));
         }
     }
     let (re, _) = crate::extra_cmd::parts(&simplify(&add(acc))).ok()?;
@@ -880,7 +1148,11 @@ pub fn period_integral(fx: &Expr, t: &str) -> Option<Expr> {
         if let Expr::Func(f @ (Func::Cos | Func::Sin), a) = e {
             if let Some(c) = crate::cas::poly_coeffs(a, t) {
                 if c.len() == 2 && c[0].is_zero() {
-                    if let Some(k) = c[1].num().and_then(|n| n.as_int()).filter(|k| *k != 0 && k.abs() <= 64) {
+                    if let Some(k) = c[1]
+                        .num()
+                        .and_then(|n| n.as_int())
+                        .filter(|k| *k != 0 && k.abs() <= 64)
+                    {
                         let zk = pow(zz.clone(), Expr::int(k));
                         let zmk = pow(zz.clone(), Expr::int(-k));
                         return if *f == Func::Cos {
@@ -907,7 +1179,10 @@ pub fn period_integral(fx: &Expr, t: &str) -> Option<Expr> {
     if g.contains_sym(t) {
         return None;
     }
-    let g = crate::calc::together(&crate::calc::rationalize(&div(g, mul2(Expr::Const(Const::I), zz.clone()))));
+    let g = crate::calc::together(&crate::calc::rationalize(&div(
+        g,
+        mul2(Expr::Const(Const::I), zz.clone()),
+    )));
     let (_, d) = crate::calc::num_den(&g);
     crate::cas::poly_coeffs(&crate::calc::expand(&d), z)?;
     let mut acc = vec![];
@@ -922,7 +1197,12 @@ pub fn period_integral(fx: &Expr, t: &str) -> Option<Expr> {
             acc.push(l.residue);
         }
     }
-    let total = simplify(&mul(vec![Expr::int(2), Expr::Const(Const::Pi), Expr::Const(Const::I), add(acc)]));
+    let total = simplify(&mul(vec![
+        Expr::int(2),
+        Expr::Const(Const::Pi),
+        Expr::Const(Const::I),
+        add(acc),
+    ]));
     let (re, _) = crate::extra_cmd::parts(&total).ok()?;
     let v = tidy_radicals(&simplify(&re));
     ceval(&v, &[]).filter(|c| c.re.is_finite())?;
@@ -936,7 +1216,14 @@ fn tidy_radicals(v: &Expr) -> Expr {
     let (n, d) = crate::calc::num_den(&t);
     let e = div(crate::calc::expand(&n), crate::calc::expand(&d));
     let r = crate::cas_cmd::rationalize_root(&e);
-    for c in [t.clone(), crate::cas_cmd::rationalize_root(&t), simplify(&crate::cas_cmd::rationalize_root(&t)), r.clone(), simplify(&r), crate::calc::factor(&simplify(&r))] {
+    for c in [
+        t.clone(),
+        crate::cas_cmd::rationalize_root(&t),
+        simplify(&crate::cas_cmd::rationalize_root(&t)),
+        r.clone(),
+        simplify(&r),
+        crate::calc::factor(&simplify(&r)),
+    ] {
         let c = simplify(&crate::calc::expand(&c));
         let ok = matches!((ceval(&c, &[]), ceval(v, &[])), (Some(a), Some(b)) if (a.re - b.re).abs() <= 1e-9 * b.re.abs().max(1.0));
         if ok && c.size() < best.size() {

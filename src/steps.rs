@@ -39,7 +39,11 @@ fn is_step_name(f: &str) -> bool {
 /// Whether e has heaviside, sign or an impulse (with an argument in x, if given)
 pub fn has_steps(e: &Expr, x: Option<&str>) -> bool {
     match e {
-        Expr::Apply(f, a) if a.len() == 1 && is_step_name(f) && x.map_or(true, |x| a[0].contains_sym(x)) => true,
+        Expr::Apply(f, a)
+            if a.len() == 1 && is_step_name(f) && x.map_or(true, |x| a[0].contains_sym(x)) =>
+        {
+            true
+        }
         Expr::Func(Func::Abs, a) if x.is_some_and(|x| a.contains_sym(x)) => true,
         Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) => v.iter().any(|t| has_steps(t, x)),
         Expr::Pow(p, q) => has_steps(p, x) || has_steps(q, x),
@@ -54,7 +58,10 @@ fn linear(u: &Expr, x: &str) -> Option<(Expr, Expr)> {
     if c.len() != 2 || c[1].num().is_none() || c[1].is_zero() || c[0].contains_sym(x) {
         return None;
     }
-    Some((c[1].clone(), simplify(&neg(div(c[0].clone(), c[1].clone())))))
+    Some((
+        c[1].clone(),
+        simplify(&neg(div(c[0].clone(), c[1].clone()))),
+    ))
 }
 
 /// The variable of an impulse or step argument: the symbol u is linear in,
@@ -82,7 +89,9 @@ fn kinked_at(e: &Expr, x: &str, x0: &Expr) -> bool {
         Expr::Apply(f, a) if a.len() == 1 && is_step_name(f) && a[0].contains_sym(x) => {
             cas::is_zero(&simplify(&calc::subst(&a[0], x, x0)))
         }
-        Expr::Func(Func::Abs, a) if a.contains_sym(x) => cas::is_zero(&simplify(&calc::subst(a, x, x0))),
+        Expr::Func(Func::Abs, a) if a.contains_sym(x) => {
+            cas::is_zero(&simplify(&calc::subst(a, x, x0)))
+        }
         Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) => v.iter().any(|t| kinked_at(t, x, x0)),
         Expr::Pow(p, q) => kinked_at(p, x, x0) || kinked_at(q, x, x0),
         Expr::Func(_, a) => kinked_at(a, x, x0),
@@ -99,10 +108,19 @@ fn binom(k: usize, j: usize) -> i128 {
 fn sift_product(factors: &[Expr]) -> Option<Expr> {
     for (i, f) in factors.iter().enumerate() {
         let Expr::Apply(name, a) = f else { continue };
-        let Some(k) = (a.len() == 1).then(|| dirac_order(name)).flatten() else { continue };
+        let Some(k) = (a.len() == 1).then(|| dirac_order(name)).flatten() else {
+            continue;
+        };
         let u = &a[0];
-        let Some((x, p, x0)) = variable(u) else { continue };
-        let rest: Vec<Expr> = factors.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, t)| t.clone()).collect();
+        let Some((x, p, x0)) = variable(u) else {
+            continue;
+        };
+        let rest: Vec<Expr> = factors
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, t)| t.clone())
+            .collect();
         let rest = mul(rest);
         if !rest.contains_sym(&x) || has_steps(&rest, Some(&x)) && kinked_at(&rest, &x, &x0) {
             continue;
@@ -136,7 +154,9 @@ fn sift_product(factors: &[Expr]) -> Option<Expr> {
 /// whether e holds an impulse in x (a product of two impulses is not sifted)
 fn dirac_order_in(e: &Expr, x: &str) -> bool {
     match e {
-        Expr::Apply(f, a) if a.len() == 1 && dirac_order(f).is_some() && a[0].contains_sym(x) => true,
+        Expr::Apply(f, a) if a.len() == 1 && dirac_order(f).is_some() && a[0].contains_sym(x) => {
+            true
+        }
         Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) => v.iter().any(|t| dirac_order_in(t, x)),
         Expr::Pow(p, q) => dirac_order_in(p, x) || dirac_order_in(q, x),
         Expr::Func(_, a) => dirac_order_in(a, x),
@@ -193,7 +213,13 @@ fn taylor(c: &Expr, x: &str, a: &Expr) -> Option<Vec<(usize, Expr)>> {
 /// sum_k c_k u^k heaviside(u), term by term
 fn macaulay_terms(tc: &[(usize, Expr)], u: &Expr) -> Vec<Expr> {
     tc.iter()
-        .map(|(k, c)| mul(vec![c.clone(), pow(u.clone(), Expr::int(*k as i128)), heaviside(u.clone())]))
+        .map(|(k, c)| {
+            mul(vec![
+                c.clone(),
+                pow(u.clone(), Expr::int(*k as i128)),
+                heaviside(u.clone()),
+            ])
+        })
         .collect()
 }
 
@@ -222,9 +248,16 @@ pub fn macaulay(e: &Expr) -> Expr {
             others.push(t);
             continue;
         }
-        let Expr::Apply(_, a) = &fs[hs[0]] else { unreachable!() };
+        let Expr::Apply(_, a) = &fs[hs[0]] else {
+            unreachable!()
+        };
         let u = a[0].clone();
-        let c = mul(fs.iter().enumerate().filter(|(i, _)| *i != hs[0]).map(|(_, f)| f.clone()).collect());
+        let c = mul(fs
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != hs[0])
+            .map(|(_, f)| f.clone())
+            .collect());
         match groups.iter_mut().find(|(g, _)| *g == u) {
             Some((_, cs)) => cs.push(c),
             None => groups.push((u, vec![c])),
@@ -237,10 +270,13 @@ pub fn macaulay(e: &Expr) -> Expr {
     for (u, cs) in groups {
         let c = add(cs.clone());
         let n = terms(&calc::expand(&c)).len();
-        let form = variable(&u).filter(|(_, p, _)| p.num().is_some_and(|q| q.is_one())).and_then(|(x, _, a)| {
-            let tc = taylor(&c, &x, &a)?;
-            (tc.len() < n || tc.len() == n && tc.iter().all(|(k, _)| *k > 0)).then(|| macaulay_terms(&tc, &u))
-        });
+        let form = variable(&u)
+            .filter(|(_, p, _)| p.num().is_some_and(|q| q.is_one()))
+            .and_then(|(x, _, a)| {
+                let tc = taylor(&c, &x, &a)?;
+                (tc.len() < n || tc.len() == n && tc.iter().all(|(k, _)| *k > 0))
+                    .then(|| macaulay_terms(&tc, &u))
+            });
         match form {
             Some(ts) => out.extend(ts),
             None => out.extend(cs.into_iter().map(|c| mul2(c, heaviside(u.clone())))),
@@ -282,7 +318,10 @@ fn normalize(e: &Expr, x: &str) -> Option<Expr> {
         Expr::Func(Func::Abs, a) if a.contains_sym(x) => {
             let (p, x0) = linear(a, x)?;
             let pv = p.num()?.to_f64();
-            let s = sub(mul2(Expr::int(2), heaviside(sub(Expr::sym(x), x0))), Expr::one());
+            let s = sub(
+                mul2(Expr::int(2), heaviside(sub(Expr::sym(x), x0))),
+                Expr::one(),
+            );
             mul(vec![(**a).clone(), if pv > 0.0 { s } else { neg(s) }])
         }
         Expr::Add(v) => add(v.iter().map(|t| normalize(t, x)).collect::<Option<_>>()?),
@@ -329,10 +368,13 @@ pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
                         c.push(f.clone());
                     }
                 }
-                Expr::Pow(b, q) if matches!(&**b, Expr::Apply(n, a) if n == "heaviside" && a.len() == 1 && a[0].contains_sym(x))
-                    && q.num().is_some_and(|n| n.to_f64() > 0.0) =>
+                Expr::Pow(b, q)
+                    if matches!(&**b, Expr::Apply(n, a) if n == "heaviside" && a.len() == 1 && a[0].contains_sym(x))
+                        && q.num().is_some_and(|n| n.to_f64() > 0.0) =>
                 {
-                    let Expr::Apply(_, a) = &**b else { unreachable!() };
+                    let Expr::Apply(_, a) = &**b else {
+                        unreachable!()
+                    };
                     hs.push(linear(&a[0], x)?.1);
                 }
                 _ => c.push(f.clone()),
@@ -348,7 +390,9 @@ pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
                 if vs.iter().any(|v| !v.is_finite()) {
                     return None;
                 }
-                let i = (0..vs.len()).max_by(|&i, &j| vs[i].partial_cmp(&vs[j]).unwrap()).unwrap();
+                let i = (0..vs.len())
+                    .max_by(|&i, &j| vs[i].partial_cmp(&vs[j]).unwrap())
+                    .unwrap();
                 Some(hs[i].clone())
             }
         };
@@ -358,16 +402,29 @@ pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
                 return None;
             }
             let u = sub(Expr::sym(x), a);
-            out.push(mul2(c, if k == 0 { heaviside(u) } else { dirac_app(k - 1, u) }));
+            out.push(mul2(
+                c,
+                if k == 0 {
+                    heaviside(u)
+                } else {
+                    dirac_app(k - 1, u)
+                },
+            ));
             continue;
         }
         match h {
-            None => out.push(if c.contains_sym(x) { cas::antiderivative(&c, x)? } else { mul2(c, Expr::sym(x)) }),
+            None => out.push(if c.contains_sym(x) {
+                cas::antiderivative(&c, x)?
+            } else {
+                mul2(c, Expr::sym(x))
+            }),
             Some(a) => {
                 let u = sub(Expr::sym(x), a.clone());
                 if let Some(tc) = taylor(&c, x, &a) {
-                    let ic: Vec<(usize, Expr)> =
-                        tc.into_iter().map(|(k, ck)| (k + 1, simplify(&div(ck, Expr::int(k as i128 + 1))))).collect();
+                    let ic: Vec<(usize, Expr)> = tc
+                        .into_iter()
+                        .map(|(k, ck)| (k + 1, simplify(&div(ck, Expr::int(k as i128 + 1)))))
+                        .collect();
                     out.extend(macaulay_terms(&ic, &u));
                 } else {
                     let big = cas::antiderivative(&c, x)?;
@@ -397,7 +454,11 @@ pub fn step_parts(g: &Expr, x: &str) -> Option<(Expr, Vec<(Expr, Expr, bool)>)> 
         let mut c = vec![];
         for f in fs {
             match &f {
-                Expr::Apply(n, a) if a.len() == 1 && a[0].contains_sym(x) && (n == "heaviside" || n == "dirac") => {
+                Expr::Apply(n, a)
+                    if a.len() == 1
+                        && a[0].contains_sym(x)
+                        && (n == "heaviside" || n == "dirac") =>
+                {
                     if found.is_some() {
                         return None;
                     }
@@ -411,7 +472,10 @@ pub fn step_parts(g: &Expr, x: &str) -> Option<(Expr, Vec<(Expr, Expr, bool)>)> 
         if has_steps(&c, Some(x)) || imp && c.contains_sym(x) {
             return None;
         }
-        match parts.iter_mut().find(|(b, _, i)| *i == imp && cas::is_zero(&sub(b.clone(), a.clone()))) {
+        match parts
+            .iter_mut()
+            .find(|(b, _, i)| *i == imp && cas::is_zero(&sub(b.clone(), a.clone())))
+        {
             Some(p) => p.1 = add2(p.1.clone(), c),
             None => parts.push((a, c, imp)),
         }

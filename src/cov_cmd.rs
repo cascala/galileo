@@ -24,17 +24,28 @@ fn floats_row(v: &[f64]) -> Expr {
 }
 
 fn record(v: Vec<(&str, Expr)>) -> Expr {
-    Expr::Obj(Rc::new(Obj::Record(v.into_iter().map(|(k, x)| (k.to_string(), x)).collect())))
+    Expr::Obj(Rc::new(Obj::Record(
+        v.into_iter().map(|(k, x)| (k.to_string(), x)).collect(),
+    )))
 }
 
 fn fmt(v: f64) -> String {
     let r = (v * 1e6).round() / 1e6;
-    if r == r.trunc() && r.abs() < 1e15 { format!("{}", r as i64) } else { format!("{}", r) }
+    if r == r.trunc() && r.abs() < 1e15 {
+        format!("{}", r as i64)
+    } else {
+        format!("{}", r)
+    }
 }
 
 /// The unknowns: one name or a row of names
 fn unknowns(n: &Node, f: &str) -> R<Vec<String>> {
-    let bad = || format!("{}: the unknowns are a name such as y, or a row of names such as [x y]", f);
+    let bad = || {
+        format!(
+            "{}: the unknowns are a name such as y, or a row of names such as [x y]",
+            f
+        )
+    };
     match n {
         Node::Ident(s) => Ok(vec![s.clone()]),
         Node::Matrix(rows) => {
@@ -74,7 +85,9 @@ fn dq(q: &str, x: &str, k: usize) -> Expr {
 fn gauss(a: &mut [Vec<f64>], b: &mut [f64]) -> bool {
     let n = b.len();
     for c in 0..n {
-        let p = (c..n).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs())).unwrap();
+        let p = (c..n)
+            .max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))
+            .unwrap();
         if a[p][c].abs() < 1e-300 || !a[p][c].is_finite() {
             return false;
         }
@@ -117,7 +130,13 @@ fn tanh_sinh(f: &dyn Fn(f64) -> f64, a: f64, b: f64) -> f64 {
             if delta <= 0.0 {
                 continue;
             }
-            let x = if t < 0.0 { a + delta } else if t > 0.0 { b - delta } else { c };
+            let x = if t < 0.0 {
+                a + delta
+            } else if t > 0.0 {
+                b - delta
+            } else {
+                c
+            };
             let w = d * FRAC_PI_2 * t.cosh() / u.cosh().powi(2);
             let v = f(x);
             if v.is_finite() {
@@ -200,10 +219,18 @@ impl Session {
         let qs = unknowns(qn, f)?;
         let x = match xn {
             Node::Ident(s) => s.clone(),
-            _ => return Err(format!("{}: the independent variable is a name such as x or t", f)),
+            _ => {
+                return Err(format!(
+                    "{}: the independent variable is a name such as x or t",
+                    f
+                ));
+            }
         };
         if qs.contains(&x) {
-            return Err(format!("{}: {} can't be both an unknown and the variable", f, x));
+            return Err(format!(
+                "{}: {} can't be both an unknown and the variable",
+                f, x
+            ));
         }
         let mut node = self.inline_unknowns(ln, &qs)?;
         let mut order = 0;
@@ -213,7 +240,10 @@ impl Session {
             order = order.max(o);
         }
         if order > 1 {
-            return Err(format!("{}: L may use the unknowns and their first derivatives (d({}, {})), not higher ones", f, qs[0], x));
+            return Err(format!(
+                "{}: L may use the unknowns and their first derivatives (d({}, {})), not higher ones",
+                f, qs[0], x
+            ));
         }
         let mut hid: Vec<String> = qs.iter().flat_map(|q| [ph(q, 0), ph(q, 1)]).collect();
         hid.push(x.clone());
@@ -235,7 +265,9 @@ impl Session {
         // M q'' = f: with a diagonal M (no products of different velocities) write q'' = f / M
         let diag = lag.qs.iter().all(|qi| {
             let p = lag.d(&lag.l, &ph(qi, 1));
-            lag.qs.iter().all(|qj| qj == qi || lag.d(&p, &ph(qj, 1)).is_zero())
+            lag.qs
+                .iter()
+                .all(|qj| qj == qi || lag.d(&p, &ph(qj, 1)).is_zero())
         });
         for q in &lag.qs {
             let p = lag.d(&lag.l, &ph(q, 1));
@@ -246,7 +278,10 @@ impl Session {
                     terms.push(neg(mul(vec![lag.d(&p, &ph(qj, 0)), Expr::sym(&ph(qj, 1))])));
                 }
                 let rhs = simplify(&div(add(terms), mm));
-                eqs.push(Expr::Apply("==".into(), vec![dq(q, &lag.x, 2), primes(&rhs, &lag.qs, &lag.x)]));
+                eqs.push(Expr::Apply(
+                    "==".into(),
+                    vec![dq(q, &lag.x, 2), primes(&rhs, &lag.qs, &lag.x)],
+                ));
             }
         }
         if eqs.len() == lag.qs.len() {
@@ -265,7 +300,10 @@ impl Session {
                 ));
             }
             if eqs.len() < lag.qs.len() || !diag {
-                eqs.push(Expr::Apply("==".into(), vec![primes(&lhs, &lag.qs, &lag.x), primes(&rhs, &lag.qs, &lag.x)]));
+                eqs.push(Expr::Apply(
+                    "==".into(),
+                    vec![primes(&lhs, &lag.qs, &lag.x), primes(&rhs, &lag.qs, &lag.x)],
+                ));
             }
         }
         if !lag.l.contains_sym(&lag.x) {
@@ -293,7 +331,10 @@ impl Session {
 
     fn energy_cmd(&mut self, args: &[Node]) -> R<Expr> {
         let [ln, qn, xn] = args else {
-            return Err("usage: energy(L, y, x) or energy(L, [q1 q2], t): the sum of q' dL/dq' minus L".into());
+            return Err(
+                "usage: energy(L, y, x) or energy(L, [q1 q2], t): the sum of q' dL/dq' minus L"
+                    .into(),
+            );
         };
         let lag = self.lagrangian(ln, qn, xn, "energy")?;
         let e = primes(&lag.energy(), &lag.qs, &lag.x);
@@ -316,7 +357,10 @@ impl Session {
             v => vec![v],
         };
         if paths.len() != lag.qs.len() {
-            return Err(format!("action: give one path per unknown ({})", lag.qs.len()));
+            return Err(format!(
+                "action: give one path per unknown ({})",
+                lag.qs.len()
+            ));
         }
         let (a, b) = (self.eval(an)?, self.eval(bn)?);
         let mut e = lag.l.clone();
@@ -325,11 +369,17 @@ impl Session {
             e = subst(&e, &ph(q, 0), p);
         }
         let e = simplify(&e);
-        let exact = crate::cas_cmd::definite(&e, &lag.x, &a, &b, 0).ok().filter(|v| evalf(v).num().is_some_and(|n| n.to_f64().is_finite()));
+        let exact = crate::cas_cmd::definite(&e, &lag.x, &a, &b, 0)
+            .ok()
+            .filter(|v| evalf(v).num().is_some_and(|n| n.to_f64().is_finite()));
         let val = match exact {
             Some(v) => v,
             None => {
-                let stray: Vec<String> = e.symbols().into_iter().filter(|s| *s != lag.x && s != "pi" && s != "e").collect();
+                let stray: Vec<String> = e
+                    .symbols()
+                    .into_iter()
+                    .filter(|s| *s != lag.x && s != "pi" && s != "e")
+                    .collect();
                 if !stray.is_empty() {
                     return Err(format!(
                         "action: can't integrate {} symbolically; give values to {} to get a number",
@@ -338,18 +388,33 @@ impl Session {
                     ));
                 }
                 let (lo, hi) = (
-                    evalf(&a).num().map(|n| n.to_f64()).ok_or("action: a must be a number")?,
-                    evalf(&b).num().map(|n| n.to_f64()).ok_or("action: b must be a number")?,
+                    evalf(&a)
+                        .num()
+                        .map(|n| n.to_f64())
+                        .ok_or("action: a must be a number")?,
+                    evalf(&b)
+                        .num()
+                        .map(|n| n.to_f64())
+                        .ok_or("action: b must be a number")?,
                 );
                 let c = compile(&e, &[&lag.x]);
                 let s = tanh_sinh(&|x| run(&c, &[x]), lo, hi);
                 if !s.is_finite() {
-                    return Err(format!("action: the integral of {} is not a finite number", show(&e)));
+                    return Err(format!(
+                        "action: the integral of {} is not a finite number",
+                        show(&e)
+                    ));
                 }
                 Expr::float(s)
             }
         };
-        self.note(format!("The integral of L = {} from {} = {} to {} along the given path.", show(&primes(&lag.l, &lag.qs, &lag.x)), lag.x, show(&a), show(&b)));
+        self.note(format!(
+            "The integral of L = {} from {} = {} to {} along the given path.",
+            show(&primes(&lag.l, &lag.qs, &lag.x)),
+            lag.x,
+            show(&a),
+            show(&b)
+        ));
         Ok(val)
     }
 
@@ -367,7 +432,11 @@ impl Session {
         }
         let num = |s: &mut Session, n: &Node, what: &str| -> R<f64> {
             let v = s.eval(n)?;
-            evalf(&v).num().map(|x| x.to_f64()).filter(|x| x.is_finite()).ok_or_else(|| format!("extremal: {} must be a number, got {}", what, show(&v)))
+            evalf(&v)
+                .num()
+                .map(|x| x.to_f64())
+                .filter(|x| x.is_finite())
+                .ok_or_else(|| format!("extremal: {} must be a number, got {}", what, show(&v)))
         };
         let (a, b) = (num(self, an, "a")?, num(self, bn, "b")?);
         let (ya, yb) = (num(self, yan, "ya")?, num(self, ybn, "yb")?);
@@ -384,7 +453,12 @@ impl Session {
             }
             None => 100,
         };
-        let stray: Vec<String> = lag.l.symbols().into_iter().filter(|s| !lag.vars().contains(s) && s != "pi" && s != "e").collect();
+        let stray: Vec<String> = lag
+            .l
+            .symbols()
+            .into_iter()
+            .filter(|s| !lag.vars().contains(s) && s != "pi" && s != "e")
+            .collect();
         if !stray.is_empty() {
             return Err(format!("extremal: give {} a value first", stray.join(", ")));
         }
@@ -394,11 +468,17 @@ impl Session {
         let lyy = lag.d(&ly, &y0);
         let lyp = lag.d(&ly, &y1);
         let lpp = lag.d(&lp, &y1);
-        let [cl, cly, clp, clyy, clyp, clpp] = [&lag.l, &ly, &lp, &lyy, &lyp, &lpp].map(|e| lag.code(e));
+        let [cl, cly, clp, clyy, clyp, clpp] =
+            [&lag.l, &ly, &lp, &lyy, &lyp, &lpp].map(|e| lag.code(e));
         // points crowd towards the ends (cosine spacing), where extremals often turn steep
-        let xs: Vec<f64> = (0..=n).map(|i| a + (b - a) * (1.0 - (std::f64::consts::PI * i as f64 / n as f64).cos()) / 2.0).collect();
+        let xs: Vec<f64> = (0..=n)
+            .map(|i| a + (b - a) * (1.0 - (std::f64::consts::PI * i as f64 / n as f64).cos()) / 2.0)
+            .collect();
         let hs: Vec<f64> = (0..n).map(|k| xs[k + 1] - xs[k]).collect();
-        let mut y: Vec<f64> = xs.iter().map(|&x| ya + (yb - ya) * (x - a) / (b - a)).collect();
+        let mut y: Vec<f64> = xs
+            .iter()
+            .map(|&x| ya + (yb - ya) * (x - a) / (b - a))
+            .collect();
         // J = sum over pieces of the 3-point Gauss rule for L(x, y, slope) on the piece
         const GX: [f64; 3] = [0.1127016653792583, 0.5, 0.8872983346207417];
         const GW: [f64; 3] = [5.0 / 18.0, 8.0 / 18.0, 5.0 / 18.0];
@@ -415,10 +495,20 @@ impl Session {
         };
         let at = |y: &[f64], k: usize, gp: usize| -> [f64; 3] {
             let u = node(k, gp).0;
-            [y[k] * (1.0 - u) + y[k + 1] * u, (y[k + 1] - y[k]) / hs[k], xs[k] + u * hs[k]]
+            [
+                y[k] * (1.0 - u) + y[k + 1] * u,
+                (y[k + 1] - y[k]) / hs[k],
+                xs[k] + u * hs[k],
+            ]
         };
         let total = |y: &[f64]| -> f64 {
-            (0..n).map(|k| (0..3).map(|gp| node(k, gp).1 * run(&cl, &at(y, k, gp)) * hs[k]).sum::<f64>()).sum()
+            (0..n)
+                .map(|k| {
+                    (0..3)
+                        .map(|gp| node(k, gp).1 * run(&cl, &at(y, k, gp)) * hs[k])
+                        .sum::<f64>()
+                })
+                .sum()
         };
         let mut j = total(&y);
         if !j.is_finite() {
@@ -449,7 +539,11 @@ impl Session {
                     let da = [1.0 - u, -1.0 / h];
                     let db = [u, 1.0 / h];
                     let grad = |d: [f64; 2]| w * (fy * d[0] + fp * d[1]);
-                    let hess = |d: [f64; 2], e: [f64; 2]| w * (fyy * d[0] * e[0] + fyp * (d[0] * e[1] + d[1] * e[0]) + fpp * d[1] * e[1]);
+                    let hess = |d: [f64; 2], e: [f64; 2]| {
+                        w * (fyy * d[0] * e[0]
+                            + fyp * (d[0] * e[1] + d[1] * e[0])
+                            + fpp * d[1] * e[1])
+                    };
                     if k >= 1 {
                         let i = k - 1;
                         g[i] += grad(da);
@@ -470,10 +564,14 @@ impl Session {
             }
             let gnorm = g.iter().fold(0.0f64, |s, v| s.max(v.abs()));
             // the discrete Euler–Lagrange residual away from the end pieces, per unit length
-            let resid = (2..m.saturating_sub(2)).map(|i| (g[i] / ((hs[i] + hs[i + 1]) / 2.0)).abs()).fold(0.0f64, f64::max);
+            let resid = (2..m.saturating_sub(2))
+                .map(|i| (g[i] / ((hs[i] + hs[i + 1]) / 2.0)).abs())
+                .fold(0.0f64, f64::max);
             last_resid = resid;
             if !gnorm.is_finite() {
-                return Err("extremal: L or its derivatives stopped being numbers along the way".into());
+                return Err(
+                    "extremal: L or its derivatives stopped being numbers along the way".into(),
+                );
             }
             if gnorm < 1e-12 * (1.0 + j.abs()) {
                 converged = true;
@@ -513,7 +611,12 @@ impl Session {
             let mut moved = false;
             let gmax = g.iter().fold(0.0f64, |s, v| s.max(v.abs())).max(1e-300);
             let ymax = y.iter().fold(1.0f64, |s, v| s.max(v.abs()));
-            for dir in [r.clone(), g.iter().map(|v| -v / gmax * ymax * 0.1).collect::<Vec<f64>>()] {
+            for dir in [
+                r.clone(),
+                g.iter()
+                    .map(|v| -v / gmax * ymax * 0.1)
+                    .collect::<Vec<f64>>(),
+            ] {
                 let mut t = 1.0;
                 for _ in 0..50 {
                     let mut trial = y.clone();
@@ -538,7 +641,11 @@ impl Session {
                 }
             }
             // J no longer changes (the gradient can stay large on the tiny end pieces)
-            still = if moved && (j_before - j).abs() <= 1e-12 * j.abs().max(1.0) { still + 1 } else { 0 };
+            still = if moved && (j_before - j).abs() <= 1e-12 * j.abs().max(1.0) {
+                still + 1
+            } else {
+                0
+            };
             if still >= 3 {
                 converged = true;
             }
@@ -568,7 +675,11 @@ impl Session {
             n,
             iters
         ));
-        Ok(record(vec![("x", floats_row(&xs)), ("y", floats_row(&y)), ("J", Expr::float(j))]))
+        Ok(record(vec![
+            ("x", floats_row(&xs)),
+            ("y", floats_row(&y)),
+            ("J", Expr::float(j)),
+        ]))
     }
 
     /// motion(L, [q], t, q0, v0, T[, frames]): solve the Euler–Lagrange equations numerically
@@ -596,7 +707,11 @@ impl Session {
         let q0 = vals(self, q0n, "the start positions")?;
         let v0 = vals(self, v0n, "the start velocities")?;
         if q0.len() != k || v0.len() != k {
-            return Err(format!("motion: give {} start position{} and as many velocities", k, if k > 1 { "s" } else { "" }));
+            return Err(format!(
+                "motion: give {} start position{} and as many velocities",
+                k,
+                if k > 1 { "s" } else { "" }
+            ));
         }
         let tmax = vals(self, tt, "the time T")?;
         let tmax = match tmax[..] {
@@ -608,12 +723,22 @@ impl Session {
                 let v = vals(self, s, "the number of steps")?;
                 match v[..] {
                     [n] if n.fract() == 0.0 && (10.0..=1_000_000.0).contains(&n) => n as usize,
-                    _ => return Err("motion: the number of steps is a whole number from 10 to 1000000".into()),
+                    _ => {
+                        return Err(
+                            "motion: the number of steps is a whole number from 10 to 1000000"
+                                .into(),
+                        );
+                    }
                 }
             }
             None => 2000,
         };
-        let stray: Vec<String> = lag.l.symbols().into_iter().filter(|s| !lag.vars().contains(s) && s != "pi" && s != "e").collect();
+        let stray: Vec<String> = lag
+            .l
+            .symbols()
+            .into_iter()
+            .filter(|s| !lag.vars().contains(s) && s != "pi" && s != "e")
+            .collect();
         if !stray.is_empty() {
             return Err(format!("motion: give {} a value first", stray.join(", ")));
         }
@@ -639,7 +764,10 @@ impl Session {
             let mut args: Vec<f64> = q.to_vec();
             args.extend_from_slice(v);
             args.push(t);
-            let mut m: Vec<Vec<f64>> = mc.iter().map(|r| r.iter().map(|c| run(c, &args)).collect()).collect();
+            let mut m: Vec<Vec<f64>> = mc
+                .iter()
+                .map(|r| r.iter().map(|c| run(c, &args)).collect())
+                .collect();
             let mut f: Vec<f64> = fc.iter().map(|c| run(c, &args)).collect();
             if gauss(&mut m, &mut f) { Some(f) } else { None }
         };
@@ -658,7 +786,12 @@ impl Session {
         let stride = steps.div_ceil(2000).max(1);
         for s in 0..steps {
             let t = s as f64 * dt;
-            let fail = || format!("motion: the equations break down at t = {} (the mass matrix d2L/dq'2 is singular there)", fmt(t));
+            let fail = || {
+                format!(
+                    "motion: the equations break down at t = {} (the mass matrix d2L/dq'2 is singular there)",
+                    fmt(t)
+                )
+            };
             let a1 = accel(&q, &v, t).ok_or_else(fail)?;
             let q2: Vec<f64> = (0..k).map(|i| q[i] + dt / 2.0 * v[i]).collect();
             let v2: Vec<f64> = (0..k).map(|i| v[i] + dt / 2.0 * a1[i]).collect();
@@ -701,8 +834,20 @@ impl Session {
             }
         ));
         let rows = |r: &[Vec<f64>]| -> Expr {
-            if r.len() == 1 { floats_row(&r[0]) } else { Expr::Matrix(r.iter().map(|x| x.iter().map(|&v| Expr::float(v)).collect()).collect()) }
+            if r.len() == 1 {
+                floats_row(&r[0])
+            } else {
+                Expr::Matrix(
+                    r.iter()
+                        .map(|x| x.iter().map(|&v| Expr::float(v)).collect())
+                        .collect(),
+                )
+            }
         };
-        Ok(record(vec![("t", floats_row(&ts)), ("q", rows(&qrows)), ("v", rows(&vrows))]))
+        Ok(record(vec![
+            ("t", floats_row(&ts)),
+            ("q", rows(&qrows)),
+            ("v", rows(&vrows)),
+        ]))
     }
 }

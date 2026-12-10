@@ -23,7 +23,8 @@ fn one(code: &str) -> String {
     last
 }
 
-const OSC: &str = "function x = osc(t, n)\n  x = 0.3;\n  for i = 1:n\n    x = x + 0.1*cos(x*t);\n  end\nend\n";
+const OSC: &str =
+    "function x = osc(t, n)\n  x = 0.3;\n  for i = 1:n\n    x = x + 0.1*cos(x*t);\n  end\nend\n";
 
 fn osc(t: f64, n: usize) -> f64 {
     let mut x = 0.3;
@@ -72,7 +73,11 @@ fn loops_that_stay_small_stay_symbolic() {
 #[test]
 fn stored_e_with_unknown_e_is_an_error() {
     let r = one("rhs = [-e*s, e*s - 0.5*e]; odesolve(rhs, [s e], t, [1 0.5], 0, 2)");
-    assert!(r.starts_with("ERROR") && r.contains("Euler's number") && r.contains("rhs"), "{}", r);
+    assert!(
+        r.starts_with("ERROR") && r.contains("Euler's number") && r.contains("rhs"),
+        "{}",
+        r
+    );
     let r = one("f = e^2 - 2; fsolve(f, e, 1)");
     assert!(r.contains("Euler's number"), "{}", r);
 }
@@ -83,7 +88,10 @@ fn e_typed_as_an_unknown_still_works() {
     let r = one("odesolve([-e*s, e*s - 0.5*e], [s e], t, [1 0.5], 0, 2)");
     assert!(r.starts_with("[0.29255"), "{}", r);
     // a stored exp(-t) is Euler's number on purpose, not the unknown
-    assert_eq!(one("h = exp(-t); dsolve(d(y, t) == h - y, y, t)").contains("ERROR"), false);
+    assert_eq!(
+        one("h = exp(-t); dsolve(d(y, t) == h - y, y, t)").contains("ERROR"),
+        false
+    );
     let r = one("h = exp(-t); odesolve([h - e], [e], t, [0], 0, 1)");
     assert!(r.starts_with("0.367"), "{}", r);
 }

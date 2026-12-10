@@ -25,9 +25,15 @@ fn main() {
     }
     let env = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
     let commit = env("GALILEO_COMMIT").or_else(|| git(&["rev-parse", "HEAD"]));
-    let date = env("GALILEO_COMMIT_DATE")
-        .or_else(|| commit.as_ref().and_then(|c| git(&["log", "-1", "--format=%cs", c])));
+    let date = env("GALILEO_COMMIT_DATE").or_else(|| {
+        commit
+            .as_ref()
+            .and_then(|c| git(&["log", "-1", "--format=%cs", c]))
+    });
     let commit: String = commit.unwrap_or_default().chars().take(7).collect();
     println!("cargo:rustc-env=GALILEO_COMMIT={}", commit);
-    println!("cargo:rustc-env=GALILEO_COMMIT_DATE={}", date.unwrap_or_default());
+    println!(
+        "cargo:rustc-env=GALILEO_COMMIT_DATE={}",
+        date.unwrap_or_default()
+    );
 }

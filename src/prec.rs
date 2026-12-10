@@ -295,7 +295,8 @@ fn zeta_int(s: u64, p: u64) -> Fx {
         acc += &u;
         d.push(acc.clone());
         if i < n {
-            u = u * BigInt::from(4 * (n + i)) * BigInt::from(n - i) / (BigInt::from(2 * i + 1) * BigInt::from(2 * i + 2));
+            u = u * BigInt::from(4 * (n + i)) * BigInt::from(n - i)
+                / (BigInt::from(2 * i + 1) * BigInt::from(2 * i + 2));
         }
     }
     let dn = d[n as usize].clone();
@@ -430,9 +431,17 @@ fn value(e: &Expr, p: u64) -> R<Fx> {
         }
         Expr::Sym(s) => return Err(format!("{} has no value", s)),
         Expr::Apply(f, args) if f == "zeta" && args.len() == 1 => {
-            match args[0].num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int()) {
+            match args[0]
+                .num()
+                .filter(|n| n.is_exact() && n.is_integer())
+                .and_then(|n| n.as_int())
+            {
                 Some(k) if (2..=100_000).contains(&k) => zeta_int(k as u64, p),
-                _ => return Err("zeta is computed to many digits at whole numbers 2, 3, 4, ...".into()),
+                _ => {
+                    return Err(
+                        "zeta is computed to many digits at whole numbers 2, 3, 4, ...".into(),
+                    );
+                }
             }
         }
         Expr::Apply(f, _) => {
@@ -467,13 +476,29 @@ pub fn eval_digits(e: &Expr, digits: u32) -> R<Expr> {
     if e.contains_const_i() {
         let (re, im) = crate::extra_cmd::tidy_parts(e)?;
         if !re.contains_const_i() && !im.contains_const_i() {
-            let im = if im.is_zero() { im } else { eval_digits(&im, digits)? };
-            let re = if re.is_zero() { re } else { eval_digits(&re, digits)? };
+            let im = if im.is_zero() {
+                im
+            } else {
+                eval_digits(&im, digits)?
+            };
+            let re = if re.is_zero() {
+                re
+            } else {
+                eval_digits(&re, digits)?
+            };
             if im.is_zero() {
-                return Ok(if re.is_zero() { eval_digits(&Expr::zero(), digits)? } else { re });
+                return Ok(if re.is_zero() {
+                    eval_digits(&Expr::zero(), digits)?
+                } else {
+                    re
+                });
             }
             let ib = crate::build::mul2(im, Expr::Const(Const::I));
-            return Ok(if re.is_zero() { ib } else { crate::build::add2(re, ib) });
+            return Ok(if re.is_zero() {
+                ib
+            } else {
+                crate::build::add2(re, ib)
+            });
         }
     }
     let mut bits = (digits as f64 * std::f64::consts::LOG2_10) as u64 + 64;
@@ -525,7 +550,10 @@ fn euler_gamma(p: u64) -> R<Fx> {
         v = v.add(&b);
     }
     let g = u.div(&v)?;
-    Ok(Fx { v: g.v >> (q - p), p })
+    Ok(Fx {
+        v: g.v >> (q - p),
+        p,
+    })
 }
 
 /// Catalan's constant: pi/8 log(2 + sqrt(3)) + 3/8 sum_(k>=0) 1/((2k+1)^2 binomial(2k, k))
@@ -537,11 +565,19 @@ fn catalan(p: u64) -> R<Fx> {
     let mut k: i64 = 0;
     while !c.is_zero() {
         sum = sum.add(&c.div(&Fx::int((2 * k + 1) * (2 * k + 1), q))?);
-        c = c.mul(&Fx::int(k + 1, q)).div(&Fx::int(2 * (2 * k + 1), q))?;
+        c = c
+            .mul(&Fx::int(k + 1, q))
+            .div(&Fx::int(2 * (2 * k + 1), q))?;
         k += 1;
     }
     let root3 = Fx::int(3, q).sqrt()?;
     let l = ln(&Fx::int(2, q).add(&root3))?;
-    let g = pi(q).mul(&l).halve(3).add(&sum.mul(&Fx::int(3, q)).halve(3));
-    Ok(Fx { v: g.v >> (q - p), p })
+    let g = pi(q)
+        .mul(&l)
+        .halve(3)
+        .add(&sum.mul(&Fx::int(3, q)).halve(3));
+    Ok(Fx {
+        v: g.v >> (q - p),
+        p,
+    })
 }

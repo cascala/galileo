@@ -65,18 +65,31 @@ fn combine_logs(v: &[Expr]) -> Option<Expr> {
     let mut parts = vec![];
     for t in v {
         let (c, f) = match t {
-            Expr::Mul(w) if w.len() == 2 && w[0].num().is_some() => (w[0].num().unwrap(), w[1].clone()),
+            Expr::Mul(w) if w.len() == 2 && w[0].num().is_some() => {
+                (w[0].num().unwrap(), w[1].clone())
+            }
             o => (crate::num::Number::one(), o.clone()),
         };
-        let Expr::Func(Func::Log, u) = f else { return None };
+        let Expr::Func(Func::Log, u) = f else {
+            return None;
+        };
         parts.push((c, (*u).clone()));
     }
     let c0 = parts[0].0.abs();
     if parts.iter().all(|(c, _)| c.abs() == c0) {
-        let inner = mul(parts.iter().map(|(c, u)| pow(u.clone(), Expr::int(if c.is_negative() { -1 } else { 1 }))).collect());
+        let inner = mul(parts
+            .iter()
+            .map(|(c, u)| pow(u.clone(), Expr::int(if c.is_negative() { -1 } else { 1 })))
+            .collect());
         return Some(mul2(Expr::Num(c0), func(Func::Log, inner)));
     }
-    Some(func(Func::Log, mul(parts.into_iter().map(|(c, u)| pow(u, Expr::Num(c))).collect())))
+    Some(func(
+        Func::Log,
+        mul(parts
+            .into_iter()
+            .map(|(c, u)| pow(u, Expr::Num(c)))
+            .collect()),
+    ))
 }
 
 /// solve lhs(y) = rhs for y by peeling off one function at a time
@@ -189,8 +202,16 @@ fn absorb(sol: &Expr, c: &str) -> Expr {
 pub fn prefer_expanded(e: &Expr) -> Expr {
     let a = tidy(e);
     let ex = crate::calc::expand;
-    let b = shortest(vec![simplify(&ex(e)), ex(&simplify(e)), ex(&simplify(&ex(e)))]);
-    if show(&b).len() * 10 <= show(&a).len() * 13 { b } else { a }
+    let b = shortest(vec![
+        simplify(&ex(e)),
+        ex(&simplify(e)),
+        ex(&simplify(&ex(e))),
+    ]);
+    if show(&b).len() * 10 <= show(&a).len() * 13 {
+        b
+    } else {
+        a
+    }
 }
 
 fn has_i(e: &Expr) -> bool {
@@ -210,7 +231,12 @@ pub enum Separable {
 
 /// y' = r(x, y) with r = f(x) g(y): the general solution with constant C1,
 /// or the particular one through (x0, y0)
-pub fn separable(r: &Expr, y: &str, x: &str, ic: Option<(&Expr, &Expr)>) -> R<(Separable, Vec<String>)> {
+pub fn separable(
+    r: &Expr,
+    y: &str,
+    x: &str,
+    ic: Option<(&Expr, &Expr)>,
+) -> R<(Separable, Vec<String>)> {
     let (f, g) = split_separable(r, y, x).ok_or(
         "dsolve: this first-order equation is neither linear nor separable (y' = f(x) g(y)); use odeplot for a numeric solution",
     )?;
@@ -221,7 +247,8 @@ pub fn separable(r: &Expr, y: &str, x: &str, ic: Option<(&Expr, &Expr)>) -> R<(S
     )];
     let gi = cas::antiderivative(&simplify(&pow(g.clone(), Expr::int(-1))), y)
         .ok_or_else(|| format!("dsolve: can't integrate 1/({})", show(&g)))?;
-    let fi = cas::antiderivative(&f, x).ok_or_else(|| format!("dsolve: can't integrate {}", show(&f)))?;
+    let fi = cas::antiderivative(&f, x)
+        .ok_or_else(|| format!("dsolve: can't integrate {}", show(&f)))?;
     let (gi, fi) = (tidy(&gi), tidy(&fi));
     notes.push(format!(
         "Divide by g({y}) and integrate both sides: ∫ d{y}/g({y}) = ∫ f({x}) d{x}, so {} = {} + C1.",
@@ -234,7 +261,10 @@ pub fn separable(r: &Expr, y: &str, x: &str, ic: Option<(&Expr, &Expr)>) -> R<(S
         if !zs.is_empty() && !free(&g, y) {
             notes.push(format!(
                 "Dividing by g({y}) loses the constant solutions where g({y}) = 0: {y} = {}.",
-                zs.iter().map(show).collect::<Vec<_>>().join(&format!(", {} = ", y))
+                zs.iter()
+                    .map(show)
+                    .collect::<Vec<_>>()
+                    .join(&format!(", {} = ", y))
             ));
         }
     }
@@ -244,7 +274,10 @@ pub fn separable(r: &Expr, y: &str, x: &str, ic: Option<(&Expr, &Expr)>) -> R<(S
     let Some((x0, y0)) = ic else {
         return Ok(match explicit {
             Some(s) => {
-                notes.push(format!("Solved for {y}; C1 is an arbitrary constant (e^C1 is renamed C1).").into());
+                notes.push(
+                    format!("Solved for {y}; C1 is an arbitrary constant (e^C1 is renamed C1).")
+                        .into(),
+                );
                 (Separable::Explicit(s), notes)
             }
             None => {
@@ -262,14 +295,21 @@ pub fn separable(r: &Expr, y: &str, x: &str, ic: Option<(&Expr, &Expr)>) -> R<(S
         // parameters (a rate constant k, a start value A0) get sample positive values,
         // so the check can run numerically
         let mut params: Vec<String> = s.symbols();
-        for p in r.symbols().into_iter().chain(x0.symbols()).chain(y0.symbols()) {
+        for p in r
+            .symbols()
+            .into_iter()
+            .chain(x0.symbols())
+            .chain(y0.symbols())
+        {
             if !params.contains(&p) {
                 params.push(p);
             }
         }
         params.retain(|p| p != x && p != y);
         let sample = |e: &Expr| {
-            params.iter().enumerate().fold(e.clone(), |e, (i, p)| subst(&e, p, &Expr::float(0.7 + 0.37 * i as f64)))
+            params.iter().enumerate().fold(e.clone(), |e, (i, p)| {
+                subst(&e, p, &Expr::float(0.7 + 0.37 * i as f64))
+            })
         };
         [0.05, 0.1].iter().all(|h| {
             let xv = add2(x0.clone(), Expr::float(*h));
@@ -286,7 +326,12 @@ pub fn separable(r: &Expr, y: &str, x: &str, ic: Option<(&Expr, &Expr)>) -> R<(S
             for c in cs.into_iter().filter(|v| v.symbols().is_empty()) {
                 let cand = tidy(&subst(s, "C1", &c));
                 if fits(&cand) {
-                    notes.push(format!("The start value {y}({}) = {} fixes the constant: C1 = {}.", show(x0), show(y0), show(&c)));
+                    notes.push(format!(
+                        "The start value {y}({}) = {} fixes the constant: C1 = {}.",
+                        show(x0),
+                        show(y0),
+                        show(&c)
+                    ));
                     return Ok((Separable::Explicit(cand), notes));
                 }
             }
@@ -298,38 +343,66 @@ pub fn separable(r: &Expr, y: &str, x: &str, ic: Option<(&Expr, &Expr)>) -> R<(S
         let cand = tidy(&subst(s, "C1", &c));
         for cand in [cand.clone(), tidy(&neg(cand))] {
             if fits(&cand) {
-                notes.push(format!("The start value {y}({}) = {} fixes C1 = {}.", show(x0), show(y0), show(&c)));
+                notes.push(format!(
+                    "The start value {y}({}) = {} fixes C1 = {}.",
+                    show(x0),
+                    show(y0),
+                    show(&c)
+                ));
                 return Ok((Separable::Explicit(cand), notes));
             }
         }
     }
-    notes.push(format!("The start value fixes C1 = {}; the answer stays implicit.", show(&c)));
+    notes.push(format!(
+        "The start value fixes C1 = {}; the answer stays implicit.",
+        show(&c)
+    ));
     Ok((Separable::Implicit(gi, tidy(&add2(fi, c))), notes))
 }
 
 /// X' = A X + b with constant A and b: X(t) = e^(A (t - t0)) (X0 - Xp) + Xp
 /// where Xp = -A^(-1) b; without a start the constants are C1, C2, ...
-pub fn linear_system(a: &Mat, b: &[Expr], t: &str, ic: Option<(&Expr, &[Expr])>) -> R<(Vec<Expr>, Vec<String>)> {
+pub fn linear_system(
+    a: &Mat,
+    b: &[Expr],
+    t: &str,
+    ic: Option<(&Expr, &[Expr])>,
+) -> R<(Vec<Expr>, Vec<String>)> {
     let n = a.len();
     let tv = Expr::sym(t);
     let mut notes = vec![];
     if b.iter().any(|v| v.contains_sym(t)) {
         // forcing in t: X = E(t) (C + integral of E(-t) b), E(t) = e^(A t)
         let e = crate::decomp::expm_exact(a, Some(t))?;
-        let em: Vec<Vec<Expr>> = e.iter().map(|r| r.iter().map(|v| subst(v, t, &neg(tv.clone()))).collect()).collect();
+        let em: Vec<Vec<Expr>> = e
+            .iter()
+            .map(|r| r.iter().map(|v| subst(v, t, &neg(tv.clone()))).collect())
+            .collect();
         let mut v = vec![];
         for row in &em {
-            let integrand = simplify(&add(row.iter().zip(b).map(|(p, q)| mul2(p.clone(), q.clone())).collect()));
-            v.push(cas::antiderivative(&integrand, t).ok_or("dsolve: can't do the integral of e^(-A t) b(t) for this forcing")?);
+            let integrand = simplify(&add(row
+                .iter()
+                .zip(b)
+                .map(|(p, q)| mul2(p.clone(), q.clone()))
+                .collect()));
+            v.push(
+                cas::antiderivative(&integrand, t)
+                    .ok_or("dsolve: can't do the integral of e^(-A t) b(t) for this forcing")?,
+            );
         }
         let c: Vec<Expr> = match ic {
             Some((t0, x0)) => {
                 if x0.len() != n {
-                    return Err(format!("dsolve: the system has {} unknowns, so it needs {} start values", n, n));
+                    return Err(format!(
+                        "dsolve: the system has {} unknowns, so it needs {} start values",
+                        n, n
+                    ));
                 }
                 (0..n)
                     .map(|i| {
-                        let ex: Vec<Expr> = (0..n).map(|j| mul2(subst(&em[i][j], t, t0), x0[j].clone())).collect();
+                        let ex: Vec<Expr> = (0..n)
+                            .map(|j| mul2(subst(&em[i][j], t, t0), x0[j].clone()))
+                            .collect();
                         simplify(&sub(add(ex), subst(&v[i], t, t0)))
                     })
                     .collect()
@@ -338,7 +411,9 @@ pub fn linear_system(a: &Mat, b: &[Expr], t: &str, ic: Option<(&Expr, &[Expr])>)
         };
         let mut out = vec![];
         for i in 0..n {
-            let acc: Vec<Expr> = (0..n).map(|j| mul2(e[i][j].clone(), add2(c[j].clone(), v[j].clone()))).collect();
+            let acc: Vec<Expr> = (0..n)
+                .map(|j| mul2(e[i][j].clone(), add2(c[j].clone(), v[j].clone())))
+                .collect();
             out.push(prefer_expanded(&add(acc)));
         }
         notes.push("Variation of parameters: X(t) = e^(A t) (C + ∫ e^(-A t) b(t) dt).".to_string());
@@ -359,18 +434,38 @@ pub fn linear_system(a: &Mat, b: &[Expr], t: &str, ic: Option<(&Expr, &[Expr])>)
     let (t0, start): (Expr, Vec<Expr>) = match ic {
         Some((t0, x0)) => {
             if x0.len() != n {
-                return Err(format!("dsolve: the system has {} unknowns, so it needs {} start values", n, n));
+                return Err(format!(
+                    "dsolve: the system has {} unknowns, so it needs {} start values",
+                    n, n
+                ));
             }
-            (t0.clone(), x0.iter().zip(&xp).map(|(v, p)| sub(v.clone(), p.clone())).collect())
+            (
+                t0.clone(),
+                x0.iter()
+                    .zip(&xp)
+                    .map(|(v, p)| sub(v.clone(), p.clone()))
+                    .collect(),
+            )
         }
-        None => (Expr::zero(), (1..=n).map(|k| Expr::sym(&format!("C{}", k))).collect()),
+        None => (
+            Expr::zero(),
+            (1..=n).map(|k| Expr::sym(&format!("C{}", k))).collect(),
+        ),
     };
     let e = crate::decomp::expm_exact(a, Some(t))?;
     notes.push(format!(
         "The solution is X(t) = e^(A t) X(0){}, with e^(A t) from expm(A, t).",
-        if xp.iter().all(cas::is_zero) { "" } else { " for the deviation" }
+        if xp.iter().all(cas::is_zero) {
+            ""
+        } else {
+            " for the deviation"
+        }
     ));
-    let shifted = if t0.is_zero() { tv.clone() } else { sub(tv.clone(), t0) };
+    let shifted = if t0.is_zero() {
+        tv.clone()
+    } else {
+        sub(tv.clone(), t0)
+    };
     let mut out = vec![];
     for i in 0..n {
         let mut acc = vec![xp[i].clone()];

@@ -14,7 +14,9 @@ use crate::cas;
 use crate::expr::{Expr, Func};
 
 fn int_value(e: &Expr) -> Option<i128> {
-    e.num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int())
+    e.num()
+        .filter(|n| n.is_exact() && n.is_integer())
+        .and_then(|n| n.as_int())
 }
 
 /// the sum by any route, numeric value checked for a series
@@ -54,8 +56,15 @@ fn harmonic_parts(f: &Expr, k: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     let j = "j__";
     let s = crate::extra_cmd::symbolic_sum(&subst(&p, k, &Expr::sym(j)), j, a, &ks, false).ok()?;
     let inner = simplify(&div(s.clone(), add2(ks.clone(), Expr::one())));
-    let rest = crate::extra_cmd::symbolic_sum(&inner, k, a, &sub(b.clone(), Expr::one()), false).ok()?;
-    let r = sub(mul2(subst(&s, k, b), Expr::Apply("harmonic".into(), vec![b.clone()])), rest);
+    let rest =
+        crate::extra_cmd::symbolic_sum(&inner, k, a, &sub(b.clone(), Expr::one()), false).ok()?;
+    let r = sub(
+        mul2(
+            subst(&s, k, b),
+            Expr::Apply("harmonic".into(), vec![b.clone()]),
+        ),
+        rest,
+    );
     Some(simplify(&r))
 }
 
@@ -75,11 +84,19 @@ fn zeta_swap(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     let amp = co[1].clone();
     let m = "m__";
     let ms = Expr::sym(m);
-    let inner = crate::extra_cmd::symbolic_sum(&simplify(&mul2(amp, pow(ms, neg(ks)))), k, &Expr::int(a0), &Expr::sym("inf"), true).ok()?;
+    let inner = crate::extra_cmd::symbolic_sum(
+        &simplify(&mul2(amp, pow(ms, neg(ks)))),
+        k,
+        &Expr::int(a0),
+        &Expr::sym("inf"),
+        true,
+    )
+    .ok()?;
     if has_name(&inner, "sum") {
         return None;
     }
-    crate::extra_cmd::symbolic_sum(&simplify(&inner), m, &Expr::int(2), &Expr::sym("inf"), true).ok()
+    crate::extra_cmd::symbolic_sum(&simplify(&inner), m, &Expr::int(2), &Expr::sym("inf"), true)
+        .ok()
 }
 
 fn has_name(e: &Expr, name: &str) -> bool {
@@ -117,7 +134,9 @@ fn log_terms(e: &Expr) -> Option<Vec<(Expr, Expr)>> {
             o => vec![o.clone()],
         };
         let (c, l): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|g| g.num().is_some());
-        let [Expr::Func(Func::Log, arg)] = &l[..] else { return None };
+        let [Expr::Func(Func::Log, arg)] = &l[..] else {
+            return None;
+        };
         out.push((mul(c), (**arg).clone()));
     }
     Some(out)
@@ -132,13 +151,24 @@ fn log_product(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
         Expr::Mul(v) => v.clone(),
         o => vec![o.clone()],
     };
-    let sign_pos = fs.iter().position(|g| matches!(g, Expr::Pow(b, e) if **b == Expr::int(-1) && e.contains_sym(k)));
+    let sign_pos = fs
+        .iter()
+        .position(|g| matches!(g, Expr::Pow(b, e) if **b == Expr::int(-1) && e.contains_sym(k)));
     let has_sign = sign_pos.is_some();
     let term = if let Some(i) = sign_pos {
-        let rest = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, g)| g.clone()).collect());
+        let rest = mul(fs
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, g)| g.clone())
+            .collect());
         let s0 = simplify(&subst(&fs[i], k, &Expr::int(a0)));
         let m = Expr::sym("m__");
-        let first = subst(&rest, k, &add2(Expr::int(a0), mul2(Expr::int(2), m.clone())));
+        let first = subst(
+            &rest,
+            k,
+            &add2(Expr::int(a0), mul2(Expr::int(2), m.clone())),
+        );
         let second = subst(&rest, k, &add2(Expr::int(a0 + 1), mul2(Expr::int(2), m)));
         subst(&simplify(&mul2(s0, sub(first, second))), "m__", &ks)
     } else {
@@ -179,8 +209,16 @@ fn log_product(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     }
     // prod over k >= s of prod (k - a_i)/(k - b_j) = prod Gamma(s - b_j)/Gamma(s - a_i)
     let s = Expr::int(start);
-    let num = gamma_product(rd.iter().map(|b| simplify(&sub(s.clone(), b.clone()))).collect());
-    let den = gamma_product(rn.iter().map(|a| simplify(&sub(s.clone(), a.clone()))).collect());
+    let num = gamma_product(
+        rd.iter()
+            .map(|b| simplify(&sub(s.clone(), b.clone())))
+            .collect(),
+    );
+    let den = gamma_product(
+        rn.iter()
+            .map(|a| simplify(&sub(s.clone(), a.clone())))
+            .collect(),
+    );
     Some(func(Func::Log, simplify(&div(num, den))))
 }
 
@@ -192,7 +230,15 @@ fn gamma_product(mut ws: Vec<Expr>) -> Expr {
     let i = || Expr::Const(crate::expr::Const::I);
     let mut out = vec![];
     while let Some(w) = ws.pop() {
-        let pair = |t: i128| if w.num().is_some() { None } else { ws.iter().position(|v| cas::is_zero(&simplify(&sub(add2(w.clone(), v.clone()), Expr::int(t))))) };
+        let pair = |t: i128| {
+            if w.num().is_some() {
+                None
+            } else {
+                ws.iter().position(|v| {
+                    cas::is_zero(&simplify(&sub(add2(w.clone(), v.clone()), Expr::int(t))))
+                })
+            }
+        };
         if let Some(j) = pair(1) {
             ws.remove(j);
             out.push(div(pi(), func(Func::Sin, simplify(&mul2(pi(), w.clone())))));
@@ -220,7 +266,11 @@ fn digamma_roots(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     let (n, d) = calc::num_den(&calc::together(f));
     let cn = cas::poly_coeffs(&expand(&n), k)?;
     let cd = cas::poly_coeffs(&expand(&d), k)?;
-    if cd.len() < cn.len() + 2 || [&cn, &cd].iter().any(|c| c.iter().any(|x| !x.symbols().is_empty())) {
+    if cd.len() < cn.len() + 2
+        || [&cn, &cd]
+            .iter()
+            .any(|c| c.iter().any(|x| !x.symbols().is_empty()))
+    {
         return None;
     }
     let roots = cas::poly_roots(&cd).ok()?;

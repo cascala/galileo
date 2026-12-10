@@ -58,7 +58,11 @@ fn printing_rebuilds() {
         "subgraph(petersen(), {1, 2, 3, 6})",
         "graph([], 3)",
     ] {
-        let code = if code == "mst(W)" { format!("{} mst(W)", W) } else { code.to_string() };
+        let code = if code == "mst(W)" {
+            format!("{} mst(W)", W)
+        } else {
+            code.to_string()
+        };
         let shown = one(&code);
         let again = one(&format!("G = {}; G", shown));
         assert_eq!(shown, again, "{}", code);
@@ -71,13 +75,19 @@ fn printing_rebuilds() {
 #[test]
 fn paths_and_distances() {
     for (code, want) in [
-        ("shortest(W, \"A\", \"E\")", "{\"A\", \"C\", \"B\", \"D\", \"E\"}"),
+        (
+            "shortest(W, \"A\", \"E\")",
+            "{\"A\", \"C\", \"B\", \"D\", \"E\"}",
+        ),
         ("dist(W, \"A\", \"E\")", "11"),
         ("dist(W, \"E\", \"A\")", "11"),
         ("dist(graph([1 2], 3), 1, 3)", "inf"),
         ("diameter(petersen())", "2"),
         ("diameter(path(6))", "5"),
-        ("dist(cycle(4))", "[0, 1, 2, 1; 1, 0, 1, 2; 2, 1, 0, 1; 1, 2, 1, 0]"),
+        (
+            "dist(cycle(4))",
+            "[0, 1, 2, 1; 1, 0, 1, 2; 2, 1, 0, 1; 1, 2, 1, 0]",
+        ),
         ("bfs(grid(3, 3), 1)", "{1, 2, 4, 3, 5, 7, 6, 8, 9}"),
         ("dfs(grid(3, 3), 1)", "{1, 2, 3, 6, 5, 4, 7, 8, 9}"),
         // a negative weight in a digraph: Bellman–Ford
@@ -108,9 +118,15 @@ fn trees_flows_matchings() {
         ("size(matching(petersen()))", "[5, 2]"),
         ("size(matching(complete(3, 5)))", "[3, 2]"),
         // an odd cycle needs the blossom step to find the best matching
-        ("size(matching(graph([1 2; 2 3; 3 4; 4 5; 5 1; 1 6])))", "[3, 2]"),
+        (
+            "size(matching(graph([1 2; 2 3; 3 4; 4 5; 5 1; 1 6])))",
+            "[3, 2]",
+        ),
         ("toposort(F)", "{1, 2, 3, 5, 4, 6}"),
-        ("toposort(digraph([1 2; 2 1]))", "ERROR toposort: the graph has a directed cycle, so no order puts every arrow forward"),
+        (
+            "toposort(digraph([1 2; 2 1]))",
+            "ERROR toposort: the graph has a directed cycle, so no order puts every arrow forward",
+        ),
     ] {
         let code = format!("{} {} {}", W, F, code);
         assert_eq!(one(&code).replace('\n', ""), want, "{}", code);
@@ -154,11 +170,22 @@ fn centrality_and_matrices() {
         ("centrality(star(4), \"degree\")", "[4, 1, 1, 1, 1]"),
         ("mean(pagerank(cycle(4)))", "0.25"),
         ("adjacency(path(3))", "[0, 1, 0; 1, 0, 1; 0, 1, 0]"),
-        ("graphlaplacian(path(3))", "[ 1, -1, 0; -1, 2, -1; 0, -1, 1]"),
+        (
+            "graphlaplacian(path(3))",
+            "[ 1, -1, 0; -1, 2, -1; 0, -1, 1]",
+        ),
         // Kirchhoff: a cofactor of the Laplacian counts spanning trees (K4 has 16)
-        ("L = graphlaplacian(complete(4)); det([L(2,2) L(2,3) L(2,4); L(3,2) L(3,3) L(3,4); L(4,2) L(4,3) L(4,4)])", "16"),
+        (
+            "L = graphlaplacian(complete(4)); det([L(2,2) L(2,3) L(2,4); L(3,2) L(3,3) L(3,4); L(4,2) L(4,3) L(4,4)])",
+            "16",
+        ),
     ] {
-        assert_eq!(one(code).replace('\n', "").replace("  ", " "), want, "{}", code);
+        assert_eq!(
+            one(code).replace('\n', "").replace("  ", " "),
+            want,
+            "{}",
+            code
+        );
     }
     let p = one("pagerank(cycle(4))");
     assert!(p.starts_with("[0.25"), "{}", p);
@@ -179,8 +206,17 @@ fn drawings() {
                 other => panic!("{}: {:?}", code, other.err()),
             };
             let b = galileo_rs::display::bundle(&v).expect("a graph has a picture");
-            let svg = b.iter().find(|(m, _)| *m == "image/svg+xml").expect("svg").1.clone();
-            assert!(svg.starts_with("<svg") && svg.contains("<circle"), "{}", code);
+            let svg = b
+                .iter()
+                .find(|(m, _)| *m == "image/svg+xml")
+                .expect("svg")
+                .1
+                .clone();
+            assert!(
+                svg.starts_with("<svg") && svg.contains("<circle"),
+                "{}",
+                code
+            );
         }
     }
     assert!(one("draw(path(3), {1, 3})").starts_with("ERROR draw: 1 and 3 are not joined"));
@@ -194,9 +230,15 @@ fn drawings() {
 fn errors_explain() {
     for (code, want) in [
         ("graph([1 1])", "ERROR graph: a loop at 1"),
-        ("shortest(cycle(4), 1, 9)", "ERROR shortest: 9 is not a vertex"),
+        (
+            "shortest(cycle(4), 1, 9)",
+            "ERROR shortest: 9 is not a vertex",
+        ),
         ("vertices(5)", "ERROR vertices: expected a graph first"),
-        ("mst(digraph([1 2]))", "ERROR mst: spanning trees here are for undirected graphs"),
+        (
+            "mst(digraph([1 2]))",
+            "ERROR mst: spanning trees here are for undirected graphs",
+        ),
     ] {
         let got = one(code);
         assert!(got.starts_with(want), "{} gave {}", code, got);
@@ -217,6 +259,13 @@ fn layered_drawing_keeps_shortcuts_visible() {
         let w = u + 1;
         let t = (p[w].1 - p[u].1) / (p[v].1 - p[u].1);
         let x = p[u].0 + t * (p[v].0 - p[u].0);
-        assert!((p[w].0 - x).abs() >= 0.29, "vertex {} lies on the arrow {} -> {}: {:?}", w + 1, u + 1, v + 1, p);
+        assert!(
+            (p[w].0 - x).abs() >= 0.29,
+            "vertex {} lies on the arrow {} -> {}: {:?}",
+            w + 1,
+            u + 1,
+            v + 1,
+            p
+        );
     }
 }

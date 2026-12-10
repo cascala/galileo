@@ -36,7 +36,15 @@ pub const OWN: &[&str] = &[
     "petrov",
 ];
 /// those that give a tensor
-pub const GIVES_TENSOR: &[&str] = &["lie", "fluid", "emtensor", "extrinsic", "wedge", "ext", "hodge"];
+pub const GIVES_TENSOR: &[&str] = &[
+    "lie",
+    "fluid",
+    "emtensor",
+    "extrinsic",
+    "wedge",
+    "ext",
+    "hodge",
+];
 
 fn zero(e: &Expr) -> bool {
     e.is_zero() || crate::ratfun::is_zero(e) || crate::calc::simplify(e).is_zero()
@@ -157,9 +165,16 @@ fn raised(t: &Components) -> R<Components> {
 /// a vector with its index up
 fn vector(v: &Components, what: &str) -> R<Components> {
     if v.rank() != 1 || !v.tensorial {
-        return Err(format!("{}: the direction is a vector, such as tensor(g, \"u\", [1 0])", what));
+        return Err(format!(
+            "{}: the direction is a vector, such as tensor(g, \"u\", [1 0])",
+            what
+        ));
     }
-    if v.upper[0] { Ok(v.clone()) } else { v.moved(0, true) }
+    if v.upper[0] {
+        Ok(v.clone())
+    } else {
+        v.moved(0, true)
+    }
 }
 
 // ---------- symmetries ----------
@@ -180,7 +195,10 @@ pub fn lie(v: &Components, t: &Components) -> R<Components> {
             let mut ts = vec![];
             for c in 0..n {
                 if !v.values[c].is_zero() {
-                    ts.push(mul2(v.values[c].clone(), deriv(&t.values[address(ix, n)], &t.coords[c])));
+                    ts.push(mul2(
+                        v.values[c].clone(),
+                        deriv(&t.values[address(ix, n)], &t.coords[c]),
+                    ));
                 }
             }
             for k in 0..r {
@@ -210,7 +228,11 @@ pub fn lie(v: &Components, t: &Components) -> R<Components> {
 pub fn killing_equations(m: &Metric) -> R<Expr> {
     let n = m.dim();
     let args: Vec<Expr> = m.coords.iter().map(|c| Expr::sym(c)).collect();
-    let v: Vec<Expr> = m.coords.iter().map(|c| Expr::Apply(format!("v_{}", c), args.clone())).collect();
+    let v: Vec<Expr> = m
+        .coords
+        .iter()
+        .map(|c| Expr::Apply(format!("v_{}", c), args.clone()))
+        .collect();
     let field = Components::tensor(m, vec![true], v);
     let l = lie(&field, &metric_tensor(m)?)?;
     let mut eqs: Vec<Expr> = vec![];
@@ -245,7 +267,11 @@ pub fn conserved(m: &Metric, v: &Components, s: &str) -> R<Expr> {
     let mut ts = vec![];
     for a in 0..n {
         for b in 0..n {
-            ts.push(mul(vec![g[a][b].clone(), v.values[a].clone(), speed(&m.coords[b], s)]));
+            ts.push(mul(vec![
+                g[a][b].clone(),
+                v.values[a].clone(),
+                speed(&m.coords[b], s),
+            ]));
         }
     }
     Ok(tidy(&add(ts)))
@@ -258,7 +284,9 @@ pub fn cyclic(m: &Metric, s: &str) -> R<Vec<(String, Expr)>> {
     let mut out = vec![];
     for c in 0..n {
         if g.iter().flatten().all(|x| zero(&deriv(x, &m.coords[c]))) {
-            let q = add((0..n).map(|b| mul2(g[c][b].clone(), speed(&m.coords[b], s))).collect());
+            let q = add((0..n)
+                .map(|b| mul2(g[c][b].clone(), speed(&m.coords[b], s)))
+                .collect());
             out.push((m.coords[c].clone(), tidy(&q)));
         }
     }
@@ -275,7 +303,11 @@ fn ldl(g: &Mat) -> R<(Mat, Vec<Expr>)> {
     for j in 0..n {
         let mut ts = vec![g[j][j].clone()];
         for k in 0..j {
-            ts.push(neg(mul(vec![l[j][k].clone(), l[j][k].clone(), d[k].clone()])));
+            ts.push(neg(mul(vec![
+                l[j][k].clone(),
+                l[j][k].clone(),
+                d[k].clone(),
+            ])));
         }
         d[j] = tidy(&add(ts));
         if zero(&d[j]) {
@@ -285,7 +317,11 @@ fn ldl(g: &Mat) -> R<(Mat, Vec<Expr>)> {
         for i in j + 1..n {
             let mut ts = vec![g[i][j].clone()];
             for k in 0..j {
-                ts.push(neg(mul(vec![l[i][k].clone(), l[j][k].clone(), d[k].clone()])));
+                ts.push(neg(mul(vec![
+                    l[i][k].clone(),
+                    l[j][k].clone(),
+                    d[k].clone(),
+                ])));
             }
             l[i][j] = tidy(&div(add(ts), d[j].clone()));
         }
@@ -325,7 +361,9 @@ pub fn fluid(m: &Metric, rho: &Expr, p: &Expr, u: Option<&Components>) -> R<Comp
     let u: Vec<Expr> = match u {
         Some(u) => {
             if u.rank() != 1 || !u.tensorial {
-                return Err("fluid: the velocity is a vector, such as tensor(g, \"u\", [1 0 0 0])".into());
+                return Err(
+                    "fluid: the velocity is a vector, such as tensor(g, \"u\", [1 0 0 0])".into(),
+                );
             }
             same_metric(&u.metric, m, "fluid")?;
             lowered(u)?.values
@@ -334,7 +372,9 @@ pub fn fluid(m: &Metric, rho: &Expr, p: &Expr, u: Option<&Components>) -> R<Comp
             // at rest in these coordinates: u^0 = 1/sqrt(|g_00|)
             let s = sign(&g[0][0], &m.coords);
             let u0 = pow(proot(&mul2(Expr::int(s), g[0][0].clone())), Expr::int(-1));
-            (0..n).map(|a| tidy(&mul2(g[a][0].clone(), u0.clone()))).collect()
+            (0..n)
+                .map(|a| tidy(&mul2(g[a][0].clone(), u0.clone())))
+                .collect()
         }
     };
     let gu = m.raised()?;
@@ -359,7 +399,11 @@ pub fn fluid(m: &Metric, rho: &Expr, p: &Expr, u: Option<&Components>) -> R<Comp
         .iter()
         .map(|ix| {
             add2(
-                mul(vec![add2(rho.clone(), p.clone()), u[ix[0]].clone(), u[ix[1]].clone()]),
+                mul(vec![
+                    add2(rho.clone(), p.clone()),
+                    u[ix[0]].clone(),
+                    u[ix[1]].clone(),
+                ]),
                 mul(vec![Expr::int(-s), p.clone(), g[ix[0]][ix[1]].clone()]),
             )
         })
@@ -371,7 +415,10 @@ pub fn fluid(m: &Metric, rho: &Expr, p: &Expr, u: Option<&Components>) -> R<Comp
 /// T_ab = F_ac F_b^c - g_ab F_cd F^cd / 4
 pub fn emtensor(f: &Components) -> R<Components> {
     if f.rank() != 2 || !f.tensorial {
-        return Err("emtensor: the field is a tensor with two indices, such as ext(A) for a potential A".into());
+        return Err(
+            "emtensor: the field is a tensor with two indices, such as ext(A) for a potential A"
+                .into(),
+        );
     }
     let m = &f.metric;
     let n = m.dim();
@@ -380,17 +427,30 @@ pub fn emtensor(f: &Components) -> R<Components> {
     let gu = m.raised()?;
     let g = m.lower()?;
     let at = |t: &Components, a: usize, b: usize| t.values[address(&[a, b], n)].clone();
-    let square = tidy(&add(tuples(2, n).iter().map(|ix| mul2(at(&fl, ix[0], ix[1]), at(&fu, ix[0], ix[1]))).collect()));
+    let square = tidy(&add(tuples(2, n)
+        .iter()
+        .map(|ix| mul2(at(&fl, ix[0], ix[1]), at(&fu, ix[0], ix[1])))
+        .collect()));
     // F_b^c
     let mixed: Mat = (0..n)
-        .map(|b| (0..n).map(|c| add((0..n).map(|d| mul2(at(&fl, b, d), gu[d][c].clone())).collect())).collect())
+        .map(|b| {
+            (0..n)
+                .map(|c| {
+                    add((0..n)
+                        .map(|d| mul2(at(&fl, b, d), gu[d][c].clone()))
+                        .collect())
+                })
+                .collect()
+        })
         .collect();
     let s = mostly(m)?;
     let values = tuples(2, n)
         .iter()
         .map(|ix| {
             let (a, b) = (ix[0], ix[1]);
-            let mut ts: Vec<Expr> = (0..n).map(|c| mul2(at(&fl, a, c), mixed[b][c].clone())).collect();
+            let mut ts: Vec<Expr> = (0..n)
+                .map(|c| mul2(at(&fl, a, c), mixed[b][c].clone()))
+                .collect();
             ts.push(mul(vec![rat(-1, 4), g[a][b].clone(), square.clone()]));
             mul2(Expr::int(s), add(ts))
         })
@@ -407,13 +467,18 @@ pub fn field_equations(m: &Metric, t: Option<&Components>, lambda: &Expr) -> R<E
     let cv = curvature(m)?;
     let gu = m.raised()?;
     let mixed = |low: &[Expr], a: usize, b: usize| {
-        add((0..n).map(|c| mul2(gu[a][c].clone(), low[address(&[c, b], n)].clone())).collect())
+        add((0..n)
+            .map(|c| mul2(gu[a][c].clone(), low[address(&[c, b], n)].clone()))
+            .collect())
     };
     let ein = cv.einstein();
     let t = match t {
         Some(t) => {
             if t.rank() != 2 || !t.tensorial {
-                return Err("fieldeqs: the source is a tensor with two indices, such as fluid(g, rho, p)".into());
+                return Err(
+                    "fieldeqs: the source is a tensor with two indices, such as fluid(g, rho, p)"
+                        .into(),
+                );
             }
             same_metric(&t.metric, m, "fieldeqs")?;
             Some(lowered(t)?)
@@ -465,18 +530,41 @@ fn has_unknown(e: &Expr) -> bool {
 /// unit normal along X_u x X_v
 fn surface(x: &[Expr], uv: &[String]) -> R<(Mat, Mat)> {
     if x.len() != 3 || uv.len() != 2 {
-        return Err("give the surface as [x y z] in two parameters, as in ([u*cos(v) u*sin(v) v], [u v])".into());
+        return Err(
+            "give the surface as [x y z] in two parameters, as in ([u*cos(v) u*sin(v) v], [u v])"
+                .into(),
+        );
     }
     let d = |e: &[Expr], u: &str| -> Vec<Expr> { e.iter().map(|c| deriv(c, u)).collect() };
-    let dot = |a: &[Expr], b: &[Expr]| tidy(&add(a.iter().zip(b).map(|(p, q)| mul2(p.clone(), q.clone())).collect()));
+    let dot = |a: &[Expr], b: &[Expr]| {
+        tidy(&add(a
+            .iter()
+            .zip(b)
+            .map(|(p, q)| mul2(p.clone(), q.clone()))
+            .collect()))
+    };
     let t = [d(x, &uv[0]), d(x, &uv[1])];
     let normal = vec![
-        sub(mul2(t[0][1].clone(), t[1][2].clone()), mul2(t[0][2].clone(), t[1][1].clone())),
-        sub(mul2(t[0][2].clone(), t[1][0].clone()), mul2(t[0][0].clone(), t[1][2].clone())),
-        sub(mul2(t[0][0].clone(), t[1][1].clone()), mul2(t[0][1].clone(), t[1][0].clone())),
+        sub(
+            mul2(t[0][1].clone(), t[1][2].clone()),
+            mul2(t[0][2].clone(), t[1][1].clone()),
+        ),
+        sub(
+            mul2(t[0][2].clone(), t[1][0].clone()),
+            mul2(t[0][0].clone(), t[1][2].clone()),
+        ),
+        sub(
+            mul2(t[0][0].clone(), t[1][1].clone()),
+            mul2(t[0][1].clone(), t[1][0].clone()),
+        ),
     ];
-    let g: Mat = (0..2).map(|i| (0..2).map(|j| dot(&t[i], &t[j])).collect()).collect();
-    let area = tidy(&crate::calc::simplify(&sub(mul2(g[0][0].clone(), g[1][1].clone()), mul2(g[0][1].clone(), g[0][1].clone()))));
+    let g: Mat = (0..2)
+        .map(|i| (0..2).map(|j| dot(&t[i], &t[j])).collect())
+        .collect();
+    let area = tidy(&crate::calc::simplify(&sub(
+        mul2(g[0][0].clone(), g[1][1].clone()),
+        mul2(g[0][1].clone(), g[0][1].clone()),
+    )));
     if zero(&area) {
         return Err("this is not a surface: the two parameter directions are parallel".into());
     }
@@ -486,7 +574,10 @@ fn surface(x: &[Expr], uv: &[String]) -> R<(Mat, Mat)> {
             (0..2)
                 .map(|j| {
                     let second = d(&t[i], &uv[j]);
-                    tidy(&crate::calc::simplify(&div(dot(&normal, &second), len.clone())))
+                    tidy(&crate::calc::simplify(&div(
+                        dot(&normal, &second),
+                        len.clone(),
+                    )))
                 })
                 .collect()
         })
@@ -496,7 +587,12 @@ fn surface(x: &[Expr], uv: &[String]) -> R<(Mat, Mat)> {
 
 /// mean curvature H and Gaussian curvature K from the two fundamental forms
 fn mean_and_gauss(g: &Mat, h: &Mat) -> (Expr, Expr) {
-    let det = |m: &Mat| sub(mul2(m[0][0].clone(), m[1][1].clone()), mul2(m[0][1].clone(), m[1][0].clone()));
+    let det = |m: &Mat| {
+        sub(
+            mul2(m[0][0].clone(), m[1][1].clone()),
+            mul2(m[0][1].clone(), m[1][0].clone()),
+        )
+    };
     let w = det(g);
     let mean = div(
         add(vec![
@@ -506,7 +602,10 @@ fn mean_and_gauss(g: &Mat, h: &Mat) -> (Expr, Expr) {
         ]),
         mul2(Expr::int(2), w.clone()),
     );
-    (tidy(&crate::calc::simplify(&mean)), tidy(&crate::calc::simplify(&div(det(h), w))))
+    (
+        tidy(&crate::calc::simplify(&mean)),
+        tidy(&crate::calc::simplify(&div(det(h), w))),
+    )
 }
 
 /// The extrinsic curvature of the hypersurface f = constant: K_ab = h_a^c h_b^d nabla_c n_d,
@@ -527,15 +626,27 @@ pub fn extrinsic(m: &Metric, f: &Expr, eps: Option<i128>) -> R<Components> {
     }
     let eps = eps.unwrap_or_else(|| sign(&norm2, &m.coords));
     let len = proot(&mul2(Expr::int(eps), norm2));
-    let normal: Vec<Expr> = df.iter().map(|x| tidy(&div(x.clone(), len.clone()))).collect();
+    let normal: Vec<Expr> = df
+        .iter()
+        .map(|x| tidy(&div(x.clone(), len.clone())))
+        .collect();
     let nt = Components::tensor(m, vec![false], normal.clone());
     let cov = nt.covd()?;
     // nabla_c n_d sits at [d, c]
     let dn = |c: usize, d: usize| cov.values[address(&[d, c], n)].clone();
-    let up: Vec<Expr> = (0..n).map(|c| add((0..n).map(|d| mul2(gu[c][d].clone(), normal[d].clone())).collect())).collect();
+    let up: Vec<Expr> = (0..n)
+        .map(|c| {
+            add((0..n)
+                .map(|d| mul2(gu[c][d].clone(), normal[d].clone()))
+                .collect())
+        })
+        .collect();
     let project = |a: usize, c: usize| {
         let delta = if a == c { Expr::one() } else { Expr::zero() };
-        sub(delta, mul(vec![Expr::int(eps), normal[a].clone(), up[c].clone()]))
+        sub(
+            delta,
+            mul(vec![Expr::int(eps), normal[a].clone(), up[c].clone()]),
+        )
     };
     let values = tuples(2, n)
         .iter()
@@ -568,7 +679,10 @@ fn form(t: &Components, what: &str) -> R<Components> {
         for k in 1..t.rank() {
             let mut sw = ix.clone();
             sw.swap(k - 1, k);
-            if !zero(&add2(t.values[address(&ix, n)].clone(), t.values[address(&sw, n)].clone())) {
+            if !zero(&add2(
+                t.values[address(&ix, n)].clone(),
+                t.values[address(&sw, n)].clone(),
+            )) {
                 return Err(format!(
                     "{}: a form changes sign when two of its indices are swapped; antisymmetrize(t, {}, {}) makes one",
                     what,
@@ -647,7 +761,10 @@ fn volume(m: &Metric) -> R<Expr> {
 pub fn hodge(m: &Metric, p: usize, lower: &[Expr]) -> R<Expr> {
     let n = m.dim();
     if p > n {
-        return Err(format!("hodge: a form on this space has at most {} indices", n));
+        return Err(format!(
+            "hodge: a form on this space has at most {} indices",
+            n
+        ));
     }
     let up = if p == 0 {
         lower.to_vec()
@@ -705,7 +822,10 @@ pub fn spin_connection(m: &Metric) -> R<Expr> {
                                 }
                                 let mut inner = vec![deriv(&big[nu][b], &m.coords[mu])];
                                 for la in 0..n {
-                                    inner.push(mul2(cv.gamma(nu, mu, la).clone(), big[la][b].clone()));
+                                    inner.push(mul2(
+                                        cv.gamma(nu, mu, la).clone(),
+                                        big[la][b].clone(),
+                                    ));
                                 }
                                 ts.push(mul2(e[a][nu].clone(), add(inner)));
                             }
@@ -739,7 +859,11 @@ fn squared(lower: &[Expr], rank: usize, gu: &Mat) -> Expr {
             up[address(&ix, n)] = tidy(&add(ts));
         }
     }
-    tidy(&add(lower.iter().zip(&up).map(|(a, b)| mul2(a.clone(), b.clone())).collect()))
+    tidy(&add(lower
+        .iter()
+        .zip(&up)
+        .map(|(a, b)| mul2(a.clone(), b.clone()))
+        .collect()))
 }
 
 /// The scalars built from the curvature, which do not depend on the coordinates
@@ -778,7 +902,9 @@ pub fn petrov(m: &Metric) -> R<(String, String)> {
         return Err("petrov: the metric needs one time direction and three of space".into());
     }
     let Some(c0) = (0..n).find(|c| !zero(&g[*c][*c])) else {
-        return Err("petrov: every coordinate direction is null; change one coordinate with recoord".into());
+        return Err(
+            "petrov: every coordinate direction is null; change one coordinate with recoord".into(),
+        );
     };
     let cv = curvature(m)?;
     let w = cv.weyl()?;
@@ -822,16 +948,30 @@ pub fn petrov(m: &Metric) -> R<(String, String)> {
                     }
                 }
             }
-            q[a][b] = (tidy(&div(add(electric), norm.clone())), tidy(&div(add(magnetic), norm.clone())));
+            q[a][b] = (
+                tidy(&div(add(electric), norm.clone())),
+                tidy(&div(add(magnetic), norm.clone())),
+            );
         }
     }
     let times = |x: &Pair, y: &Pair| -> Pair {
         (
-            add2(mul2(x.0.clone(), y.0.clone()), mul(vec![det.clone(), x.1.clone(), y.1.clone()])),
-            add2(mul2(x.0.clone(), y.1.clone()), mul2(x.1.clone(), y.0.clone())),
+            add2(
+                mul2(x.0.clone(), y.0.clone()),
+                mul(vec![det.clone(), x.1.clone(), y.1.clone()]),
+            ),
+            add2(
+                mul2(x.0.clone(), y.1.clone()),
+                mul2(x.1.clone(), y.0.clone()),
+            ),
         )
     };
-    let plus = |x: &Pair, y: &Pair| -> Pair { (add2(x.0.clone(), y.0.clone()), add2(x.1.clone(), y.1.clone())) };
+    let plus = |x: &Pair, y: &Pair| -> Pair {
+        (
+            add2(x.0.clone(), y.0.clone()),
+            add2(x.1.clone(), y.1.clone()),
+        )
+    };
     let settle = |x: Pair| -> Pair { (tidy(&x.0), tidy(&x.1)) };
     let nil = |x: &Pair| zero(&x.0) && zero(&x.1);
     let product = |x: &Vec<Vec<Pair>>, y: &Vec<Vec<Pair>>| -> Vec<Vec<Pair>> {
@@ -852,10 +992,15 @@ pub fn petrov(m: &Metric) -> R<(String, String)> {
             })
             .collect()
     };
-    let trace = |x: &Vec<Vec<Pair>>| settle((0..n).fold((Expr::zero(), Expr::zero()), |acc, a| plus(&acc, &x[a][a])));
+    let trace = |x: &Vec<Vec<Pair>>| {
+        settle((0..n).fold((Expr::zero(), Expr::zero()), |acc, a| plus(&acc, &x[a][a])))
+    };
     let none = |x: &Vec<Vec<Pair>>| x.iter().flatten().all(nil);
     if none(&q) {
-        return Ok(("O".into(), "the Weyl tensor is zero: the spacetime is conformally flat".into()));
+        return Ok((
+            "O".into(),
+            "the Weyl tensor is zero: the spacetime is conformally flat".into(),
+        ));
     }
     let q2 = product(&q, &q);
     let q3 = product(&q2, &q);
@@ -870,7 +1015,10 @@ pub fn petrov(m: &Metric) -> R<(String, String)> {
     let a2 = settle(times(&a, &a));
     let a3 = settle(times(&a2, &a));
     let b2 = settle(times(&b, &b));
-    let special = settle((sub(a3.0, mul2(Expr::int(6), b2.0)), sub(a3.1, mul2(Expr::int(6), b2.1))));
+    let special = settle((
+        sub(a3.0, mul2(Expr::int(6), b2.0)),
+        sub(a3.1, mul2(Expr::int(6), b2.1)),
+    ));
     if !nil(&special) {
         return Ok(("I".into(), "Q has three different eigenvalues: the general type, four distinct principal null directions".into()));
     }
@@ -883,7 +1031,13 @@ pub fn petrov(m: &Metric) -> R<(String, String)> {
                     .map(|c| {
                         let aq = times(&a, &q[r][c]);
                         if r == c {
-                            settle(plus(&aq, &(mul2(Expr::int(k), b.0.clone()), mul2(Expr::int(k), b.1.clone()))))
+                            settle(plus(
+                                &aq,
+                                &(
+                                    mul2(Expr::int(k), b.0.clone()),
+                                    mul2(Expr::int(k), b.1.clone()),
+                                ),
+                            ))
                         } else {
                             settle(aq)
                         }
@@ -911,7 +1065,12 @@ fn flat(e: Expr) -> Vec<Expr> {
 
 impl Session {
     /// a tensor, a metric (as its tensor) or, with the metric given, an expression
-    fn pform_arg(&mut self, n: &Node, g: Option<&Node>, what: &str) -> R<(Metric, usize, Vec<Expr>)> {
+    fn pform_arg(
+        &mut self,
+        n: &Node,
+        g: Option<&Node>,
+        what: &str,
+    ) -> R<(Metric, usize, Vec<Expr>)> {
         match g {
             None => {
                 let t = self.tensor_arg(n, what)?;
@@ -922,7 +1081,10 @@ impl Session {
                 let m = self.metric_arg(g, what)?;
                 let f = self.eval_hidden(n, &m.coords)?;
                 if !f.is_scalar() {
-                    return Err(format!("{}: with a metric, the first argument is a function of the coordinates", what));
+                    return Err(format!(
+                        "{}: with a metric, the first argument is a function of the coordinates",
+                        what
+                    ));
                 }
                 Ok((m, 0, vec![f]))
             }
@@ -931,7 +1093,10 @@ impl Session {
 
     fn surface_arg(&mut self, args: &[Node], f: &str) -> R<(Mat, Mat)> {
         let [x, uv] = args else {
-            return Err(format!("usage: {}([x y z], [u v]), a surface in space with parameters u and v", f));
+            return Err(format!(
+                "usage: {}([x y z], [u v]), a surface in space with parameters u and v",
+                f
+            ));
         };
         let uv = names(uv, "the parameters")?;
         let x = flat(self.eval_hidden(x, &uv)?);

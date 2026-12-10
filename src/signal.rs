@@ -15,7 +15,11 @@ type C = (f64, f64);
 pub fn dft(x: &[C], inverse: bool) -> Vec<C> {
     let n = x.len();
     let sign = if inverse { 1.0 } else { -1.0 };
-    let mut out = if n.is_power_of_two() { radix2(x, sign) } else { plain(x, sign) };
+    let mut out = if n.is_power_of_two() {
+        radix2(x, sign)
+    } else {
+        plain(x, sign)
+    };
     if inverse {
         for v in out.iter_mut() {
             v.0 /= n as f64;
@@ -64,7 +68,13 @@ fn radix2(x: &[C], sign: f64) -> Vec<C> {
 /// largest entry) set to 0
 fn cexpr(v: C, tiny: f64) -> Expr {
     // 12 significant digits: 2.0, not 1.9999999999999998
-    let clean = |x: f64| if x.abs() <= tiny { 0.0 } else { format!("{:.11e}", x).parse().unwrap_or(x) };
+    let clean = |x: f64| {
+        if x.abs() <= tiny {
+            0.0
+        } else {
+            format!("{:.11e}", x).parse().unwrap_or(x)
+        }
+    };
     let (re, im) = (clean(v.0), clean(v.1));
     if im == 0.0 {
         Expr::float(re)
@@ -97,14 +107,22 @@ impl Session {
         }
         let mut x = vec![];
         for e in m.iter().flatten() {
-            let c = crate::cnum::ceval(e, &[]).ok_or_else(|| format!("{}: {} is not a number", f, show(e)))?;
+            let c = crate::cnum::ceval(e, &[])
+                .ok_or_else(|| format!("{}: {} is not a number", f, show(e)))?;
             x.push((c.re, c.im));
         }
         let y = dft(&x, f == "ifft");
-        let big = y.iter().map(|v| v.0.abs().max(v.1.abs())).fold(0.0, f64::max);
+        let big = y
+            .iter()
+            .map(|v| v.0.abs().max(v.1.abs()))
+            .fold(0.0, f64::max);
         let tiny = big * 1e-12;
         let vals: Vec<Expr> = y.into_iter().map(|v| cexpr(v, tiny)).collect();
-        Ok(Expr::Matrix(if column { vals.into_iter().map(|e| vec![e]).collect() } else { vec![vals] }))
+        Ok(Expr::Matrix(if column {
+            vals.into_iter().map(|e| vec![e]).collect()
+        } else {
+            vec![vals]
+        }))
     }
 
     /// freqs(n, dt): the frequency of each entry of fft for n samples dt apart,

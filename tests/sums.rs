@@ -54,17 +54,26 @@ fn binomial_sums() {
 #[test]
 fn recurrences() {
     for (code, want) in [
-        ("rsolve(a(n+2) == a(n+1) + a(n), a, n, [0, 1])", "((sqrt(5)/2+1/2)^n-(1/2-sqrt(5)/2)^n)/sqrt(5)"),
+        (
+            "rsolve(a(n+2) == a(n+1) + a(n), a, n, [0, 1])",
+            "((sqrt(5)/2+1/2)^n-(1/2-sqrt(5)/2)^n)/sqrt(5)",
+        ),
         ("rsolve(a(n) == 2*a(n-1) + 1, a, n, [0])", "2^n-1"),
         ("rsolve(a(n+1) == 3*a(n) + 2^n, a, n, [1])", "2*3^n-2^n"),
         ("rsolve(a(n+2) + a(n) == 0, a, n, [1, 0])", "cos(pi*n/2)"),
         ("rsolve(a(n+1) == (n+1)*a(n), a, n, [1])", "factorial(n)"),
         ("rsolve(a(n+1) == a(n) + n, a, n, [0])", "n*(n-1)/2"),
-        ("rsolve(a(n+3) == 6*a(n+2) - 11*a(n+1) + 6*a(n), a, n, [0, 1, 5])", "3^n-2^n"),
+        (
+            "rsolve(a(n+3) == 6*a(n+2) - 11*a(n+1) + 6*a(n), a, n, [0, 1, 5])",
+            "3^n-2^n",
+        ),
     ] {
         assert_eq!(one(code), want, "{}", code);
     }
-    assert_eq!(one("rsolve(a(n+2) == a(n+1) + a(n), a, n)"), "C1*((1-sqrt(5))/2)^n+C2*((sqrt(5)+1)/2)^n");
+    assert_eq!(
+        one("rsolve(a(n+2) == a(n+1) + a(n), a, n)"),
+        "C1*((1-sqrt(5))/2)^n+C2*((sqrt(5)+1)/2)^n"
+    );
 }
 
 #[test]
@@ -87,15 +96,24 @@ fn rational_series() {
         ("sum((-1)^n/n^3, n, 1, inf)", "-3*zeta(3)/4"),
         ("sum(1/(n^2*(n+1)^2), n, 1, inf)", "pi^2/3-3"),
         ("sum(1/(n*(2*n+1)), n, 1, inf)", "2-2*log(2)"),
-        ("sum(1/(n*(3*n+1)), n, 1, inf)", "3-pi/(2*sqrt(3))-3*log(3)/2"),
+        (
+            "sum(1/(n*(3*n+1)), n, 1, inf)",
+            "3-pi/(2*sqrt(3))-3*log(3)/2",
+        ),
         ("sum((-1)^n/(3*n+1), n, 0, inf)", "pi/(3*sqrt(3))+log(2)/3"),
         // complex roots: cot and coth by the reflection formula
         ("sum(1/(n^2+1), n, 1, inf)", "pi/(2*tanh(pi))-1/2"),
-        ("sum(1/(n^2+n+1), n, 0, inf)", "pi*tanh(sqrt(3)*pi/2)/sqrt(3)"),
+        (
+            "sum(1/(n^2+n+1), n, 0, inf)",
+            "pi*tanh(sqrt(3)*pi/2)/sqrt(3)",
+        ),
         ("sum(n^2/(n^4+4), n, 1, inf)", "pi/(4*tanh(pi))"),
         // cos, sin, cosh, sinh as series
         ("sum((-1)^n/factorial(2*n), n, 0, inf)", "cos(1)"),
-        ("sum((-1)^n*x^(2*n+1)/factorial(2*n+1), n, 0, inf)", "sin(x)"),
+        (
+            "sum((-1)^n*x^(2*n+1)/factorial(2*n+1), n, 0, inf)",
+            "sin(x)",
+        ),
     ] {
         assert_eq!(one(code), want, "{}", code);
     }
@@ -109,7 +127,11 @@ fn rational_series() {
 fn sums_without_closed_form() {
     // the error gives the number; eval(...) and calc = "eval" return it
     let e = one("sum(1/(2^n+1), n, 0, inf)");
-    assert!(e.contains("no closed form") && e.contains("1.26449978"), "{}", e);
+    assert!(
+        e.contains("no closed form") && e.contains("1.26449978"),
+        "{}",
+        e
+    );
     assert!(one("eval(sum(1/(2^n+1), n, 0, inf))").starts_with("1.26449978"));
     // complex roots of the denominator: digamma there, and its number
     assert!(one("sum(1/(n^3+1), n, 0, inf)").contains("digamma"));
@@ -126,9 +148,17 @@ fn sums_without_closed_form() {
 #[test]
 fn series_kept_as_sum() {
     // no closed form: the series stays, differentiates term by term and has a value
-    assert_eq!(one("sum(x^k/(k^2 + 1), k, 1, inf)"), "sum(x^k/(k^2+1), k, 1, inf)");
-    assert_eq!(one("d(sum(x^k/(k^2 + 1), k, 1, inf), x)"), "sum(k*x^(k-1)/(k^2+1), k, 1, inf)");
-    let v: f64 = one("eval(subs(sum(x^k/(k^2 + 1), k, 1, inf), x, 1/2))").parse().unwrap();
+    assert_eq!(
+        one("sum(x^k/(k^2 + 1), k, 1, inf)"),
+        "sum(x^k/(k^2+1), k, 1, inf)"
+    );
+    assert_eq!(
+        one("d(sum(x^k/(k^2 + 1), k, 1, inf), x)"),
+        "sum(k*x^(k-1)/(k^2+1), k, 1, inf)"
+    );
+    let v: f64 = one("eval(subs(sum(x^k/(k^2 + 1), k, 1, inf), x, 1/2))")
+        .parse()
+        .unwrap();
     assert!((v - 0.3180574806536253).abs() < 1e-14);
     // a plot samples it numerically: the heat series at t = 0 is x(1 - x)
     let u = "u = dsolve(d(u, t) == d(u, x, 2), u, [x, t], [u(0, t) == 0, u(1, t) == 0, u(x, 0) == x*(1 - x)]);";
@@ -152,14 +182,26 @@ fn classical_series_and_identities() {
         ("sum(sin(k)^2/k^2, k, 1, inf)", "(pi-1)/2"),
         ("sum(1/((k + 1)*2^k), k, 0, inf)", "2*log(2)"),
         ("sum(k^5/(exp(2*pi*k) - 1), k, 1, inf)", "1/504"),
-        ("simplify(sum(binomial(2*k, k)*binomial(2*n - 2*k, n - k), k, 0, n))", "4^n"),
+        (
+            "simplify(sum(binomial(2*k, k)*binomial(2*n - 2*k, n - k), k, 0, n))",
+            "4^n",
+        ),
     ] {
         assert_eq!(one(code), want, "{code}");
     }
     for (code, want) in [
-        ("eval(sum(k^2/binomial(2*k, k), k, 1, inf) - (4/3 + 10*pi*sqrt(3)/81))", 0.0),
-        ("eval(sum(k/(exp(2*pi*k) - 1), k, 1, inf) - (1/24 - 1/(8*pi)))", 0.0),
-        ("eval(sum(1/sinh(pi*k)^2, k, 1, inf) - (1/6 - 1/(2*pi)))", 0.0),
+        (
+            "eval(sum(k^2/binomial(2*k, k), k, 1, inf) - (4/3 + 10*pi*sqrt(3)/81))",
+            0.0,
+        ),
+        (
+            "eval(sum(k/(exp(2*pi*k) - 1), k, 1, inf) - (1/24 - 1/(8*pi)))",
+            0.0,
+        ),
+        (
+            "eval(sum(1/sinh(pi*k)^2, k, 1, inf) - (1/6 - 1/(2*pi)))",
+            0.0,
+        ),
     ] {
         let v: f64 = one(code).parse().unwrap();
         assert!((v - want).abs() < 1e-12, "{code}: {v}");

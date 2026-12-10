@@ -6,7 +6,7 @@
 
 use galileo_rs::eval::Session;
 use galileo_rs::print::show;
-use galileo_rs::{vfs, Output};
+use galileo_rs::{Output, vfs};
 use std::time::Instant;
 
 /// the last result of running `code` (errors as "ERROR ...")
@@ -30,7 +30,14 @@ fn one(code: &str) -> String {
 fn notes(code: &str) -> String {
     let mut s = Session::new();
     let r = s.run_notes(code);
-    r.last().map(|(_, _, n)| n.iter().map(|n| n.plain.clone()).collect::<Vec<_>>().join(" ")).unwrap_or_default()
+    r.last()
+        .map(|(_, _, n)| {
+            n.iter()
+                .map(|n| n.plain.clone())
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .unwrap_or_default()
 }
 
 fn with_file(name: &str, text: &str) -> Session {
@@ -44,14 +51,26 @@ fn with_file(name: &str, text: &str) -> Session {
 #[test]
 fn reading_and_changing_entries_in_a_loop_is_linear() {
     let t = Instant::now();
-    let r = one("n = 20000; v = linspace(0, 1, n); w = zeros(1, n); s = 0; for k = 1:n\n s = s + v(k);\n w(k) = 2*v(k);\nend\n[s, w(n)]");
+    let r = one(
+        "n = 20000; v = linspace(0, 1, n); w = zeros(1, n); s = 0; for k = 1:n\n s = s + v(k);\n w(k) = 2*v(k);\nend\n[s, w(n)]",
+    );
     assert_eq!(r, "[10000.0, 2.0]");
     // copying the vector on each access made this take minutes
-    assert!(t.elapsed().as_secs_f64() < 5.0, "loop over 20000 entries took {:?}", t.elapsed());
+    assert!(
+        t.elapsed().as_secs_f64() < 5.0,
+        "loop over 20000 entries took {:?}",
+        t.elapsed()
+    );
     let t = Instant::now();
-    let r = one("n = 20000; p = {x: linspace(0, 1, n)}; L = {}; for k = 1:n\n L(k) = p.x(k);\nend\nL(n)");
+    let r = one(
+        "n = 20000; p = {x: linspace(0, 1, n)}; L = {}; for k = 1:n\n L(k) = p.x(k);\nend\nL(n)",
+    );
     assert_eq!(r, "1.0");
-    assert!(t.elapsed().as_secs_f64() < 5.0, "record field and list loop took {:?}", t.elapsed());
+    assert!(
+        t.elapsed().as_secs_f64() < 5.0,
+        "record field and list loop took {:?}",
+        t.elapsed()
+    );
 }
 
 #[test]
@@ -68,14 +87,23 @@ fn changing_an_entry_leaves_copies_alone() {
 
 #[test]
 fn read_turns_missing_cells_into_nan_and_keeps_na_as_a_word_in_text() {
-    let mut s = with_file("/m.csv", "id,mass,cont\n1,3750,EU\n2,NA,NA\n3,,AS\n4,4100,NA\n");
-    assert_eq!(last(&mut s, "d = read(\"/m.csv\"); d.mass"), "[3750, NaN, NaN, 4100]");
+    let mut s = with_file(
+        "/m.csv",
+        "id,mass,cont\n1,3750,EU\n2,NA,NA\n3,,AS\n4,4100,NA\n",
+    );
+    assert_eq!(
+        last(&mut s, "d = read(\"/m.csv\"); d.mass"),
+        "[3750, NaN, NaN, 4100]"
+    );
     // a column of words: NA can mean North America
     assert_eq!(last(&mut s, "d.cont"), "{\"EU\", \"NA\", \"AS\", \"NA\"}");
     assert_eq!(last(&mut s, "sum(isnan(d.mass))"), "2");
     let r = s.run_notes("read(\"/m.csv\")");
     let note: String = r[0].2.iter().map(|n| n.plain.clone()).collect();
-    assert!(note.contains("mass 2"), "read's note counts the missing values: {note}");
+    assert!(
+        note.contains("mass 2"),
+        "read's note counts the missing values: {note}"
+    );
 }
 
 #[test]
@@ -107,7 +135,10 @@ fn forms_with_no_value_give_nan_not_zero() {
 #[test]
 fn statistics_refuse_missing_values_and_name_the_fix() {
     let e = one("x = [2.5, NaN, 4]; mean(x)");
-    assert!(e.starts_with("ERROR mean: x has 1 missing value (NaN)") && e.contains("mean(dropnan(x))"), "{e}");
+    assert!(
+        e.starts_with("ERROR mean: x has 1 missing value (NaN)") && e.contains("mean(dropnan(x))"),
+        "{e}"
+    );
     assert!(one("x = [2.5, NaN, 4]; std(x)").contains("dropnan"));
     assert_eq!(one("x = [2.5, NaN, 4]; mean(dropnan(x))"), "3.25");
     // summary and tally leave them out, and say so
@@ -129,7 +160,13 @@ fn dropnan_keeps_the_complete_rows_of_a_table() {
 #[test]
 fn saved_missing_values_read_back_as_missing() {
     let mut s = with_file("/x.txt", "");
-    assert_eq!(last(&mut s, "save({a: [1, NaN, 3]}, \"/r.csv\"); d = read(\"/r.csv\"); isnan(d.a)"), "[0, 1, 0]");
+    assert_eq!(
+        last(
+            &mut s,
+            "save({a: [1, NaN, 3]}, \"/r.csv\"); d = read(\"/r.csv\"); isnan(d.a)"
+        ),
+        "[0, 1, 0]"
+    );
 }
 
 // ---- comparisons and columns of words ----
@@ -145,15 +182,23 @@ fn comparisons_give_masks() {
     assert_eq!(one("[1 2 3] .== [1 5 3]"), "[1, 0, 1]");
     assert_eq!(one("[1 2 3] .~= [1 5 3]"), "[0, 1, 0]");
     assert_eq!(one("{\"x\", \"y\"} .== {\"x\", \"z\"}"), "[1, 0]");
-    assert!(one("[1 2] .== [1 2 3]").starts_with("ERROR entry-by-entry comparison needs the same size"));
+    assert!(
+        one("[1 2] .== [1 2 3]").starts_with("ERROR entry-by-entry comparison needs the same size")
+    );
 }
 
 #[test]
 fn columns_of_words_sort_count_and_tally() {
     let t = "t = {\"b\", \"a\", \"c\", \"a\", \"b\", \"a\"}; ";
-    assert_eq!(one(&format!("{t}sort(t)")), "{\"a\", \"a\", \"a\", \"b\", \"b\", \"c\"}");
+    assert_eq!(
+        one(&format!("{t}sort(t)")),
+        "{\"a\", \"a\", \"a\", \"b\", \"b\", \"c\"}"
+    );
     assert_eq!(one(&format!("{t}unique(t)")), "{\"a\", \"b\", \"c\"}");
-    assert_eq!(one(&format!("{t}tally(t)")), "{value: {\"a\", \"b\", \"c\"}, count: [3, 2, 1]}");
+    assert_eq!(
+        one(&format!("{t}tally(t)")),
+        "{value: {\"a\", \"b\", \"c\"}, count: [3, 2, 1]}"
+    );
     assert_eq!(one(&format!("{t}numel(t)")), "6");
     assert_eq!(one("unique([3 1 3 2 1])"), "[1, 2, 3]");
 }
@@ -182,7 +227,10 @@ fn a_start_value_makes_a_name_a_parameter_even_when_a_variable_has_it() {
 
 #[test]
 fn columns_win_over_variables_of_the_same_name() {
-    assert_eq!(one("y = 7; kg = 3; g = {kg: [1 2 3 4 5], y: [2 4 6 8 10]}; fit(y ~ kg, g)"), "2*kg");
+    assert_eq!(
+        one("y = 7; kg = 3; g = {kg: [1 2 3 4 5], y: [2 4 6 8 10]}; fit(y ~ kg, g)"),
+        "2*kg"
+    );
 }
 
 #[test]
@@ -192,7 +240,10 @@ fn a_record_of_columns_written_in_fit_is_the_data() {
 
 #[test]
 fn eval_mode_fits_give_digits() {
-    assert_eq!(one("calc = \"eval\"; fit(w ~ m, {m: [1 2 3 4], w: [3 5 8 9]})"), "2.1*m+1");
+    assert_eq!(
+        one("calc = \"eval\"; fit(w ~ m, {m: [1 2 3 4], w: [3 5 8 9]})"),
+        "2.1*m+1"
+    );
     assert_eq!(one("fit(w ~ m, {m: [1 2 3 4], w: [3 5 8 9]})"), "21*m/10+1");
     let a = one("calc = \"eval\"; anova(w ~ m, {m: [1 2 3 4], w: [3 5 8 9]})");
     assert!(a.contains("ss: [22.05, 0.7]"), "{a}");
@@ -203,7 +254,13 @@ fn eval_mode_fits_give_digits() {
 #[test]
 fn print_and_notes_follow_eval_mode() {
     let mut s = Session::new();
-    let printed: Vec<String> = s.run("calc = \"eval\"; print(7/30, 25*sqrt(2))").into_iter().filter_map(|r| r.ok()).skip(1).map(|o| o.render()).collect();
+    let printed: Vec<String> = s
+        .run("calc = \"eval\"; print(7/30, 25*sqrt(2))")
+        .into_iter()
+        .filter_map(|r| r.ok())
+        .skip(1)
+        .map(|o| o.render())
+        .collect();
     assert_eq!(printed.join(""), "0.23333333333333334 35.35533905932738");
     let n = notes("calc = \"eval\"; summary([1 2 3 4 10])");
     assert!(n.contains("standard deviation 3.53553"), "{n}");
@@ -211,24 +268,43 @@ fn print_and_notes_follow_eval_mode() {
 
 #[test]
 fn tiny_p_values_stay_numbers() {
-    let p: f64 = one("ttest([10.1 10.2 10.15 10.12 10.18 10.11], 0)").parse().unwrap();
+    let p: f64 = one("ttest([10.1 10.2 10.15 10.12 10.18 10.11], 0)")
+        .parse()
+        .unwrap();
     assert!(p > 0.0 && p < 1e-10, "p = {p}");
 }
 
 #[test]
 fn errors_show_long_values_cut_short() {
-    let long = format!("can't use [{}]", (1..=2000).map(|k| k.to_string()).collect::<Vec<_>>().join(", "));
+    let long = format!(
+        "can't use [{}]",
+        (1..=2000)
+            .map(|k| k.to_string())
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
     let short = galileo_rs::eval::shorten_error(&long);
     assert!(short.len() < 200, "{short}");
     assert!(short.contains("(2000 entries)"), "{short}");
-    assert_eq!(galileo_rs::eval::shorten_error("x is not defined"), "x is not defined");
+    assert_eq!(
+        galileo_rs::eval::shorten_error("x is not defined"),
+        "x is not defined"
+    );
 }
 
 #[test]
 fn sort_keeps_exact_roots_exact() {
     assert_eq!(one("sort(solve(x^2 == 2, x))"), "[-sqrt(2), sqrt(2)]");
-    assert_eq!(one("sort([sqrt(3), 1, pi, -2/3])"), "[-2/3, 1, sqrt(3), pi]");
+    assert_eq!(
+        one("sort([sqrt(3), 1, pi, -2/3])"),
+        "[-2/3, 1, sqrt(3), pi]"
+    );
     // the real roots of x^4 = x, low to high, as bounds of an integral
-    assert_eq!(one("s = solve(x^4 == x, x); r = sort(s(imag(s) == 0)); integrate(sqrt(x) - x^2, x, r(1), r(end))"), "1/3");
+    assert_eq!(
+        one(
+            "s = solve(x^4 == x, x); r = sort(s(imag(s) == 0)); integrate(sqrt(x) - x^2, x, r(1), r(end))"
+        ),
+        "1/3"
+    );
     assert!(one("sort(solve(x^3 == 2, x))").starts_with("ERROR sort needs real numbers"));
 }

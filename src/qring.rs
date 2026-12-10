@@ -90,7 +90,9 @@ impl QRing {
     }
     /// coefficients mod a composite number (not a field, not even a domain)
     pub fn composite(&self) -> bool {
-        self.p.as_ref().is_some_and(|p| !crate::numtheory::is_prime(p))
+        self.p
+            .as_ref()
+            .is_some_and(|p| !crate::numtheory::is_prime(p))
     }
     /// the coefficient ring zmod(n), for linear algebra over it
     fn zmod(&self) -> R<Rc<crate::ffield::Ring>> {
@@ -344,7 +346,11 @@ impl QElem {
                 .map(|row| row.iter().map(|c| z.int(c.to_integer())).collect())
                 .collect();
             return match crate::fmat::inverse(&m, &z) {
-                Ok(inv) => Ok(r.elem(inv.iter().map(|row| q(row[0].v.first().cloned().unwrap_or_default())).collect())),
+                Ok(inv) => Ok(r.elem(
+                    inv.iter()
+                        .map(|row| q(row[0].v.first().cloned().unwrap_or_default()))
+                        .collect(),
+                )),
                 Err(_) => {
                     let d = self.norm().to_integer();
                     let n = r.p.clone().unwrap();
@@ -454,8 +460,13 @@ impl QElem {
                 .iter()
                 .map(|row| row.iter().map(|c| qnum(c.clone())).collect())
                 .collect();
-            let d = crate::calc::simplify(&crate::linalg::det(&ints).unwrap_or_else(|_| Expr::zero()));
-            let d = d.num().and_then(|n| n.big()).map(|b| b.to_integer()).unwrap_or_default();
+            let d =
+                crate::calc::simplify(&crate::linalg::det(&ints).unwrap_or_else(|_| Expr::zero()));
+            let d = d
+                .num()
+                .and_then(|n| n.big())
+                .map(|b| b.to_integer())
+                .unwrap_or_default();
             return q(d.mod_floor(r.p.as_ref().unwrap()));
         }
         let mut m = self.matrix();
@@ -638,11 +649,15 @@ pub fn to_ring(r: &Rc<QRing>, e: &Expr) -> R<QElem> {
             r.from_expr(e)
         }
         Expr::Sym(s) if *s == r.var => Ok(r.generator()),
-        Expr::Add(v) => v.iter().try_fold(r.elem(vec![]), |acc, t| Ok(acc.add(&rec(t)?))),
+        Expr::Add(v) => v
+            .iter()
+            .try_fold(r.elem(vec![]), |acc, t| Ok(acc.add(&rec(t)?))),
         Expr::Mul(v) => v.iter().try_fold(one(), |acc, t| Ok(acc.mul(&rec(t)?))),
         Expr::Pow(b, k) => rec(b)?.pow(&expo(k)?),
         Expr::Held(op, v) => match (op, v.as_slice()) {
-            (Hop::Add, _) => v.iter().try_fold(r.elem(vec![]), |acc, t| Ok(acc.add(&rec(t)?))),
+            (Hop::Add, _) => v
+                .iter()
+                .try_fold(r.elem(vec![]), |acc, t| Ok(acc.add(&rec(t)?))),
             (Hop::Mul | Hop::EMul, _) => v.iter().try_fold(one(), |acc, t| Ok(acc.mul(&rec(t)?))),
             (Hop::Sub, [a, b]) => Ok(rec(a)?.add(&rec(b)?.neg())),
             (Hop::Neg, [a]) => Ok(rec(a)?.neg()),

@@ -121,12 +121,20 @@ fn half_angle_sin(v: &[Expr], x: &str) -> Option<Expr> {
         if c0.contains_sym(x) {
             continue;
         }
-        let (c1, su): (Vec<Expr>, Vec<Expr>) = factors(ct).into_iter().partition(|g| !g.contains_sym(x));
+        let (c1, su): (Vec<Expr>, Vec<Expr>) =
+            factors(ct).into_iter().partition(|g| !g.contains_sym(x));
         let c1 = mul(c1);
-        let [Func(Func::Sin, u)] = &su[..] else { continue };
+        let [Func(Func::Sin, u)] = &su[..] else {
+            continue;
+        };
         let Some((b, _)) = linear(u, x) else { continue };
-        if cas::is_zero(&simplify(&sub(c0.clone(), c1.clone()))) || cas::is_zero(&simplify(&add2(c0.clone(), c1.clone()))) {
-            return Some(div(mul(vec![int(-2), c1, func(Func::Cos, (**u).clone())]), mul2(b, f.clone())));
+        if cas::is_zero(&simplify(&sub(c0.clone(), c1.clone())))
+            || cas::is_zero(&simplify(&add2(c0.clone(), c1.clone())))
+        {
+            return Some(div(
+                mul(vec![int(-2), c1, func(Func::Cos, (**u).clone())]),
+                mul2(b, f.clone()),
+            ));
         }
     }
     None
@@ -147,7 +155,9 @@ fn even_quadratic(b: &Expr, x: &str) -> Option<(Expr, Expr)> {
 fn elliptic_quadratics(v: &[Expr], x: &str) -> Option<Expr> {
     let [p, q] = v else { return None };
     for (first, second) in [(p, q), (q, p)] {
-        let (Pow(b1, e1), Pow(b2, e2)) = (first, second) else { continue };
+        let (Pow(b1, e1), Pow(b2, e2)) = (first, second) else {
+            continue;
+        };
         if twice(e1) != Some(-1) {
             continue;
         }
@@ -171,7 +181,10 @@ fn elliptic_quadratics(v: &[Expr], x: &str) -> Option<Expr> {
         } else {
             div(int(1), mul(vec![sqrt(a1), sqrt(a2), sqrt(k1)]))
         };
-        return Some(mul2(simplify(&scale), crate::special::apply(name, vec![phi, m])));
+        return Some(mul2(
+            simplify(&scale),
+            crate::special::apply(name, vec![phi, m]),
+        ));
     }
     None
 }
@@ -183,7 +196,8 @@ fn elliptic_quartic(v: &[Expr], x: &str) -> Option<Expr> {
         return None;
     }
     let c = cas::poly_coeffs(&calc::expand(b), x)?;
-    if c.len() != 5 || !c[1..4].iter().all(cas::is_zero) || num(&c[0])? <= 0.0 || num(&c[4])? <= 0.0 {
+    if c.len() != 5 || !c[1..4].iter().all(cas::is_zero) || num(&c[0])? <= 0.0 || num(&c[4])? <= 0.0
+    {
         return None;
     }
     let k = simplify(&pow(div(c[4].clone(), c[0].clone()), rat(1, 4)));
@@ -211,9 +225,16 @@ fn elliptic_cubic(v: &[Expr], x: &str) -> Option<Expr> {
         return None;
     }
     // y = x for 1 - x^3 and y = -x for 1 + x^3
-    let y = if s < 0.0 { Expr::sym(x) } else { neg(Expr::sym(x)) };
+    let y = if s < 0.0 {
+        Expr::sym(x)
+    } else {
+        neg(Expr::sym(x))
+    };
     let r3 = sqrt(int(3));
-    let arg = div(add(vec![r3.clone(), int(-1), y.clone()]), add(vec![r3.clone(), int(1), neg(y)]));
+    let arg = div(
+        add(vec![r3.clone(), int(-1), y.clone()]),
+        add(vec![r3.clone(), int(1), neg(y)]),
+    );
     let m = div(add2(int(2), r3.clone()), int(4));
     let big = mul2(
         pow(int(3), rat(-1, 4)),
@@ -236,7 +257,9 @@ fn half_powers(v: &[Expr], x: &str) -> Option<Expr> {
             Pow(b, p) => ((**b).clone(), twice(p)?),
             o => (o.clone(), 2),
         };
-        let Func(h @ (Func::Sin | Func::Cos), u) = &b else { return None };
+        let Func(h @ (Func::Sin | Func::Cos), u) = &b else {
+            return None;
+        };
         if arg.as_ref().is_some_and(|a| a != &**u) {
             return None;
         }
@@ -275,7 +298,10 @@ fn half_powers(v: &[Expr], x: &str) -> Option<Expr> {
 /// the integral of h(u)^(q2/2), h = sin or cos, by raising or lowering the power by 2
 fn half_power(h: Func, u: &Expr, c: &Expr, q2: i128, x: &str) -> Option<Expr> {
     let hp = |k2: i128| pow(func(h, u.clone()), rat(k2, 2));
-    let other = func(if h == Func::Sin { Func::Cos } else { Func::Sin }, u.clone());
+    let other = func(
+        if h == Func::Sin { Func::Cos } else { Func::Sin },
+        u.clone(),
+    );
     let sg = if h == Func::Sin { -1 } else { 1 };
     if q2.abs() == 1 {
         return crate::intmore::special(&hp(q2), x);
@@ -302,13 +328,19 @@ fn quadratic_power(v: &[Expr], x: &str, integ: Integ) -> Option<Expr> {
     }
     let n = n / 2;
     let c = cas::poly_coeffs(&calc::expand(b), x)?;
-    if c.len() != 3 || !cas::is_zero(&c[1]) || (c[0].symbols().is_empty() && c[2].symbols().is_empty()) {
+    if c.len() != 3
+        || !cas::is_zero(&c[1])
+        || (c[0].symbols().is_empty() && c[2].symbols().is_empty())
+    {
         return None;
     }
     let lower = integ(&pow((**b).clone(), int(1 - n)), x)?;
     let k = mul(vec![int(2), c[0].clone(), int(n - 1)]);
     Some(add2(
-        div(Expr::sym(x), mul2(k.clone(), pow((**b).clone(), int(n - 1)))),
+        div(
+            Expr::sym(x),
+            mul2(k.clone(), pow((**b).clone(), int(n - 1))),
+        ),
         mul2(div(int(2 * n - 3), k), lower),
     ))
 }
@@ -318,7 +350,10 @@ fn quadratic_power(v: &[Expr], x: &str, integ: Integ) -> Option<Expr> {
 fn bessel_derivative(f: &Expr, x: &str) -> Option<Expr> {
     fn kernels(e: &Expr, x: &str, out: &mut Vec<(String, i128)>) {
         if let Apply(name, a) = e {
-            if matches!(name.as_str(), "besselj" | "bessely" | "besseli" | "besselk") && a.len() == 2 && is_x(&a[1], x) {
+            if matches!(name.as_str(), "besselj" | "bessely" | "besseli" | "besselk")
+                && a.len() == 2
+                && is_x(&a[1], x)
+            {
                 if let Some(n) = a[0].num().and_then(|n| n.as_int()) {
                     if !out.contains(&(name.clone(), n)) {
                         out.push((name.clone(), n));
@@ -347,11 +382,22 @@ fn bessel_derivative(f: &Expr, x: &str) -> Option<Expr> {
                 continue;
             }
             for j in [0i128, 1, -1, 2, -2] {
-                let cand = mul2(pow(Expr::sym(x), int(j)), crate::special::apply(name, vec![int(order), Expr::sym(x)]));
+                let cand = mul2(
+                    pow(Expr::sym(x), int(j)),
+                    crate::special::apply(name, vec![int(order), Expr::sym(x)]),
+                );
                 let cd = numeric::compile(&deriv(&cand, x), &[x]);
-                let ratios: Vec<f64> = pts.iter().map(|&p| numeric::run(&cf, &[p]) / numeric::run(&cd, &[p])).collect();
+                let ratios: Vec<f64> = pts
+                    .iter()
+                    .map(|&p| numeric::run(&cf, &[p]) / numeric::run(&cd, &[p]))
+                    .collect();
                 let r0 = ratios[0];
-                if !r0.is_finite() || r0 == 0.0 || ratios.iter().any(|r| !r.is_finite() || (r - r0).abs() > 1e-8 * r0.abs()) {
+                if !r0.is_finite()
+                    || r0 == 0.0
+                    || ratios
+                        .iter()
+                        .any(|r| !r.is_finite() || (r - r0).abs() > 1e-8 * r0.abs())
+                {
                     continue;
                 }
                 // the constant as a small fraction
@@ -403,7 +449,11 @@ fn nested_root(f: &Expr, x: &str, integ: Integ) -> Option<Expr> {
     let t2c = add2(pow(t.clone(), int(2)), c.clone());
     let g = replace(f, &s, &t);
     let g = replace(&g, &root, &div(t2c.clone(), mul2(int(2), t.clone())));
-    let g = subst(&g, x, &div(sub(pow(t.clone(), int(2)), c), mul2(int(2), t.clone())));
+    let g = subst(
+        &g,
+        x,
+        &div(sub(pow(t.clone(), int(2)), c), mul2(int(2), t.clone())),
+    );
     let g = simplify(&mul2(g, div(t2c, mul2(int(2), pow(t, int(2))))));
     if g.contains_sym(x) {
         return None;
@@ -460,14 +510,22 @@ fn atan_sub(f: &Expr, x: &str, integ: Integ) -> Option<Expr> {
     }
     let g = replace(f, &at, &t);
     let g = powers(&g, &one_x2, &t);
-    let g = subst(&g, x, &div(func(Func::Sin, t.clone()), func(Func::Cos, t.clone())));
+    let g = subst(
+        &g,
+        x,
+        &div(func(Func::Sin, t.clone()), func(Func::Cos, t.clone())),
+    );
     let g = simplify(&mul2(g, pow(func(Func::Cos, t.clone()), int(-2))));
     if g.contains_sym(x) {
         return None;
     }
     let big = integ(&g, T)?;
     let root = sqrt(one_x2);
-    let r = replace(&big, &func(Func::Sin, t.clone()), &div(xs.clone(), root.clone()));
+    let r = replace(
+        &big,
+        &func(Func::Sin, t.clone()),
+        &div(xs.clone(), root.clone()),
+    );
     let r = replace(&r, &func(Func::Cos, t.clone()), &div(int(1), root));
     let r = replace(&r, &func(Func::Tan, t), &xs);
     let r = simplify(&subst(&r, T, &at));

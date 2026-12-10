@@ -117,8 +117,9 @@ struct Token {
 }
 
 const SYMS: [&str; 36] = [
-    ".==", ".~=", ".!=", ".'", "&&", "||", "==", "~=", "!=", "<=", ">=", ":=", ".*", "./", ".^", "<", ">", "+", "-", "*", "/",
-    "^", "\\", "'", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=", "!", "~",
+    ".==", ".~=", ".!=", ".'", "&&", "||", "==", "~=", "!=", "<=", ">=", ":=", ".*", "./", ".^",
+    "<", ">", "+", "-", "*", "/", "^", "\\", "'", "(", ")", "[", "]", "{", "}", ",", ";", ":", "=",
+    "!", "~",
 ];
 
 /// Commands whose argument is taken as raw text
@@ -214,7 +215,11 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
                     "'".repeat(k),
                     name,
                     arg.trim(),
-                    if k > 1 { format!(", {}", k) } else { String::new() }
+                    if k > 1 {
+                        format!(", {}", k)
+                    } else {
+                        String::new()
+                    }
                 ));
             }
             if RAW.contains(&name.as_str()) {
@@ -473,12 +478,16 @@ impl P {
                                     "function {}: parameters are names {}",
                                     name,
                                     self.here()
-                                ))
+                                ));
                             }
                         }
                         self.i += 1;
                         if !self.eat(",") && !self.is(")") {
-                            return Err(format!("function {}: expected , or ) {}", name, self.here()));
+                            return Err(format!(
+                                "function {}: expected , or ) {}",
+                                name,
+                                self.here()
+                            ));
                         }
                     }
                 }
@@ -788,7 +797,10 @@ impl P {
         // parentheses (outside [ ], where whitespace separates elements)
         if self.in_matrix == 0
             && self.i > 0
-            && matches!(self.t[self.i - 1].tok, Tok::Num(_) | Tok::Sym(")") | Tok::Sym("]"))
+            && matches!(
+                self.t[self.i - 1].tok,
+                Tok::Num(_) | Tok::Sym(")") | Tok::Sym("]")
+            )
             && self.unit_ahead()
         {
             let u = self.unit_text()?;
@@ -799,7 +811,9 @@ impl P {
 
     /// the next token is a unit name used as a unit (not assigned or called)
     fn unit_ahead(&self) -> bool {
-        let Some(Tok::Ident(u)) = self.peek() else { return false };
+        let Some(Tok::Ident(u)) = self.peek() else {
+            return false;
+        };
         if !crate::units::is_unit(u) {
             return false;
         }
@@ -874,9 +888,10 @@ impl P {
             return None;
         }
         match self.unit_text() {
-            Ok(u) if self.is(")") || self.is(",") => {
-                Some(Node::Call("unit".into(), vec![Node::Num("1".into()), Node::Str(u)]))
-            }
+            Ok(u) if self.is(")") || self.is(",") => Some(Node::Call(
+                "unit".into(),
+                vec![Node::Num("1".into()), Node::Str(u)],
+            )),
             _ => {
                 self.i = save;
                 None
@@ -1005,7 +1020,10 @@ impl P {
         self.in_matrix -= 1;
         // rows of different lengths are an error unless an entry is a variable or a
         // computed value, which may be a block: pts = []; pts = [pts; 1 2]
-        let literal = |n: &Node| matches!(n, Node::Num(_) | Node::Str(_)) || matches!(n, Node::Neg(x) if matches!(**x, Node::Num(_)));
+        let literal = |n: &Node| {
+            matches!(n, Node::Num(_) | Node::Str(_))
+                || matches!(n, Node::Neg(x) if matches!(**x, Node::Num(_)))
+        };
         if rows.iter().any(|r| r.len() != rows[0].len()) && rows.iter().flatten().all(literal) {
             return Err("not all rows have the same size".into());
         }
@@ -1266,8 +1284,12 @@ fn src_prec(n: &Node) -> (String, u8) {
             }
             (format!("{}:{}", t, source(b)), 0)
         }
-        Node::Call(f, args) if f == "unit" && args.len() == 2 && matches!(args[1], Node::Str(_)) => {
-            let Node::Str(u) = &args[1] else { unreachable!() };
+        Node::Call(f, args)
+            if f == "unit" && args.len() == 2 && matches!(args[1], Node::Str(_)) =>
+        {
+            let Node::Str(u) = &args[1] else {
+                unreachable!()
+            };
             (format!("{} {}", wrap(src_prec(&args[0]), 9), u), 6)
         }
         Node::Call(f, args) => (
@@ -1306,7 +1328,10 @@ fn src_prec(n: &Node) -> (String, u8) {
         ),
         Node::Transpose(a) => (format!("{}'", wrap(src_prec(a), 9)), 9),
         Node::List(v) => (
-            format!("{{{}}}", v.iter().map(source).collect::<Vec<_>>().join(", ")),
+            format!(
+                "{{{}}}",
+                v.iter().map(source).collect::<Vec<_>>().join(", ")
+            ),
             9,
         ),
         Node::Record(v) => (

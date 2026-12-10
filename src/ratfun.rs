@@ -277,13 +277,17 @@ impl Ctx {
     /// kernels that are algebraic numbers: i, and roots of rational numbers such as sqrt(3)
     fn algebraic(&self, k: usize) -> bool {
         self.kernels[k] == Expr::Const(crate::expr::Const::I)
-            || self.root(k).is_some_and(|(b, _)| matches!(b, Expr::Num(n) if n.is_exact()))
+            || self
+                .root(k)
+                .is_some_and(|(b, _)| matches!(b, Expr::Num(n) if n.is_exact()))
     }
 
     /// i and square roots of rational numbers: the kernels whose sign flip is a conjugation
     fn quadratic(&self, k: usize) -> bool {
         self.kernels[k] == Expr::Const(crate::expr::Const::I)
-            || self.root(k).is_some_and(|(b, q)| q == 2 && matches!(b, Expr::Num(n) if n.is_exact()))
+            || self
+                .root(k)
+                .is_some_and(|(b, q)| q == 2 && matches!(b, Expr::Num(n) if n.is_exact()))
     }
 
     fn only_algebraic(&self, p: &Poly) -> bool {
@@ -541,7 +545,11 @@ impl Ctx {
             match self.conjugate_cofactor(&p)? {
                 Some((g, n)) => {
                     let gk = self.pow(&g, k)?;
-                    let nk = n.recip().ok_or(GiveUp)?.pow(Number::int(k as i128)).ok_or(GiveUp)?;
+                    let nk = n
+                        .recip()
+                        .ok_or(GiveUp)?
+                        .pow(Number::int(k as i128))
+                        .ok_or(GiveUp)?;
                     num = self.mul(&num, &gk)?;
                     num = self.mul(&num, &constant(nk))?;
                 }
@@ -649,10 +657,14 @@ impl Ctx {
                 }
                 // a large power of an algebraic number, such as ((1 - sqrt(3)*i)/2)^2027:
                 // the powers of i and of the roots fold back, so it stays a few terms
-                Some(n) if n.is_integer() && n.is_exact() && n.to_f64().abs() <= 100_000.0 && {
-                    let mut probe = Ctx::new(Trig::None);
-                    probe.rat_of(b).is_ok_and(|r| r.den.is_empty() && probe.only_algebraic(&r.num))
-                } => {
+                Some(n)
+                    if n.is_integer() && n.is_exact() && n.to_f64().abs() <= 100_000.0 && {
+                        let mut probe = Ctx::new(Trig::None);
+                        probe
+                            .rat_of(b)
+                            .is_ok_and(|r| r.den.is_empty() && probe.only_algebraic(&r.num))
+                    } =>
+                {
                     let r = self.rat_of(b)?;
                     self.rat_pow(&r, n.as_int().unwrap())?
                 }
@@ -1024,7 +1036,9 @@ fn normal_form_plain(e: &Expr) -> Option<Expr> {
             _ => {}
         }
         match e {
-            Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) => v.iter().for_each(|x| trig(x, sin, cos)),
+            Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) => {
+                v.iter().for_each(|x| trig(x, sin, cos))
+            }
             Expr::Pow(a, b) => {
                 trig(a, sin, cos);
                 trig(b, sin, cos)
@@ -1045,7 +1059,11 @@ fn normal_form_plain(e: &Expr) -> Option<Expr> {
     match (a, b) {
         (Some(a), Some(b)) => {
             let (sa, sb) = (size(&a), size(&b));
-            Some(if sb < sa || (sb == sa && show(&b) < show(&a)) { b } else { a })
+            Some(if sb < sa || (sb == sa && show(&b) < show(&a)) {
+                b
+            } else {
+                a
+            })
         }
         (a, b) => a.or(b),
     }
@@ -1067,12 +1085,20 @@ fn normal_form_with(e: &Expr, t: Trig) -> Option<Expr> {
     let (cd, dprim) = normalize(&d);
     if as_constant(&dprim).is_some() {
         let inv = cd.recip()?;
-        let n: Poly = r.num.iter().map(|(m, c)| (m.clone(), c.mul(&inv))).collect();
+        let n: Poly = r
+            .num
+            .iter()
+            .map(|(m, c)| (m.clone(), c.mul(&inv)))
+            .collect();
         return Some(cx.poly_expr(&clean(n)));
     }
     let (cn, nprim) = normalize(&r.num);
     let c = cn.div(&cd)?;
-    Some(mul(vec![Expr::Num(c), cx.poly_expr(&nprim), pow(cx.poly_expr(&dprim), Expr::int(-1))]))
+    Some(mul(vec![
+        Expr::Num(c),
+        cx.poly_expr(&nprim),
+        pow(cx.poly_expr(&dprim), Expr::int(-1)),
+    ]))
 }
 
 /// True when the expression is identically zero (as far as the normal form can tell)

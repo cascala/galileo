@@ -47,14 +47,21 @@ fn distributions() {
 
 #[test]
 fn random_is_repeatable() {
-    assert_eq!(one("seed(7); randint(1, 6, 5)"), one("seed(7); randint(1, 6, 5)"));
+    assert_eq!(
+        one("seed(7); randint(1, 6, 5)"),
+        one("seed(7); randint(1, 6, 5)")
+    );
     close("seed(1); abs(mean(randn(1, 20000)))", 0.0, 0.03);
     close("seed(1); eval(mean(randpois(3, 20000)))", 3.0, 0.06);
 }
 
 #[test]
 fn inference() {
-    close("chi2test([18 22 20 25 15], [20 20 20 20 20])", 0.5746972058298042, 1e-9);
+    close(
+        "chi2test([18 22 20 25 15], [20 20 20 20 20])",
+        0.5746972058298042,
+        1e-9,
+    );
     close("ttest([5.1 4.9 5.3 5.0 5.2], 5)", 0.2301996, 1e-5);
     assert!(one("ci([1 2 3 4 5])").starts_with('['));
     assert!(!one("hist([1 2 2 3 3 3], 3)").starts_with("ERROR"));
@@ -70,7 +77,10 @@ fn lists_and_plots() {
     // subs with a list evaluates at each value
     assert_eq!(one("subs(2*x + 1, x, [1 2 3])"), "[3, 5, 7]");
     // plot and scatter of two lists, bars with a given width
-    assert!(one("plot([1 2 3], [2 4 5])").contains("Figure") || !one("plot([1 2 3], [2 4 5])").starts_with("ERROR"));
+    assert!(
+        one("plot([1 2 3], [2 4 5])").contains("Figure")
+            || !one("plot([1 2 3], [2 4 5])").starts_with("ERROR")
+    );
     assert!(!one("scatter([1 2 3], [2 4 5])").starts_with("ERROR"));
     assert!(!one("bar([1 2 3], [2 4 5], 0.4)").starts_with("ERROR"));
     assert!(one("plot([1 2 3], [2 4])").starts_with("ERROR"));

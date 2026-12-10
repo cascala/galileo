@@ -12,7 +12,11 @@ fn one(code: &str) -> String {
     let mut last = String::new();
     for r in s.run(code) {
         last = match r {
-            Ok(Output::Value(v)) => show(&v).split_whitespace().collect::<Vec<_>>().join(" ").replace("[ ", "["),
+            Ok(Output::Value(v)) => show(&v)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .replace("[ ", "["),
             Ok(Output::Nothing) => String::new(),
             Ok(o) => format!("{:?}", o),
             Err(e) => format!("ERROR {}", e),
@@ -31,14 +35,23 @@ fn crossings_of_the_harmonic_oscillator() {
     // x = cos t crosses zero going up at t = 3 pi / 2 + 2 pi k
     let t1 = num("c = crossings([v, -x], [x v], t, [1 0], 0, 20, x); c(1, 1)");
     assert!((t1 - 1.5 * std::f64::consts::PI).abs() < 1e-9, "{}", t1);
-    assert_eq!(num("c = crossings([v, -x], [x v], t, [1 0], 0, 20, x); size(c)(1)"), 3.0);
+    assert_eq!(
+        num("c = crossings([v, -x], [x v], t, [1 0], 0, 20, x); size(c)(1)"),
+        3.0
+    );
     // at the crossing x is zero and v = 1
     assert!(num("c = crossings([v, -x], [x v], t, [1 0], 0, 20, x); c(1, 2)").abs() < 1e-9);
     assert!((num("c = crossings([v, -x], [x v], t, [1 0], 0, 20, x); c(1, 3)") - 1.0).abs() < 1e-9);
     // the count stops the search
-    assert_eq!(num("c = crossings([v, -x], [x v], t, [1 0], 0, 20, x, 1); size(c)(1)"), 1.0);
+    assert_eq!(
+        num("c = crossings([v, -x], [x v], t, [1 0], 0, 20, x, 1); size(c)(1)"),
+        1.0
+    );
     // none: the empty matrix
-    assert_eq!(one("crossings([v, -x], [x v], t, [1 0], 0, 20, x - 5)"), "[]");
+    assert_eq!(
+        one("crossings([v, -x], [x v], t, [1 0], 0, 20, x - 5)"),
+        "[]"
+    );
     // a condition in t
     let t2 = num("c = crossings([1], [x], t, [0], 0, 10, t - 2.5); c(1, 1)");
     assert!((t2 - 2.5).abs() < 1e-9, "{}", t2);
@@ -68,9 +81,15 @@ fn lyapunov_exponents() {
 fn double_pendulum_is_chaotic_at_high_energy_only() {
     let setup = "g = 9.81; A = (-3*g*sin(a) - g*sin(a - 2*b) - 2*sin(a - b)*(v^2 + w^2*cos(a - b))) / (3 - cos(2*a - 2*b)); \
                  B = (2*sin(a - b)*(2*w^2 + 2*g*cos(a) + v^2*cos(a - b))) / (3 - cos(2*a - 2*b));";
-    let hi = num(&format!("{} lyapunov([w, v, A, B], [a, b, w, v], t, [2, 2, 0, 0], 0, 100)", setup));
+    let hi = num(&format!(
+        "{} lyapunov([w, v, A, B], [a, b, w, v], t, [2, 2, 0, 0], 0, 100)",
+        setup
+    ));
     assert!(hi > 1.0, "{}", hi);
-    let lo = num(&format!("{} lyapunov([w, v, A, B], [a, b, w, v], t, [0.1, 0.1, 0, 0], 0, 100)", setup));
+    let lo = num(&format!(
+        "{} lyapunov([w, v, A, B], [a, b, w, v], t, [0.1, 0.1, 0, 0], 0, 100)",
+        setup
+    ));
     assert!(lo.abs() < 0.05, "{}", lo);
 }
 

@@ -198,11 +198,18 @@ pub(crate) fn numeric_symmetric_eig(m: &linalg::Mat) -> Option<(Vec<f64>, Vec<Ve
     if !(n >= 5 || nums.iter().any(|x| !x.is_exact())) {
         return None;
     }
-    let a: Vec<Vec<f64>> = m.iter().map(|r| r.iter().map(numeric::value).collect()).collect();
+    let a: Vec<Vec<f64>> = m
+        .iter()
+        .map(|r| r.iter().map(numeric::value).collect())
+        .collect();
     if a.iter().flatten().any(|x| !x.is_finite()) {
         return None;
     }
-    let scale = a.iter().flatten().fold(0.0f64, |s, x| s.max(x.abs())).max(1e-300);
+    let scale = a
+        .iter()
+        .flatten()
+        .fold(0.0f64, |s, x| s.max(x.abs()))
+        .max(1e-300);
     for i in 0..n {
         for j in 0..i {
             if (a[i][j] - a[j][i]).abs() > 1e-12 * scale {
@@ -215,19 +222,31 @@ pub(crate) fn numeric_symmetric_eig(m: &linalg::Mat) -> Option<(Vec<f64>, Vec<Ve
     order.sort_by(|&i, &j| vals[i].total_cmp(&vals[j]));
     // 12 significant digits, and rounding noise below 1e-12 of the largest entry set to 0
     let round = |x: f64| format!("{:.11e}", x).parse().unwrap_or(x);
-    let tidy = |x: f64| if x.abs() < 1e-12 * scale { 0.0 } else { round(x) };
+    let tidy = |x: f64| {
+        if x.abs() < 1e-12 * scale {
+            0.0
+        } else {
+            round(x)
+        }
+    };
     let values = order.iter().map(|&k| tidy(vals[k])).collect();
     // columns, each with its first clearly nonzero entry positive
-    let mut cols: Vec<Vec<f64>> = order.iter().map(|&k| (0..n).map(|i| vecs[i][k]).collect()).collect();
+    let mut cols: Vec<Vec<f64>> = order
+        .iter()
+        .map(|&k| (0..n).map(|i| vecs[i][k]).collect())
+        .collect();
     for c in &mut cols {
         if let Some(f) = c.iter().find(|x| x.abs() > 1e-9) {
             if *f < 0.0 {
                 c.iter_mut().for_each(|x| *x = -*x);
             }
         }
-        c.iter_mut().for_each(|x| *x = if x.abs() < 1e-12 { 0.0 } else { round(*x) });
+        c.iter_mut()
+            .for_each(|x| *x = if x.abs() < 1e-12 { 0.0 } else { round(*x) });
     }
-    let rows = (0..n).map(|i| cols.iter().map(|c| c[i]).collect()).collect();
+    let rows = (0..n)
+        .map(|i| cols.iter().map(|c| c[i]).collect())
+        .collect();
     Some((values, rows))
 }
 
@@ -238,7 +257,14 @@ fn large_number_matrix(m: &linalg::Mat) -> Option<Vec<Vec<f64>>> {
     if n < 5 || m.iter().any(|r| r.len() != n) {
         return None;
     }
-    let a: Vec<Vec<f64>> = m.iter().map(|r| r.iter().map(|e| e.num().map(|x| x.to_f64())).collect::<Option<_>>()).collect::<Option<_>>()?;
+    let a: Vec<Vec<f64>> = m
+        .iter()
+        .map(|r| {
+            r.iter()
+                .map(|e| e.num().map(|x| x.to_f64()))
+                .collect::<Option<_>>()
+        })
+        .collect::<Option<_>>()?;
     a.iter().flatten().all(|x| x.is_finite()).then_some(a)
 }
 
@@ -253,7 +279,12 @@ fn round12(x: f64) -> f64 {
 /// Eigenvalues increasing; eigenvectors as columns, scaled so vᵀ M v = 1.
 fn generalized_symmetric(k: &[Vec<f64>], m: &[Vec<f64>]) -> Option<(Vec<f64>, Vec<Vec<f64>>)> {
     let n = k.len();
-    let scale = k.iter().chain(m).flatten().fold(0.0f64, |s, x| s.max(x.abs())).max(1e-300);
+    let scale = k
+        .iter()
+        .chain(m)
+        .flatten()
+        .fold(0.0f64, |s, x| s.max(x.abs()))
+        .max(1e-300);
     for a in [k, m] {
         for i in 0..n {
             for j in 0..i {
@@ -288,7 +319,13 @@ fn generalized_symmetric(k: &[Vec<f64>], m: &[Vec<f64>]) -> Option<(Vec<f64>, Ve
         }
     }
     let mul = |a: &Vec<Vec<f64>>, b: &Vec<Vec<f64>>| -> Vec<Vec<f64>> {
-        (0..n).map(|i| (0..n).map(|j| (0..n).map(|p| a[i][p] * b[p][j]).sum()).collect()).collect()
+        (0..n)
+            .map(|i| {
+                (0..n)
+                    .map(|j| (0..n).map(|p| a[i][p] * b[p][j]).sum())
+                    .collect()
+            })
+            .collect()
     };
     let lit: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| li[j][i]).collect()).collect();
     let mut c = mul(&mul(&li, &k.to_vec()), &lit);
@@ -304,8 +341,20 @@ fn generalized_symmetric(k: &[Vec<f64>], m: &[Vec<f64>]) -> Option<(Vec<f64>, Ve
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&i, &j| vals[i].total_cmp(&vals[j]));
     let vscale = vals.iter().fold(0.0f64, |s, x| s.max(x.abs())).max(1e-300);
-    let values = order.iter().map(|&p| if vals[p].abs() < 1e-12 * vscale { 0.0 } else { round12(vals[p]) }).collect();
-    let mut cols: Vec<Vec<f64>> = order.iter().map(|&p| (0..n).map(|i| v[i][p]).collect()).collect();
+    let values = order
+        .iter()
+        .map(|&p| {
+            if vals[p].abs() < 1e-12 * vscale {
+                0.0
+            } else {
+                round12(vals[p])
+            }
+        })
+        .collect();
+    let mut cols: Vec<Vec<f64>> = order
+        .iter()
+        .map(|&p| (0..n).map(|i| v[i][p]).collect())
+        .collect();
     for col in &mut cols {
         let big = col.iter().fold(0.0f64, |s, x| s.max(x.abs()));
         if let Some(f) = col.iter().find(|x| x.abs() > 1e-9 * big) {
@@ -313,17 +362,33 @@ fn generalized_symmetric(k: &[Vec<f64>], m: &[Vec<f64>]) -> Option<(Vec<f64>, Ve
                 col.iter_mut().for_each(|x| *x = -*x);
             }
         }
-        col.iter_mut().for_each(|x| *x = if x.abs() < 1e-12 * big { 0.0 } else { round12(*x) });
+        col.iter_mut().for_each(|x| {
+            *x = if x.abs() < 1e-12 * big {
+                0.0
+            } else {
+                round12(*x)
+            }
+        });
     }
-    Some((values, (0..n).map(|i| cols.iter().map(|c| c[i]).collect()).collect()))
+    Some((
+        values,
+        (0..n)
+            .map(|i| cols.iter().map(|c| c[i]).collect())
+            .collect(),
+    ))
 }
 
 /// Cyclic Jacobi rotations: eigenvalues and eigenvectors (columns) of a symmetric matrix
 fn jacobi(mut a: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
     let n = a.len();
-    let mut v: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
+    let mut v: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
     for _sweep in 0..100 {
-        let off: f64 = (0..n).flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j))).map(|(i, j)| a[i][j] * a[i][j]).sum();
+        let off: f64 = (0..n)
+            .flat_map(|i| (0..n).filter(move |&j| j != i).map(move |j| (i, j)))
+            .map(|(i, j)| a[i][j] * a[i][j])
+            .sum();
         let diag: f64 = (0..n).map(|i| a[i][i] * a[i][i]).sum();
         if off <= 1e-30 * diag.max(1e-300) {
             break;
@@ -367,7 +432,10 @@ pub(crate) fn eigvec(m: &linalg::Mat) -> R<(linalg::Mat, Vec<Expr>)> {
         return Err("eigvec needs a square matrix".into());
     }
     if let Some((vals, vecs)) = numeric_symmetric_eig(m) {
-        let cols = vecs.iter().map(|r| r.iter().map(|&x| Expr::float(x)).collect()).collect();
+        let cols = vecs
+            .iter()
+            .map(|r| r.iter().map(|&x| Expr::float(x)).collect())
+            .collect();
         return Ok((cols, vals.into_iter().map(Expr::float).collect()));
     }
     let p = charpoly(m, "λ")?;
@@ -508,7 +576,9 @@ impl Session {
         }
         let x = name(&args[1], "integrate(f, x): x")?;
         // integrals over a box of a function of differences x - u: the corner formula
-        if args.len() == 4 && matches!(&args[0], Node::Call(n, a) if (n == "integrate" || n == "int") && a.len() == 4) {
+        if args.len() == 4
+            && matches!(&args[0], Node::Call(n, a) if (n == "integrate" || n == "int") && a.len() == 4)
+        {
             if let Some(Ok(r)) = self.integrate_pairs(args) {
                 return Ok(r);
             }
@@ -520,7 +590,13 @@ impl Session {
             if let (Ok(a), Ok(b)) = (self.eval(&args[2]), self.eval(&args[3])) {
                 let real_end = |e: &Expr| is_inf(e) != 0 || crate::assume::is_real(e);
                 if real_end(&a) && real_end(&b) {
-                    let side = |e: &Expr| if is_inf(e) != 0 { Some(is_inf(e)) } else { crate::assume::sign(e) };
+                    let side = |e: &Expr| {
+                        if is_inf(e) != 0 {
+                            Some(is_inf(e))
+                        } else {
+                            crate::assume::sign(e)
+                        }
+                    };
                     let (sa, sb) = (side(&a), side(&b));
                     let both_zero = sa == Some(0) && sb == Some(0);
                     crate::assume::set_real(&x);
@@ -537,7 +613,10 @@ impl Session {
         let r = self.integrate_scoped(args, &x);
         crate::assume::restore(&x, saved);
         // nested integrals with number limits and no closed form: their value
-        if r.is_err() && args.len() == 4 && matches!(&args[0], Node::Call(n, a) if (n == "integrate" || n == "int") && a.len() == 4) {
+        if r.is_err()
+            && args.len() == 4
+            && matches!(&args[0], Node::Call(n, a) if (n == "integrate" || n == "int") && a.len() == 4)
+        {
             let nn = self.integrate_numeric_nest(args);
             if let Some(Ok(v)) = nn {
                 return Ok(v);
@@ -596,12 +675,19 @@ impl Session {
             }
         }
         // a complex integrand over a real interval: integrate the real and imaginary parts
-        if r.is_err() && crate::extra_cmd::has_i(fx) && !crate::extra_cmd::has_i(&a) && !crate::extra_cmd::has_i(&b) {
+        if r.is_err()
+            && crate::extra_cmd::has_i(fx)
+            && !crate::extra_cmd::has_i(&a)
+            && !crate::extra_cmd::has_i(&b)
+        {
             if let Ok((re, im)) = crate::extra_cmd::parts(fx) {
                 if !crate::extra_cmd::has_i(&re) && !crate::extra_cmd::has_i(&im) {
                     let (p, q) = (definite(&re, x, &a, &b, 0), definite(&im, x, &a, &b, 0));
                     if let (Ok(p), Ok(q)) = (p, q) {
-                        return Ok(calc::simplify(&add2(p, mul2(q, Expr::Const(crate::expr::Const::I)))));
+                        return Ok(calc::simplify(&add2(
+                            p,
+                            mul2(q, Expr::Const(crate::expr::Const::I)),
+                        )));
                     }
                 }
             }
@@ -703,7 +789,10 @@ impl Session {
     /// rewrite(expr, target): the same expression in other functions
     fn rewrite(&mut self, args: &[Node]) -> R<Expr> {
         let [e, t] = args else {
-            return Err(format!("usage: rewrite(expr, target), the target one of {}, as in rewrite(tan(x), [sin, cos])", crate::rewrite::TARGETS));
+            return Err(format!(
+                "usage: rewrite(expr, target), the target one of {}, as in rewrite(tan(x), [sin, cos])",
+                crate::rewrite::TARGETS
+            ));
         };
         // the second argument is always a list: [sin, cos], [exp], [r1, r2]
         let Node::Matrix(rows) = t else {
@@ -720,7 +809,11 @@ impl Session {
                 return crate::rules::apply(&e, &rules);
             }
         }
-        let names: Vec<String> = rows.iter().flatten().map(|n| name(n, "rewrite: the target")).collect::<R<_>>()?;
+        let names: Vec<String> = rows
+            .iter()
+            .flatten()
+            .map(|n| name(n, "rewrite: the target"))
+            .collect::<R<_>>()?;
         let t = crate::rewrite::target(&names)?;
         let e = self.eval(e)?;
         Ok(crate::rewrite::rewrite(&e, t))
@@ -773,7 +866,8 @@ impl Session {
                 _ => crate::calculus::Rel::Ge,
             };
             let typed = crate::parser::source(&args[0]);
-            let (set, md) = crate::calculus::inequality(&sub(lv, rv), &x, rel, self.teaching(), &typed)?;
+            let (set, md) =
+                crate::calculus::inequality(&sub(lv, rv), &x, rel, self.teaching(), &typed)?;
             self.note2(crate::teach::plain(&md), md);
             return Ok(set);
         }
@@ -798,7 +892,15 @@ impl Session {
         if crate::units::has_units(&fx) {
             let base = crate::units::to_base(&fx);
             let base = match base {
-                Expr::Matrix(m) => Expr::Matrix(m.into_iter().map(|r| r.into_iter().map(|e| crate::eval::equation_lhs(&e)).collect()).collect()),
+                Expr::Matrix(m) => Expr::Matrix(
+                    m.into_iter()
+                        .map(|r| {
+                            r.into_iter()
+                                .map(|e| crate::eval::equation_lhs(&e))
+                                .collect()
+                        })
+                        .collect(),
+                ),
                 e => crate::eval::equation_lhs(&e),
             };
             let r = self.solve_values_excl(base, &xs, &excluded)?;
@@ -820,7 +922,9 @@ impl Session {
             let x = &xs[0];
             // a root is barred when it makes a denominator factor vanish (x^2/x at 0)
             let allowed = |v: &Expr| {
-                !excluded.iter().any(|d| d.contains_sym(x) && cas::is_zero(&simplify(&crate::calc::subst(d, x, v))))
+                !excluded.iter().any(|d| {
+                    d.contains_sym(x) && cas::is_zero(&simplify(&crate::calc::subst(d, x, v)))
+                })
             };
             crate::radicals::begin();
             let r = cas::solve(&eqs[0], &xs[0]).map(|rs| {
@@ -846,7 +950,10 @@ impl Session {
                 Ok((keep, _)) if !keep.is_empty() => Ok(row(keep)),
                 Ok((_, drop)) if !drop.is_empty() => Err(format!(
                     "no solution: {} would make a denominator zero, so {} not allowed",
-                    drop.iter().map(crate::print::show).collect::<Vec<_>>().join(", "),
+                    drop.iter()
+                        .map(crate::print::show)
+                        .collect::<Vec<_>>()
+                        .join(", "),
                     if drop.len() == 1 { "it is" } else { "they are" }
                 )),
                 Ok(_) => Err("no solution".into()),
@@ -870,9 +977,16 @@ impl Session {
             })
         };
         match cas::solve_linear(&eqs, &xs) {
-            Ok(v) if barred(&v) => Err("solve: no solution; the only solution makes a denominator zero".into()),
+            Ok(v) if barred(&v) => {
+                Err("solve: no solution; the only solution makes a denominator zero".into())
+            }
             Ok(v) => {
-                let free: Vec<&String> = xs.iter().zip(&v).filter(|(x, e)| **e == Expr::sym(x)).map(|p| p.0).collect();
+                let free: Vec<&String> = xs
+                    .iter()
+                    .zip(&v)
+                    .filter(|(x, e)| **e == Expr::sym(x))
+                    .map(|p| p.0)
+                    .collect();
                 if !free.is_empty() {
                     let names: Vec<&str> = free.iter().map(|s| s.as_str()).collect();
                     self.note(format!(
@@ -925,7 +1039,13 @@ impl Session {
             let shifted: crate::fmat::FM = (0..n)
                 .map(|i| {
                     (0..n)
-                        .map(|j| if i == j { a[i][j].add(&l.neg()) } else { a[i][j].clone() })
+                        .map(|j| {
+                            if i == j {
+                                a[i][j].add(&l.neg())
+                            } else {
+                                a[i][j].clone()
+                            }
+                        })
                         .collect()
                 })
                 .collect();
@@ -938,7 +1058,10 @@ impl Session {
             }
         }
         if vals.is_empty() {
-            self.note(&format!("No eigenvalues in {}, so no eigenvectors there.", r.name()));
+            self.note(&format!(
+                "No eigenvalues in {}, so no eigenvectors there.",
+                r.name()
+            ));
             return Ok(Expr::Matrix(vec![]));
         }
         self.note(&format!(
@@ -955,9 +1078,15 @@ impl Session {
         let xs = names(x, "solve: the unknowns")?;
         let fx = self.eval_hidden(f, &xs)?;
         let eqs: Vec<Expr> = match fx {
-            Expr::Matrix(m) => m.into_iter().flatten().map(|e| crate::eval::equation_lhs(&e)).collect(),
+            Expr::Matrix(m) => m
+                .into_iter()
+                .flatten()
+                .map(|e| crate::eval::equation_lhs(&e))
+                .collect(),
             Expr::Obj(o) if matches!(&*o, crate::expr::Obj::List(_)) => {
-                let crate::expr::Obj::List(v) = &*o else { unreachable!() };
+                let crate::expr::Obj::List(v) = &*o else {
+                    unreachable!()
+                };
                 v.iter().map(crate::eval::equation_lhs).collect()
             }
             e => vec![crate::eval::equation_lhs(&e)],
@@ -994,9 +1123,18 @@ impl Session {
         }
         if linear && !(eqs.len() == 1 && xs.len() == 1) {
             let sol = crate::fmat::system(&a, &b, &xs, &r)?;
-            let free: Vec<&String> = xs.iter().zip(&sol).filter(|(x, e)| **e == Expr::sym(x)).map(|p| p.0).collect();
+            let free: Vec<&String> = xs
+                .iter()
+                .zip(&sol)
+                .filter(|(x, e)| **e == Expr::sym(x))
+                .map(|p| p.0)
+                .collect();
             if free.is_empty() {
-                self.note(&format!("The one solution in {} ({}), by Gaussian elimination in the field.", r.name(), xs.join(", ")));
+                self.note(&format!(
+                    "The one solution in {} ({}), by Gaussian elimination in the field.",
+                    r.name(),
+                    xs.join(", ")
+                ));
             } else {
                 let names: Vec<&str> = free.iter().map(|s| s.as_str()).collect();
                 self.note(&format!(
@@ -1015,7 +1153,13 @@ impl Session {
             .iter()
             .map(|e| poly_terms(&calc::expand(e), &xs, &r))
             .collect::<Option<_>>()
-            .ok_or_else(|| format!("solve over {}: the equations must be polynomials in {}", r.name(), xs.join(", ")))?;
+            .ok_or_else(|| {
+                format!(
+                    "solve over {}: the equations must be polynomials in {}",
+                    r.name(),
+                    xs.join(", ")
+                )
+            })?;
         let q = r.size();
         let nv = xs.len() as u32;
         let points = num_traits::pow(q.clone(), nv as usize);
@@ -1028,7 +1172,11 @@ impl Session {
             if r.is_field() {
                 let roots = crate::fmat::roots(&c, &r)?;
                 self.note(&format!("The roots of {} in {}.", show(&eqs[0]), r.name()));
-                return Ok(if roots.is_empty() { Expr::Matrix(vec![]) } else { row(roots.into_iter().map(ff::value).collect()) });
+                return Ok(if roots.is_empty() {
+                    Expr::Matrix(vec![])
+                } else {
+                    row(roots.into_iter().map(ff::value).collect())
+                });
             }
         }
         if points > num_bigint::BigInt::from(2_000_000) {
@@ -1041,7 +1189,9 @@ impl Session {
         let qn = num_traits::ToPrimitive::to_u64(&q).unwrap();
         let mut sols: Vec<Vec<Expr>> = vec![];
         let mut pt: Vec<ff::Elem> = vec![r.int(0.into()); xs.len()];
-        let all: Vec<ff::Elem> = (0..qn).map(|t| r.elem(crate::fmat::digits(t, &r.n, r.k))).collect();
+        let all: Vec<ff::Elem> = (0..qn)
+            .map(|t| r.elem(crate::fmat::digits(t, &r.n, r.k)))
+            .collect();
         let total = num_traits::ToPrimitive::to_u64(&points).unwrap();
         for t in 0..total {
             let mut u = t;
@@ -1087,8 +1237,15 @@ impl Session {
             return self.solve_ring(f, x, r);
         }
         if matches!(x, Node::Matrix(_)) {
-            let n = nv.num().and_then(|v| v.as_bigint()).ok_or("solve(eqs, vars, N): N must be an integer or a ring such as gf(4)")?;
-            let r = if crate::numtheory::is_prime(&n) { crate::ffield::gf(&n)? } else { crate::ffield::zmod(&n)? };
+            let n = nv
+                .num()
+                .and_then(|v| v.as_bigint())
+                .ok_or("solve(eqs, vars, N): N must be an integer or a ring such as gf(4)")?;
+            let r = if crate::numtheory::is_prime(&n) {
+                crate::ffield::gf(&n)?
+            } else {
+                crate::ffield::zmod(&n)?
+            };
             return self.solve_ring(f, x, r);
         }
         let x = name(x, "solve: x")?;
@@ -1141,17 +1298,28 @@ impl Session {
             // a system: fsolve([f1 f2], [x y], [x0 y0])
             let xs = names(x, "fsolve: the unknowns")?;
             let fx: Vec<Expr> = match self.eval_hidden(f, &xs)? {
-                Expr::Matrix(m) => m.into_iter().flatten().map(|e| crate::eval::equation_lhs(&e)).collect(),
+                Expr::Matrix(m) => m
+                    .into_iter()
+                    .flatten()
+                    .map(|e| crate::eval::equation_lhs(&e))
+                    .collect(),
                 e => vec![crate::eval::equation_lhs(&e)],
             };
             let g: Vec<f64> = match self.eval(g)? {
-                Expr::Matrix(m) => m.into_iter().flatten().map(|e| numeric::value(&e)).collect(),
+                Expr::Matrix(m) => m
+                    .into_iter()
+                    .flatten()
+                    .map(|e| numeric::value(&e))
+                    .collect(),
                 e => vec![numeric::value(&e)],
             };
             if g.len() != xs.len() || g.iter().any(|v| !v.is_finite()) {
                 return Err("fsolve: the guess needs one number per unknown".into());
             }
-            let free: Vec<String> = fx.iter().flat_map(|e| numeric::free(e, &xs.iter().map(|s| s.as_str()).collect::<Vec<_>>())).collect();
+            let free: Vec<String> = fx
+                .iter()
+                .flat_map(|e| numeric::free(e, &xs.iter().map(|s| s.as_str()).collect::<Vec<_>>()))
+                .collect();
             if !free.is_empty() {
                 return Err(format!("fsolve: give values to {} first", free.join(", ")));
             }
@@ -1168,7 +1336,9 @@ impl Session {
                 let x0 = real(&g, "fsolve")?;
                 // lhs == rhs as lhs - rhs, so the comparison doesn't decide at a number
                 let f = match f {
-                    Node::Bin(crate::parser::Op::Eq, a, b) => Node::Bin(crate::parser::Op::Sub, a.clone(), b.clone()),
+                    Node::Bin(crate::parser::Op::Eq, a, b) => {
+                        Node::Bin(crate::parser::Op::Sub, a.clone(), b.clone())
+                    }
                     f => f.clone(),
                 };
                 return Ok(Expr::float(cas::fsolve_with(&x, x0, |v| {
@@ -1246,16 +1416,25 @@ impl Session {
             let r = match crate::extra_cmd::symbolic_sum(&fk, &k, &a, &b, is_inf(&b) == 1) {
                 Ok(r) => r,
                 // no closed form: the number, when the series settles numerically
-                Err(e) if e.starts_with("sum: no closed form") && is_inf(&b) == 1 && fk.symbols().iter().all(|s| *s == k) => {
+                Err(e)
+                    if e.starts_with("sum: no closed form")
+                        && is_inf(&b) == 1
+                        && fk.symbols().iter().all(|s| *s == k) =>
+                {
                     let a0 = a.num().filter(|n| n.is_integer()).and_then(|n| n.as_int());
                     // the accelerated series (checked to its digits) first, the float extrapolation second
-                    let v = match a0.map(|a0| crate::nsum::nsum(&fk, &k, a0, crate::num::FLOAT_DIGITS)) {
+                    let v = match a0
+                        .map(|a0| crate::nsum::nsum(&fk, &k, a0, crate::num::FLOAT_DIGITS))
+                    {
                         Some(Ok(q)) => num_traits::ToPrimitive::to_f64(&q),
                         Some(Err(m)) if m.contains("diverges") => return Err(m),
                         _ => a0.and_then(|a0| crate::summation::numeric_series(&fk, &k, a0)),
                     };
                     let Some(v) = v else {
-                        return Err(format!("{}; the partial sums did not settle to a number either", e));
+                        return Err(format!(
+                            "{}; the partial sums did not settle to a number either",
+                            e
+                        ));
                     };
                     if self.calc_mode() == "eval" || self.in_eval > 0 {
                         self.note("No closed form was found; this is the value of the series in floating point (the series accelerated to infinitely many terms).");
@@ -1272,9 +1451,16 @@ impl Session {
             };
             // a closed form at complex points (digamma at complex roots) loses a digit or
             // two in floating point: in eval mode the accelerated series gives the number
-            if (self.calc_mode() == "eval" || self.in_eval > 0) && r.contains_const_i() && is_inf(&b) == 1 && fk.symbols().iter().all(|s| *s == k) {
+            if (self.calc_mode() == "eval" || self.in_eval > 0)
+                && r.contains_const_i()
+                && is_inf(&b) == 1
+                && fk.symbols().iter().all(|s| *s == k)
+            {
                 let a0 = a.num().filter(|n| n.is_integer()).and_then(|n| n.as_int());
-                if let Some(v) = a0.and_then(|a0| crate::nsum::nsum(&fk, &k, a0, crate::num::FLOAT_DIGITS).ok()).and_then(|q| num_traits::ToPrimitive::to_f64(&q)) {
+                if let Some(v) = a0
+                    .and_then(|a0| crate::nsum::nsum(&fk, &k, a0, crate::num::FLOAT_DIGITS).ok())
+                    .and_then(|q| num_traits::ToPrimitive::to_f64(&q))
+                {
                     return Ok(Expr::float(v));
                 }
             }
@@ -1293,8 +1479,11 @@ impl Session {
             let mut small: Vec<(Number, Expr)> = vec![];
             for z in &zeros {
                 let syms = z.symbols();
-                let c = (syms.len() == 1).then(|| cas::poly_coeffs(&calc::expand(z), &syms[0])).flatten();
-                let Some(c) = c.filter(|c| c.len() == 2 && c[1].is_one() && c[0].num().is_some()) else {
+                let c = (syms.len() == 1)
+                    .then(|| cas::poly_coeffs(&calc::expand(z), &syms[0]))
+                    .flatten();
+                let Some(c) = c.filter(|c| c.len() == 2 && c[1].is_one() && c[0].num().is_some())
+                else {
                     name = None;
                     small.clear();
                     break;
@@ -1306,14 +1495,28 @@ impl Session {
                 }
                 name = Some(syms[0].clone());
                 let j = c[0].num().unwrap().neg();
-                small.push((j.clone(), simplify(&calc::subst(&r, &syms[0], &Expr::Num(j)))));
+                small.push((
+                    j.clone(),
+                    simplify(&calc::subst(&r, &syms[0], &Expr::Num(j))),
+                ));
             }
             let md = match name {
                 Some(n) => {
                     small.sort_by(|x, y| x.0.to_f64().total_cmp(&y.0.to_f64()));
                     let top = small.last().unwrap().0.add(Number::one());
-                    let at: Vec<String> = small.iter().map(|(j, v)| format!("{} = {} it is {}", n, show(&Expr::Num(j.clone())), show(v))).collect();
-                    format!("This is the sum for {} ≥ {}. For smaller {} a power 0^0 = 1 is left: at {}.", n, show(&Expr::Num(top)), n, at.join(", at "))
+                    let at: Vec<String> = small
+                        .iter()
+                        .map(|(j, v)| {
+                            format!("{} = {} it is {}", n, show(&Expr::Num(j.clone())), show(v))
+                        })
+                        .collect();
+                    format!(
+                        "This is the sum for {} ≥ {}. For smaller {} a power 0^0 = 1 is left: at {}.",
+                        n,
+                        show(&Expr::Num(top)),
+                        n,
+                        at.join(", at ")
+                    )
                 }
                 None => format!(
                     "This holds when {} are at least 1, so that each 0^(...) is 0.",
@@ -1380,7 +1583,10 @@ impl Session {
         // exact fractions: added in a balanced tree, reduced once at the end
         // (adding them one by one reduces a huge fraction at every step)
         if terms.len() > 64 {
-            let q: Option<Vec<num_rational::BigRational>> = terms.iter().map(|t| t.num().filter(|n| n.is_exact()).and_then(|n| n.rational())).collect();
+            let q: Option<Vec<num_rational::BigRational>> = terms
+                .iter()
+                .map(|t| t.num().filter(|n| n.is_exact()).and_then(|n| n.rational()))
+                .collect();
             if let Some(q) = q {
                 let v = tree_sum(&q, product).ok_or_else(|| {
                     format!(
@@ -1416,15 +1622,21 @@ impl Session {
             return;
         };
         if let Ok(fk) = self.eval_hidden(f, std::slice::from_ref(&k.to_string())) {
-            let md =
-                crate::teach_algebra::finite_sum_note(&fk, k, a, b, &shown, count, &last, product, r);
+            let md = crate::teach_algebra::finite_sum_note(
+                &fk, k, a, b, &shown, count, &last, product, r,
+            );
             self.note2(crate::teach::plain(&md), md);
         }
     }
 
     /// eval(sum(f, k, a, b), digits): a series with no closed form or a finite sum of
     /// many terms, to that many digits. None when the closed form is the way to go.
-    pub(crate) fn sum_digits(&mut self, args: &[Node], digits: u32, series: bool) -> R<Option<Expr>> {
+    pub(crate) fn sum_digits(
+        &mut self,
+        args: &[Node],
+        digits: u32,
+        series: bool,
+    ) -> R<Option<Expr>> {
         let [f, k, a, b] = args else {
             return Ok(None);
         };
@@ -1452,7 +1664,9 @@ impl Session {
                 return Ok(Some(Expr::Num(crate::num::dec(v, digits))));
             }
             if want < crate::num::FLOAT_DIGITS {
-                if let Some(r) = float_sum(&fk, &k, a0, b0, false)?.and_then(num_rational::BigRational::from_float) {
+                if let Some(r) = float_sum(&fk, &k, a0, b0, false)?
+                    .and_then(num_rational::BigRational::from_float)
+                {
                     return Ok(Some(Expr::Num(crate::num::dec(r, digits))));
                 }
             }
@@ -1480,7 +1694,12 @@ impl Session {
     fn unary(&mut self, f: &str, args: &[Node]) -> R<Expr> {
         if let ("size", [a, k]) = (f, args) {
             // size(A, 1) rows, size(A, 2) columns
-            let k = self.eval(k)?.num().and_then(|k| k.as_int()).filter(|k| *k == 1 || *k == 2).ok_or("size(A, k): k is 1 (rows) or 2 (columns)")?;
+            let k = self
+                .eval(k)?
+                .num()
+                .and_then(|k| k.as_int())
+                .filter(|k| *k == 1 || *k == 2)
+                .ok_or("size(A, k): k is 1 (rows) or 2 (columns)")?;
             let (r, c) = match self.eval(a)? {
                 Expr::Matrix(m) => (m.len(), m.first().map_or(0, |r| r.len())),
                 _ => (1, 1),
@@ -1490,11 +1709,18 @@ impl Session {
         if let ("round", [a, d]) = (f, args) {
             // round(x, d): d decimals, entry by entry
             let v = self.eval(a)?;
-            let d = self.eval(d)?.num().and_then(|k| k.as_int()).filter(|k| (0..=15).contains(k)).ok_or("round: the number of decimals must be a whole number from 0 to 15")?;
+            let d = self
+                .eval(d)?
+                .num()
+                .and_then(|k| k.as_int())
+                .filter(|k| (0..=15).contains(k))
+                .ok_or("round: the number of decimals must be a whole number from 0 to 15")?;
             let k = 10f64.powi(d as i32);
             // a quantity: round its number, keep its units (round(194.04 m, 1) = 194.0 m)
             if crate::units::has_units(&v) && !matches!(v, Expr::Matrix(_)) {
-                if let Some((c, u)) = crate::units::split(&v).filter(|(c, _)| !crate::units::has_units(c)) {
+                if let Some((c, u)) =
+                    crate::units::split(&v).filter(|(c, _)| !crate::units::has_units(c))
+                {
                     let c = elementwise_num(&c, f, &|x| Expr::float((x * k).round() / k + 0.0))?;
                     return Ok(crate::build::mul2(c, crate::units::expr_of(&u)));
                 }
@@ -1506,8 +1732,13 @@ impl Session {
         };
         let v = self.eval(a)?;
         // a quantity: round its number, keep its units (round(1686.3 VA) = 1686 VA)
-        if matches!(f, "floor" | "ceil" | "round") && crate::units::has_units(&v) && !matches!(v, Expr::Matrix(_)) {
-            if let Some((c, u)) = crate::units::split(&v).filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c)) {
+        if matches!(f, "floor" | "ceil" | "round")
+            && crate::units::has_units(&v)
+            && !matches!(v, Expr::Matrix(_))
+        {
+            if let Some((c, u)) = crate::units::split(&v)
+                .filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c))
+            {
                 let g: fn(f64) -> f64 = match f {
                     "floor" => f64::floor,
                     "ceil" => f64::ceil,
@@ -1530,9 +1761,10 @@ impl Session {
         match f {
             // a symbolic argument stays as factorial(n), so that
             // simplify(factorial(n + 2)/factorial(n)) gives (n + 1)(n + 2)
-            "factorial" if exact_int(&v).is_none()
-                && !matches!(v, Expr::Matrix(_))
-                && calc::evalf(&v).num().is_none() =>
+            "factorial"
+                if exact_int(&v).is_none()
+                    && !matches!(v, Expr::Matrix(_))
+                    && calc::evalf(&v).num().is_none() =>
             {
                 Ok(crate::special::apply("factorial", vec![v]))
             }
@@ -1642,10 +1874,15 @@ impl Session {
                             self.note("eig: a symmetric matrix of numbers, diagonalized numerically (Jacobi rotations); eigenvalues in increasing order.");
                             return Ok(row(vals.into_iter().map(Expr::float).collect()));
                         }
-                        if let Some(a) = crate::control::decimal_matrix(&m).or_else(|| large_number_matrix(&m)) {
+                        if let Some(a) =
+                            crate::control::decimal_matrix(&m).or_else(|| large_number_matrix(&m))
+                        {
                             if let Some(ev) = crate::control::eigvals(&a) {
                                 self.note("eig: a matrix with decimals (or of 5 or more rows), so its eigenvalues are found numerically (Hessenberg form and the shifted QR algorithm), each listed as often as it repeats: real ones first, then complex pairs.");
-                                return Ok(row(ev.into_iter().map(crate::control::cexpr).collect()));
+                                return Ok(row(ev
+                                    .into_iter()
+                                    .map(crate::control::cexpr)
+                                    .collect()));
                             }
                         }
                         let p = charpoly(&m, "λ")?;
@@ -1689,20 +1926,36 @@ impl Session {
             match s.eval(n)? {
                 Expr::Matrix(m) => Ok(m),
                 v if v.is_scalar() => Ok(vec![vec![v]]),
-                _ => Err(format!("{}(K, M) needs two square matrices of the same size", what)),
+                _ => Err(format!(
+                    "{}(K, M) needs two square matrices of the same size",
+                    what
+                )),
             }
         };
         let (k, m) = (get(self, &args[0])?, get(self, &args[1])?);
         let n = k.len();
         if n == 0 || m.len() != n || k.iter().chain(&m).any(|r| r.len() != n) {
-            return Err(format!("{}(K, M) needs two square matrices of the same size", what));
+            return Err(format!(
+                "{}(K, M) needs two square matrices of the same size",
+                what
+            ));
         }
         let nums = |a: &linalg::Mat| -> Option<Vec<Vec<f64>>> {
-            a.iter().map(|r| r.iter().map(|e| e.num().map(|x| x.to_f64())).collect::<Option<_>>()).collect::<Option<_>>()
+            a.iter()
+                .map(|r| {
+                    r.iter()
+                        .map(|e| e.num().map(|x| x.to_f64()))
+                        .collect::<Option<_>>()
+                })
+                .collect::<Option<_>>()
         };
         let numeric = match (nums(&k), nums(&m)) {
             (Some(a), Some(b)) => {
-                let float = k.iter().chain(&m).flatten().any(|e| e.num().is_some_and(|x| !x.is_exact()));
+                let float = k
+                    .iter()
+                    .chain(&m)
+                    .flatten()
+                    .any(|e| e.num().is_some_and(|x| !x.is_exact()));
                 (float || n >= 3).then_some((a, b))
             }
             _ => None,
@@ -1711,21 +1964,31 @@ impl Session {
             if let Some((vals, vs)) = generalized_symmetric(&a, &b) {
                 if vecs {
                     self.note("eigvec(K, M): the modes v with K v = λ M v, as columns in the order of eig(K, M) (increasing λ), each scaled so that vᵀ M v = 1 (mass-normalized), computed numerically (Cholesky M = L Lᵀ and Jacobi rotations).");
-                    return Ok(Expr::Matrix(vs.into_iter().map(|r| r.into_iter().map(Expr::float).collect()).collect()));
+                    return Ok(Expr::Matrix(
+                        vs.into_iter()
+                            .map(|r| r.into_iter().map(Expr::float).collect())
+                            .collect(),
+                    ));
                 }
                 self.note("eig(K, M): the λ with K v = λ M v, in increasing order, computed numerically (Cholesky M = L Lᵀ turns it into the symmetric problem L⁻¹ K L⁻ᵀ w = λ w). For stiffness K and mass M, the angular frequencies are sqrt(λ).");
                 return Ok(row(vals.into_iter().map(Expr::float).collect()));
             }
             if !vecs {
                 // not symmetric: the eigenvalues of M⁻¹ K
-                let minv = linalg::inverse(&m).map_err(|_| "eig(K, M): M must be invertible".to_string())?;
+                let minv = linalg::inverse(&m)
+                    .map_err(|_| "eig(K, M): M must be invertible".to_string())?;
                 let p = linalg::matmul(&minv, &k)?;
-                let pf = nums(&linalg::map(&p, calc::evalf)).ok_or("eig(K, M): no numeric matrix")?;
-                let ev = crate::control::eigvals(&pf).ok_or("eig(K, M): the QR iteration did not converge")?;
+                let pf =
+                    nums(&linalg::map(&p, calc::evalf)).ok_or("eig(K, M): no numeric matrix")?;
+                let ev = crate::control::eigvals(&pf)
+                    .ok_or("eig(K, M): the QR iteration did not converge")?;
                 self.note("eig(K, M): the λ with K v = λ M v, as the eigenvalues of M⁻¹ K (numerically, shifted QR): real ones first, then complex pairs.");
                 return Ok(row(ev.into_iter().map(crate::control::cexpr).collect()));
             }
-            return Err("eigvec(K, M): numerically, K must be symmetric and M symmetric positive definite".into());
+            return Err(
+                "eigvec(K, M): numerically, K must be symmetric and M symmetric positive definite"
+                    .into(),
+            );
         }
         // exact: the roots of det(K - λ M)
         let lam = Expr::sym("λ");
@@ -1736,13 +1999,17 @@ impl Session {
             }
         }
         let p = simplify(&linalg::det(&pm)?);
-        let c = cas::poly_coeffs(&p, "λ").ok_or("eig(K, M): det(K - λ M) is not a polynomial in λ")?;
+        let c =
+            cas::poly_coeffs(&p, "λ").ok_or("eig(K, M): det(K - λ M) is not a polynomial in λ")?;
         if c.len() < 2 {
             return Err("eig(K, M): det(K - λ M) doesn't depend on λ (M is singular)".into());
         }
         let roots = cas::poly_roots(&c)?;
         if !vecs {
-            self.note(format!("eig(K, M): the λ with K v = λ M v are the roots of det(K - λ M) = {} = 0.", show(&p)));
+            self.note(format!(
+                "eig(K, M): the λ with K v = λ M v are the roots of det(K - λ M) = {} = 0.",
+                show(&p)
+            ));
             return Ok(row(roots));
         }
         // each mode: the null space of K - λ M
@@ -1760,7 +2027,11 @@ impl Session {
             }
         }
         self.note("eigvec(K, M): for each λ (as eig(K, M) lists them), the vectors v with (K - λ M) v = 0, as columns.");
-        Ok(Expr::Matrix((0..n).map(|i| cols.iter().map(|c| c[i].clone()).collect()).collect()))
+        Ok(Expr::Matrix(
+            (0..n)
+                .map(|i| cols.iter().map(|c| c[i].clone()).collect())
+                .collect(),
+        ))
     }
 
     /// gcd of two polynomials in one variable over Q, or mod a prime p: monic
@@ -1773,14 +2044,22 @@ impl Session {
             }
         }
         if vars.len() > 1 {
-            return Err(format!("gcd: polynomials in one variable only, got {}", vars.join(", ")));
+            return Err(format!(
+                "gcd: polynomials in one variable only, got {}",
+                vars.join(", ")
+            ));
         }
         let x = vars.pop().unwrap_or_else(|| "x".to_string());
         let coeffs = |e: &Expr| -> R<Vec<BigRational>> {
             let c = cas::poly_coeffs(&calc::expand(e), &x)
                 .ok_or_else(|| format!("gcd: {} is not a polynomial", show(e)))?;
             c.iter()
-                .map(|c| simplify(c).num().and_then(|n| n.rational()).ok_or_else(|| "gcd: the coefficients must be rational numbers".to_string()))
+                .map(|c| {
+                    simplify(c)
+                        .num()
+                        .and_then(|n| n.rational())
+                        .ok_or_else(|| "gcd: the coefficients must be rational numbers".to_string())
+                })
                 .collect()
         };
         let (ca, cb) = (coeffs(a)?, coeffs(b)?);
@@ -1795,8 +2074,9 @@ impl Session {
                 v.iter()
                     .map(|c| {
                         let d = c.denom().clone();
-                        let inv = crate::numtheory::modinv(&num_integer::Integer::mod_floor(&d, &p), &p)
-                            .ok_or("gcd: a denominator is divisible by p")?;
+                        let inv =
+                            crate::numtheory::modinv(&num_integer::Integer::mod_floor(&d, &p), &p)
+                                .ok_or("gcd: a denominator is divisible by p")?;
                         Ok(num_integer::Integer::mod_floor(&(c.numer() * inv), &p))
                     })
                     .collect()
@@ -1868,7 +2148,11 @@ impl Session {
             };
             if let Some(r) = crate::pmat::ring_of(&m)? {
                 let a = crate::pmat::lift(&m, &r)?;
-                self.note(&format!("det(A - {} I) over {}, computed without division (Berkowitz).", x, r.name()));
+                self.note(&format!(
+                    "det(A - {} I) over {}, computed without division (Berkowitz).",
+                    x,
+                    r.name()
+                ));
                 return Ok(crate::rpoly::value(crate::pmat::charpoly(&a, &r, &x)?));
             }
             if let Some(r) = crate::fmat::ring_of(&m)? {
@@ -1890,13 +2174,24 @@ impl Session {
             }
             "binomial" => {
                 let num_ok = |v: &Expr| v.num().is_none_or(|n| n.is_integer());
-                if !num_ok(&va) || !num_ok(&vb) || matches!(va, Expr::Matrix(_)) || matches!(vb, Expr::Matrix(_)) {
-                    return Err(format!("binomial needs whole numbers or symbols, got {} and {}", show(&va), show(&vb)));
+                if !num_ok(&va)
+                    || !num_ok(&vb)
+                    || matches!(va, Expr::Matrix(_))
+                    || matches!(vb, Expr::Matrix(_))
+                {
+                    return Err(format!(
+                        "binomial needs whole numbers or symbols, got {} and {}",
+                        show(&va),
+                        show(&vb)
+                    ));
                 }
                 Ok(crate::special::apply("binomial", vec![va, vb]))
             }
             "gcd" | "lcm" => {
-                if f == "gcd" && !(va.num().is_some_and(|n| n.is_integer()) && vb.num().is_some_and(|n| n.is_integer())) {
+                if f == "gcd"
+                    && !(va.num().is_some_and(|n| n.is_integer())
+                        && vb.num().is_some_and(|n| n.is_integer()))
+                {
                     return self.poly_gcd(&va, &vb, None);
                 }
                 let (x, y) = (big_integer(&va, f)?, big_integer(&vb, f)?);
@@ -1962,18 +2257,35 @@ impl Session {
         // coeff(law, cos(phi), 1), coeff(fit, exp(-t), 1): the coefficient of a subexpression
         if !matches!(x, Node::Ident(_)) {
             let target = self.eval(x)?;
-            if matches!(target, Expr::Num(_) | Expr::Matrix(_) | Expr::Obj(_) | Expr::Str(_) | Expr::Bool(_)) {
-                return Err("coeff(p, x, n): x must be a variable name or an expression such as cos(phi)".into());
+            if matches!(
+                target,
+                Expr::Num(_) | Expr::Matrix(_) | Expr::Obj(_) | Expr::Str(_) | Expr::Bool(_)
+            ) {
+                return Err(
+                    "coeff(p, x, n): x must be a variable name or an expression such as cos(phi)"
+                        .into(),
+                );
             }
             let v = self.eval(p)?;
-            let n = exact_int(&self.eval(n)?).filter(|k| *k >= 0).ok_or("coeff: n must be a whole number")? as usize;
+            let n = exact_int(&self.eval(n)?)
+                .filter(|k| *k >= 0)
+                .ok_or("coeff: n must be a whole number")? as usize;
             let t = "coeff_term_";
             let w = simplify(&crate::calc::subst_expr(&v, &target, &Expr::Sym(t.into())));
-            let c = cas::poly_coeffs(&w, t)
-                .ok_or_else(|| format!("coeff: {} is not a polynomial in {}", show(&v), show(&target)))?;
+            let c = cas::poly_coeffs(&w, t).ok_or_else(|| {
+                format!(
+                    "coeff: {} is not a polynomial in {}",
+                    show(&v),
+                    show(&target)
+                )
+            })?;
             let c = c.get(n).map(simplify).unwrap_or_else(Expr::zero);
             if c.symbols().iter().any(|s| s == t) {
-                return Err(format!("coeff: {} is not a polynomial in {}", show(&v), show(&target)));
+                return Err(format!(
+                    "coeff: {} is not a polynomial in {}",
+                    show(&v),
+                    show(&target)
+                ));
             }
             return Ok(c);
         }
@@ -2041,15 +2353,24 @@ impl Session {
         if !(v[0] < v[1] && v[2] < v[3]) || v.iter().any(|x| !x.is_finite()) {
             return Err("window: need x0 < x1 and y0 < y1".into());
         }
-        let Expr::Obj(o) = &p else { return Err("window: the first argument must be a plot".into()) };
-        let Obj::Figure(fig) = &**o else { return Err("window: only 2D plots have a window".into()) };
+        let Expr::Obj(o) = &p else {
+            return Err("window: the first argument must be a plot".into());
+        };
+        let Obj::Figure(fig) = &**o else {
+            return Err("window: only 2D plots have a window".into());
+        };
         let mut g = fig.clone();
         // on a log axis the window is given in values, kept as log10
         let lg = |x: f64, log: bool| if log { x.log10() } else { x };
         if (g.log_x && v[0] <= 0.0) || (g.log_y && v[2] <= 0.0) {
             return Err("window: a logarithmic axis needs positive limits".into());
         }
-        g.window = Some((lg(v[0], g.log_x), lg(v[1], g.log_x), lg(v[2], g.log_y), lg(v[3], g.log_y)));
+        g.window = Some((
+            lg(v[0], g.log_x),
+            lg(v[1], g.log_x),
+            lg(v[2], g.log_y),
+            lg(v[3], g.log_y),
+        ));
         Ok(Expr::Obj(Rc::new(Obj::Figure(g))))
     }
 
@@ -2089,10 +2410,19 @@ impl Session {
                     }
                     "legend" => {
                         // a contour plot (labels "f = 1", "f = 2", ...) with one name: "name = 1", ...
-                        let split = |l: &str| l.rsplit_once(" = ").map(|(a, b)| (a.to_string(), b.to_string())).or_else(|| l.strip_prefix("level ").map(|b| ("level".to_string(), b.to_string())));
+                        let split = |l: &str| {
+                            l.rsplit_once(" = ")
+                                .map(|(a, b)| (a.to_string(), b.to_string()))
+                                .or_else(|| {
+                                    l.strip_prefix("level ")
+                                        .map(|b| ("level".to_string(), b.to_string()))
+                                })
+                        };
                         let prefix = |l: &str| split(l).map(|p| p.0);
                         let first = g.series.first().and_then(|s| prefix(&s.label));
-                        let contour = g.series.len() > 1 && first.is_some() && g.series.iter().all(|s| prefix(&s.label) == first);
+                        let contour = g.series.len() > 1
+                            && first.is_some()
+                            && g.series.iter().all(|s| prefix(&s.label) == first);
                         if texts.len() == 1 && contour {
                             for s in g.series.iter_mut() {
                                 let level = split(&s.label).map(|p| p.1).unwrap_or_default();
@@ -2160,7 +2490,10 @@ fn elementwise_num(v: &Expr, f: &str, g: &dyn Fn(f64) -> Expr) -> R<Expr> {
         e if e.contains_const_i() => {
             let (re, im) = crate::extra_cmd::tidy_parts(e)?;
             let (a, b) = (g(real(&re, f)?), g(real(&im, f)?));
-            Ok(simplify(&crate::build::add2(a, crate::build::mul2(b, Expr::Const(crate::expr::Const::I)))))
+            Ok(simplify(&crate::build::add2(
+                a,
+                crate::build::mul2(b, Expr::Const(crate::expr::Const::I)),
+            )))
         }
         e => Ok(g(real(e, f)?)),
     }
@@ -2241,7 +2574,11 @@ pub(crate) fn gaussian_integral(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Optio
     let mut rest = vec![];
     for f in fs {
         match &f {
-            Expr::Pow(base, e) if **base == Expr::Const(crate::expr::Const::E) && e.contains_sym(x) => q.push((**e).clone()),
+            Expr::Pow(base, e)
+                if **base == Expr::Const(crate::expr::Const::E) && e.contains_sym(x) =>
+            {
+                q.push((**e).clone())
+            }
             _ => rest.push(f),
         }
     }
@@ -2284,7 +2621,13 @@ pub(crate) fn gaussian_integral(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Optio
         }
     }
     let front = mul2(
-        exp(add2(co[0].clone(), div(pow(co[1].clone(), Expr::int(2)), mul2(Expr::int(4), aa.clone())))),
+        exp(add2(
+            co[0].clone(),
+            div(
+                pow(co[1].clone(), Expr::int(2)),
+                mul2(Expr::int(4), aa.clone()),
+            ),
+        )),
         sqrt(div(Expr::Const(crate::expr::Const::Pi), aa)),
     );
     let r = calc::simplify(&calc::expand(&mul2(front, add(terms))));
@@ -2305,10 +2648,18 @@ fn gamma_integral(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     for f in fs {
         match &f {
             Expr::Sym(s) if s == x && p.is_none() => p = Some(Expr::one()),
-            Expr::Pow(base, e) if matches!(&**base, Expr::Sym(s) if s == x) && !e.contains_sym(x) && p.is_none() => {
+            Expr::Pow(base, e)
+                if matches!(&**base, Expr::Sym(s) if s == x)
+                    && !e.contains_sym(x)
+                    && p.is_none() =>
+            {
                 p = Some((**e).clone())
             }
-            Expr::Pow(base, q) if **base == Expr::Const(crate::expr::Const::E) && q.contains_sym(x) && k.is_none() => {
+            Expr::Pow(base, q)
+                if **base == Expr::Const(crate::expr::Const::E)
+                    && q.contains_sym(x)
+                    && k.is_none() =>
+            {
                 let co = cas::poly_coeffs(q, x)?;
                 if co.len() != 2 || !co[0].is_zero() {
                     return None;
@@ -2348,15 +2699,21 @@ fn linear_root(u: &Expr, x: &str) -> Option<(f64, Expr, Expr)> {
 /// arguments of heaviside, sign and abs (kinks) and of dirac (spikes)
 fn kinks(e: &Expr, x: &str, out: &mut Vec<Expr>, spikes: &mut Vec<Expr>) {
     match e {
-        Expr::Apply(f, a) if a.len() == 1 && (f == "heaviside" || f == "sign") && a[0].contains_sym(x) => {
+        Expr::Apply(f, a)
+            if a.len() == 1 && (f == "heaviside" || f == "sign") && a[0].contains_sym(x) =>
+        {
             out.push(a[0].clone())
         }
-        Expr::Apply(f, a) if a.len() == 1 && f == "dirac" && a[0].contains_sym(x) => spikes.push(a[0].clone()),
+        Expr::Apply(f, a) if a.len() == 1 && f == "dirac" && a[0].contains_sym(x) => {
+            spikes.push(a[0].clone())
+        }
         Expr::Func(crate::expr::Func::Abs, a) if a.contains_sym(x) => {
             out.push((**a).clone());
             kinks(a, x, out, spikes)
         }
-        Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) => v.iter().for_each(|t| kinks(t, x, out, spikes)),
+        Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) => {
+            v.iter().for_each(|t| kinks(t, x, out, spikes))
+        }
         Expr::Pow(p, q) => {
             kinks(p, x, out, spikes);
             kinks(q, x, out, spikes)
@@ -2373,7 +2730,9 @@ fn fix_signs(e: &Expr, x: &str, at: f64) -> Expr {
         if v > 0.0 { 1.0 } else { -1.0 }
     };
     match e {
-        Expr::Apply(f, a) if a.len() == 1 && (f == "heaviside" || f == "sign") && a[0].contains_sym(x) => {
+        Expr::Apply(f, a)
+            if a.len() == 1 && (f == "heaviside" || f == "sign") && a[0].contains_sym(x) =>
+        {
             let s = sg(&a[0]);
             match (f.as_str(), s > 0.0) {
                 ("heaviside", true) => Expr::one(),
@@ -2390,7 +2749,9 @@ fn fix_signs(e: &Expr, x: &str, at: f64) -> Expr {
         Expr::Mul(v) => mul(v.iter().map(|t| fix_signs(t, x, at)).collect()),
         Expr::Pow(p, q) => pow(fix_signs(p, x, at), fix_signs(q, x, at)),
         Expr::Func(f, a) => func(*f, fix_signs(a, x, at)),
-        Expr::Apply(f, v) => Expr::Apply(f.clone(), v.iter().map(|t| fix_signs(t, x, at)).collect()),
+        Expr::Apply(f, v) => {
+            Expr::Apply(f.clone(), v.iter().map(|t| fix_signs(t, x, at)).collect())
+        }
         o => o.clone(),
     }
 }
@@ -2413,7 +2774,9 @@ fn piecewise_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> O
         let marked = replace_apply(fx, "dirac", u, &d);
         let h = simplify(&calc::deriv(&marked, "dirac__"));
         if h.contains_sym("dirac__") {
-            return Some(Err("integrate: dirac must appear linearly (h(x) dirac(x - a))".into()));
+            return Some(Err(
+                "integrate: dirac must appear linearly (h(x) dirac(x - a))".into(),
+            ));
         }
         let rest = simplify(&calc::subst(&marked, "dirac__", &Expr::zero()));
         let w = if x0 > lo && x0 < hi {
@@ -2423,8 +2786,16 @@ fn piecewise_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> O
         } else {
             Expr::zero()
         };
-        let pick = simplify(&mul(vec![w, calc::subst(&h, x, &r), pow(func(crate::expr::Func::Abs, p), Expr::int(-1))]));
-        let base = if cas::is_zero(&rest) { Ok(Expr::zero()) } else { definite(&rest, x, a, b, depth + 1) };
+        let pick = simplify(&mul(vec![
+            w,
+            calc::subst(&h, x, &r),
+            pow(func(crate::expr::Func::Abs, p), Expr::int(-1)),
+        ]));
+        let base = if cas::is_zero(&rest) {
+            Ok(Expr::zero())
+        } else {
+            definite(&rest, x, a, b, depth + 1)
+        };
         return Some(base.map(|v| simplify(&add2(v, pick))));
     }
     let mut cuts: Vec<(f64, Expr)> = ks
@@ -2467,7 +2838,10 @@ fn replace_apply(e: &Expr, name: &str, arg: &Expr, by: &Expr) -> Expr {
         Expr::Apply(f, a) if f == name && a.len() == 1 && a[0] == *arg => by.clone(),
         Expr::Add(v) => add(v.iter().map(|t| replace_apply(t, name, arg, by)).collect()),
         Expr::Mul(v) => mul(v.iter().map(|t| replace_apply(t, name, arg, by)).collect()),
-        Expr::Pow(p, q) => pow(replace_apply(p, name, arg, by), replace_apply(q, name, arg, by)),
+        Expr::Pow(p, q) => pow(
+            replace_apply(p, name, arg, by),
+            replace_apply(q, name, arg, by),
+        ),
         Expr::Func(f, a) => func(*f, replace_apply(a, name, arg, by)),
         o => o.clone(),
     }
@@ -2491,7 +2865,11 @@ fn drop_const_abs(e: &Expr) -> Expr {
         Expr::Func(Func::Abs, u) if u.symbols().is_empty() && !contains_i(u) => {
             let v = numeric::value(u);
             if v.is_finite() && v != 0.0 {
-                simplify(&if v > 0.0 { (**u).clone() } else { neg((**u).clone()) })
+                simplify(&if v > 0.0 {
+                    (**u).clone()
+                } else {
+                    neg((**u).clone())
+                })
             } else {
                 e
             }
@@ -2505,7 +2883,9 @@ fn abs_logs(e: &Expr, x: &str) -> Expr {
     use crate::expr::Func;
     let e = e.map_children(&mut |c| abs_logs(c, x));
     match &e {
-        Expr::Func(Func::Log, u) if u.contains_sym(x) && !matches!(&**u, Expr::Func(Func::Abs, _)) => {
+        Expr::Func(Func::Log, u)
+            if u.contains_sym(x) && !matches!(&**u, Expr::Func(Func::Abs, _)) =>
+        {
             func(Func::Log, func(Func::Abs, (**u).clone()))
         }
         _ => e,
@@ -2520,7 +2900,10 @@ fn continuous_value(big_f: &Expr, x: &str, a: &Expr) -> Option<Expr> {
         return None;
     }
     let av = crate::cnum::ceval(a, &[])?;
-    let at = |d: f64| crate::cnum::ceval(big_f, &[(x, crate::cnum::C::new(av.re + d, av.im))]).filter(|c| c.is_finite());
+    let at = |d: f64| {
+        crate::cnum::ceval(big_f, &[(x, crate::cnum::C::new(av.re + d, av.im))])
+            .filter(|c| c.is_finite())
+    };
     let (l, r) = (at(-1e-7)?, at(1e-7)?);
     if l.sub(r).abs() > 1e-5 * (1.0 + l.abs()) {
         return None;
@@ -2533,7 +2916,8 @@ fn continuous_value(big_f: &Expr, x: &str, a: &Expr) -> Option<Expr> {
 pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> R<Expr> {
     // factors free of x come out in front: the integral of f(theta)*g(r) over r is f(theta) times that of g(r)
     if let Expr::Mul(v) = fx {
-        let (outside, inside): (Vec<Expr>, Vec<Expr>) = v.iter().cloned().partition(|f| !f.contains_sym(x));
+        let (outside, inside): (Vec<Expr>, Vec<Expr>) =
+            v.iter().cloned().partition(|f| !f.contains_sym(x));
         if !inside.is_empty() && outside.iter().any(|f| !f.symbols().is_empty()) {
             let g = definite(&mul(inside), x, a, b, depth)?;
             return Ok(simplify(&mul2(mul(outside), g)));
@@ -2541,7 +2925,9 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
     }
     // abs, sign, max, min: split where a branch changes
     if depth < 4 {
-        if let Some(g) = crate::defint3::piecewise(fx, x, a, b, &|f, lo, hi| definite(f, x, lo, hi, depth + 1).ok()) {
+        if let Some(g) = crate::defint3::piecewise(fx, x, a, b, &|f, lo, hi| {
+            definite(f, x, lo, hi, depth + 1).ok()
+        }) {
             return Ok(g);
         }
     }
@@ -2629,7 +3015,12 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
     }
     // log(x)^m P(x)/(1 -+ x^q) on [0, 1] is a series summed term by term. Try it before the
     // search for an antiderivative, which for these integrands is long and finds nothing
-    if numeric_ok && depth < 4 && a.is_zero() && b.is_one() && fx.contains_func(crate::expr::Func::Log) {
+    if numeric_ok
+        && depth < 4
+        && a.is_zero()
+        && b.is_one()
+        && fx.contains_func(crate::expr::Func::Log)
+    {
         if let Some(r) = series_definite(fx, x, a, b, &quad) {
             return Ok(r);
         }
@@ -2637,14 +3028,20 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
     let mut numeric_fallback = None;
     if let Some(big_f) = cas::antiderivative(fx, x) {
         // log(u) in an antiderivative stands for log|u|: on a real interval take it so
-        let big_f = if numeric_ok && !contains_i(fx) { abs_logs(&big_f, x) } else { big_f };
+        let big_f = if numeric_ok && !contains_i(fx) {
+            abs_logs(&big_f, x)
+        } else {
+            big_f
+        };
         let (sa, sb) = if forward {
             (Side::Right, Side::Left)
         } else {
             (Side::Left, Side::Right)
         };
-        let fa = cas::limit(&big_f, x, &point(a, sa)).or_else(|e| continuous_value(&big_f, x, a).ok_or(e));
-        let fb = cas::limit(&big_f, x, &point(b, sb)).or_else(|e| continuous_value(&big_f, x, b).ok_or(e));
+        let fa = cas::limit(&big_f, x, &point(a, sa))
+            .or_else(|e| continuous_value(&big_f, x, a).ok_or(e));
+        let fb = cas::limit(&big_f, x, &point(b, sb))
+            .or_else(|e| continuous_value(&big_f, x, b).ok_or(e));
         if let (Ok(fa), Ok(fb)) = (fa, fb) {
             if is_inf(&fa) != 0 || is_inf(&fb) != 0 {
                 return Err("integrate: the integral diverges".into());
@@ -2676,7 +3073,11 @@ pub(crate) fn definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> 
             if numeric_fallback.is_none() {
                 let res = drop_const_abs(&res);
                 // logs of algebraic numbers that need not be there: a symmetry may give a shorter form
-                if numeric_ok && depth == 0 && res.contains_func(crate::expr::Func::Log) && !fx.contains_func(crate::expr::Func::Log) {
+                if numeric_ok
+                    && depth == 0
+                    && res.contains_func(crate::expr::Func::Log)
+                    && !fx.contains_func(crate::expr::Func::Log)
+                {
                     if let Some(r) = symmetric_definite(fx, x, a, b, &quad) {
                         if show(&r).len() < show(&res).len() {
                             return Ok(r);
@@ -2751,7 +3152,12 @@ fn poly_terms(
         let mut ex = vec![0u32; vars.len()];
         for f in factors {
             let (base, k) = match f {
-                Expr::Pow(b, k) => (&**b, k.num().filter(|n| n.is_integer()).and_then(|n| n.as_int())?),
+                Expr::Pow(b, k) => (
+                    &**b,
+                    k.num()
+                        .filter(|n| n.is_integer())
+                        .and_then(|n| n.as_int())?,
+                ),
                 o => (o, 1),
             };
             match base {
@@ -2805,7 +3211,9 @@ pub(crate) fn pole_factors(e: &Expr) -> Vec<Expr> {
             // b^(-n) is 0 where b is infinite; b^n is 0 where b is 0
             Expr::Pow(b, k) if k.is_negative_term() => poles(b, out),
             Expr::Pow(b, _) => zeros(b, out),
-            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 && v[1].is_negative_term() => poles(&v[0], out),
+            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 && v[1].is_negative_term() => {
+                poles(&v[0], out)
+            }
             Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 => zeros(&v[0], out),
             // a sum, a function, a symbol: it is 0 exactly where the whole of it is 0
             _ => out.push(e.clone()),
@@ -2817,7 +3225,9 @@ pub(crate) fn pole_factors(e: &Expr) -> Vec<Expr> {
             Expr::Add(v) => v.iter().for_each(|c| poles(c, out)),
             // a system [f1, f2]: each equation's own denominators
             Expr::Matrix(m) => m.iter().flatten().for_each(|c| poles(c, out)),
-            Expr::Held(Hop::Mul | Hop::EMul | Hop::Add | Hop::Sub | Hop::Neg, v) => v.iter().for_each(|c| poles(c, out)),
+            Expr::Held(Hop::Mul | Hop::EMul | Hop::Add | Hop::Sub | Hop::Neg, v) => {
+                v.iter().for_each(|c| poles(c, out))
+            }
             // a/b blows up where a does or where b is 0
             Expr::Held(Hop::Div | Hop::EDiv, v) if v.len() == 2 => {
                 poles(&v[0], out);
@@ -2826,7 +3236,9 @@ pub(crate) fn pole_factors(e: &Expr) -> Vec<Expr> {
             // b^(-n) blows up where b is 0; b^n blows up where b does
             Expr::Pow(b, k) if k.is_negative_term() => zeros(b, out),
             Expr::Pow(b, _) => poles(b, out),
-            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 && v[1].is_negative_term() => zeros(&v[0], out),
+            Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 && v[1].is_negative_term() => {
+                zeros(&v[0], out)
+            }
             Expr::Held(Hop::Pow | Hop::EPow, v) if v.len() == 2 => poles(&v[0], out),
             // an atom or a function has no sub-denominator that can blow it up
             _ => {}
@@ -2841,7 +3253,11 @@ pub(crate) fn pole_factors(e: &Expr) -> Vec<Expr> {
 pub(crate) fn eq_as_difference(n: &Node) -> Node {
     match n {
         Node::Bin(Op::Eq, l, r) => Node::Bin(Op::Sub, l.clone(), r.clone()),
-        Node::Matrix(rows) => Node::Matrix(rows.iter().map(|r| r.iter().map(eq_as_difference).collect()).collect()),
+        Node::Matrix(rows) => Node::Matrix(
+            rows.iter()
+                .map(|r| r.iter().map(eq_as_difference).collect())
+                .collect(),
+        ),
         Node::List(v) => Node::List(v.iter().map(eq_as_difference).collect()),
         other => other.clone(),
     }
@@ -2861,12 +3277,16 @@ fn node_has_decimal(n: &Node) -> bool {
 
 /// sum (or product) of f for k = a..b in floating point; None when a term is not a plain number
 fn float_sum(f: &Expr, k: &str, a: i128, b: i128, product: bool) -> R<Option<f64>> {
-    use crate::cnum::{ceval, C};
+    use crate::cnum::{C, ceval};
     if f.symbols().iter().any(|s| s != k) {
         return Ok(None);
     }
     if b - a >= FLOAT_TERMS {
-        return Err(format!("{}: at most {} terms", if product { "prod" } else { "sum" }, FLOAT_TERMS));
+        return Err(format!(
+            "{}: at most {} terms",
+            if product { "prod" } else { "sum" },
+            FLOAT_TERMS
+        ));
     }
     let (mut acc, mut comp) = (if product { 1.0 } else { 0.0 }, 0.0f64);
     for i in a..=b {
@@ -2909,13 +3329,18 @@ fn trig_shift(e: &Expr) -> Expr {
     };
     let pi = Expr::Const(crate::expr::Const::Pi);
     let (shift, rest): (Vec<Expr>, Vec<Expr>) = terms.into_iter().partition(|t| {
-        simplify(&div(t.clone(), pi.clone())).num().is_some_and(|n| n.is_exact())
+        simplify(&div(t.clone(), pi.clone()))
+            .num()
+            .is_some_and(|n| n.is_exact())
     });
     if shift.is_empty() || rest.is_empty() {
         return e;
     }
     let (c, r) = (add(shift), add(rest));
-    let (sc, cc) = (simplify(&func(Func::Sin, c.clone())), simplify(&func(Func::Cos, c.clone())));
+    let (sc, cc) = (
+        simplify(&func(Func::Sin, c.clone())),
+        simplify(&func(Func::Cos, c.clone())),
+    );
     if sc.contains_func(Func::Sin) || cc.contains_func(Func::Cos) {
         return e;
     }
@@ -2944,10 +3369,18 @@ fn log_expand(e: &Expr) -> Expr {
     let a = simplify(&calc::together(arg));
     let split = |a: &Expr| -> Expr {
         match a {
-            Expr::Pow(b, n) if n.num().is_some() => mul2((**n).clone(), func(Func::Log, (**b).clone())),
+            Expr::Pow(b, n) if n.num().is_some() => {
+                mul2((**n).clone(), func(Func::Log, (**b).clone()))
+            }
             Expr::Num(n) if n.is_exact() && !n.is_integer() && n.to_f64() > 0.0 => sub(
-                func(Func::Log, Expr::Num(crate::num::Number::int(n.numer().unwrap_or(1)))),
-                func(Func::Log, Expr::Num(crate::num::Number::int(n.denom().unwrap_or(1)))),
+                func(
+                    Func::Log,
+                    Expr::Num(crate::num::Number::int(n.numer().unwrap_or(1))),
+                ),
+                func(
+                    Func::Log,
+                    Expr::Num(crate::num::Number::int(n.denom().unwrap_or(1))),
+                ),
             ),
             o => func(Func::Log, o.clone()),
         }
@@ -2970,9 +3403,17 @@ pub(crate) fn has_float_num(e: &Expr) -> bool {
     found
 }
 
-fn symmetric_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<f64>) -> Option<Expr> {
-    if !fx.contains_func(crate::expr::Func::Log) && !fx.contains_func(crate::expr::Func::Sin)
-        && !fx.contains_func(crate::expr::Func::Cos) && !fx.contains_func(crate::expr::Func::Tan)
+fn symmetric_definite(
+    fx: &Expr,
+    x: &str,
+    a: &Expr,
+    b: &Expr,
+    quad: &dyn Fn() -> R<f64>,
+) -> Option<Expr> {
+    if !fx.contains_func(crate::expr::Func::Log)
+        && !fx.contains_func(crate::expr::Func::Sin)
+        && !fx.contains_func(crate::expr::Func::Cos)
+        && !fx.contains_func(crate::expr::Func::Tan)
     {
         // a rational integrand has an antiderivative already
         return None;
@@ -2980,11 +3421,21 @@ fn symmetric_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() ->
     let xv = Expr::sym(x);
     let mut cands = vec![];
     if is_inf(a) == 0 && is_inf(b) == 0 {
-        cands.push(calc::subst(fx, x, &sub(add2(a.clone(), b.clone()), xv.clone())));
+        cands.push(calc::subst(
+            fx,
+            x,
+            &sub(add2(a.clone(), b.clone()), xv.clone()),
+        ));
     }
     if a.is_zero() && b.is_one() {
         let s = div(sub(Expr::one(), xv.clone()), add2(Expr::one(), xv.clone()));
-        cands.push(mul2(calc::subst(fx, x, &s), div(Expr::int(2), pow(add2(Expr::one(), xv.clone()), Expr::int(2)))));
+        cands.push(mul2(
+            calc::subst(fx, x, &s),
+            div(
+                Expr::int(2),
+                pow(add2(Expr::one(), xv.clone()), Expr::int(2)),
+            ),
+        ));
     }
     if a.is_zero() && is_inf(b) == 1 {
         let s = div(Expr::one(), xv.clone());
@@ -3000,7 +3451,9 @@ fn symmetric_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() ->
                 continue;
             }
             match definite(&h, x, a, b, 1) {
-                Ok(v) if !has_float_num(&v) && v.symbols().is_empty() => simplify(&div(v, Expr::int(2))),
+                Ok(v) if !has_float_num(&v) && v.symbols().is_empty() => {
+                    simplify(&div(v, Expr::int(2)))
+                }
                 _ => continue,
             }
         };
@@ -3019,7 +3472,13 @@ fn symmetric_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() ->
 // x^p/(e^(cx) - s) on [0, inf] is the sum of s^k p!/(c (k + 1))^(p+1).
 // The sum over k then has a closed form when sum finds one.
 
-fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<f64>) -> Option<Expr> {
+fn series_definite(
+    fx: &Expr,
+    x: &str,
+    a: &Expr,
+    b: &Expr,
+    quad: &dyn Fn() -> R<f64>,
+) -> Option<Expr> {
     use crate::expr::{Const, Func};
     let k = "k__";
     let kv = Expr::sym(k);
@@ -3037,7 +3496,9 @@ fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<
         for f in factors {
             match &f {
                 _ if f == logx => m += 1,
-                Expr::Pow(base, e) if **base == logx && e.num().is_some_and(|n| n.is_integer()) => m += e.num()?.as_int()?,
+                Expr::Pow(base, e) if **base == logx && e.num().is_some_and(|n| n.is_integer()) => {
+                    m += e.num()?.as_int()?
+                }
                 _ => rest.push(f),
             }
         }
@@ -3049,7 +3510,10 @@ fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<
         let nc = cas::poly_coeffs(&calc::expand(&n), x)?;
         let dc = cas::poly_coeffs(&calc::expand(&d), x)?;
         let nz: Vec<usize> = (0..dc.len()).filter(|i| !cas::is_zero(&dc[*i])).collect();
-        if nz.len() != 2 || nz[0] != 0 || nc.iter().chain(dc.iter()).any(|c| !c.symbols().is_empty()) {
+        if nz.len() != 2
+            || nz[0] != 0
+            || nc.iter().chain(dc.iter()).any(|c| !c.symbols().is_empty())
+        {
             return None;
         }
         let q = nz[1] as i128;
@@ -3065,11 +3529,20 @@ fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<
             if cas::is_zero(c) {
                 continue;
             }
-            let den = pow(add2(mul2(Expr::int(q), kv.clone()), Expr::int(p as i128 + 1)), Expr::int(-(m + 1)));
+            let den = pow(
+                add2(mul2(Expr::int(q), kv.clone()), Expr::int(p as i128 + 1)),
+                Expr::int(-(m + 1)),
+            );
             t.push(mul(vec![c.clone(), den]));
         }
         let sgn = if m % 2 == 0 { 1 } else { -1 };
-        mul(vec![Expr::int(sgn), factorial(m), div(Expr::one(), d0), sign, add(t)])
+        mul(vec![
+            Expr::int(sgn),
+            factorial(m),
+            div(Expr::one(), d0),
+            sign,
+            add(t),
+        ])
     } else if a.is_zero() && is_inf(b) == 1 {
         let (n, d) = calc::num_den(&calc::together(fx));
         let nc = cas::poly_coeffs(&calc::expand(&n), x)?;
@@ -3097,12 +3570,18 @@ fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<
                 o => vec![o.clone()],
             };
             let (ex, co): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| f.contains_sym(x));
-            let [Expr::Pow(base, arg)] = &ex[..] else { return None };
+            let [Expr::Pow(base, arg)] = &ex[..] else {
+                return None;
+            };
             if **base != Expr::Const(Const::E) {
                 return None;
             }
             let cc = simplify(&div((**arg).clone(), xv.clone()));
-            if cc.contains_sym(x) || !cc.num().is_some_and(|n| n.is_exact() && !n.is_negative() && !n.is_zero()) {
+            if cc.contains_sym(x)
+                || !cc
+                    .num()
+                    .is_some_and(|n| n.is_exact() && !n.is_negative() && !n.is_zero())
+            {
                 return None;
             }
             c = Some(cc);
@@ -3116,7 +3595,13 @@ fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<
             _ => return None,
         };
         let den = pow(mul2(c, add2(kv.clone(), Expr::one())), Expr::int(-(p + 1)));
-        mul(vec![nc[p as usize].clone(), factorial(p), div(Expr::one(), d1), sign, den])
+        mul(vec![
+            nc[p as usize].clone(),
+            factorial(p),
+            div(Expr::one(), d1),
+            sign,
+            den,
+        ])
     } else {
         return None;
     };
@@ -3125,7 +3610,6 @@ fn series_definite(fx: &Expr, x: &str, a: &Expr, b: &Expr, quad: &dyn Fn() -> R<
     let v = numeric::value(&r);
     (v.is_finite() && (v - q).abs() <= 1e-8 * (1.0 + q.abs())).then_some(r)
 }
-
 
 /// x^p (1-x)^q log(x)^j log(1-x)^k on [0, 1] (j + k >= 1). For p, q > -1 the integral is
 /// the derivative d^j/da^j d^k/db^k of the Beta function gamma(a)*gamma(b)/gamma(a+b) at
@@ -3136,7 +3620,10 @@ fn beta_definite(fx: &Expr, x: &str, quad: &dyn Fn() -> R<f64>) -> Option<Expr> 
     use crate::expr::Func;
     let xv = Expr::sym(x);
     let one_minus = sub(Expr::one(), xv.clone());
-    let (logx, log1x) = (func(Func::Log, xv.clone()), func(Func::Log, one_minus.clone()));
+    let (logx, log1x) = (
+        func(Func::Log, xv.clone()),
+        func(Func::Log, one_minus.clone()),
+    );
     let factors = match fx {
         Expr::Mul(v) => v.clone(),
         o => vec![o.clone()],
@@ -3168,7 +3655,10 @@ fn beta_definite(fx: &Expr, x: &str, quad: &dyn Fn() -> R<f64>) -> Option<Expr> 
     let r = if above(&p, -1.0) && above(&q, -1.0) {
         let (sa, sb) = (Expr::sym("a__"), Expr::sym("b__"));
         let mut d = div(
-            mul2(crate::special::apply("gamma", vec![sa.clone()]), crate::special::apply("gamma", vec![sb.clone()])),
+            mul2(
+                crate::special::apply("gamma", vec![sa.clone()]),
+                crate::special::apply("gamma", vec![sb.clone()]),
+            ),
             crate::special::apply("gamma", vec![add2(sa.clone(), sb.clone())]),
         );
         for _ in 0..j {
@@ -3178,7 +3668,11 @@ fn beta_definite(fx: &Expr, x: &str, quad: &dyn Fn() -> R<f64>) -> Option<Expr> 
             d = calc::deriv(&d, "b__");
         }
         let at = |n: &Number| Expr::Num(n.add(Number::one()));
-        simplify(&calc::subst(&calc::subst(&d, "a__", &at(&p)), "b__", &at(&q)))
+        simplify(&calc::subst(
+            &calc::subst(&d, "a__", &at(&p)),
+            "b__",
+            &at(&q),
+        ))
     } else {
         // the series route: one log(1-x) and no (1-x) power, or its mirror image under x -> 1-x
         let (p, j) = if k == 1 && q.is_zero() {
@@ -3199,7 +3693,10 @@ fn beta_definite(fx: &Expr, x: &str, quad: &dyn Fn() -> R<f64>) -> Option<Expr> 
             Expr::int(sign),
             fact,
             pow(n.clone(), Expr::int(-1)),
-            pow(add2(n.clone(), Expr::Num(p.add(Number::one()))), Expr::int(-(j + 1))),
+            pow(
+                add2(n.clone(), Expr::Num(p.add(Number::one()))),
+                Expr::int(-(j + 1)),
+            ),
         ]);
         crate::summation::rational_series(&simplify(&term), "n__", 1).ok()??
     };
@@ -3214,7 +3711,9 @@ fn beta_definite(fx: &Expr, x: &str, quad: &dyn Fn() -> R<f64>) -> Option<Expr> 
 pub(crate) fn reduce_pi_shift(e: &Expr) -> Expr {
     use crate::expr::{Const, Func};
     let e = e.map_children(&mut |c| reduce_pi_shift(c));
-    let Expr::Func(f @ (Func::Sin | Func::Cos | Func::Tan), u) = &e else { return e };
+    let Expr::Func(f @ (Func::Sin | Func::Cos | Func::Tan), u) = &e else {
+        return e;
+    };
     let terms = match calc::expand(u) {
         Expr::Add(v) => v,
         o => vec![o],
@@ -3225,7 +3724,11 @@ pub(crate) fn reduce_pi_shift(e: &Expr) -> Expr {
         let c = if t == Expr::Const(Const::Pi) {
             Some(Number::one())
         } else if let Expr::Mul(v) = &t {
-            if v.len() == 2 && v[1] == Expr::Const(Const::Pi) { v[0].num() } else { None }
+            if v.len() == 2 && v[1] == Expr::Const(Const::Pi) {
+                v[0].num()
+            } else {
+                None
+            }
         } else {
             None
         };
@@ -3264,7 +3767,8 @@ fn end_singular_quad(fx: &Expr, x: &str, a: &Expr, b: &Expr, lo: f64, hi: f64) -
         let v = numeric::run(&c, &[t]);
         !v.is_finite() || v.abs() > 1e6
     };
-    let exact = |e: &Expr| !numeric::value(e).is_nan() && !matches!(e, Expr::Num(n) if !n.is_exact());
+    let exact =
+        |e: &Expr| !numeric::value(e).is_nan() && !matches!(e, Expr::Num(n) if !n.is_exact());
     let sing_a = exact(a) && !exact_end(a) && bad(lo);
     let sing_b = exact(b) && !exact_end(b) && bad(hi);
     if !sing_a && !sing_b {
@@ -3273,7 +3777,11 @@ fn end_singular_quad(fx: &Expr, x: &str, a: &Expr, b: &Expr, lo: f64, hi: f64) -
     let s = Expr::sym("\u{1d460}");
     let half = (hi - lo) / 2.0;
     let piece = |end: &Expr, sign: i128| -> R<f64> {
-        let g = reduce_pi_shift(&simplify(&calc::subst(fx, x, &add2(end.clone(), mul2(Expr::int(sign), s.clone())))));
+        let g = reduce_pi_shift(&simplify(&calc::subst(
+            fx,
+            x,
+            &add2(end.clone(), mul2(Expr::int(sign), s.clone())),
+        )));
         cas::nintegrate(&g, "\u{1d460}", 0.0, half)
     };
     Some((|| Ok(piece(a, 1)? + piece(b, -1)?))())
@@ -3287,7 +3795,10 @@ fn exact_end(e: &Expr) -> bool {
 /// the angle of an elliptic integral E(phi | 2) or F(phi | 2) inside an antiderivative
 fn elliptic2(e: &Expr) -> Option<Expr> {
     if let Expr::Apply(n, a) = e {
-        if (n == "elliptice" || n == "ellipticf") && a.len() == 2 && a[1].num().is_some_and(|m| m.as_int() == Some(2)) {
+        if (n == "elliptice" || n == "ellipticf")
+            && a.len() == 2
+            && a[1].num().is_some_and(|m| m.as_int() == Some(2))
+        {
             return Some(a[0].clone());
         }
     }

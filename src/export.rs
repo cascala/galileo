@@ -24,7 +24,12 @@ type Rgb = (f64, f64, f64);
 /// One thing to paint, in SVG pixel coordinates (y down)
 enum Item {
     /// filled contours (nonzero winding)
-    Fill { contours: Vec<Vec<Pt>>, color: Rgb, alpha: f64, clip: Option<[f64; 4]> },
+    Fill {
+        contours: Vec<Vec<Pt>>,
+        color: Rgb,
+        alpha: f64,
+        clip: Option<[f64; 4]>,
+    },
     /// stroked lines; `closed` joins the last point to the first
     Stroke {
         lines: Vec<(Vec<Pt>, bool)>,
@@ -34,7 +39,14 @@ enum Item {
         round: bool,
         clip: Option<[f64; 4]>,
     },
-    Image { x: f64, y: f64, w: f64, h: f64, pic: Option<Raster>, clip: Option<[f64; 4]> },
+    Image {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        pic: Option<Raster>,
+        clip: Option<[f64; 4]>,
+    },
 }
 
 struct Scene {
@@ -72,7 +84,10 @@ fn color(s: &str) -> Option<Rgb> {
         };
     }
     if let Some(inner) = s.strip_prefix("rgb(").and_then(|r| r.strip_suffix(')')) {
-        let v: Vec<f64> = inner.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+        let v: Vec<f64> = inner
+            .split(',')
+            .filter_map(|x| x.trim().parse().ok())
+            .collect();
         if v.len() == 3 {
             return Some((v[0] / 255.0, v[1] / 255.0, v[2] / 255.0));
         }
@@ -136,7 +151,12 @@ fn attrs(tag: &str) -> HashMap<String, String> {
     let mut m = HashMap::new();
     let mut rest = tag;
     while let Some(eq) = rest.find("=\"") {
-        let name = rest[..eq].trim().rsplit(char::is_whitespace).next().unwrap_or("").to_string();
+        let name = rest[..eq]
+            .trim()
+            .rsplit(char::is_whitespace)
+            .next()
+            .unwrap_or("")
+            .to_string();
         let after = &rest[eq + 2..];
         let Some(end) = after.find('"') else { break };
         m.insert(name, unescape(&after[..end]));
@@ -163,7 +183,12 @@ fn numbers(s: &str) -> Vec<f64> {
     };
     let mut prev = ' ';
     for c in s.chars() {
-        if c.is_ascii_digit() || c == '.' || c == 'e' || c == 'E' || ((c == '-' || c == '+') && (prev == 'e' || prev == 'E')) {
+        if c.is_ascii_digit()
+            || c == '.'
+            || c == 'e'
+            || c == 'E'
+            || ((c == '-' || c == '+') && (prev == 'e' || prev == 'E'))
+        {
             if c == '.' && cur.contains('.') && !cur.contains(['e', 'E']) {
                 flush(&mut cur, &mut out);
             }
@@ -284,7 +309,12 @@ fn rounded_rect(x: f64, y: f64, w: f64, h: f64, r: f64) -> Vec<Pt> {
         return vec![(x, y), (x + w, y), (x + w, y + h), (x, y + h)];
     }
     let mut pts = vec![];
-    let corners = [(x + w - r, y + r, -90.0), (x + w - r, y + h - r, 0.0), (x + r, y + h - r, 90.0), (x + r, y + r, 180.0)];
+    let corners = [
+        (x + w - r, y + r, -90.0),
+        (x + w - r, y + h - r, 0.0),
+        (x + r, y + h - r, 90.0),
+        (x + r, y + r, 180.0),
+    ];
     for (cx, cy, a0) in corners {
         for k in 0..=6 {
             let t = (a0 + 15.0 * k as f64).to_radians();
@@ -304,7 +334,9 @@ fn text_outline(s: &str, x: f64, y: f64, fs: f64) -> (Vec<Vec<Pt>>, f64) {
             .iter()
             .find(|g| g.0 == c)
             .or_else(|| GLYPHS.iter().find(|g| g.0 == '?'));
-        let Some((_, adv, contours)) = g else { continue };
+        let Some((_, adv, contours)) = g else {
+            continue;
+        };
         for ct in contours.iter() {
             out.push(
                 ct.chunks_exact(2)
@@ -318,7 +350,11 @@ fn text_outline(s: &str, x: f64, y: f64, fs: f64) -> (Vec<Vec<Pt>>, f64) {
 }
 
 fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
-    let mut scene = Scene { w: 640.0, h: 400.0, items: vec![] };
+    let mut scene = Scene {
+        w: 640.0,
+        h: 400.0,
+        items: vec![],
+    };
     let base = Style {
         fill: Some((0.0, 0.0, 0.0)),
         stroke: None,
@@ -340,7 +376,9 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
     let mut rest = svg;
     while let Some(lt) = rest.find('<') {
         let text_before = &rest[..lt];
-        let Some(gt) = rest[lt..].find('>') else { break };
+        let Some(gt) = rest[lt..].find('>') else {
+            break;
+        };
         let tag = &rest[lt + 1..lt + gt];
         rest = &rest[lt + gt + 1..];
         if let Some((a, st)) = pending_text.take() {
@@ -370,7 +408,10 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
         let tag = tag.trim_end_matches('/');
         let name = tag.split_whitespace().next().unwrap_or("").to_string();
         let a = attrs(&tag[name.len()..]);
-        let parent = stack.last().map(|s| s.1.clone()).unwrap_or_else(|| base.clone());
+        let parent = stack
+            .last()
+            .map(|s| s.1.clone())
+            .unwrap_or_else(|| base.clone());
         let mut st = parent.clone();
         if let Some(v) = a.get("fill") {
             st.fill = color(v);
@@ -385,7 +426,9 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
         if let Some(v) = a.get("text-anchor") {
             st.anchor = v.clone();
         }
-        if a.get("stroke-linejoin").is_some_and(|v| v == "round") || a.get("stroke-linecap").is_some_and(|v| v == "round") {
+        if a.get("stroke-linejoin").is_some_and(|v| v == "round")
+            || a.get("stroke-linecap").is_some_and(|v| v == "round")
+        {
             st.round = true;
         }
         if let Some(c) = a.get("clip-path") {
@@ -407,13 +450,18 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
             }
             "clipPath" => in_clip = a.get("id").cloned(),
             "marker" => {
-                in_marker = a.get("id").map(|id| (id.clone(), num(&a, "markerWidth", 3.0)));
+                in_marker = a
+                    .get("id")
+                    .map(|id| (id.clone(), num(&a, "markerWidth", 3.0)));
             }
             _ if in_clip.is_some() => {
                 if name == "rect" {
                     let id = in_clip.clone().unwrap();
                     let (x, y) = (num(&a, "x", 0.0), num(&a, "y", 0.0));
-                    clips.insert(id, [x, y, x + num(&a, "width", 0.0), y + num(&a, "height", 0.0)]);
+                    clips.insert(
+                        id,
+                        [x, y, x + num(&a, "width", 0.0), y + num(&a, "height", 0.0)],
+                    );
                 }
             }
             _ if in_marker.is_some() => {
@@ -422,7 +470,9 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
             }
             "rect" => {
                 let pct = |k: &str, full: f64| match a.get(k) {
-                    Some(v) if v.ends_with('%') => v.trim_end_matches('%').parse::<f64>().unwrap_or(100.0) / 100.0 * full,
+                    Some(v) if v.ends_with('%') => {
+                        v.trim_end_matches('%').parse::<f64>().unwrap_or(100.0) / 100.0 * full
+                    }
                     _ => num(&a, k, 0.0),
                 };
                 let (x, y) = (num(&a, "x", 0.0), num(&a, "y", 0.0));
@@ -442,7 +492,11 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
                 let mut end = p1;
                 let arrow = a
                     .get("marker-end")
-                    .map(|m| m.trim_start_matches("url(#").trim_end_matches(')').to_string())
+                    .map(|m| {
+                        m.trim_start_matches("url(#")
+                            .trim_end_matches(')')
+                            .to_string()
+                    })
                     .and_then(|id| markers.get(&id).copied());
                 if let Some((col, size)) = arrow {
                     // an arrowhead whose tip is at the end of the line
@@ -452,9 +506,18 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
                     let (ux, uy) = (dx / d, dy / d);
                     let back = (p1.0 - ux * len, p1.1 - uy * len);
                     let half = len / 2.0;
-                    let head = vec![p1, (back.0 - uy * half, back.1 + ux * half), (back.0 + uy * half, back.1 - ux * half)];
+                    let head = vec![
+                        p1,
+                        (back.0 - uy * half, back.1 + ux * half),
+                        (back.0 + uy * half, back.1 - ux * half),
+                    ];
                     end = (p1.0 - ux * len * 0.8, p1.1 - uy * len * 0.8);
-                    let hs = Style { fill: Some(col), stroke: None, fill_opacity: 1.0, ..st.clone() };
+                    let hs = Style {
+                        fill: Some(col),
+                        stroke: None,
+                        fill_opacity: 1.0,
+                        ..st.clone()
+                    };
                     shape(&mut scene, vec![(vec![p0, end], false)], &s2);
                     shape(&mut scene, vec![(head, true)], &hs);
                 } else {
@@ -496,7 +559,12 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
             }
             _ => {}
         }
-        if !self_closing && !matches!(name.as_str(), "rect" | "circle" | "line" | "path" | "polygon" | "polyline" | "image") {
+        if !self_closing
+            && !matches!(
+                name.as_str(),
+                "rect" | "circle" | "line" | "path" | "polygon" | "polyline" | "image"
+            )
+        {
             stack.push((name, st));
         }
     }
@@ -506,9 +574,18 @@ fn parse(svg: &str, raster: Option<&Raster>) -> R<Scene> {
 /// fill, then stroke, as SVG paints a shape
 fn shape(scene: &mut Scene, subs: Vec<(Vec<Pt>, bool)>, st: &Style) {
     if let Some(c) = st.fill {
-        let contours: Vec<Vec<Pt>> = subs.iter().filter(|s| s.0.len() > 2).map(|s| s.0.clone()).collect();
+        let contours: Vec<Vec<Pt>> = subs
+            .iter()
+            .filter(|s| s.0.len() > 2)
+            .map(|s| s.0.clone())
+            .collect();
         if !contours.is_empty() && st.fill_opacity > 0.0 {
-            scene.items.push(Item::Fill { contours, color: c, alpha: st.fill_opacity, clip: st.clip });
+            scene.items.push(Item::Fill {
+                contours,
+                color: c,
+                alpha: st.fill_opacity,
+                clip: st.clip,
+            });
         }
     }
     if let Some(c) = st.stroke {
@@ -542,7 +619,10 @@ fn draw_text(scene: &mut Scene, a: &HashMap<String, String>, st: &Style, text: &
     if let Some(t) = a.get("transform").and_then(|t| t.strip_prefix("rotate(")) {
         let v = numbers(t);
         let ang = v.first().copied().unwrap_or(0.0).to_radians();
-        let (cx, cy) = (v.get(1).copied().unwrap_or(0.0), v.get(2).copied().unwrap_or(0.0));
+        let (cx, cy) = (
+            v.get(1).copied().unwrap_or(0.0),
+            v.get(2).copied().unwrap_or(0.0),
+        );
         let (s, c) = ang.sin_cos();
         for ct in contours.iter_mut() {
             for p in ct.iter_mut() {
@@ -563,7 +643,12 @@ fn draw_text(scene: &mut Scene, a: &HashMap<String, String>, st: &Style, text: &
         });
     }
     if let Some(c) = st.fill {
-        scene.items.push(Item::Fill { contours, color: c, alpha: st.fill_opacity, clip: st.clip });
+        scene.items.push(Item::Fill {
+            contours,
+            color: c,
+            alpha: st.fill_opacity,
+            clip: st.clip,
+        });
     }
 }
 
@@ -580,7 +665,10 @@ fn unbase64(s: &str) -> Option<Vec<u8>> {
             _ => return None,
         } as u32)
     };
-    let clean: Vec<u8> = s.bytes().filter(|c| !c.is_ascii_whitespace() && *c != b'=').collect();
+    let clean: Vec<u8> = s
+        .bytes()
+        .filter(|c| !c.is_ascii_whitespace() && *c != b'=')
+        .collect();
     let mut out = Vec::with_capacity(clean.len() * 3 / 4);
     for ch in clean.chunks(4) {
         let mut n = 0u32;
@@ -662,11 +750,26 @@ impl Huff {
 
 /// zlib data, inflated
 fn inflate(z: &[u8]) -> Option<Vec<u8>> {
-    const LBASE: [u16; 29] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-    const LEXT: [u8; 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-    const DBASE: [u16; 30] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
-    const DEXT: [u8; 30] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
-    let mut b = Bits { d: z.get(2..)?, pos: 0, bit: 0 };
+    const LBASE: [u16; 29] = [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
+    ];
+    const LEXT: [u8; 29] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+    ];
+    const DBASE: [u16; 30] = [
+        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+        2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+    ];
+    const DEXT: [u8; 30] = [
+        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
+        13, 13,
+    ];
+    let mut b = Bits {
+        d: z.get(2..)?,
+        pos: 0,
+        bit: 0,
+    };
     let mut out: Vec<u8> = vec![];
     loop {
         let last = b.get(1)?;
@@ -690,7 +793,9 @@ fn inflate(z: &[u8]) -> Option<Vec<u8>> {
                 let hlit = b.get(5)? as usize + 257;
                 let hdist = b.get(5)? as usize + 1;
                 let hclen = b.get(4)? as usize + 4;
-                const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+                const ORDER: [usize; 19] = [
+                    16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15,
+                ];
                 let mut cl = [0u8; 19];
                 for &o in ORDER.iter().take(hclen) {
                     cl[o] = b.get(3)? as u8;
@@ -711,7 +816,10 @@ fn inflate(z: &[u8]) -> Option<Vec<u8>> {
                         _ => lens.extend(std::iter::repeat_n(0, 11 + b.get(7)? as usize)),
                     }
                 }
-                (Huff::new(&lens[..hlit]), Huff::new(&lens[hlit..hlit + hdist]))
+                (
+                    Huff::new(&lens[..hlit]),
+                    Huff::new(&lens[hlit..hlit + hdist]),
+                )
             } else {
                 return None;
             };
@@ -786,9 +894,21 @@ fn png_pixels(png: &[u8]) -> Option<Raster> {
         let f = raw[y * (stride + 1)];
         let src = &raw[y * (stride + 1) + 1..(y + 1) * (stride + 1)];
         for x in 0..stride {
-            let a = if x >= bpp { img[y * stride + x - bpp] as i32 } else { 0 };
-            let up = if y > 0 { img[(y - 1) * stride + x] as i32 } else { 0 };
-            let c = if x >= bpp && y > 0 { img[(y - 1) * stride + x - bpp] as i32 } else { 0 };
+            let a = if x >= bpp {
+                img[y * stride + x - bpp] as i32
+            } else {
+                0
+            };
+            let up = if y > 0 {
+                img[(y - 1) * stride + x] as i32
+            } else {
+                0
+            };
+            let c = if x >= bpp && y > 0 {
+                img[(y - 1) * stride + x - bpp] as i32
+            } else {
+                0
+            };
             let pred = match f {
                 0 => 0,
                 1 => a,
@@ -797,7 +917,13 @@ fn png_pixels(png: &[u8]) -> Option<Raster> {
                 4 => {
                     let pp = a + up - c;
                     let (pa, pb, pc) = ((pp - a).abs(), (pp - up).abs(), (pp - c).abs());
-                    if pa <= pb && pa <= pc { a } else if pb <= pc { up } else { c }
+                    if pa <= pb && pa <= pc {
+                        a
+                    } else if pb <= pc {
+                        up
+                    } else {
+                        c
+                    }
                 }
                 _ => return None,
             };
@@ -815,7 +941,15 @@ fn png_pixels(png: &[u8]) -> Option<Raster> {
             })
             .collect()
     };
-    Some(Raster { w, h, rgb, x0: 0.0, x1: 1.0, y0: 0.0, y1: 1.0 })
+    Some(Raster {
+        w,
+        h,
+        rgb,
+        x0: 0.0,
+        x1: 1.0,
+        y0: 0.0,
+        y1: 1.0,
+    })
 }
 
 // ---- EPS ----
@@ -838,17 +972,31 @@ pub fn eps(svg: &str, raster: Option<&Raster>) -> R<String> {
     let _ = writeln!(s, "gsave 0 {:.2} translate {k} -{k} scale", scene.h * k);
     let over_white = |c: Rgb, a: f64| (1.0 - a + a * c.0, 1.0 - a + a * c.1, 1.0 - a + a * c.2);
     let pt = |s: &mut String, p: Pt, first: bool| {
-        let _ = write!(s, "{:.2} {:.2} {} ", p.0, p.1, if first { "m" } else { "l" });
+        let _ = write!(
+            s,
+            "{:.2} {:.2} {} ",
+            p.0,
+            p.1,
+            if first { "m" } else { "l" }
+        );
     };
     let clip_open = |s: &mut String, clip: &Option<[f64; 4]>| {
         s.push_str("gsave ");
         if let Some([x0, y0, x1, y1]) = clip {
-            let _ = write!(s, "newpath {x0:.2} {y0:.2} m {x1:.2} {y0:.2} l {x1:.2} {y1:.2} l {x0:.2} {y1:.2} l c clip ");
+            let _ = write!(
+                s,
+                "newpath {x0:.2} {y0:.2} m {x1:.2} {y0:.2} l {x1:.2} {y1:.2} l {x0:.2} {y1:.2} l c clip "
+            );
         }
     };
     for it in &scene.items {
         match it {
-            Item::Fill { contours, color, alpha, clip } => {
+            Item::Fill {
+                contours,
+                color,
+                alpha,
+                clip,
+            } => {
                 clip_open(&mut s, clip);
                 s.push_str("newpath ");
                 for ct in contours {
@@ -858,9 +1006,20 @@ pub fn eps(svg: &str, raster: Option<&Raster>) -> R<String> {
                     s.push_str("c ");
                 }
                 let c = over_white(*color, *alpha);
-                let _ = writeln!(s, "{:.3} {:.3} {:.3} setrgbcolor fill grestore", c.0, c.1, c.2);
+                let _ = writeln!(
+                    s,
+                    "{:.3} {:.3} {:.3} setrgbcolor fill grestore",
+                    c.0, c.1, c.2
+                );
             }
-            Item::Stroke { lines, width, color, alpha, round, clip } => {
+            Item::Stroke {
+                lines,
+                width,
+                color,
+                alpha,
+                round,
+                clip,
+            } => {
                 clip_open(&mut s, clip);
                 s.push_str("newpath ");
                 for (ln, closed) in lines {
@@ -879,7 +1038,14 @@ pub fn eps(svg: &str, raster: Option<&Raster>) -> R<String> {
                     c.0, c.1, c.2, width
                 );
             }
-            Item::Image { x, y, w, h, pic, clip } => {
+            Item::Image {
+                x,
+                y,
+                w,
+                h,
+                pic,
+                clip,
+            } => {
                 let Some(r) = pic else { continue };
                 clip_open(&mut s, clip);
                 let _ = writeln!(
@@ -919,7 +1085,11 @@ struct Acc {
 
 impl Acc {
     fn new(w: usize, h: usize) -> Acc {
-        Acc { w, h, a: vec![0.0; w * h + 4] }
+        Acc {
+            w,
+            h,
+            a: vec![0.0; w * h + 4],
+        }
     }
 
     fn line(&mut self, p0: Pt, p1: Pt) {
@@ -929,7 +1099,11 @@ impl Acc {
         if p0.1 == p1.1 {
             return;
         }
-        let (dir, p0, p1) = if p0.1 < p1.1 { (1.0, p0, p1) } else { (-1.0, p1, p0) };
+        let (dir, p0, p1) = if p0.1 < p1.1 {
+            (1.0, p0, p1)
+        } else {
+            (-1.0, p1, p0)
+        };
         if p1.1 <= 0.0 || p0.1 >= h {
             return;
         }
@@ -1016,7 +1190,12 @@ fn stroke_polygons(ln: &[Pt], closed: bool, width: f64, round: bool) -> Vec<Vec<
             continue;
         }
         let (nx, ny) = (-dy / d * hw, dx / d * hw);
-        out.push(ccw(vec![(a.0 + nx, a.1 + ny), (b.0 + nx, b.1 + ny), (b.0 - nx, b.1 - ny), (a.0 - nx, a.1 - ny)]));
+        out.push(ccw(vec![
+            (a.0 + nx, a.1 + ny),
+            (b.0 + nx, b.1 + ny),
+            (b.0 - nx, b.1 - ny),
+            (a.0 - nx, a.1 - ny),
+        ]));
     }
     let disc = |p: Pt| {
         let m = ((hw * 3.0).ceil() as usize).clamp(8, 24);
@@ -1044,25 +1223,51 @@ fn stroke_polygons(ln: &[Pt], closed: bool, width: f64, round: bool) -> Vec<Vec<
 /// A picture as PNG bytes, `scale` pixels per SVG pixel
 pub fn png(svg: &str, raster: Option<&Raster>, scale: f64) -> R<Vec<u8>> {
     let scene = parse(svg, raster)?;
-    let (w, h) = ((scene.w * scale).round() as usize, (scene.h * scale).round() as usize);
+    let (w, h) = (
+        (scene.w * scale).round() as usize,
+        (scene.h * scale).round() as usize,
+    );
     if w == 0 || h == 0 || w * h > 40_000_000 {
         return Err("the picture is too large".into());
     }
     let mut px = vec![1.0f32; w * h * 3];
     for it in &scene.items {
         let (polys, color, alpha, clip): (Vec<Vec<Pt>>, Rgb, f64, &Option<[f64; 4]>) = match it {
-            Item::Fill { contours, color, alpha, clip } => (contours.clone(), *color, *alpha, clip),
-            Item::Stroke { lines, width, color, alpha, round, clip } => {
+            Item::Fill {
+                contours,
+                color,
+                alpha,
+                clip,
+            } => (contours.clone(), *color, *alpha, clip),
+            Item::Stroke {
+                lines,
+                width,
+                color,
+                alpha,
+                round,
+                clip,
+            } => {
                 // a stroke thinner than a pixel is drawn one pixel wide, fainter
                 let wpx = width * scale;
-                let (wd, a) = if wpx < 1.0 { (1.0 / scale, alpha * wpx) } else { (*width, *alpha) };
+                let (wd, a) = if wpx < 1.0 {
+                    (1.0 / scale, alpha * wpx)
+                } else {
+                    (*width, *alpha)
+                };
                 let mut v = vec![];
                 for (ln, closed) in lines {
                     v.extend(stroke_polygons(ln, *closed, wd, *round));
                 }
                 (v, *color, a, clip)
             }
-            Item::Image { x, y, w: iw, h: ih, pic, clip } => {
+            Item::Image {
+                x,
+                y,
+                w: iw,
+                h: ih,
+                pic,
+                clip,
+            } => {
                 if let Some(r) = pic {
                     paint_image(&mut px, w, h, scale, r, (*x, *y, *iw, *ih), clip);
                 }
@@ -1125,11 +1330,22 @@ pub fn png(svg: &str, raster: Option<&Raster>, scale: f64) -> R<Vec<u8>> {
             }
         }
     }
-    let rgb: Vec<u8> = px.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8).collect();
+    let rgb: Vec<u8> = px
+        .iter()
+        .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+        .collect();
     Ok(crate::plot::png_bytes(w, h, &rgb))
 }
 
-fn paint_image(px: &mut [f32], w: usize, h: usize, scale: f64, r: &Raster, (x, y, iw, ih): (f64, f64, f64, f64), clip: &Option<[f64; 4]>) {
+fn paint_image(
+    px: &mut [f32],
+    w: usize,
+    h: usize,
+    scale: f64,
+    r: &Raster,
+    (x, y, iw, ih): (f64, f64, f64, f64),
+    clip: &Option<[f64; 4]>,
+) {
     let [cx0, cy0, cx1, cy1] = clip.unwrap_or([0.0, 0.0, w as f64 / scale, h as f64 / scale]);
     let (x0, y0) = (x.max(cx0) * scale, y.max(cy0) * scale);
     let (x1, y1) = ((x + iw).min(cx1) * scale, (y + ih).min(cy1) * scale);

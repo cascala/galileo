@@ -814,9 +814,20 @@ fn factor_text(factors: &[Vec<Expr>], x: &str) -> String {
 
 // ---------- degree 1 and 2, and rational roots ----------
 
-fn cleared_note(num: &Expr, den: &Expr, dropped: &[Expr], kept: usize, x: &str, teach: bool) -> String {
+fn cleared_note(
+    num: &Expr,
+    den: &Expr,
+    dropped: &[Expr],
+    kept: usize,
+    x: &str,
+    teach: bool,
+) -> String {
     let (n, d) = (crate::print::show(num), crate::print::show(den));
-    let gone = dropped.iter().map(crate::print::show).collect::<Vec<_>>().join(", ");
+    let gone = dropped
+        .iter()
+        .map(crate::print::show)
+        .collect::<Vec<_>>()
+        .join(", ");
     if !teach {
         let mut s = format!("Cleared the denominator {d}: solved {n} = 0.");
         if !dropped.is_empty() {
@@ -825,11 +836,27 @@ fn cleared_note(num: &Expr, den: &Expr, dropped: &[Expr], kept: usize, x: &str, 
         return s;
     }
     let mut md = vec![
-        format!("**Clear the fractions.** {x} appears in a denominator. Bring everything over one denominator, so the equation reads ({n})/{} = 0.", if den.size() > 1 { format!("({d})") } else { d.clone() }),
-        format!("A fraction is zero exactly when its top is zero and its bottom is not. So multiply both sides by {d} and solve the polynomial equation {n} = 0, remembering that {d} must not be zero."),
+        format!(
+            "**Clear the fractions.** {x} appears in a denominator. Bring everything over one denominator, so the equation reads ({n})/{} = 0.",
+            if den.size() > 1 {
+                format!("({d})")
+            } else {
+                d.clone()
+            }
+        ),
+        format!(
+            "A fraction is zero exactly when its top is zero and its bottom is not. So multiply both sides by {d} and solve the polynomial equation {n} = 0, remembering that {d} must not be zero."
+        ),
     ];
     if dropped.is_empty() {
-        md.push(format!("**Check the roots.** None of them makes {d} zero, so {} kept.", if kept == 1 { "the root is" } else { "all of them are" }));
+        md.push(format!(
+            "**Check the roots.** None of them makes {d} zero, so {} kept.",
+            if kept == 1 {
+                "the root is"
+            } else {
+                "all of them are"
+            }
+        ));
     } else {
         md.push(format!(
             "**Check the roots.** {gone} would make {d} zero: there the original equation divides by zero, so {} not a solution. Multiplying by an expression that can be zero can add such false roots; they are called extraneous.",

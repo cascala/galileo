@@ -7,7 +7,7 @@ use crate::calc::{deriv, evalf, simplify};
 use crate::commands::{ident, names, obj};
 use crate::eval::{R, Session};
 use crate::expr::{Expr, Obj};
-use crate::numeric::{compile, free, run, Code};
+use crate::numeric::{Code, compile, free, run};
 use crate::ode;
 use crate::parser::Node;
 use crate::plot::{Figure, Raster, Series};
@@ -16,7 +16,11 @@ const NAMES: &[&str] = &["crossings", "lyapunov", "heatmap"];
 
 fn fmt(v: f64) -> String {
     let r = (v * 1e6).round() / 1e6;
-    if r == r.trunc() && r.abs() < 1e15 { format!("{}", r as i64) } else { format!("{}", r) }
+    if r == r.trunc() && r.abs() < 1e15 {
+        format!("{}", r as i64)
+    } else {
+        format!("{}", r)
+    }
 }
 
 fn flat(e: Expr) -> Vec<Expr> {
@@ -36,7 +40,11 @@ struct System {
 
 impl System {
     fn names(&self) -> Vec<&str> {
-        self.vars.iter().map(|s| s.as_str()).chain(std::iter::once(self.t.as_str())).collect()
+        self.vars
+            .iter()
+            .map(|s| s.as_str())
+            .chain(std::iter::once(self.t.as_str()))
+            .collect()
     }
     fn f(&self, t: f64, y: &[f64]) -> Vec<f64> {
         let mut a = y.to_vec();
@@ -47,7 +55,13 @@ impl System {
 
 /// Blue to red through light grey, as RGB (the same scale as pdeplot's maps)
 fn ramp_rgb(t: f64) -> [u8; 3] {
-    let stops = [(59.0, 76.0, 192.0), (124.0, 159.0, 249.0), (221.0, 221.0, 221.0), (238.0, 132.0, 104.0), (180.0, 4.0, 38.0)];
+    let stops = [
+        (59.0, 76.0, 192.0),
+        (124.0, 159.0, 249.0),
+        (221.0, 221.0, 221.0),
+        (238.0, 132.0, 104.0),
+        (180.0, 4.0, 38.0),
+    ];
     let t = t.clamp(0.0, 1.0) * (stops.len() - 1) as f64;
     let i = (t.floor() as usize).min(stops.len() - 2);
     let u = t - i as f64;
@@ -76,7 +90,12 @@ impl Session {
         all.push(t.clone());
         let rhs = flat(self.eval_hidden(rhs, &all)?);
         if rhs.len() != vars.len() {
-            return Err(format!("{}: give one right-hand side per unknown ({} unknowns, {} right-hand sides)", cmd, vars.len(), rhs.len()));
+            return Err(format!(
+                "{}: give one right-hand side per unknown ({} unknowns, {} right-hand sides)",
+                cmd,
+                vars.len(),
+                rhs.len()
+            ));
         }
         let nm: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
         let mut stray = vec![];
@@ -88,7 +107,12 @@ impl Session {
             }
         }
         if !stray.is_empty() {
-            return Err(format!("{}: give {} a value first, e.g. {} = 1", cmd, stray.join(", "), stray[0]));
+            return Err(format!(
+                "{}: give {} a value first, e.g. {} = 1",
+                cmd,
+                stray.join(", "),
+                stray[0]
+            ));
         }
         let code = rhs.iter().map(|r| compile(r, &nm)).collect();
         Ok(System { vars, t, rhs, code })
@@ -97,7 +121,12 @@ impl Session {
     fn dyn_start(&mut self, cmd: &str, n: &Node, k: usize) -> R<Vec<f64>> {
         let y0 = self.numbers(n, "the start values")?;
         if y0.len() != k {
-            return Err(format!("{}: give one start value per unknown ({} unknowns, {} values)", cmd, k, y0.len()));
+            return Err(format!(
+                "{}: give one start value per unknown ({} unknowns, {} values)",
+                cmd,
+                k,
+                y0.len()
+            ));
         }
         Ok(y0)
     }
@@ -110,7 +139,10 @@ impl Session {
             Some(n) => {
                 let s = self.number(n, "the number of steps")?;
                 if !(s.fract() == 0.0 && (10.0..=1e7).contains(&s)) {
-                    return Err(format!("{}: the number of steps is a whole number from 10 to 10000000", cmd));
+                    return Err(format!(
+                        "{}: the number of steps is a whole number from 10 to 10000000",
+                        cmd
+                    ));
                 }
                 Ok(s as usize)
             }
@@ -133,11 +165,21 @@ impl Session {
             return Err("crossings: t1 must be later than t0".into());
         }
         let nm = sys.names();
-        let ge = self.eval_hidden(&args[6], &nm.iter().map(|s| s.to_string()).collect::<Vec<_>>())?;
-        let ge = flat(ge).into_iter().next().ok_or("crossings: give the crossing condition as one expression")?;
+        let ge = self.eval_hidden(
+            &args[6],
+            &nm.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+        )?;
+        let ge = flat(ge)
+            .into_iter()
+            .next()
+            .ok_or("crossings: give the crossing condition as one expression")?;
         let fr = free(&ge, &nm);
         if !fr.is_empty() {
-            return Err(format!("crossings: the crossing condition may use only {} and the unknowns; give {} a value first", sys.t, fr.join(", ")));
+            return Err(format!(
+                "crossings: the crossing condition may use only {} and the unknowns; give {} a value first",
+                sys.t,
+                fr.join(", ")
+            ));
         }
         let gc = compile(&ge, &nm);
         let gval = |t: f64, y: &[f64]| {
@@ -150,7 +192,10 @@ impl Session {
             Some(m) => {
                 let k = self.number(m, "the number of crossings")?;
                 if !(k.fract() == 0.0 && k >= 1.0) {
-                    return Err("crossings: the number of crossings to find is a whole number, 1 or more".into());
+                    return Err(
+                        "crossings: the number of crossings to find is a whole number, 1 or more"
+                            .into(),
+                    );
                 }
                 k as usize
             }
@@ -179,7 +224,9 @@ impl Session {
                 let mut at = next.clone();
                 for _ in 0..60 {
                     let mid = (lo + hi) / 2.0;
-                    let Some(ym) = ode::advance(&f, t, &y, mid) else { break };
+                    let Some(ym) = ode::advance(&f, t, &y, mid) else {
+                        break;
+                    };
                     if gval(t + mid, &ym) < 0.0 {
                         lo = mid;
                     } else {
@@ -200,7 +247,10 @@ impl Session {
             y = next;
             g0 = g1;
         }
-        let cols = std::iter::once(sys.t.clone()).chain(sys.vars.iter().cloned()).collect::<Vec<_>>().join(" ");
+        let cols = std::iter::once(sys.t.clone())
+            .chain(sys.vars.iter().cloned())
+            .collect::<Vec<_>>()
+            .join(" ");
         self.note(format!(
             "{} crossing{} of {} = 0 from below, one row [{}] each, between t = {} and {}{}.{}",
             rows.len(),
@@ -215,7 +265,11 @@ impl Session {
                 None => String::new(),
             }
         ));
-        Ok(Expr::Matrix(rows.into_iter().map(|r| r.into_iter().map(Expr::float).collect()).collect()))
+        Ok(Expr::Matrix(
+            rows.into_iter()
+                .map(|r| r.into_iter().map(Expr::float).collect())
+                .collect(),
+        ))
     }
 
     /// lyapunov(rhs, unknowns, t, start, t0, t1 (, steps)): the largest Lyapunov exponent
@@ -235,7 +289,16 @@ impl Session {
         let steps = self.dyn_steps("lyapunov", args.get(6), t1 - t0)?;
         let nm = sys.names();
         // the exact Jacobian d rhs_i / d y_j moves a small displacement along
-        let jac: Vec<Vec<Code>> = sys.rhs.iter().map(|r| sys.vars.iter().map(|v| compile(&simplify(&deriv(r, v)), &nm)).collect()).collect();
+        let jac: Vec<Vec<Code>> = sys
+            .rhs
+            .iter()
+            .map(|r| {
+                sys.vars
+                    .iter()
+                    .map(|v| compile(&simplify(&deriv(r, v)), &nm))
+                    .collect()
+            })
+            .collect();
         let f = |t: f64, z: &[f64]| -> Vec<f64> {
             let (y, d) = z.split_at(n);
             let mut a = y.to_vec();
@@ -274,28 +337,42 @@ impl Session {
             }
         }
         if !(t_end > t0) {
-            return Err("lyapunov: the solution could not be followed at all from this start".into());
+            return Err(
+                "lyapunov: the solution could not be followed at all from this start".into(),
+            );
         }
         let lam = sum / (t_end - t0);
         let mut note = format!(
             "The largest Lyapunov exponent along this solution, from t = {} to {}: about {} per unit of {}. ",
-            fmt(t0), fmt(t_end), fmt(lam), sys.t
+            fmt(t0),
+            fmt(t_end),
+            fmt(lam),
+            sys.t
         );
         if lam > 0.0 {
             note += &format!(
                 "Two nearby starts drift apart like e^({} {}): a small error doubles about every {} and grows a millionfold in about {}. A clearly positive exponent that stays put when the run gets longer is the mark of chaos; for regular motion the estimate keeps falling toward 0 as the run gets longer.",
-                fmt(lam), sys.t, fmt(std::f64::consts::LN_2 / lam), fmt(6.0 * std::f64::consts::LN_10 / lam)
+                fmt(lam),
+                sys.t,
+                fmt(std::f64::consts::LN_2 / lam),
+                fmt(6.0 * std::f64::consts::LN_10 / lam)
             );
         } else {
             note += "Zero or negative: nearby starts do not drift apart (regular motion, or motion settling down), at least over this time.";
         }
         if let Some((s, th)) = half_sum {
             if th > t0 && t_end >= t1 {
-                note += &format!(" Over the first half of the time the estimate was {}; if the two differ much, run longer.", fmt(s / (th - t0)));
+                note += &format!(
+                    " Over the first half of the time the estimate was {}; if the two differ much, run longer.",
+                    fmt(s / (th - t0))
+                );
             }
         }
         if t_end < t1 {
-            note += &format!(" The solution stopped at t = {} (it blows up or has a singularity there).", fmt(t_end));
+            note += &format!(
+                " The solution stopped at t = {} (it blows up or has a singularity there).",
+                fmt(t_end)
+            );
         }
         self.note(note);
         Ok(Expr::float(lam))
@@ -308,7 +385,9 @@ impl Session {
             return Err(usage.into());
         }
         let m = self.eval(&args[0])?;
-        let Expr::Matrix(rows) = &m else { return Err("heatmap: give a matrix of numbers".into()) };
+        let Expr::Matrix(rows) = &m else {
+            return Err("heatmap: give a matrix of numbers".into());
+        };
         let h = rows.len();
         let w = rows.first().map(|r| r.len()).unwrap_or(0);
         if h == 0 || w == 0 || rows.iter().any(|r| r.len() != w) {
@@ -316,7 +395,16 @@ impl Session {
         }
         let vals: Vec<Vec<f64>> = rows
             .iter()
-            .map(|r| r.iter().map(|x| x.num().or_else(|| evalf(x).num()).map(|v| v.to_f64()).unwrap_or(f64::NAN)).collect())
+            .map(|r| {
+                r.iter()
+                    .map(|x| {
+                        x.num()
+                            .or_else(|| evalf(x).num())
+                            .map(|v| v.to_f64())
+                            .unwrap_or(f64::NAN)
+                    })
+                    .collect()
+            })
             .collect();
         let (x0, x1, y0, y1) = if args.len() == 5 {
             let (a, b) = self.range("heatmap", &args[1], &args[2])?;
@@ -325,7 +413,12 @@ impl Session {
         } else {
             (1.0, w as f64, 1.0, h as f64)
         };
-        let fin: Vec<f64> = vals.iter().flatten().copied().filter(|v| v.is_finite()).collect();
+        let fin: Vec<f64> = vals
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|v| v.is_finite())
+            .collect();
         if fin.is_empty() {
             return Err("heatmap: the matrix has no finite numbers".into());
         }
@@ -340,7 +433,11 @@ impl Session {
             let mut line = Vec::with_capacity(w * k * 3);
             for c in 0..w {
                 let v = vals[r][c];
-                let rgb = if v.is_finite() { ramp_rgb((v - lo) / span) } else { [120, 120, 120] };
+                let rgb = if v.is_finite() {
+                    ramp_rgb((v - lo) / span)
+                } else {
+                    [120, 120, 120]
+                };
                 for _ in 0..k {
                     line.extend_from_slice(&rgb);
                 }
@@ -350,8 +447,16 @@ impl Session {
             }
         }
         // half a cell beyond the outer centers
-        let dx = if w > 1 { (x1 - x0) / (w - 1) as f64 / 2.0 } else { 0.5 };
-        let dy = if h > 1 { (y1 - y0) / (h - 1) as f64 / 2.0 } else { 0.5 };
+        let dx = if w > 1 {
+            (x1 - x0) / (w - 1) as f64 / 2.0
+        } else {
+            0.5
+        };
+        let dy = if h > 1 {
+            (y1 - y0) / (h - 1) as f64 / 2.0
+        } else {
+            0.5
+        };
         let series = vec![Series {
             label: format!("from {} (blue) to {} (red)", fmt(lo), fmt(hi)),
             points: vec![],
@@ -359,7 +464,15 @@ impl Session {
             ..Default::default()
         }];
         let mut fig = Figure::new(series, "x", "y", false);
-        fig.image = Some(Raster { w: w * k, h: h * k, rgb: px, x0: x0 - dx, x1: x1 + dx, y0: y0 - dy, y1: y1 + dy });
+        fig.image = Some(Raster {
+            w: w * k,
+            h: h * k,
+            rgb: px,
+            x0: x0 - dx,
+            x1: x1 + dx,
+            y0: y0 - dy,
+            y1: y1 + dy,
+        });
         fig.window = Some((x0 - dx, x1 + dx, y0 - dy, y1 + dy));
         let missing = vals.iter().flatten().filter(|v| !v.is_finite()).count();
         self.note(format!(
@@ -368,7 +481,16 @@ impl Session {
             w,
             fmt(lo),
             fmt(hi),
-            if missing > 0 { format!("; {} cell{} without a number {} grey", missing, if missing == 1 { "" } else { "s" }, if missing == 1 { "is" } else { "are" }) } else { String::new() }
+            if missing > 0 {
+                format!(
+                    "; {} cell{} without a number {} grey",
+                    missing,
+                    if missing == 1 { "" } else { "s" },
+                    if missing == 1 { "is" } else { "are" }
+                )
+            } else {
+                String::new()
+            }
         ));
         Ok(obj(Obj::Figure(fig)))
     }

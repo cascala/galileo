@@ -42,10 +42,7 @@ fn commands() {
         ("a = 5; gf(9, a)", "gf(9, a)"),
         ("F = gf(101); dlog(F(3), generator(F))", "69"),
         ("G = gf(2^61 - 1); dlog(G(3)^123456789, G(3))", "123456789"),
-        (
-            "elements(zmod(4))",
-            "zmod(4, [0, 1, 2, 3])",
-        ),
+        ("elements(zmod(4))", "zmod(4, [0, 1, 2, 3])"),
         ("isfield(zmod(12))", "false"),
         ("isfield(zmod(13))", "true"),
         ("characteristic(gf(81))", "3"),
@@ -194,7 +191,11 @@ fn quotient_identities() {
         for k in 0..n {
             f.push_str(&format!(" + ({})*x^{}", rnd(4), k));
         }
-        let fe = galileo_rs::eval::Session::tidy().run(&f).pop().unwrap().ok();
+        let fe = galileo_rs::eval::Session::tidy()
+            .run(&f)
+            .pop()
+            .unwrap()
+            .ok();
         let Some(galileo_rs::Output::Value(fe)) = fe else {
             panic!()
         };
@@ -264,7 +265,10 @@ fn quaternions() {
             "true",
         ),
         ("parts(quat(1, 2, 3, 4))", "[1, 2, 3, 4]"),
-        ("r = quat(pi/2, [0, 0, 1]); s = quat(pi/2, [1, 0, 0]); su2(s*r) == su2(s)*su2(r)", "true"),
+        (
+            "r = quat(pi/2, [0, 0, 1]); s = quat(pi/2, [1, 0, 0]); su2(s*r) == su2(s)*su2(r)",
+            "true",
+        ),
         ("[1, 2] == [1, 3]", "false"),
         ("quat(1, 2, 3, 4) + 1", "quat(2, 2, 3, 4)"),
     ] {

@@ -130,11 +130,7 @@ fn jacobi_big(a: &BigInt, n: &BigInt) -> i32 {
         }
         a = a.mod_floor(&n);
     }
-    if n.is_one() {
-        t
-    } else {
-        0
-    }
+    if n.is_one() { t } else { 0 }
 }
 
 /// strong Lucas probable-prime test with Selfridge's parameters: the first D
@@ -156,7 +152,11 @@ fn strong_lucas(n: &BigInt) -> bool {
         if tries == 10 && n.sqrt().pow(2) == *n {
             return false;
         }
-        d = if d.is_positive() { -(d + 2u32) } else { -(d - 2u32) };
+        d = if d.is_positive() {
+            -(d + 2u32)
+        } else {
+            -(d - 2u32)
+        };
     }
     let q: BigInt = (BigInt::one() - &d) / 4;
     let qm = q.mod_floor(n);
@@ -870,7 +870,10 @@ mod tests {
             if sp {
                 primes += 1;
             }
-            if small::primes_upto(1000).iter().all(|&p| !(&x % p as u32).is_zero()) {
+            if small::primes_upto(1000)
+                .iter()
+                .all(|&p| !(&x % p as u32).is_zero())
+            {
                 assert_eq!(strong_lucas(&x), sp, "{}", x);
             }
         }

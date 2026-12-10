@@ -58,7 +58,14 @@ pub fn rules(fx: &Expr, x: &str, a: &Expr, b: &Expr, q: &dyn Fn() -> Option<f64>
 }
 
 /// the rules that call the integrator again
-pub fn rewrites(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize, q: &dyn Fn() -> Option<f64>) -> Option<Expr> {
+pub fn rewrites(
+    fx: &Expr,
+    x: &str,
+    a: &Expr,
+    b: &Expr,
+    depth: usize,
+    q: &dyn Fn() -> Option<f64>,
+) -> Option<Expr> {
     // long integrands only grow under these rewrites, and each one integrates again
     if depth >= 3 || crate::print::show(fx).len() > 120 {
         return None;
@@ -135,7 +142,11 @@ fn frullani(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     }
     let f0 = cas::limit(t1, x, &cas::Point::At(Expr::zero(), cas::Side::Right)).ok()?;
     let finf = cas::limit(t1, x, &cas::Point::PosInf).ok()?;
-    if is_inf(&f0) != 0 || is_inf(&finf) != 0 || !f0.symbols().is_empty() || !finf.symbols().is_empty() {
+    if is_inf(&f0) != 0
+        || is_inf(&finf) != 0
+        || !f0.symbols().is_empty()
+        || !finf.symbols().is_empty()
+    {
         return None;
     }
     Some(mul2(sub(f0, finf), func(Func::Log, k)))
@@ -150,7 +161,10 @@ fn log_parameter(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     let mut has_log = false;
     for f in factors(fx) {
         match &f {
-            Expr::Pow(l, p) if p.num().is_some_and(|n| n.is_minus_one()) && matches!(&**l, Expr::Func(Func::Log, u) if is_x(u, x)) => {
+            Expr::Pow(l, p)
+                if p.num().is_some_and(|n| n.is_minus_one())
+                    && matches!(&**l, Expr::Func(Func::Log, u) if is_x(u, x)) =>
+            {
                 if has_log {
                     return None;
                 }
@@ -170,7 +184,8 @@ fn log_parameter(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     let mut total = vec![];
     let mut csum = Expr::zero();
     for t in terms {
-        let (c, v): (Vec<Expr>, Vec<Expr>) = factors(&t).into_iter().partition(|f| !f.contains_sym(x));
+        let (c, v): (Vec<Expr>, Vec<Expr>) =
+            factors(&t).into_iter().partition(|f| !f.contains_sym(x));
         let c = mul(c);
         let p = match v.len() {
             0 => Expr::zero(),
@@ -209,7 +224,11 @@ fn log_gamma(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
             q = add2(q, e);
         } else if !base.contains_sym(x) {
             c.push(f);
-        } else if cas::is_zero(&simplify(&add2(base.clone(), func(Func::Log, Expr::sym(x))))) && p.is_none() {
+        } else if cas::is_zero(&simplify(&add2(
+            base.clone(),
+            func(Func::Log, Expr::sym(x)),
+        ))) && p.is_none()
+        {
             p = Some(e);
         } else {
             return None;
@@ -250,7 +269,11 @@ fn beta_n(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
         }
         let co = cas::poly_coeffs(&calc::expand(&base), x)?;
         let deg = co.len() - 1;
-        if deg < 3 || !co[0].is_one() || !cas::is_zero(&add2(co[deg].clone(), Expr::one())) || co[1..deg].iter().any(|k| !cas::is_zero(k)) {
+        if deg < 3
+            || !co[0].is_one()
+            || !cas::is_zero(&add2(co[deg].clone(), Expr::one()))
+            || co[1..deg].iter().any(|k| !cas::is_zero(k))
+        {
             return None;
         }
         if s.is_some() {
@@ -267,7 +290,10 @@ fn beta_n(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     let u = simplify(&div(add2(p, Expr::one()), n.clone()));
     let v = simplify(&add2(s, Expr::one()));
     let g = |e: Expr| crate::special::apply("gamma", vec![simplify(&e)]);
-    Some(div(mul2(g(u.clone()), g(v.clone())), mul2(n, g(add2(u, v)))))
+    Some(div(
+        mul2(g(u.clone()), g(v.clone())),
+        mul2(n, g(add2(u, v))),
+    ))
 }
 
 /// e^(-s x) J0(b x) and e^(-s x) sin(b x)/x on [0, inf): exact table entries, tried
@@ -289,7 +315,9 @@ pub fn laplace_table(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 }
                 s = add2(s, neg(co[1].clone()));
             }
-            Expr::Pow(bb, p) if is_x(bb, x) && p.num().is_some_and(|n| n.is_minus_one()) => inv_x = true,
+            Expr::Pow(bb, p) if is_x(bb, x) && p.num().is_some_and(|n| n.is_minus_one()) => {
+                inv_x = true
+            }
             _ if !f.contains_sym(x) => c.push(f),
             _ if kernel.is_none() => kernel = Some(f.clone()),
             _ => return None,
@@ -303,7 +331,9 @@ pub fn laplace_table(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
         (co.len() == 2 && cas::is_zero(&co[0])).then(|| co[1].clone())
     };
     let r = match (&kern, inv_x) {
-        (Expr::Apply(name, v), false) if name == "besselj" && v.len() == 2 && v[0].is_zero() && sv >= 0.0 => {
+        (Expr::Apply(name, v), false)
+            if name == "besselj" && v.len() == 2 && v[0].is_zero() && sv >= 0.0 =>
+        {
             let k = arg_scale(&v[1])?;
             pow(add2(pow(s, Expr::int(2)), pow(k, Expr::int(2))), rat(-1, 2))
         }
@@ -334,7 +364,11 @@ fn inverse_sub(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<E
     let f = which?;
     let t = "\u{1d70f}";
     let tv = Expr::sym(t);
-    let g = if f == Func::Asin { Func::Sin } else { Func::Tan };
+    let g = if f == Func::Asin {
+        Func::Sin
+    } else {
+        Func::Tan
+    };
     let xt = func(g, tv.clone());
     fn swap(e: &Expr, f: Func, x: &str, t: &Expr) -> Expr {
         if let Expr::Func(g, u) = e {
@@ -378,7 +412,10 @@ fn reciprocal_tail(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Opti
         return None;
     }
     let xv = Expr::sym(x);
-    let g = simplify(&div(subst(fx, x, &div(Expr::one(), xv.clone())), crate::build::pow(xv, Expr::int(2))));
+    let g = simplify(&div(
+        subst(fx, x, &div(Expr::one(), xv.clone())),
+        crate::build::pow(xv, Expr::int(2)),
+    ));
     let r = definite(&g, x, &Expr::zero(), &Expr::one(), depth + 1).ok()?;
     (!crate::print::show(&r).contains('.')).then_some(r)
 }
@@ -405,7 +442,10 @@ fn sin_cos_form(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<
     fn rw(e: &Expr) -> Expr {
         let e = e.map_children(&mut |c| rw(c));
         if let Expr::Func(Func::Tan, u) = &e {
-            return div(func(Func::Sin, (**u).clone()), func(Func::Cos, (**u).clone()));
+            return div(
+                func(Func::Sin, (**u).clone()),
+                func(Func::Cos, (**u).clone()),
+            );
         }
         e
     }

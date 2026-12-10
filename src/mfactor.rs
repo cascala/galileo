@@ -17,7 +17,7 @@
 //! g^e, whose e-th root is taken by Newton's method on the series.
 //! Every result is checked: the product of the factors must give f back.
 
-use crate::algfactor::{factor_zpoly, MTerm};
+use crate::algfactor::{MTerm, factor_zpoly};
 use num_bigint::BigInt;
 use num_integer::Integer;
 use num_rational::BigRational;
@@ -544,7 +544,10 @@ fn core(f: &MP, nv: usize, vs: &[usize], out: &mut Out, depth: usize) -> Option<
             })
             .collect();
         let img = image(&fm, x, &a, n)?;
-        let score: u32 = img.iter().map(|(u, e)| (e - 1) * (u.len() as u32 - 1)).sum();
+        let score: u32 = img
+            .iter()
+            .map(|(u, e)| (e - 1) * (u.len() as u32 - 1))
+            .sum();
         let better = match &best {
             None => true,
             Some((s, k, _, _)) => (score, img.len()) < (*s, *k),
@@ -744,11 +747,7 @@ fn qp_pow(h: &QP, e: u32) -> QP {
 }
 
 fn gcd32(a: u32, b: u32) -> u32 {
-    if b == 0 {
-        a
-    } else {
-        gcd32(b, a % b)
-    }
+    if b == 0 { a } else { gcd32(b, a % b) }
 }
 
 /// the univariate image f(x, a): monic irreducible factors over Q with multiplicities
@@ -844,20 +843,13 @@ fn hensel(f: &SP, blocks: &[UP], dmax: u32, k: usize) -> Option<Vec<SP>> {
 }
 
 /// e-th root of the series g = prod of the picked blocks, by Newton's method
-fn root_of(
-    g: &SP,
-    pick: &[usize],
-    img: &[(UP, u32)],
-    e: u32,
-    dmax: u32,
-    k: usize,
-) -> Option<SP> {
+fn root_of(g: &SP, pick: &[usize], img: &[(UP, u32)], e: u32, dmax: u32, k: usize) -> Option<SP> {
     if e <= 1 {
         return None;
     }
-    let h0 = pick
-        .iter()
-        .fold(vec![Q::one()], |acc, &i| umul(&acc, &upow(&img[i].0, img[i].1 / e)));
+    let h0 = pick.iter().fold(vec![Q::one()], |acc, &i| {
+        umul(&acc, &upow(&img[i].0, img[i].1 / e))
+    });
     let dh = upow(&h0, e - 1)
         .into_iter()
         .map(|c| c * Q::from_integer(BigInt::from(e)))

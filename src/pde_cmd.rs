@@ -20,11 +20,17 @@ fn floats_row(v: &[f64]) -> Expr {
 }
 
 fn floats_matrix(m: &[Vec<f64>]) -> Expr {
-    Expr::Matrix(m.iter().map(|r| r.iter().map(|&x| Expr::float(x)).collect()).collect())
+    Expr::Matrix(
+        m.iter()
+            .map(|r| r.iter().map(|&x| Expr::float(x)).collect())
+            .collect(),
+    )
 }
 
 fn record(v: Vec<(&str, Expr)>) -> Expr {
-    Expr::Obj(Rc::new(Obj::Record(v.into_iter().map(|(k, x)| (k.to_string(), x)).collect())))
+    Expr::Obj(Rc::new(Obj::Record(
+        v.into_iter().map(|(k, x)| (k.to_string(), x)).collect(),
+    )))
 }
 
 fn fmt(v: f64) -> String {
@@ -67,7 +73,11 @@ fn grid_of(e: &Expr) -> Option<Vec<Vec<f64>>> {
     m.iter()
         .map(|r| {
             r.iter()
-                .map(|x| x.num().or_else(|| crate::calc::evalf(x).num()).map(|n| n.to_f64()))
+                .map(|x| {
+                    x.num()
+                        .or_else(|| crate::calc::evalf(x).num())
+                        .map(|n| n.to_f64())
+                })
                 .collect::<Option<Vec<f64>>>()
         })
         .collect()
@@ -82,7 +92,11 @@ fn ramp_rgb(t: f64) -> [u8; 3] {
         (238.0, 132.0, 104.0),
         (180.0, 4.0, 38.0),
     ];
-    let t = if t.is_finite() { t.clamp(0.0, 1.0) } else { 0.5 } * (stops.len() - 1) as f64;
+    let t = if t.is_finite() {
+        t.clamp(0.0, 1.0)
+    } else {
+        0.5
+    } * (stops.len() - 1) as f64;
     let i = (t.floor() as usize).min(stops.len() - 2);
     let u = t - i as f64;
     let (a, b) = (stops[i], stops[i + 1]);
@@ -120,7 +134,13 @@ impl Session {
 
     /// The options record: a literal {k: 0.1, left: "insulated"} (its values may
     /// use the variables in `vars`), or a name holding a record
-    fn pde_opts(&mut self, n: Option<&Node>, vars: &[String], f: &str, known: &[&str]) -> R<Vec<(String, Expr)>> {
+    fn pde_opts(
+        &mut self,
+        n: Option<&Node>,
+        vars: &[String],
+        f: &str,
+        known: &[&str],
+    ) -> R<Vec<(String, Expr)>> {
         let Some(n) = n else { return Ok(vec![]) };
         let fields = match n {
             Node::Record(fs) => {
@@ -133,14 +153,31 @@ impl Session {
             _ => match self.eval(n)? {
                 Expr::Obj(o) => match &*o {
                     Obj::Record(v) => v.clone(),
-                    _ => return Err(format!("{}: the options are a record such as {{{}: ...}}", f, known[0])),
+                    _ => {
+                        return Err(format!(
+                            "{}: the options are a record such as {{{}: ...}}",
+                            f, known[0]
+                        ));
+                    }
                 },
-                v => return Err(format!("{}: the options are a record such as {{{}: ...}}, got {}", f, known[0], show(&v))),
+                v => {
+                    return Err(format!(
+                        "{}: the options are a record such as {{{}: ...}}, got {}",
+                        f,
+                        known[0],
+                        show(&v)
+                    ));
+                }
             },
         };
         for (k, _) in &fields {
             if !known.contains(&k.as_str()) {
-                return Err(format!("{}: unknown option {}; the options are {}", f, k, known.join(", ")));
+                return Err(format!(
+                    "{}: unknown option {}; the options are {}",
+                    f,
+                    k,
+                    known.join(", ")
+                ));
             }
         }
         Ok(fields)
@@ -157,23 +194,50 @@ impl Session {
         }
     }
 
-    fn opt_count(opts: &[(String, Expr)], key: &str, f: &str, default: usize, lo: usize, hi: usize) -> R<usize> {
+    fn opt_count(
+        opts: &[(String, Expr)],
+        key: &str,
+        f: &str,
+        default: usize,
+        lo: usize,
+        hi: usize,
+    ) -> R<usize> {
         let v = Self::opt_num(opts, key, f, default as f64)?;
         if v.fract() != 0.0 || v < lo as f64 || v > hi as f64 {
-            return Err(format!("{}: {} must be a whole number from {} to {}", f, key, lo, hi));
+            return Err(format!(
+                "{}: {} must be a whole number from {} to {}",
+                f, key, lo, hi
+            ));
         }
         Ok(v as usize)
     }
 
     /// An expression option in the given variables (missing: the default)
     fn opt_fn(opts: &[(String, Expr)], key: &str, vars: &[&str], f: &str) -> R<Option<Code>> {
-        let Some((_, v)) = opts.iter().find(|(k, _)| k == key) else { return Ok(None) };
+        let Some((_, v)) = opts.iter().find(|(k, _)| k == key) else {
+            return Ok(None);
+        };
         if !v.is_scalar() {
-            return Err(format!("{}: {} must be a number or an expression in {}", f, key, vars.join(" and ")));
+            return Err(format!(
+                "{}: {} must be a number or an expression in {}",
+                f,
+                key,
+                vars.join(" and ")
+            ));
         }
-        let stray: Vec<String> = v.symbols().into_iter().filter(|s| !vars.contains(&s.as_str()) && s != "pi" && s != "e").collect();
+        let stray: Vec<String> = v
+            .symbols()
+            .into_iter()
+            .filter(|s| !vars.contains(&s.as_str()) && s != "pi" && s != "e")
+            .collect();
         if !stray.is_empty() {
-            return Err(format!("{}: {} may only use {}; give {} a value first", f, key, vars.join(" and "), stray.join(", ")));
+            return Err(format!(
+                "{}: {} may only use {}; give {} a value first",
+                f,
+                key,
+                vars.join(" and "),
+                stray.join(", ")
+            ));
         }
         Ok(Some(compile(v, vars)))
     }
@@ -183,9 +247,14 @@ impl Session {
             if s == flux || s == "insulated" || s == "free" || s == "neumann" {
                 return Ok(End::Flux);
             }
-            return Err(format!("{}: {} is a value, an expression in {}, or \"{}\"", f, key, t, flux));
+            return Err(format!(
+                "{}: {} is a value, an expression in {}, or \"{}\"",
+                f, key, t, flux
+            ));
         }
-        Ok(End::Fixed(Self::opt_fn(opts, key, &[t], f)?.unwrap_or_else(|| compile(&Expr::int(0), &[t]))))
+        Ok(End::Fixed(
+            Self::opt_fn(opts, key, &[t], f)?.unwrap_or_else(|| compile(&Expr::int(0), &[t])),
+        ))
     }
 
     /// heat(f, x, a, b, T[, options]): u_t = k u_xx (+ source) on [a, b] for
@@ -207,7 +276,12 @@ impl Session {
             return Err("heat: the time T must be positive".into());
         }
         let vars = vec![x.clone(), "t".to_string()];
-        let opts = self.pde_opts(on, &vars, "heat", &["k", "left", "right", "source", "n", "frames"])?;
+        let opts = self.pde_opts(
+            on,
+            &vars,
+            "heat",
+            &["k", "left", "right", "source", "n", "frames"],
+        )?;
         let k = Self::opt_num(&opts, "k", "heat", 1.0)?;
         if k <= 0.0 {
             return Err("heat: the diffusivity k must be positive".into());
@@ -225,7 +299,9 @@ impl Session {
         // time steps with k dt / h^2 <= 1 keep Crank–Nicolson free of wiggles
         let per = ((frame_dt * k / (h * h)).ceil() as usize).max(1);
         if per * frames > 2_000_000 {
-            return Err("heat: too many time steps; use a coarser grid (n) or a shorter time".into());
+            return Err(
+                "heat: too many time steps; use a coarser grid (n) or a shorter time".into(),
+            );
         }
         let dt = frame_dt / per as f64;
         let r = k * dt / (h * h);
@@ -289,7 +365,10 @@ impl Session {
                 t = t1;
             }
             if u.iter().any(|v| !v.is_finite()) {
-                return Err(format!("heat: the solution is not a number at t = {}; check the source and the ends", fmt(t)));
+                return Err(format!(
+                    "heat: the solution is not a number at t = {}; check the source and the ends",
+                    fmt(t)
+                ));
             }
             out.push(u.clone());
             ts.push(fr as f64 * frame_dt);
@@ -314,7 +393,11 @@ impl Session {
             end(&right),
             frames + 1
         ));
-        Ok(record(vec![("x", floats_row(&xs)), ("t", floats_row(&ts)), ("u", floats_matrix(&out))]))
+        Ok(record(vec![
+            ("x", floats_row(&xs)),
+            ("t", floats_row(&ts)),
+            ("u", floats_matrix(&out)),
+        ]))
     }
 
     /// wave(f, g, x, a, b, T[, options]): u_tt = c^2 u_xx on [a, b] with
@@ -336,7 +419,12 @@ impl Session {
             return Err("wave: the time T must be positive".into());
         }
         let vars = vec![x.clone(), "t".to_string()];
-        let opts = self.pde_opts(on, &vars, "wave", &["c", "left", "right", "damping", "n", "frames"])?;
+        let opts = self.pde_opts(
+            on,
+            &vars,
+            "wave",
+            &["c", "left", "right", "damping", "n", "frames"],
+        )?;
         let c = Self::opt_num(&opts, "c", "wave", 1.0)?;
         if c <= 0.0 {
             return Err("wave: the speed c must be positive".into());
@@ -358,7 +446,9 @@ impl Session {
         // Courant number c dt / h at most 0.9 keeps the scheme stable
         let per = ((frame_dt * c / (0.9 * h)).ceil() as usize).max(1);
         if per * frames * (n + 1) > 50_000_000 {
-            return Err("wave: too many grid steps; use a coarser grid (n) or a shorter time".into());
+            return Err(
+                "wave: too many grid steps; use a coarser grid (n) or a shorter time".into(),
+            );
         }
         let dt = frame_dt / per as f64;
         let cfl = c * dt / h;
@@ -383,7 +473,9 @@ impl Session {
         let mut u: Vec<f64> = xs.iter().map(|&xv| run(&fc, &[xv])).collect();
         let v0: Vec<f64> = xs.iter().map(|&xv| run(&gc, &[xv])).collect();
         if u.iter().chain(&v0).any(|v| !v.is_finite()) {
-            return Err("wave: the starting values f(x) and g(x) are not all numbers on [a, b]".into());
+            return Err(
+                "wave: the starting values f(x) and g(x) are not all numbers on [a, b]".into(),
+            );
         }
         fix(&mut u, 0.0);
         // first step from the Taylor expansion
@@ -406,7 +498,10 @@ impl Session {
                 fix(&mut cur, step as f64 * dt);
             }
             if cur.iter().any(|v| !v.is_finite()) {
-                return Err(format!("wave: the solution is not a number at t = {}", fmt(fr as f64 * frame_dt)));
+                return Err(format!(
+                    "wave: the solution is not a number at t = {}",
+                    fmt(fr as f64 * frame_dt)
+                ));
             }
             out.push(cur.clone());
             ts.push(fr as f64 * frame_dt);
@@ -431,7 +526,11 @@ impl Session {
             end(&right),
             frames + 1
         ));
-        Ok(record(vec![("x", floats_row(&xs)), ("t", floats_row(&ts)), ("u", floats_matrix(&out))]))
+        Ok(record(vec![
+            ("x", floats_row(&xs)),
+            ("t", floats_row(&ts)),
+            ("u", floats_matrix(&out)),
+        ]))
     }
 
     /// poisson(f, g, x, a, b, y, c, d[, options]): u_xx + u_yy = f inside the
@@ -502,17 +601,29 @@ impl Session {
                         v = edge(3, xs[i]).unwrap_or(v);
                     }
                     if !v.is_finite() {
-                        return Err(format!("{}: the edge value at ({}, {}) is not a number", f, fmt(xs[i]), fmt(ys[j])));
+                        return Err(format!(
+                            "{}: the edge value at ({}, {}) is not a number",
+                            f,
+                            fmt(xs[i]),
+                            fmt(ys[j])
+                        ));
                     }
                     u[j][i] = v;
                 }
             }
         }
         let rhs: Vec<Vec<f64>> = (0..=ny)
-            .map(|j| (0..=nx).map(|i| fc.as_ref().map_or(0.0, |p| run(p, &[xs[i], ys[j]]))).collect())
+            .map(|j| {
+                (0..=nx)
+                    .map(|i| fc.as_ref().map_or(0.0, |p| run(p, &[xs[i], ys[j]])))
+                    .collect()
+            })
             .collect();
         if rhs.iter().flatten().any(|v| !v.is_finite()) {
-            return Err(format!("{}: f(x, y) is not a number everywhere inside the rectangle", f));
+            return Err(format!(
+                "{}: f(x, y) is not a number everywhere inside the rectangle",
+                f
+            ));
         }
         // start the inside at the average edge value
         let (mut sum, mut cnt) = (0.0, 0.0);
@@ -534,14 +645,18 @@ impl Session {
         let m = nx.max(ny) as f64;
         let omega = 2.0 / (1.0 + (std::f64::consts::PI / m).sin());
         let big = |m: &[Vec<f64>]| m.iter().flatten().fold(0.0f64, |s, v| s.max(v.abs()));
-        let scale = big(&u).max(big(&rhs) * (b - a).max(d - c).powi(2)).max(1e-300);
+        let scale = big(&u)
+            .max(big(&rhs) * (b - a).max(d - c).powi(2))
+            .max(1e-300);
         let mut iters = 0;
         let mut change = f64::INFINITY;
         while change > 1e-11 * scale && iters < 100_000 {
             change = 0.0;
             for j in 1..ny {
                 for i in 1..nx {
-                    let gs = (ax * (u[j][i - 1] + u[j][i + 1]) + ay * (u[j - 1][i] + u[j + 1][i]) - rhs[j][i]) / den;
+                    let gs = (ax * (u[j][i - 1] + u[j][i + 1]) + ay * (u[j - 1][i] + u[j + 1][i])
+                        - rhs[j][i])
+                        / den;
                     let du = omega * (gs - u[j][i]);
                     u[j][i] += du;
                     change = change.max(du.abs());
@@ -550,7 +665,10 @@ impl Session {
             iters += 1;
         }
         if iters >= 100_000 {
-            return Err(format!("{}: the iteration did not settle; try a coarser grid (n)", f));
+            return Err(format!(
+                "{}: the iteration did not settle; try a coarser grid (n)",
+                f
+            ));
         }
         self.note(format!(
             "{} u_xx + u_yy = {} on [{}, {}] x [{}, {}], solved with the five-point difference formula on a {} by {} grid (dx = {}, dy = {}) by successive over-relaxation ({} sweeps, omega = {}). x and y hold the grid, u(j) is the row at y = y(j), so u(j, i) is the value at (x(i), y(j)); pdeplot shows it.",
@@ -567,7 +685,11 @@ impl Session {
             iters,
             fmt(omega)
         ));
-        Ok(record(vec![("x", floats_row(&xs)), ("y", floats_row(&ys)), ("u", floats_matrix(&u))]))
+        Ok(record(vec![
+            ("x", floats_row(&xs)),
+            ("y", floats_row(&ys)),
+            ("u", floats_matrix(&u)),
+        ]))
     }
 
     /// pdeplot(s[, kind]) for a result of heat, wave or poisson
@@ -581,7 +703,12 @@ impl Session {
         let kind = match kind {
             None => None,
             Some(Expr::Str(k)) => Some(k),
-            Some(v) => return Err(format!("pdeplot: the kind is \"animate\", \"lines\", \"map\" or \"surface\", got {}", show(&v))),
+            Some(v) => {
+                return Err(format!(
+                    "pdeplot: the kind is \"animate\", \"lines\", \"map\" or \"surface\", got {}",
+                    show(&v)
+                ));
+            }
         };
         let s = self.eval(sn)?;
         let fields = match &s {
@@ -591,32 +718,74 @@ impl Session {
             },
             _ => return Err(usage.into()),
         };
-        let get = |k: &str| fields.iter().find(|(n, _)| n == k).and_then(|(_, v)| grid_of(v));
-        let (Some(xs), Some(u)) = (get("x"), get("u")) else { return Err(usage.into()) };
+        let get = |k: &str| {
+            fields
+                .iter()
+                .find(|(n, _)| n == k)
+                .and_then(|(_, v)| grid_of(v))
+        };
+        let (Some(xs), Some(u)) = (get("x"), get("u")) else {
+            return Err(usage.into());
+        };
         let xs = xs.into_iter().next().unwrap_or_default();
         let (other, timed) = match (get("t"), get("y")) {
             (Some(t), _) => (t.into_iter().next().unwrap_or_default(), true),
             (None, Some(y)) => (y.into_iter().next().unwrap_or_default(), false),
             _ => return Err(usage.into()),
         };
-        if xs.len() < 2 || other.is_empty() || u.len() != other.len() || u.iter().any(|r| r.len() != xs.len()) {
+        if xs.len() < 2
+            || other.is_empty()
+            || u.len() != other.len()
+            || u.iter().any(|r| r.len() != xs.len())
+        {
             return Err("pdeplot: x, u and t (or y) do not fit together: u needs one row per t (or y) and one column per x".into());
         }
         let ylab = if timed { "t" } else { "y" };
-        let kind = kind.unwrap_or_else(|| if timed { "animate".into() } else { "map".into() });
-        let (lo, hi) = u.iter().flatten().filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &v| (l.min(v), h.max(v)));
+        let kind = kind.unwrap_or_else(|| {
+            if timed {
+                "animate".into()
+            } else {
+                "map".into()
+            }
+        });
+        let (lo, hi) = u
+            .iter()
+            .flatten()
+            .filter(|v| v.is_finite())
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &v| {
+                (l.min(v), h.max(v))
+            });
         let pad = if hi > lo { 0.05 * (hi - lo) } else { 1.0 };
-        let pts = |r: &[f64]| xs.iter().copied().zip(r.iter().copied()).collect::<Vec<_>>();
+        let pts = |r: &[f64]| {
+            xs.iter()
+                .copied()
+                .zip(r.iter().copied())
+                .collect::<Vec<_>>()
+        };
         match kind.as_str() {
             "animate" => {
                 if !timed {
-                    return Err("pdeplot: \"animate\" needs a result with times (heat or wave)".into());
+                    return Err(
+                        "pdeplot: \"animate\" needs a result with times (heat or wave)".into(),
+                    );
                 }
-                let mut fig = Figure::new(vec![Series { label: "u".into(), points: pts(&u[0]), ..Default::default() }], "x", "u", false);
+                let mut fig = Figure::new(
+                    vec![Series {
+                        label: "u".into(),
+                        points: pts(&u[0]),
+                        ..Default::default()
+                    }],
+                    "x",
+                    "u",
+                    false,
+                );
                 fig.frames = u
                     .iter()
                     .zip(&other)
-                    .map(|(r, &t)| Frame { label: format!("t = {}", fmt(t)), series: vec![(0, pts(r))] })
+                    .map(|(r, &t)| Frame {
+                        label: format!("t = {}", fmt(t)),
+                        series: vec![(0, pts(r))],
+                    })
                     .collect();
                 fig.window = Some((xs[0], xs[xs.len() - 1], lo - pad, hi + pad));
                 self.note("pdeplot: the solution u(x) moving in time; press play or drag the slider (a still picture shows a few faint frames). pdeplot(s, \"lines\") draws snapshots side by side, pdeplot(s, \"map\") the whole history as colors.");
@@ -624,14 +793,29 @@ impl Session {
             }
             "lines" => {
                 let k = u.len();
-                let pick: Vec<usize> = if k <= 6 { (0..k).collect() } else { (0..6).map(|i| (i * (k - 1) + 2) / 5).map(|i| i.min(k - 1)).collect() };
+                let pick: Vec<usize> = if k <= 6 {
+                    (0..k).collect()
+                } else {
+                    (0..6)
+                        .map(|i| (i * (k - 1) + 2) / 5)
+                        .map(|i| i.min(k - 1))
+                        .collect()
+                };
                 let mut pick = pick;
                 pick.dedup();
                 let series = pick
                     .iter()
-                    .map(|&i| Series { label: format!("{} = {}", ylab, fmt(other[i])), points: pts(&u[i]), ..Default::default() })
+                    .map(|&i| Series {
+                        label: format!("{} = {}", ylab, fmt(other[i])),
+                        points: pts(&u[i]),
+                        ..Default::default()
+                    })
                     .collect();
-                self.note(format!("pdeplot: u against x at {} values of {}.", pick.len(), ylab));
+                self.note(format!(
+                    "pdeplot: u against x at {} values of {}.",
+                    pick.len(),
+                    ylab
+                ));
                 Ok(obj(Obj::Figure(Figure::new(series, "x", "u", false))))
             }
             "map" => {
@@ -649,7 +833,10 @@ impl Session {
                     }
                 }
                 // half a cell beyond the outer nodes so every node gets its pixel
-                let (dx, dy) = ((x1 - x0) / (w - 1) as f64 / 2.0, (y1 - y0) / (h - 1) as f64 / 2.0);
+                let (dx, dy) = (
+                    (x1 - x0) / (w - 1) as f64 / 2.0,
+                    (y1 - y0) / (h - 1) as f64 / 2.0,
+                );
                 let mut series = vec![Series {
                     label: format!("u from {} (blue) to {} (red)", fmt(lo), fmt(hi)),
                     points: vec![],
@@ -658,15 +845,27 @@ impl Session {
                 }];
                 // a grid of two values (Ising spins, a mask) is shown as plain colors
                 let two_valued = {
-                    let mut vals: Vec<f64> = u.iter().flatten().copied().filter(|v| v.is_finite()).collect();
+                    let mut vals: Vec<f64> = u
+                        .iter()
+                        .flatten()
+                        .copied()
+                        .filter(|v| v.is_finite())
+                        .collect();
                     vals.sort_by(|p, q| p.total_cmp(q));
                     vals.dedup();
                     vals.len() <= 2
                 };
                 if !timed && !two_valued {
                     // level curves on top: z indexed [x][y]
-                    let z: Vec<Vec<f64>> = (0..xs.len()).map(|i| (0..other.len()).map(|j| u[j][i]).collect()).collect();
-                    let mut fin: Vec<f64> = u.iter().flatten().copied().filter(|v| v.is_finite()).collect();
+                    let z: Vec<Vec<f64>> = (0..xs.len())
+                        .map(|i| (0..other.len()).map(|j| u[j][i]).collect())
+                        .collect();
+                    let mut fin: Vec<f64> = u
+                        .iter()
+                        .flatten()
+                        .copied()
+                        .filter(|v| v.is_finite())
+                        .collect();
                     fin.sort_by(|p, q| p.total_cmp(q));
                     let mut pts = vec![];
                     if !fin.is_empty() && fin[0] < fin[fin.len() - 1] {
@@ -675,10 +874,24 @@ impl Session {
                             pts.push((f64::NAN, f64::NAN));
                         }
                     }
-                    series.push(Series { label: "level curves".into(), points: pts, color: Some("#1f2937".into()), thin: true, ..Default::default() });
+                    series.push(Series {
+                        label: "level curves".into(),
+                        points: pts,
+                        color: Some("#1f2937".into()),
+                        thin: true,
+                        ..Default::default()
+                    });
                 }
                 let mut fig = Figure::new(series, "x", ylab, !timed);
-                fig.image = Some(Raster { w, h, rgb: px, x0: x0 - dx, x1: x1 + dx, y0: y0 - dy, y1: y1 + dy });
+                fig.image = Some(Raster {
+                    w,
+                    h,
+                    rgb: px,
+                    x0: x0 - dx,
+                    x1: x1 + dx,
+                    y0: y0 - dy,
+                    y1: y1 + dy,
+                });
                 self.note(if timed {
                     "pdeplot: the whole history as colors, x across and time t upward; blue is low, red is high.".to_string()
                 } else if two_valued {
@@ -689,21 +902,54 @@ impl Session {
                 Ok(obj(Obj::Figure(fig)))
             }
             "surface" => {
-                let (step_i, step_j) = (xs.len().div_ceil(80).max(1), other.len().div_ceil(80).max(1));
-                let is: Vec<usize> = (0..xs.len()).step_by(step_i).chain(std::iter::once(xs.len() - 1)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-                let js: Vec<usize> = (0..other.len()).step_by(step_j).chain(std::iter::once(other.len() - 1)).collect::<std::collections::BTreeSet<_>>().into_iter().collect();
-                let sx = js.iter().map(|_| is.iter().map(|&i| xs[i]).collect()).collect();
-                let sy = js.iter().map(|&j| is.iter().map(|_| other[j]).collect()).collect();
-                let sz = js.iter().map(|&j| is.iter().map(|&i| u[j][i]).collect()).collect();
-                self.note(format!("pdeplot: u as a surface over the (x, {}) plane.", ylab));
+                let (step_i, step_j) = (
+                    xs.len().div_ceil(80).max(1),
+                    other.len().div_ceil(80).max(1),
+                );
+                let is: Vec<usize> = (0..xs.len())
+                    .step_by(step_i)
+                    .chain(std::iter::once(xs.len() - 1))
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let js: Vec<usize> = (0..other.len())
+                    .step_by(step_j)
+                    .chain(std::iter::once(other.len() - 1))
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let sx = js
+                    .iter()
+                    .map(|_| is.iter().map(|&i| xs[i]).collect())
+                    .collect();
+                let sy = js
+                    .iter()
+                    .map(|&j| is.iter().map(|_| other[j]).collect())
+                    .collect();
+                let sz = js
+                    .iter()
+                    .map(|&j| is.iter().map(|&i| u[j][i]).collect())
+                    .collect();
+                self.note(format!(
+                    "pdeplot: u as a surface over the (x, {}) plane.",
+                    ylab
+                ));
                 Ok(obj(Obj::Figure3D(Figure3D::new(
-                    vec![Surface { label: "u".into(), x: sx, y: sy, z: sz }],
+                    vec![Surface {
+                        label: "u".into(),
+                        x: sx,
+                        y: sy,
+                        z: sz,
+                    }],
                     vec![],
                     ["x", ylab, "u"],
                     false,
                 ))))
             }
-            k => Err(format!("pdeplot: unknown kind \"{}\"; use \"animate\", \"lines\", \"map\" or \"surface\"", k)),
+            k => Err(format!(
+                "pdeplot: unknown kind \"{}\"; use \"animate\", \"lines\", \"map\" or \"surface\"",
+                k
+            )),
         }
     }
 }

@@ -24,7 +24,9 @@ fn normal() -> f64 {
 fn entries(e: &Expr, f: &str, what: &str) -> R<Vec<Expr>> {
     match e {
         Expr::Matrix(m) if m.len() == 1 => Ok(m[0].clone()),
-        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => Ok(m.iter().map(|r| r[0].clone()).collect()),
+        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => {
+            Ok(m.iter().map(|r| r[0].clone()).collect())
+        }
         _ => Err(format!("{}: {} must be a vector, got {}", f, what, show(e))),
     }
 }
@@ -55,7 +57,10 @@ fn npv_expr(r: &Expr, cf: &[Expr], t: &[Expr]) -> Expr {
 }
 
 fn npv_f(r: f64, cf: &[f64], t: &[f64]) -> f64 {
-    cf.iter().zip(t).map(|(c, tk)| c * (1.0 + r).powf(-tk)).sum()
+    cf.iter()
+        .zip(t)
+        .map(|(c, tk)| c * (1.0 + r).powf(-tk))
+        .sum()
 }
 
 impl Session {
@@ -72,7 +77,12 @@ impl Session {
             Some(n) => {
                 let t = entries(&self.eval(n)?, f, "the times")?;
                 if t.len() != cf.len() {
-                    return Err(format!("{}: {} cash flows but {} times", f, cf.len(), t.len()));
+                    return Err(format!(
+                        "{}: {} cash flows but {} times",
+                        f,
+                        cf.len(),
+                        t.len()
+                    ));
                 }
                 Ok(t)
             }
@@ -101,8 +111,16 @@ impl Session {
                 };
                 let cfe = entries(&self.eval(cn)?, f, "the cash flows")?;
                 let te = self.finance_times(f, &cfe, tn)?;
-                let cf: Vec<f64> = cfe.iter().map(float_of).collect::<Option<_>>().ok_or("irr: the cash flows must be numbers")?;
-                let t: Vec<f64> = te.iter().map(float_of).collect::<Option<_>>().ok_or("irr: the times must be numbers")?;
+                let cf: Vec<f64> = cfe
+                    .iter()
+                    .map(float_of)
+                    .collect::<Option<_>>()
+                    .ok_or("irr: the cash flows must be numbers")?;
+                let t: Vec<f64> = te
+                    .iter()
+                    .map(float_of)
+                    .collect::<Option<_>>()
+                    .ok_or("irr: the times must be numbers")?;
                 if !(cf.iter().any(|&c| c > 0.0) && cf.iter().any(|&c| c < 0.0)) {
                     return Err("irr: the cash flows need both signs (money paid and money received), or no rate makes their value 0".into());
                 }
@@ -142,7 +160,9 @@ impl Session {
                 }
                 roots.dedup_by(|x, y| (*x - *y).abs() < 1e-12);
                 match roots.len() {
-                    0 => Err("irr: no rate between -99% and 1000% makes the net present value 0".into()),
+                    0 => Err(
+                        "irr: no rate between -99% and 1000% makes the net present value 0".into(),
+                    ),
                     1 => {
                         self.note(format!(
                             "The internal rate of return is the rate r at which npv(r, cashflows) = 0: here {}.",
@@ -152,7 +172,9 @@ impl Session {
                     }
                     _ => {
                         self.note("The cash flows change sign more than once, so several rates make the net present value 0; all of them are given, smallest first.");
-                        Ok(Expr::Matrix(vec![roots.into_iter().map(Expr::float).collect()]))
+                        Ok(Expr::Matrix(vec![
+                            roots.into_iter().map(Expr::float).collect(),
+                        ]))
                     }
                 }
             }
@@ -170,13 +192,20 @@ impl Session {
                     None => 1,
                 };
                 if !(1..=365).contains(&m) {
-                    return Err("bondprice: payments a year m must be a whole number from 1 to 365".into());
+                    return Err(
+                        "bondprice: payments a year m must be a whole number from 1 to 365".into(),
+                    );
                 }
                 let periods = build::mul2(t.clone(), Expr::int(m));
                 let n = crate::extra_cmd::int_of(&periods, f)
                     .ok()
                     .filter(|&n| n >= 1)
-                    .ok_or_else(|| format!("bondprice: T times m must be a whole number of payments, got {}", show(&periods)))?;
+                    .ok_or_else(|| {
+                        format!(
+                            "bondprice: T times m must be a whole number of payments, got {}",
+                            show(&periods)
+                        )
+                    })?;
                 let mm = Expr::int(m);
                 let coupon = build::div(build::mul2(Expr::int(100), c.clone()), mm.clone());
                 let g = build::add2(Expr::one(), build::div(y.clone(), mm.clone()));
@@ -228,7 +257,8 @@ impl Session {
                 };
                 let num = |s: &mut Session, n: &Node, what: &str| -> R<f64> {
                     let v = s.eval(n)?;
-                    float_of(&v).ok_or_else(|| format!("gbm: {} must be a number, got {}", what, show(&v)))
+                    float_of(&v)
+                        .ok_or_else(|| format!("gbm: {} must be a number, got {}", what, show(&v)))
                 };
                 let s0 = num(self, sn, "S0")?;
                 let mu = num(self, mun, "mu")?;
@@ -237,7 +267,10 @@ impl Session {
                 let count = |s: &mut Session, n: &Node, what: &str, hi: i128| -> R<usize> {
                     let k = crate::extra_cmd::int_of(&s.eval(n)?, "gbm")?;
                     if k < 1 || k > hi {
-                        return Err(format!("gbm: {} must be a whole number from 1 to {}", what, hi));
+                        return Err(format!(
+                            "gbm: {} must be a whole number from 1 to {}",
+                            what, hi
+                        ));
                     }
                     Ok(k as usize)
                 };

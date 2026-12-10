@@ -11,10 +11,10 @@
 //! After updating the reference: `GALILEO_BLESS=1 cargo test --test reference` writes
 //! docs/builtins.md and the syntax stamp.
 
+use galileo_rs::Output;
 use galileo_rs::eval::Session;
 use galileo_rs::expr::Expr;
 use galileo_rs::help;
-use galileo_rs::Output;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
@@ -130,10 +130,19 @@ fn ai_guide_examples_show_what_the_guide_says() {
 #[test]
 fn skill_examples_show_what_the_skill_says() {
     let skill = read("skills/galileo/SKILL.md");
-    let head = skill.strip_prefix("---\n").and_then(|r| r.split_once("\n---\n")).map(|(h, _)| h);
+    let head = skill
+        .strip_prefix("---\n")
+        .and_then(|r| r.split_once("\n---\n"))
+        .map(|(h, _)| h);
     let head = head.expect("skills/galileo/SKILL.md starts with --- frontmatter ---");
-    assert!(head.lines().any(|l| l == "name: galileo"), "SKILL.md: name: galileo");
-    let desc = head.lines().find_map(|l| l.strip_prefix("description: ")).expect("SKILL.md: description");
+    assert!(
+        head.lines().any(|l| l == "name: galileo"),
+        "SKILL.md: name: galileo"
+    );
+    let desc = head
+        .lines()
+        .find_map(|l| l.strip_prefix("description: "))
+        .expect("SKILL.md: description");
     assert!(
         desc.len() <= 1024 && !desc.contains('<') && !desc.contains('>'),
         "SKILL.md: description at most 1024 characters, no < or >"
@@ -260,7 +269,9 @@ fn every_command_has_help() {
             let lit: String = src[i + 1..j.min(src.len())].iter().collect();
             if lit.len() >= 2
                 && lit.starts_with(|c: char| c.is_ascii_lowercase())
-                && lit.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+                && lit
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
             {
                 candidates.insert(lit);
             }
@@ -291,7 +302,9 @@ fn every_command_has_help() {
 #[test]
 fn every_help_example_runs() {
     // a few examples (factoring) take seconds, so the entries are split over threads
-    let n = std::thread::available_parallelism().map_or(4, |n| n.get()).max(2);
+    let n = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .max(2);
     let workers: Vec<_> = (0..n)
         .map(|k| {
             std::thread::Builder::new()
@@ -302,7 +315,10 @@ fn every_help_example_runs() {
                         let mut s = quiet_session();
                         for line in shown(&mut s, e.example) {
                             if line.starts_with("Error: ") {
-                                failed.push(format!("  help({}): {}  ->  {}", e.name, e.example, line));
+                                failed.push(format!(
+                                    "  help({}): {}  ->  {}",
+                                    e.name, e.example, line
+                                ));
                             }
                         }
                     }
@@ -311,6 +327,13 @@ fn every_help_example_runs() {
                 .unwrap()
         })
         .collect();
-    let failed: Vec<String> = workers.into_iter().flat_map(|w| w.join().unwrap()).collect();
-    assert!(failed.is_empty(), "\nhelp examples that fail:\n{}\n", failed.join("\n"));
+    let failed: Vec<String> = workers
+        .into_iter()
+        .flat_map(|w| w.join().unwrap())
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "\nhelp examples that fail:\n{}\n",
+        failed.join("\n")
+    );
 }

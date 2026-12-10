@@ -25,8 +25,16 @@ fn close(code: &str, want: f64) {
         None => format!("eval({})", code),
     };
     let code = code.as_str();
-    let v: f64 = one(code).parse().unwrap_or_else(|_| panic!("{} gave {}", code, one(code)));
-    assert!((v - want).abs() < 1e-9 * (1.0 + want.abs()), "{} = {} (want {})", code, v, want);
+    let v: f64 = one(code)
+        .parse()
+        .unwrap_or_else(|_| panic!("{} gave {}", code, one(code)));
+    assert!(
+        (v - want).abs() < 1e-9 * (1.0 + want.abs()),
+        "{} = {} (want {})",
+        code,
+        v,
+        want
+    );
 }
 
 #[test]
@@ -56,8 +64,14 @@ fn special_calculus() {
     assert_eq!(one("diff(besselj(0, x), x)"), "-besselj(1, x)");
     assert_eq!(one("diff(gamma(x), x)"), "digamma(x)*gamma(x)");
     assert_eq!(one("integrate(exp(-x^2), x, 0, inf)"), "sqrt(pi)/2");
-    assert_eq!(one("integrate(x^2*exp(-x^2/2), x, -inf, inf)"), "sqrt(2)*sqrt(pi)");
-    assert_eq!(one("integrate(exp(-x^2/2)/sqrt(2*pi), x, -1, 1)"), "erf(sqrt(2)/2)");
+    assert_eq!(
+        one("integrate(x^2*exp(-x^2/2), x, -inf, inf)"),
+        "sqrt(2)*sqrt(pi)"
+    );
+    assert_eq!(
+        one("integrate(exp(-x^2/2)/sqrt(2*pi), x, -1, 1)"),
+        "erf(sqrt(2)/2)"
+    );
     assert_eq!(one("limit(erf(x), x, inf)"), "1");
     assert_eq!(one("legendre(3, x)"), "5*x^3/2-3*x/2");
     assert_eq!(one("hermite(2, x)"), "4*x^2-2");
@@ -77,28 +91,50 @@ fn vector_calculus() {
     assert_eq!(one("det(jacobian([r*cos(t), r*sin(t)], [r t]))"), "r");
     assert_eq!(one("potential([2*x*y, x^2 + 3*y^2], [x y])"), "x^2*y+y^3");
     assert_eq!(one("potential([-y, x], [x y])"), one("[]"));
-    assert_eq!(one("lineint([-y, x], [x y], [cos(t), sin(t)], t, 0, 2*pi)"), "2*pi");
-    assert_eq!(one("lineint(1, [x y], [R*cos(t), R*sin(t)], t, 0, 2*pi)"), "2*pi*R");
     assert_eq!(
-        one("flux([x, y, z], [x y z], [sin(u)*cos(v), sin(u)*sin(v), cos(u)], u, 0, pi, v, 0, 2*pi)"),
+        one("lineint([-y, x], [x y], [cos(t), sin(t)], t, 0, 2*pi)"),
+        "2*pi"
+    );
+    assert_eq!(
+        one("lineint(1, [x y], [R*cos(t), R*sin(t)], t, 0, 2*pi)"),
+        "2*pi*R"
+    );
+    assert_eq!(
+        one(
+            "flux([x, y, z], [x y z], [sin(u)*cos(v), sin(u)*sin(v), cos(u)], u, 0, pi, v, 0, 2*pi)"
+        ),
         "4*pi"
     );
     assert_eq!(
-        one("surfint(1, [x y z], [R*sin(u)*cos(v), R*sin(u)*sin(v), R*cos(u)], u, 0, pi, v, 0, 2*pi)"),
+        one(
+            "surfint(1, [x y z], [R*sin(u)*cos(v), R*sin(u)*sin(v), R*cos(u)], u, 0, pi, v, 0, 2*pi)"
+        ),
         "4*pi*R^2"
     );
 }
 
 #[test]
 fn systems_and_optimization() {
-    assert_eq!(one("solve([x^2 + y^2 - 25, x*y - 12], [x y])"), one("[-4 -3; -3 -4; 3 4; 4 3]"));
-    assert_eq!(one("solve([x^2 + y^2 - 1, x - y], [x y])"), one("[-sqrt(2)/2, -sqrt(2)/2; sqrt(2)/2, sqrt(2)/2]"));
+    assert_eq!(
+        one("solve([x^2 + y^2 - 25, x*y - 12], [x y])"),
+        one("[-4 -3; -3 -4; 3 4; 4 3]")
+    );
+    assert_eq!(
+        one("solve([x^2 + y^2 - 1, x - y], [x y])"),
+        one("[-sqrt(2)/2, -sqrt(2)/2; sqrt(2)/2, sqrt(2)/2]")
+    );
     assert_eq!(one("critical(x^3 - 3*x*y + y^3, [x y])"), one("[0 0; 1 1]"));
     assert_eq!(one("classify(x^3 - 3*x*y + y^3, [x y], [1 1])"), "min");
     assert_eq!(one("classify(x^3 - 3*x*y + y^3, [x y], [0 0])"), "saddle");
     assert_eq!(one("classify(x^4 + y^4, [x y], [0 0])"), "inconclusive");
-    assert_eq!(one("lagrange(x*y, x^2 + y^2 == 2, [x y])"), one("[-1 -1; -1 1; 1 -1; 1 1]"));
-    assert_eq!(one("lagrange(x + 2*y + 3*z, x^2 + y^2 + z^2 - 14, [x y z])"), one("[-1 -2 -3; 1 2 3]"));
+    assert_eq!(
+        one("lagrange(x*y, x^2 + y^2 == 2, [x y])"),
+        one("[-1 -1; -1 1; 1 -1; 1 1]")
+    );
+    assert_eq!(
+        one("lagrange(x + 2*y + 3*z, x^2 + y^2 + z^2 - 14, [x y z])"),
+        one("[-1 -2 -3; 1 2 3]")
+    );
     assert_eq!(one("minimize(x^3 - 3*x, x, -3, 2)"), "-3");
     assert_eq!(one("maximize(x^3 - 3*x, x, -3, 3/2)"), "-1");
     assert_eq!(one("minimize((x-1)^2 + (y+2)^2 + 3, [x y])"), one("[1 -2]"));
@@ -118,6 +154,10 @@ fn field_plots() {
     ] {
         let mut s = Session::tidy();
         let r = s.run(code).pop().unwrap();
-        assert!(matches!(r, Ok(Output::Value(galileo_rs::expr::Expr::Obj(_)))), "{}", code);
+        assert!(
+            matches!(r, Ok(Output::Value(galileo_rs::expr::Expr::Obj(_)))),
+            "{}",
+            code
+        );
     }
 }

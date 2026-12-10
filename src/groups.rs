@@ -98,11 +98,7 @@ impl Mont {
     fn redc(&self, t: &BigInt) -> BigInt {
         let m = ((t & &self.mask) * &self.nprime) & &self.mask;
         let u = (t + m * &self.n) >> self.shift;
-        if u >= self.n {
-            u - &self.n
-        } else {
-            u
-        }
+        if u >= self.n { u - &self.n } else { u }
     }
 
     fn mul(&self, a: &BigInt, b: &BigInt) -> BigInt {
@@ -115,19 +111,11 @@ impl Mont {
 
     fn add(&self, a: &BigInt, b: &BigInt) -> BigInt {
         let s = a + b;
-        if s >= self.n {
-            s - &self.n
-        } else {
-            s
-        }
+        if s >= self.n { s - &self.n } else { s }
     }
 
     fn sub(&self, a: &BigInt, b: &BigInt) -> BigInt {
-        if a >= b {
-            a - b
-        } else {
-            a + &self.n - b
-        }
+        if a >= b { a - b } else { a + &self.n - b }
     }
 }
 
@@ -151,7 +139,10 @@ fn xadd(p: &Pt, q: &Pt, diff: &Pt, m: &Mont) -> Pt {
     let v = m.mul(&m.add(&p.0, &p.1), &m.sub(&q.0, &q.1));
     let s = m.add(&u, &v);
     let d = m.sub(&u, &v);
-    Pt(m.mul(&diff.1, &m.mul(&s, &s)), m.mul(&diff.0, &m.mul(&d, &d)))
+    Pt(
+        m.mul(&diff.1, &m.mul(&s, &s)),
+        m.mul(&diff.0, &m.mul(&d, &d)),
+    )
 }
 
 fn ladder(p: &Pt, k: u64, a24: &BigInt, m: &Mont) -> Pt {

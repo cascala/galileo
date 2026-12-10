@@ -14,7 +14,7 @@
 use crate::assume;
 use crate::build::*;
 use crate::calc::{simplify, subst};
-use crate::eval::{Session, R};
+use crate::eval::{R, Session};
 use crate::expr::{Expr, Func};
 use crate::parser::Node;
 
@@ -160,7 +160,9 @@ fn build_f(g: &Expr, m: usize, prefer_log: bool) -> Option<Expr> {
             };
             let mut parts = vec![];
             for term in &terms {
-                let one = |e: &Expr| crate::cas_cmd::definite(e, &s, &Expr::zero(), &Expr::sym(&t), 0).ok();
+                let one = |e: &Expr| {
+                    crate::cas_cmd::definite(e, &s, &Expr::zero(), &Expr::sym(&t), 0).ok()
+                };
                 // asinh(u/v) as log(u + sqrt(u^2 + v^2)) - log(v) when the first try fails:
                 // the skewed kernels need the log form for the next integration
                 let log_form = || {
@@ -206,7 +208,11 @@ fn corner_sum(g: &Expr, pairs: &[(usize, usize)], lv: &[Level]) -> Option<Expr> 
         let mut h = g.clone();
         for k in 0..m {
             if sig[k] < 0 {
-                h = subst(&h, &diff_name(k), &neg(Expr::sym(&format!("{}'", diff_name(k)))));
+                h = subst(
+                    &h,
+                    &diff_name(k),
+                    &neg(Expr::sym(&format!("{}'", diff_name(k)))),
+                );
             }
         }
         for k in 0..m {
@@ -358,8 +364,8 @@ fn adapt(f: &mut dyn FnMut(f64) -> R<f64>, a: f64, b: f64, tol: f64, pieces: usi
     }
     let mut parts = vec![(a, b, gk(f, a, b)?)];
     loop {
-        let total: f64 = parts.iter().map(|p| p.2 .0).sum();
-        let err: f64 = parts.iter().map(|p| p.2 .1).sum();
+        let total: f64 = parts.iter().map(|p| p.2.0).sum();
+        let err: f64 = parts.iter().map(|p| p.2.1).sum();
         if !total.is_finite() {
             return Err("the integrand is not finite on the region".into());
         }
@@ -372,7 +378,7 @@ fn adapt(f: &mut dyn FnMut(f64) -> R<f64>, a: f64, b: f64, tol: f64, pieces: usi
         let (i, _) = parts
             .iter()
             .enumerate()
-            .max_by(|p, q| p.1 .2 .1.partial_cmp(&q.1 .2 .1).unwrap())
+            .max_by(|p, q| p.1.2.1.partial_cmp(&q.1.2.1).unwrap())
             .unwrap();
         let (lo, hi, _) = parts.swap_remove(i);
         let m = (lo + hi) / 2.0;
@@ -512,7 +518,11 @@ impl Session {
             .map(|(v, a, b)| {
                 let lo = self.eval(a).ok()?;
                 let hi = self.eval(b).ok()?;
-                (lo.symbols().is_empty() && hi.symbols().is_empty()).then(|| Level { var: v.clone(), lo, hi })
+                (lo.symbols().is_empty() && hi.symbols().is_empty()).then(|| Level {
+                    var: v.clone(),
+                    lo,
+                    hi,
+                })
             })
             .collect();
         if let Some(lv) = consts.filter(|l| l.len() % 2 == 0) {
@@ -523,10 +533,23 @@ impl Session {
                     let val = |e: &Expr| crate::numeric::value(e);
                     let boxes = pairs
                         .iter()
-                        .map(|&(i, j)| [val(&lv[j].lo), val(&lv[j].hi), val(&lv[i].lo), val(&lv[i].hi)])
+                        .map(|&(i, j)| {
+                            [
+                                val(&lv[j].lo),
+                                val(&lv[j].hi),
+                                val(&lv[i].lo),
+                                val(&lv[i].hi),
+                            ]
+                        })
                         .collect::<Vec<_>>();
-                    if boxes.iter().all(|b| b.iter().all(|v| v.is_finite()) && b[0] <= b[1] && b[2] <= b[3]) {
-                        let nest = PairNest { body: crate::numeric::compile(&g, &dnr), boxes };
+                    if boxes
+                        .iter()
+                        .all(|b| b.iter().all(|v| v.is_finite()) && b[0] <= b[1] && b[2] <= b[3])
+                    {
+                        let nest = PairNest {
+                            body: crate::numeric::compile(&g, &dnr),
+                            boxes,
+                        };
                         let mut vals = vec![];
                         if let Ok(v) = nest.level(0, &mut vals) {
                             return Some(Ok(Expr::float(v)));
@@ -554,7 +577,10 @@ fn const_tidy(e: &Expr) -> Expr {
     fn roots(e: &Expr) -> Expr {
         let e = e.map_children(&mut |c| roots(c));
         if let Expr::Pow(b, k) = &e {
-            if b.num().is_some() && k.num().is_some_and(|n| n.denom() == Some(2) && n.numer() == Some(1)) {
+            if b.num().is_some()
+                && k.num()
+                    .is_some_and(|n| n.denom() == Some(2) && n.numer() == Some(1))
+            {
                 return crate::cas::rsqrt(b);
             }
         }
@@ -585,7 +611,11 @@ fn const_tidy(e: &Expr) -> Expr {
     let b = simplify(&log_pow(&simplify(&roots(&asinh_num(&a)))));
     // keep the tidy form only when it is no longer and has the same value
     let (va, vb) = (crate::numeric::value(&a), crate::numeric::value(&b));
-    let same = if va.is_finite() { (va - vb).abs() <= 1e-9 * (1.0 + va.abs()) } else { true };
+    let same = if va.is_finite() {
+        (va - vb).abs() <= 1e-9 * (1.0 + va.abs())
+    } else {
+        true
+    };
     if same && crate::print::show(&b).len() <= crate::print::show(&a).len() {
         b
     } else {

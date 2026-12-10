@@ -3,7 +3,7 @@
 //! rational arithmetic; any other problem by an augmented Lagrangian search.
 
 use crate::num::Number;
-use crate::numeric::{run, Code};
+use crate::numeric::{Code, run};
 use std::cmp::Ordering;
 
 /// a · x <= b, or a · x == b when `eq`
@@ -77,7 +77,10 @@ pub fn lp(c: &[Number], cons: &[Lin]) -> Lp {
     if simplex(&mut tab, &mut basis, &c1, w).is_err() {
         return Lp::Infeasible; // cannot happen: phase 1 is bounded below by 0
     }
-    let phase1 = tab.iter().zip(&basis).fold(z(), |acc, (r, &b)| acc.add(&c1[b].mul(&r[w])));
+    let phase1 = tab
+        .iter()
+        .zip(&basis)
+        .fold(z(), |acc, (r, &b)| acc.add(&c1[b].mul(&r[w])));
     if !phase1.is_zero() {
         return Lp::Infeasible;
     }
@@ -111,13 +114,16 @@ pub fn lp(c: &[Number], cons: &[Lin]) -> Lp {
     let x: Vec<Number> = (0..n).map(|j| zv[j].sub(&zv[n + j])).collect();
     let value = dot(c, &x);
     // a zero reduced cost on a nonbasic column: moving along it keeps the value
-    let tie = (0..sa).filter(|j| !basis.contains(j)).any(|j| reduced(&tab, &basis, &c2, j).is_zero()
-        && tab.iter().any(|r| gt0(&r[j])));
+    let tie = (0..sa)
+        .filter(|j| !basis.contains(j))
+        .any(|j| reduced(&tab, &basis, &c2, j).is_zero() && tab.iter().any(|r| gt0(&r[j])));
     Lp::Optimal(x, value, tie)
 }
 
 fn reduced(tab: &[Vec<Number>], basis: &[usize], c: &[Number], j: usize) -> Number {
-    tab.iter().zip(basis).fold(c[j].clone(), |acc, (r, &b)| acc.sub(&c[b].mul(&r[j])))
+    tab.iter()
+        .zip(basis)
+        .fold(c[j].clone(), |acc, (r, &b)| acc.sub(&c[b].mul(&r[j])))
 }
 
 fn pivot(tab: &mut [Vec<Number>], basis: &mut [usize], i: usize, j: usize) {
@@ -140,10 +146,16 @@ fn pivot(tab: &mut [Vec<Number>], basis: &mut [usize], i: usize, j: usize) {
 
 /// Minimize c · z over the columns below `cols` from a feasible basis.
 /// Err(()) when unbounded.
-fn simplex(tab: &mut [Vec<Number>], basis: &mut [usize], c: &[Number], cols: usize) -> Result<(), ()> {
+fn simplex(
+    tab: &mut [Vec<Number>],
+    basis: &mut [usize],
+    c: &[Number],
+    cols: usize,
+) -> Result<(), ()> {
     let w = tab.first().map_or(0, |r| r.len() - 1);
     loop {
-        let Some(j) = (0..cols).find(|&j| !basis.contains(&j) && lt0(&reduced(tab, basis, c, j))) else {
+        let Some(j) = (0..cols).find(|&j| !basis.contains(&j) && lt0(&reduced(tab, basis, c, j)))
+        else {
             return Ok(());
         };
         let mut best: Option<(usize, Number)> = None;
@@ -201,7 +213,9 @@ fn solve_any(mut a: Vec<Vec<Number>>, mut b: Vec<Number>) -> Option<Vec<Number>>
     let mut piv = vec![];
     let mut r = 0;
     for c in 0..n {
-        let Some(p) = (r..m).find(|&i| !a[i][c].is_zero()) else { continue };
+        let Some(p) = (r..m).find(|&i| !a[i][c].is_zero()) else {
+            continue;
+        };
         a.swap(r, p);
         b.swap(r, p);
         let d = a[r][c].clone();
@@ -259,7 +273,11 @@ pub struct QpInfo {
 /// Minimize ½ xᵀ H x + c · x subject to the constraints
 pub fn qp(h: &[Vec<Number>], c: &[Number], cons: &[Lin]) -> (Qp, QpInfo) {
     let n = c.len();
-    let mut info = QpInfo { convex: psd(h), proven: true, active: vec![] };
+    let mut info = QpInfo {
+        convex: psd(h),
+        proven: true,
+        active: vec![],
+    };
     if let Lp::Infeasible = lp(&vec![z(); n], cons) {
         return (Qp::Infeasible, info);
     }
@@ -268,15 +286,34 @@ pub fn qp(h: &[Vec<Number>], c: &[Number], cons: &[Lin]) -> (Qp, QpInfo) {
         for j in 0..n {
             let mut e = vec![z(); n];
             e[j] = one.clone();
-            extra.push(Lin { a: e.clone(), b: one.clone(), eq: false });
-            extra.push(Lin { a: e.iter().map(|v| v.neg()).collect(), b: one.clone(), eq: false });
+            extra.push(Lin {
+                a: e.clone(),
+                b: one.clone(),
+                eq: false,
+            });
+            extra.push(Lin {
+                a: e.iter().map(|v| v.neg()).collect(),
+                b: one.clone(),
+                eq: false,
+            });
         }
     };
     if info.convex {
         // unbounded iff some direction d of the region has H d = 0 and c · d < 0
-        let mut dc: Vec<Lin> = cons.iter().map(|k| Lin { a: k.a.clone(), b: z(), eq: k.eq }).collect();
+        let mut dc: Vec<Lin> = cons
+            .iter()
+            .map(|k| Lin {
+                a: k.a.clone(),
+                b: z(),
+                eq: k.eq,
+            })
+            .collect();
         for r in h {
-            dc.push(Lin { a: r.clone(), b: z(), eq: true });
+            dc.push(Lin {
+                a: r.clone(),
+                b: z(),
+                eq: true,
+            });
         }
         box_d(&mut dc);
         if let Lp::Optimal(_, v, _) = lp(c, &dc) {
@@ -314,7 +351,11 @@ pub fn qp(h: &[Vec<Number>], c: &[Number], cons: &[Lin]) -> (Qp, QpInfo) {
         let mut combos = vec![];
         choose(m, k, 0, &mut subset, &mut combos);
         for s in combos {
-            let rows: Vec<&Lin> = eqs.iter().copied().chain(s.iter().map(|&i| ineq[i].1)).collect();
+            let rows: Vec<&Lin> = eqs
+                .iter()
+                .copied()
+                .chain(s.iter().map(|&i| ineq[i].1))
+                .collect();
             let r = rows.len();
             let dim = n + r;
             let mut a = vec![vec![z(); dim]; dim];
@@ -336,7 +377,10 @@ pub fn qp(h: &[Vec<Number>], c: &[Number], cons: &[Lin]) -> (Qp, QpInfo) {
             }
             let Some(sol) = solve_any(a, b) else { continue };
             let x = &sol[..n];
-            if s.iter().enumerate().any(|(l, _)| lt0(&sol[n + eqs.len() + l])) {
+            if s.iter()
+                .enumerate()
+                .any(|(l, _)| lt0(&sol[n + eqs.len() + l]))
+            {
                 continue;
             }
             if ineq.iter().any(|(_, k)| gt0(&dot(&k.a, x).sub(&k.b))) {
@@ -353,7 +397,11 @@ pub fn qp(h: &[Vec<Number>], c: &[Number], cons: &[Lin]) -> (Qp, QpInfo) {
     }
     match best {
         Some((x, v)) => {
-            info.active = ineq.iter().filter(|(_, k)| dot(&k.a, &x).sub(&k.b).is_zero()).map(|(i, _)| *i).collect();
+            info.active = ineq
+                .iter()
+                .filter(|(_, k)| dot(&k.a, &x).sub(&k.b).is_zero())
+                .map(|(i, _)| *i)
+                .collect();
             (Qp::Optimal(x, v), info)
         }
         None => (Qp::NoMinimum, info),
@@ -392,7 +440,10 @@ impl Smooth {
         self.grad.iter().map(|c| run(c, x)).collect()
     }
     fn h(&self, x: &[f64]) -> Vec<Vec<f64>> {
-        self.hess.iter().map(|r| r.iter().map(|c| run(c, x)).collect()).collect()
+        self.hess
+            .iter()
+            .map(|r| r.iter().map(|c| run(c, x)).collect())
+            .collect()
     }
 }
 
@@ -414,7 +465,11 @@ pub struct NlpResult {
 
 impl Nlp {
     pub fn violation(&self, x: &[f64]) -> f64 {
-        let a = self.ineq.iter().map(|g| g.val(x).max(0.0)).fold(0.0, f64::max);
+        let a = self
+            .ineq
+            .iter()
+            .map(|g| g.val(x).max(0.0))
+            .fold(0.0, f64::max);
         let b = self.eq.iter().map(|h| h.val(x).abs()).fold(0.0, f64::max);
         a.max(b)
     }
@@ -457,7 +512,11 @@ impl Nlp {
                 (v, g)
             };
             let xn = bfgs(&l, &x)?;
-            let step = xn.iter().zip(&x).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            let step = xn
+                .iter()
+                .zip(&x)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0, f64::max);
             x = xn;
             for (h, lk) in self.eq.iter().zip(lam.iter_mut()) {
                 *lk += rho * h.val(&x);
@@ -475,7 +534,9 @@ impl Nlp {
                 // origin for x*y >= 1): nudge the point and go on
                 kicks += 1;
                 for v in x.iter_mut() {
-                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    seed = seed
+                        .wrapping_mul(6364136223846793005)
+                        .wrapping_add(1442695040888963407);
                     *v += 1e-2 * scale * (((seed >> 11) as f64 / (1u64 << 53) as f64) - 0.5);
                 }
             }
@@ -485,7 +546,12 @@ impl Nlp {
             prev = viol;
         }
         let x = self.polish(&x, &lam, &mu).unwrap_or(x);
-        Ok(NlpResult { value: self.f.val(&x), violation: self.violation(&x), x, outer })
+        Ok(NlpResult {
+            value: self.f.val(&x),
+            violation: self.violation(&x),
+            x,
+            outer,
+        })
     }
 
     /// Newton's method on the optimality (KKT) equations of the constraints
@@ -500,7 +566,13 @@ impl Nlp {
             .iter()
             .zip(lam)
             .map(|(h, l)| (h, *l, true))
-            .chain(self.ineq.iter().zip(mu).filter(|(g, m)| **m > 0.0 && g.val(x0).abs() < 1e-5 * scale).map(|(g, m)| (g, *m, false)))
+            .chain(
+                self.ineq
+                    .iter()
+                    .zip(mu)
+                    .filter(|(g, m)| **m > 0.0 && g.val(x0).abs() < 1e-5 * scale)
+                    .map(|(g, m)| (g, *m, false)),
+            )
             .collect();
         if act.len() > n {
             return None;
@@ -557,7 +629,10 @@ impl Nlp {
         }
         let x = z[..n].to_vec();
         let ok = r < r0
-            && act.iter().enumerate().all(|(j, (_, _, eq))| *eq || z[n + j] >= 0.0)
+            && act
+                .iter()
+                .enumerate()
+                .all(|(j, (_, _, eq))| *eq || z[n + j] >= 0.0)
             && self.ineq.iter().all(|g| g.val(&x) <= 1e-12 * scale)
             && self.f.val(&x).is_finite()
             && x.iter().zip(x0).all(|(a, b)| (a - b).abs() <= 1e-3 * scale);
@@ -571,15 +646,21 @@ fn bfgs(f: &dyn Fn(&[f64]) -> (f64, Vec<f64>), x0: &[f64]) -> Result<Vec<f64>, S
     let mut x = x0.to_vec();
     let (mut fx, mut g) = f(&x);
     if !fx.is_finite() {
-        return Err("the search reached a point where f has no real value; give another start".into());
+        return Err(
+            "the search reached a point where f has no real value; give another start".into(),
+        );
     }
-    let mut hinv: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect();
+    let mut hinv: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
     for _ in 0..2000 {
         let gn = g.iter().map(|v| v * v).sum::<f64>().sqrt();
         if gn <= 1e-12 * (1.0 + fx.abs()) {
             break;
         }
-        let mut p: Vec<f64> = (0..n).map(|i| -(0..n).map(|j| hinv[i][j] * g[j]).sum::<f64>()).collect();
+        let mut p: Vec<f64> = (0..n)
+            .map(|i| -(0..n).map(|j| hinv[i][j] * g[j]).sum::<f64>())
+            .collect();
         let mut slope: f64 = p.iter().zip(&g).map(|(a, b)| a * b).sum();
         if slope >= 0.0 {
             // not a descent direction: restart from steepest descent
@@ -607,7 +688,10 @@ fn bfgs(f: &dyn Fn(&[f64]) -> (f64, Vec<f64>), x0: &[f64]) -> Result<Vec<f64>, S
         let s: Vec<f64> = xn.iter().zip(&x).map(|(a, b)| a - b).collect();
         let y: Vec<f64> = gnew.iter().zip(&g).map(|(a, b)| a - b).collect();
         let sy: f64 = s.iter().zip(&y).map(|(a, b)| a * b).sum();
-        let done = s.iter().zip(&x).all(|(d, v)| d.abs() <= 1e-15 * (1.0 + v.abs()));
+        let done = s
+            .iter()
+            .zip(&x)
+            .all(|(d, v)| d.abs() <= 1e-15 * (1.0 + v.abs()));
         x = xn;
         fx = fnew;
         g = gnew;
@@ -615,11 +699,14 @@ fn bfgs(f: &dyn Fn(&[f64]) -> (f64, Vec<f64>), x0: &[f64]) -> Result<Vec<f64>, S
             break;
         }
         if sy > 1e-300 {
-            let hy: Vec<f64> = (0..n).map(|i| (0..n).map(|j| hinv[i][j] * y[j]).sum()).collect();
+            let hy: Vec<f64> = (0..n)
+                .map(|i| (0..n).map(|j| hinv[i][j] * y[j]).sum())
+                .collect();
             let yhy: f64 = y.iter().zip(&hy).map(|(a, b)| a * b).sum();
             for i in 0..n {
                 for j in 0..n {
-                    hinv[i][j] += ((sy + yhy) * s[i] * s[j]) / (sy * sy) - (hy[i] * s[j] + s[i] * hy[j]) / sy;
+                    hinv[i][j] +=
+                        ((sy + yhy) * s[i] * s[j]) / (sy * sy) - (hy[i] * s[j] + s[i] * hy[j]) / sy;
                 }
             }
         }
@@ -634,13 +721,22 @@ mod tests {
         v.iter().map(|k| Number::int(*k)).collect()
     }
     fn le(a: &[i128], b: i128) -> Lin {
-        Lin { a: ns(a), b: Number::int(b), eq: false }
+        Lin {
+            a: ns(a),
+            b: Number::int(b),
+            eq: false,
+        }
     }
 
     #[test]
     fn small_lp() {
         // max 3x + 2y with x + y <= 4, x + 3y <= 6, x, y >= 0  ->  (4, 0), 12
-        let cons = vec![le(&[1, 1], 4), le(&[1, 3], 6), le(&[-1, 0], 0), le(&[0, -1], 0)];
+        let cons = vec![
+            le(&[1, 1], 4),
+            le(&[1, 3], 6),
+            le(&[-1, 0], 0),
+            le(&[0, -1], 0),
+        ];
         match lp(&ns(&[-3, -2]), &cons) {
             Lp::Optimal(x, v, _) => {
                 assert_eq!(x, ns(&[4, 0]));
@@ -648,8 +744,14 @@ mod tests {
             }
             other => panic!("{:?}", other),
         }
-        assert!(matches!(lp(&ns(&[-1, 0]), &[le(&[0, 1], 1)]), Lp::Unbounded));
-        assert!(matches!(lp(&ns(&[1, 0]), &[le(&[1, 0], -1), le(&[-1, 0], -1)]), Lp::Infeasible));
+        assert!(matches!(
+            lp(&ns(&[-1, 0]), &[le(&[0, 1], 1)]),
+            Lp::Unbounded
+        ));
+        assert!(matches!(
+            lp(&ns(&[1, 0]), &[le(&[1, 0], -1), le(&[-1, 0], -1)]),
+            Lp::Infeasible
+        ));
     }
 
     #[test]

@@ -18,13 +18,21 @@ fn one(code: &str) -> String {
             Err(e) => format!("ERROR {}", e),
         };
     }
-    last.split_whitespace().collect::<Vec<_>>().join(" ").replace("[ ", "[")
+    last.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .replace("[ ", "[")
 }
 
 /// every note of the run, joined
 fn notes(code: &str) -> String {
     let mut s = Session::new();
-    s.run_notes(code).into_iter().flat_map(|(_, _, n)| n).map(|n| n.plain).collect::<Vec<_>>().join("\n")
+    s.run_notes(code)
+        .into_iter()
+        .flat_map(|(_, _, n)| n)
+        .map(|n| n.plain)
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 const SCHWARZSCHILD: &str = "V = (1 - 2*M/r)*(1 + L^2/r^2)\n";
@@ -39,7 +47,10 @@ fn schwarzschild_isco_with_symbolic_mass() {
     assert_eq!(one(&swapped), "[2*sqrt(3)*M, 6*M; -2*sqrt(3)*M, 6*M]");
     // a letter in the answer is a parameter, not a free unknown
     assert!(!notes(&isco).contains("whole family"));
-    assert_eq!(one("solve([x^2 + y^2 == R^2, x == y], [x, y])"), "[-sqrt(2)*R/2, -sqrt(2)*R/2; sqrt(2)*R/2, sqrt(2)*R/2]");
+    assert_eq!(
+        one("solve([x^2 + y^2 == R^2, x == y], [x, y])"),
+        "[-sqrt(2)*R/2, -sqrt(2)*R/2; sqrt(2)*R/2, sqrt(2)*R/2]"
+    );
 }
 
 #[test]
@@ -58,10 +69,17 @@ fn circular_orbit_system_with_a_letter_left() {
     // quickly and points to the numeric solver instead of running for minutes.
     let kerr = "a = 9/10\nDelta = r^2 - 2*r + a^2\nR = (E*(r^2 + a^2) - a*L)^2 - Delta*(r^2 + (L - a*E)^2)\n";
     let circular = one(&format!("{kerr}solve([R == 0, d(R, r) == 0], [E, L])"));
-    assert!(circular.contains("can't solve this system exactly") && circular.contains("fsolve"), "{circular}");
-    let isco = one(&format!("{kerr}solve([R == 0, d(R, r) == 0, d(R, r, 2) == 0], [r, E, L])"));
+    assert!(
+        circular.contains("can't solve this system exactly") && circular.contains("fsolve"),
+        "{circular}"
+    );
+    let isco = one(&format!(
+        "{kerr}solve([R == 0, d(R, r) == 0, d(R, r, 2) == 0], [r, E, L])"
+    ));
     assert!(isco.contains("fsolve"), "{isco}");
-    let numeric = one(&format!("{kerr}fsolve([R == 0, d(R, r) == 0, d(R, r, 2) == 0], [r, E, L], [2.3 0.8 2])"));
+    let numeric = one(&format!(
+        "{kerr}fsolve([R == 0, d(R, r) == 0, d(R, r, 2) == 0], [r, E, L], [2.3 0.8 2])"
+    ));
     assert!(numeric.starts_with("[2.32088304176"), "{numeric}");
 }
 
@@ -75,7 +93,10 @@ fn ergosphere_without_clearing_the_denominator_by_hand() {
     );
     assert_eq!(one("solve(-(1 - 2*r/(r^2 + 1)) == 0, r)"), "1");
     // square factors come out of the root: the horizons read M -+ sqrt(M^2 - a^2)
-    assert_eq!(one("solve(r^2 - 2*M*r + a^2 == 0, r)"), "[M-sqrt(M^2-a^2), M+sqrt(M^2-a^2)]");
+    assert_eq!(
+        one("solve(r^2 - 2*M*r + a^2 == 0, r)"),
+        "[M-sqrt(M^2-a^2), M+sqrt(M^2-a^2)]"
+    );
 }
 
 #[test]
@@ -96,7 +117,10 @@ fn a_plot_label_call_that_is_not_kept_says_so() {
 fn a_plot_flattened_by_an_old_value_says_so() {
     // r was worked out while s = 0.9, so it no longer depends on s
     let n = notes("s = 0.9;\nr = 1 + sqrt(1 - s^2);\nplot(r, s, 0, 1)");
-    assert!(n.contains("r does not change with s") && n.contains("clear(s)"), "{n}");
+    assert!(
+        n.contains("r does not change with s") && n.contains("clear(s)"),
+        "{n}"
+    );
     // the plot variable shadows the value when the expression is typed in the call
     let n = notes("s = 0.9;\nplot(1 + sqrt(1 - s^2), s, 0, 1)");
     assert!(!n.contains("does not change"), "{n}");

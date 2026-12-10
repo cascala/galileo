@@ -33,7 +33,10 @@ struct MemFs {
 
 impl MemFs {
     fn new() -> MemFs {
-        let mut m = MemFs { cwd: "/".into(), ..Default::default() };
+        let mut m = MemFs {
+            cwd: "/".into(),
+            ..Default::default()
+        };
         m.dirs.insert("/".into());
         m
     }
@@ -126,7 +129,8 @@ pub fn write(p: &str, data: &[u8]) -> R<()> {
             }
             m.files.insert(a.clone(), data.to_vec());
             m.stubs.remove(&a);
-            m.changes.retain(|c| !matches!(c, Change::Write(x) | Change::Remove(x) if *x == a));
+            m.changes
+                .retain(|c| !matches!(c, Change::Write(x) | Change::Remove(x) if *x == a));
             m.changes.push(Change::Write(a));
             Ok(())
         });
@@ -142,7 +146,8 @@ pub fn remove(p: &str) -> R<()> {
             if m.files.remove(&a).is_none() && m.stubs.remove(&a).is_none() {
                 return Err(m.not_found(&a, p));
             }
-            m.changes.retain(|c| !matches!(c, Change::Write(x) | Change::Remove(x) if *x == a));
+            m.changes
+                .retain(|c| !matches!(c, Change::Write(x) | Change::Remove(x) if *x == a));
             m.changes.push(Change::Remove(a));
             Ok(())
         });
@@ -172,7 +177,11 @@ pub fn list(dir: &str) -> R<Vec<String>> {
             if !m.dirs.contains(&d) {
                 return Err(m.not_found(&d, dir));
             }
-            let pre = if d == "/" { "/".to_string() } else { format!("{}/", d) };
+            let pre = if d == "/" {
+                "/".to_string()
+            } else {
+                format!("{}/", d)
+            };
             let child = |p: &String| -> Option<String> {
                 let rest = p.strip_prefix(&pre)?;
                 (!rest.is_empty() && !rest.contains('/')).then(|| rest.to_string())
@@ -354,7 +363,13 @@ mod tests {
         remove("a.csv").unwrap();
         assert!(read("a.csv").is_err());
         let ch: Vec<Change> = take_changes().into_iter().map(|c| c.0).collect();
-        assert_eq!(ch, vec![Change::Write("/data/b.txt".into()), Change::Remove("/data/a.csv".into())]);
+        assert_eq!(
+            ch,
+            vec![
+                Change::Write("/data/b.txt".into()),
+                Change::Remove("/data/a.csv".into())
+            ]
+        );
         assert!(take_changes().is_empty());
         put_stub("/n.ipynb", "notebooks cannot be read from Galileo");
         assert!(read("/n.ipynb").unwrap_err().contains("notebooks"));

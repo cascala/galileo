@@ -28,11 +28,17 @@ fn zeros(r: usize, c: usize) -> Mat {
 
 /// Twice a whole or half-whole number (spins and their projections)
 pub fn twice(e: &Expr, what: &str) -> R<i128> {
-    let n = e
-        .num()
-        .filter(|n| n.is_exact())
-        .and_then(|n| n.mul(Number::int(2)).as_int().filter(|_| n.mul(Number::int(2)).is_integer()));
-    n.ok_or_else(|| format!("{} must be a whole or half-whole number, such as 1 or 1/2", what))
+    let n = e.num().filter(|n| n.is_exact()).and_then(|n| {
+        n.mul(Number::int(2))
+            .as_int()
+            .filter(|_| n.mul(Number::int(2)).is_integer())
+    });
+    n.ok_or_else(|| {
+        format!(
+            "{} must be a whole or half-whole number, such as 1 or 1/2",
+            what
+        )
+    })
 }
 
 // ---------- kets and operators ----------
@@ -61,7 +67,7 @@ pub fn ket_string(s: &str) -> R<Mat> {
                 return Err(format!(
                     "ket(\"{}\"): each qubit is 0, 1, + or - (for other levels write ket(k, d))",
                     s
-                ))
+                ));
             }
         };
         out = crate::decomp::kron(&out, &q);
@@ -72,11 +78,15 @@ pub fn ket_string(s: &str) -> R<Mat> {
 /// Complex conjugate transpose
 pub fn dagger(m: &Mat) -> Mat {
     let (r, c) = crate::linalg::dims(m);
-    (0..c).map(|j| (0..r).map(|i| crate::eval::conj_expr(&m[i][j])).collect()).collect()
+    (0..c)
+        .map(|j| (0..r).map(|i| crate::eval::conj_expr(&m[i][j])).collect())
+        .collect()
 }
 
 pub fn mat_simplify(m: Mat) -> Mat {
-    m.into_iter().map(|r| r.iter().map(simplify).collect()).collect()
+    m.into_iter()
+        .map(|r| r.iter().map(simplify).collect())
+        .collect()
 }
 
 /// A B - B A (sign = -1) or A B + B A (sign = 1)
@@ -86,7 +96,12 @@ pub fn commutator(a: &Mat, b: &Mat, sign: i128) -> R<Mat> {
     Ok(mat_simplify(
         ab.iter()
             .zip(&ba)
-            .map(|(x, y)| x.iter().zip(y).map(|(p, q)| add2(p.clone(), mul2(int(sign), q.clone()))).collect())
+            .map(|(x, y)| {
+                x.iter()
+                    .zip(y)
+                    .map(|(p, q)| add2(p.clone(), mul2(int(sign), q.clone())))
+                    .collect()
+            })
             .collect(),
     ))
 }
@@ -123,7 +138,16 @@ pub fn spin(n2: i128) -> (Mat, Mat, Mat, Mat, Mat) {
     let sm = crate::linalg::transpose(&sp);
     let half = rat(1, 2);
     let sx: Mat = (0..d)
-        .map(|i| (0..d).map(|j| simplify(&mul2(half.clone(), add2(sp[i][j].clone(), sm[i][j].clone())))).collect())
+        .map(|i| {
+            (0..d)
+                .map(|j| {
+                    simplify(&mul2(
+                        half.clone(),
+                        add2(sp[i][j].clone(), sm[i][j].clone()),
+                    ))
+                })
+                .collect()
+        })
         .collect();
     let sy: Mat = (0..d)
         .map(|i| {
@@ -179,7 +203,11 @@ pub fn gate(name: &str, angle: Option<Expr>) -> R<Mat> {
         }
         "x" | "y" | "z" => {
             no_angle(name)?;
-            pauli(match name { "x" => 1, "y" => 2, _ => 3 })
+            pauli(match name {
+                "x" => 1,
+                "y" => 2,
+                _ => 3,
+            })
         }
         "s" => {
             no_angle(name)?;
@@ -187,7 +215,10 @@ pub fn gate(name: &str, angle: Option<Expr>) -> R<Mat> {
         }
         "t" => {
             no_angle(name)?;
-            vec![vec![o.clone(), z.clone()], vec![z, e(div(Expr::Const(Const::Pi), int(4)))]]
+            vec![
+                vec![o.clone(), z.clone()],
+                vec![z, e(div(Expr::Const(Const::Pi), int(4)))],
+            ]
         }
         "cnot" | "cx" => {
             no_angle(name)?;
@@ -220,7 +251,7 @@ pub fn gate(name: &str, angle: Option<Expr>) -> R<Mat> {
             return Err(format!(
                 "gate: unknown gate \"{}\"; known: h, x, y, z, s, t, cnot, cz, swap, rx, ry, rz, phase",
                 name
-            ))
+            ));
         }
     };
     Ok(mat_simplify(m))
@@ -236,7 +267,10 @@ pub fn ptrace(rho: &Mat, dims: &[usize], out: &[usize]) -> R<Mat> {
             "ptrace: the matrix is {}x{}, but subsystems of sizes {} make {}x{}",
             r,
             c,
-            dims.iter().map(|d| d.to_string()).collect::<Vec<_>>().join(" x "),
+            dims.iter()
+                .map(|d| d.to_string())
+                .collect::<Vec<_>>()
+                .join(" x "),
             n,
             n
         ));
@@ -368,7 +402,10 @@ fn delta2(a: i128, b: i128, c: i128) -> Option<Number> {
         return None;
     }
     let h = |x: i128| x / 2;
-    fact(h(a + b - c)).mul(fact(h(a - b + c))).mul(fact(h(b + c - a))).div(fact(h(a + b + c) + 1))
+    fact(h(a + b - c))
+        .mul(fact(h(a - b + c)))
+        .mul(fact(h(b + c - a)))
+        .div(fact(h(a + b + c) + 1))
 }
 
 /// The Wigner 6j symbol {j1 j2 j3; j4 j5 j6}, all arguments doubled
@@ -383,8 +420,17 @@ pub fn sixj(j: [i128; 6]) -> Expr {
         }
     }
     let h = |x: i128| x / 2;
-    let a = [h(j1 + j2 + j3), h(j1 + j5 + j6), h(j4 + j2 + j6), h(j4 + j5 + j3)];
-    let b = [h(j1 + j2 + j4 + j5), h(j2 + j3 + j5 + j6), h(j3 + j1 + j6 + j4)];
+    let a = [
+        h(j1 + j2 + j3),
+        h(j1 + j5 + j6),
+        h(j4 + j2 + j6),
+        h(j4 + j5 + j3),
+    ];
+    let b = [
+        h(j1 + j2 + j4 + j5),
+        h(j2 + j3 + j5 + j6),
+        h(j3 + j1 + j6 + j4),
+    ];
     let lo = *a.iter().max().unwrap();
     let hi = *b.iter().min().unwrap();
     let mut sum = Number::zero();
@@ -419,7 +465,10 @@ pub fn assoc_legendre(l: usize, m: i128, x: &Expr) -> Expr {
     let sign = if ma % 2 == 0 { 1 } else { -1 };
     let mut r = mul(vec![
         int(sign),
-        pow(sub(Expr::one(), pow(Expr::sym(w), int(2))), rat(ma as i128, 2)),
+        pow(
+            sub(Expr::one(), pow(Expr::sym(w), int(2))),
+            rat(ma as i128, 2),
+        ),
         p,
     ]);
     if m < 0 {
@@ -441,7 +490,10 @@ pub fn gen_laguerre(n: usize, a: &Expr, x: &Expr) -> Expr {
         // (k+1) L_(k+1) = (2k + 1 + a - x) L_k - (k + a) L_(k-1)
         let next = div(
             sub(
-                mul2(sub(add2(int(2 * kk + 1), a.clone()), x.clone()), cur.clone()),
+                mul2(
+                    sub(add2(int(2 * kk + 1), a.clone()), x.clone()),
+                    cur.clone(),
+                ),
                 mul2(add2(int(kk), a.clone()), prev.clone()),
             ),
             int(kk + 1),
@@ -469,7 +521,11 @@ fn ylm_parts(l: usize, m: i128, theta: &Expr, phi: &Expr) -> (Number, Expr) {
     let ang = subst(&p, w, &func(Func::Cos, theta.clone()));
     // Y_l^m = (-1)^m N sin^m P^(m) e^(i m phi); Y_l^(-m) = (-1)^m conj(Y_l^m)
     let sign = if m > 0 && ma % 2 == 1 { -1 } else { 1 };
-    let mut f = vec![int(sign), pow(func(Func::Sin, theta.clone()), int(ma as i128)), ang];
+    let mut f = vec![
+        int(sign),
+        pow(func(Func::Sin, theta.clone()), int(ma as i128)),
+        ang,
+    ];
     if m != 0 {
         f.push(exp(mul(vec![int(m), i_unit(), phi.clone()])));
     }
@@ -477,7 +533,11 @@ fn ylm_parts(l: usize, m: i128, theta: &Expr, phi: &Expr) -> (Number, Expr) {
 }
 
 fn over_root_pi(c: &Number, rest: Expr) -> Expr {
-    simplify(&mul(vec![root(c), pow(Expr::Const(Const::Pi), rat(-1, 2)), rest]))
+    simplify(&mul(vec![
+        root(c),
+        pow(Expr::Const(Const::Pi), rat(-1, 2)),
+        rest,
+    ]))
 }
 
 /// The spherical harmonic Y_l^m(theta, phi), with the Condon-Shortley phase

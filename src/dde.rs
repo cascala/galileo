@@ -6,7 +6,7 @@
 //! as the steps themselves).
 
 use crate::expr::Expr;
-use crate::numeric::{compile, run, Code};
+use crate::numeric::{Code, compile, run};
 use std::cell::RefCell;
 
 /// The name that stands for the k-th delayed term inside a compiled rhs
@@ -16,12 +16,25 @@ pub fn lag_name(k: usize) -> String {
 
 /// Replace every y_i(arg) of an unknown y_i by a lag symbol; returns the new
 /// right-hand sides and, for each lag, the unknown's index and the time it is read at.
-pub fn split(rhs: &[Expr], vars: &[String], t: &str) -> Result<(Vec<Expr>, Vec<(usize, Expr)>), String> {
-    fn go(e: &Expr, vars: &[String], t: &str, lags: &mut Vec<(usize, Expr)>, err: &mut Option<String>) -> Expr {
+pub fn split(
+    rhs: &[Expr],
+    vars: &[String],
+    t: &str,
+) -> Result<(Vec<Expr>, Vec<(usize, Expr)>), String> {
+    fn go(
+        e: &Expr,
+        vars: &[String],
+        t: &str,
+        lags: &mut Vec<(usize, Expr)>,
+        err: &mut Option<String>,
+    ) -> Expr {
         if let Expr::Apply(name, args) = e {
             if let Some(i) = vars.iter().position(|v| v == name) {
                 if args.len() != 1 {
-                    *err = Some(format!("{} takes one argument, the time it is read at, as in {}(t - 1)", name, name));
+                    *err = Some(format!(
+                        "{} takes one argument, the time it is read at, as in {}(t - 1)",
+                        name, name
+                    ));
                     return e.clone();
                 }
                 // y(t) is the current value; inner y(t) inside a delay too
@@ -56,7 +69,10 @@ pub fn split(rhs: &[Expr], vars: &[String], t: &str) -> Result<(Vec<Expr>, Vec<(
     }
     let mut lags = vec![];
     let mut err = None;
-    let out: Vec<Expr> = rhs.iter().map(|r| go(r, vars, t, &mut lags, &mut err)).collect();
+    let out: Vec<Expr> = rhs
+        .iter()
+        .map(|r| go(r, vars, t, &mut lags, &mut err))
+        .collect();
     match err {
         Some(e) => Err(e),
         None => Ok((out, lags)),
@@ -96,12 +112,22 @@ impl System {
         let mut all = nm.clone();
         all.extend((0..lags.len()).map(lag_name));
         let alln: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
-        System { rhs: rhs.iter().map(|r| compile(r, &alln)).collect(), lags: lag_codes, n: vars.len() }
+        System {
+            rhs: rhs.iter().map(|r| compile(r, &alln)).collect(),
+            lags: lag_codes,
+            n: vars.len(),
+        }
     }
 
     /// Fixed-step RK4 by the method of steps. `history(t)` gives the unknowns
     /// for t <= t0. Stops early (like the ODE solver) when the solution blows up.
-    pub fn solve(&self, history: &dyn Fn(f64) -> Vec<f64>, t0: f64, t1: f64, steps: usize) -> Result<Vec<(f64, Vec<f64>)>, String> {
+    pub fn solve(
+        &self,
+        history: &dyn Fn(f64) -> Vec<f64>,
+        t0: f64,
+        t1: f64,
+        steps: usize,
+    ) -> Result<Vec<(f64, Vec<f64>)>, String> {
         let n = self.n;
         let h = (t1 - t0) / steps as f64;
         // accepted steps: time, state, derivative
@@ -114,7 +140,11 @@ impl System {
             if !tau.is_finite() {
                 return f64::NAN;
             }
-            let fwd = if h > 0.0 { tau > t + 1e-9 * h.abs() } else { tau < t - 1e-9 * h.abs() };
+            let fwd = if h > 0.0 {
+                tau > t + 1e-9 * h.abs()
+            } else {
+                tau < t - 1e-9 * h.abs()
+            };
             if fwd {
                 if err.borrow().is_some() {
                     return f64::NAN;
@@ -144,7 +174,10 @@ impl System {
                 return ys[j][i] + (tau - ts[j]) * ds[j][i];
             }
             let (ta, ya, da) = (ts[k], ys[k][i], ds[k][i]);
-            let (yb, db) = (ys[k + 1][i], if k + 1 < ds.len() { ds[k + 1][i] } else { da });
+            let (yb, db) = (
+                ys[k + 1][i],
+                if k + 1 < ds.len() { ds[k + 1][i] } else { da },
+            );
             let s = (tau - ta) / h;
             let (s2, s3) = (s * s, s * s * s);
             (2.0 * s3 - 3.0 * s2 + 1.0) * ya
@@ -155,11 +188,17 @@ impl System {
         let f = |t: f64, y: &[f64]| -> Vec<f64> {
             let mut a = y.to_vec();
             a.push(t);
-            let lagv: Vec<f64> = self.lags.iter().map(|(i, c)| read(run(c, &a), *i, t)).collect();
+            let lagv: Vec<f64> = self
+                .lags
+                .iter()
+                .map(|(i, c)| read(run(c, &a), *i, t))
+                .collect();
             a.extend(lagv);
             self.rhs.iter().map(|c| run(c, &a)).collect()
         };
-        let axpy = |a: &[f64], s: f64, b: &[f64]| -> Vec<f64> { (0..n).map(|i| a[i] + s * b[i]).collect() };
+        let axpy = |a: &[f64], s: f64, b: &[f64]| -> Vec<f64> {
+            (0..n).map(|i| a[i] + s * b[i]).collect()
+        };
         let mut out = vec![(t0, ys.borrow()[0].clone())];
         for step in 0..steps {
             let t = t0 + step as f64 * h;
@@ -172,7 +211,9 @@ impl System {
             if let Some(e) = err.borrow_mut().take() {
                 return Err(e);
             }
-            let next: Vec<f64> = (0..n).map(|j| y[j] + h / 6.0 * (k1[j] + 2.0 * k2[j] + 2.0 * k3[j] + k4[j])).collect();
+            let next: Vec<f64> = (0..n)
+                .map(|j| y[j] + h / 6.0 * (k1[j] + 2.0 * k2[j] + 2.0 * k3[j] + k4[j]))
+                .collect();
             if !next.iter().all(|v| v.is_finite() && v.abs() < 1e12) {
                 break;
             }

@@ -74,10 +74,7 @@ impl Action {
     /// The permutation of the vectors made by an invertible matrix
     pub fn perm(&self, m: &FM) -> R<Perm> {
         if m.len() != self.n || m.iter().any(|r| r.len() != self.n) {
-            return Err(format!(
-                "the group's matrices are {}x{}",
-                self.n, self.n
-            ));
+            return Err(format!("the group's matrices are {}x{}", self.n, self.n));
         }
         if !fmat::det(m, &self.ring)?.is_unit() {
             return Err(format!(
@@ -95,7 +92,9 @@ impl Action {
                     .map(|row| {
                         row.iter()
                             .zip(v)
-                            .fold(self.ring.int(BigInt::zero()), |acc, (a, b)| acc.add(&a.mul(b)))
+                            .fold(self.ring.int(BigInt::zero()), |acc, (a, b)| {
+                                acc.add(&a.mul(b))
+                            })
                     })
                     .collect();
                 self.index[&key(&w)] as u16
@@ -131,7 +130,9 @@ impl Action {
         let shown: Vec<String> = if gs.is_empty() {
             vec![crate::print::fmt_one_line(&self.expr(&id))]
         } else {
-            gs.iter().map(|g| crate::print::fmt_one_line(&self.expr(g))).collect()
+            gs.iter()
+                .map(|g| crate::print::fmt_one_line(&self.expr(g)))
+                .collect()
         };
         format!("group({})", shown.join(", "))
     }
@@ -165,9 +166,8 @@ fn transvections(r: &Rc<Ring>, n: usize) -> Vec<FM> {
 
 fn build(name: String, a: Action, mats: &[FM]) -> R<Group> {
     let gens = mats.iter().map(|m| a.perm(m)).collect::<R<Vec<_>>>()?;
-    let mut g = Group::new(name, a.degree(), gens).map_err(|e| {
-        e.replace("the group has more than", "the matrix group has more than")
-    })?;
+    let mut g = Group::new(name, a.degree(), gens)
+        .map_err(|e| e.replace("the group has more than", "the matrix group has more than"))?;
     g.mats = Some(Rc::new(a));
     Ok(g)
 }
@@ -175,7 +175,9 @@ fn build(name: String, a: Action, mats: &[FM]) -> R<Group> {
 /// |GL(n, q)| = (q^n - 1)(q^n - q)...(q^n - q^(n-1))
 pub fn gl_order(n: usize, q: &BigInt) -> BigInt {
     let qn = num_traits::pow(q.clone(), n);
-    (0..n).fold(BigInt::one(), |acc, i| acc * (&qn - num_traits::pow(q.clone(), i)))
+    (0..n).fold(BigInt::one(), |acc, i| {
+        acc * (&qn - num_traits::pow(q.clone(), i))
+    })
 }
 
 fn check_size(n: usize, q: &BigInt, sl: bool) -> R<()> {
@@ -223,7 +225,8 @@ pub fn generated(ms: &[crate::expr::Expr]) -> R<Group> {
         let crate::expr::Expr::Matrix(rows) = m else {
             return Err("group: give matrices over one ring, such as gf(3, [1, 1; 0, 1])".into());
         };
-        let r = fmat::ring_of(rows)?.ok_or("group: the matrices need a ring, such as gf(3, [1, 1; 0, 1])")?;
+        let r = fmat::ring_of(rows)?
+            .ok_or("group: the matrices need a ring, such as gf(3, [1, 1; 0, 1])")?;
         if ring.as_ref().is_some_and(|x: &Rc<Ring>| *x != r) {
             return Err("group: the matrices must be over the same ring".into());
         }

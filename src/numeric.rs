@@ -60,9 +60,10 @@ pub fn compile(e: &Expr, names: &[&str]) -> Code {
             Box::new(compile(&v[0], names)),
             Box::new(compile(&v[1], names)),
         )),
-        Expr::Apply(f, v) if (f == "max" || f == "min") && !v.is_empty() => {
-            fold(Extreme(f == "max", v.iter().map(|x| compile(x, names)).collect()))
-        }
+        Expr::Apply(f, v) if (f == "max" || f == "min") && !v.is_empty() => fold(Extreme(
+            f == "max",
+            v.iter().map(|x| compile(x, names)).collect(),
+        )),
         Expr::Apply(f, v) if crate::special::is_held_logic(f, v.len()) && f != "if" => {
             let op = match f.as_str() {
                 "<" => 0,
@@ -70,7 +71,11 @@ pub fn compile(e: &Expr, names: &[&str]) -> Code {
                 "<=" => 2,
                 _ => 3,
             };
-            fold(Cmp(op, Box::new(compile(&v[0], names)), Box::new(compile(&v[1], names))))
+            fold(Cmp(
+                op,
+                Box::new(compile(&v[0], names)),
+                Box::new(compile(&v[1], names)),
+            ))
         }
         Expr::Apply(f, v) if f == "if" && v.len() == 3 => fold(If(
             Box::new(compile(&v[0], names)),
@@ -79,18 +84,30 @@ pub fn compile(e: &Expr, names: &[&str]) -> Code {
         )),
         // a series kept as sum(f, k, a, b): added term by term
         Expr::Apply(f, v) if f == "sum" && v.len() == 4 => {
-            let whole = |e: &Expr| e.num().filter(|n| n.is_integer()).map(|n| n.to_f64() as i64);
-            let (Expr::Sym(k), Some(a)) = (&v[1], whole(&v[2])) else { return K(f64::NAN) };
-            let b = if v[3] == Expr::sym("inf") { None } else {
-                match whole(&v[3]) { Some(b) => Some(b), None => return K(f64::NAN) }
+            let whole = |e: &Expr| {
+                e.num()
+                    .filter(|n| n.is_integer())
+                    .map(|n| n.to_f64() as i64)
+            };
+            let (Expr::Sym(k), Some(a)) = (&v[1], whole(&v[2])) else {
+                return K(f64::NAN);
+            };
+            let b = if v[3] == Expr::sym("inf") {
+                None
+            } else {
+                match whole(&v[3]) {
+                    Some(b) => Some(b),
+                    None => return K(f64::NAN),
+                }
             };
             let mut all: Vec<&str> = names.to_vec();
             all.push(k);
             Series(Box::new(compile(&v[0], &all)), a, b, names.len())
         }
-        Expr::Apply(f, v) if f == "rootsum" && v.len() == 3 => {
-            Complex(Box::new(e.clone()), names.iter().map(|s| s.to_string()).collect())
-        }
+        Expr::Apply(f, v) if f == "rootsum" && v.len() == 3 => Complex(
+            Box::new(e.clone()),
+            names.iter().map(|s| s.to_string()).collect(),
+        ),
         Expr::Bool(b) => K(if *b { 1.0 } else { 0.0 }),
         Expr::Apply(f, v) if crate::special::is_special(f, v.len()) => {
             let name = crate::special::NAMES.iter().find(|p| p.0 == f).unwrap().0;
@@ -103,7 +120,9 @@ pub fn compile(e: &Expr, names: &[&str]) -> Code {
 /// constant folding
 fn fold(c: Code) -> Code {
     let constant = match &c {
-        Code::Add(v) | Code::Mul(v) | Code::Sp(_, v) | Code::Extreme(_, v) => v.iter().all(|x| matches!(x, Code::K(_))),
+        Code::Add(v) | Code::Mul(v) | Code::Sp(_, v) | Code::Extreme(_, v) => {
+            v.iter().all(|x| matches!(x, Code::K(_)))
+        }
         Code::Cmp(_, a, b) => matches!(**a, Code::K(_)) && matches!(**b, Code::K(_)),
         Code::If(c, a, b) => [c, a, b].iter().all(|x| matches!(***x, Code::K(_))),
         Code::PowI(b, _) | Code::F(_, b) => matches!(**b, Code::K(_)),
@@ -132,7 +151,15 @@ pub fn run(c: &Code, x: &[f64]) -> f64 {
         Code::Extreme(max, v) => {
             let mut it = v.iter().map(|t| run(t, x));
             let first = it.next().unwrap_or(f64::NAN);
-            it.fold(first, |a, b| if a.is_nan() || b.is_nan() { f64::NAN } else if *max { a.max(b) } else { a.min(b) })
+            it.fold(first, |a, b| {
+                if a.is_nan() || b.is_nan() {
+                    f64::NAN
+                } else if *max {
+                    a.max(b)
+                } else {
+                    a.min(b)
+                }
+            })
         }
         Code::Cmp(op, a, b) => {
             let (p, q) = (run(a, x), run(b, x));
@@ -148,8 +175,11 @@ pub fn run(c: &Code, x: &[f64]) -> f64 {
             if t { 1.0 } else { 0.0 }
         }
         Code::Complex(e, names) => {
-            let env: Vec<(&str, crate::cnum::C)> =
-                names.iter().zip(x).map(|(n, v)| (n.as_str(), crate::cnum::C::new(*v, 0.0))).collect();
+            let env: Vec<(&str, crate::cnum::C)> = names
+                .iter()
+                .zip(x)
+                .map(|(n, v)| (n.as_str(), crate::cnum::C::new(*v, 0.0)))
+                .collect();
             match crate::cnum::ceval(e, &env) {
                 Some(c) if c.im.abs() <= 1e-9 * (1.0 + c.re.abs()) => c.re,
                 _ => f64::NAN,
@@ -174,7 +204,11 @@ pub fn run(c: &Code, x: &[f64]) -> f64 {
                 comp = (s - acc) - z;
                 acc = s;
                 if b.is_none() {
-                    still = if v.abs() <= 1e-11 * acc.abs() || (v == 0.0 && acc == 0.0) { still + 1 } else { 0 };
+                    still = if v.abs() <= 1e-11 * acc.abs() || (v == 0.0 && acc == 0.0) {
+                        still + 1
+                    } else {
+                        0
+                    };
                     if still >= 30 && j - a > 60 {
                         break;
                     }
@@ -217,7 +251,10 @@ mod series_tests {
     fn heat_series_samples() {
         // sum over odd n of 8 sin(pi n x)/(pi n)^3 is x(1 - x)
         let mut s = crate::eval::Session::new();
-        let e = match s.run("sum(sin(pi*n*x)*(4-4*(-1)^n)/(pi^3*n^3), n, 1, inf)").pop() {
+        let e = match s
+            .run("sum(sin(pi*n*x)*(4-4*(-1)^n)/(pi^3*n^3), n, 1, inf)")
+            .pop()
+        {
             Some(Ok(crate::Output::Value(v))) => v,
             o => panic!("{:?}", o.map(|r| r.is_ok())),
         };

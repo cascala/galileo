@@ -30,7 +30,11 @@ fn degree(e: &Expr, x: &str) -> Option<usize> {
 /// the one symbol of e, when it has exactly one
 fn only_symbol(e: &Expr) -> Option<String> {
     let s = e.symbols();
-    if s.len() == 1 { Some(s[0].clone()) } else { None }
+    if s.len() == 1 {
+        Some(s[0].clone())
+    } else {
+        None
+    }
 }
 
 // ---------- simplify and expand ----------
@@ -46,7 +50,11 @@ pub fn simplify_note(input: &Expr, result: &Expr) -> String {
     if one {
         let ex = calc::expand(input);
         if ex != *input && ex != *result {
-            md.push(format!("1. **Multiplied out.** {} becomes {}.", code(input), code(&ex)));
+            md.push(format!(
+                "1. **Multiplied out.** {} becomes {}.",
+                code(input),
+                code(&ex)
+            ));
         }
     } else {
         let fac = |e: &Expr| crate::factor_cmd::factor_poly(e).unwrap_or_else(|| e.clone());
@@ -60,7 +68,10 @@ pub fn simplify_note(input: &Expr, result: &Expr) -> String {
     if *result == *input {
         md.push("**Result.** Nothing cancels and no rule shortens it, so the expression is already in this form.".to_string());
     } else {
-        md.push(format!("**Result.** {}. Simplifying it again changes nothing.", code(result)));
+        md.push(format!(
+            "**Result.** {}. Simplifying it again changes nothing.",
+            code(result)
+        ));
     }
     // a claim worth checking: the two agree at a sample point
     if let Some(x) = only_symbol(input) {
@@ -105,7 +116,10 @@ pub fn expand_note(input: &Expr, result: &Expr) -> String {
     } else {
         md.push(format!("**Result.** {}.", code(result)));
     }
-    md.push("**What to notice.** Expanding is always possible; factoring back is the hard direction.".to_string());
+    md.push(
+        "**What to notice.** Expanding is always possible; factoring back is the hard direction."
+            .to_string(),
+    );
     md.join("\n\n")
 }
 
@@ -125,7 +139,11 @@ pub fn factor_poly_note(input: &Expr, result: &Expr) -> String {
     };
     if let Some((c, fs)) = crate::factor_cmd::factor_parts(input) {
         if !c.is_one() {
-            md.push(format!("{}. **Shared factor.** Every term carries {}, so it comes out in front.", next(), show(&Expr::Num(c.clone()))));
+            md.push(format!(
+                "{}. **Shared factor.** Every term carries {}, so it comes out in front.",
+                next(),
+                show(&Expr::Num(c.clone()))
+            ));
         }
         let mut lin = vec![];
         let mut rest = vec![];
@@ -145,9 +163,18 @@ pub fn factor_poly_note(input: &Expr, result: &Expr) -> String {
                         .as_ref()
                         .and_then(|x| cas::poly_coeffs(f, x))
                         .filter(|c| c.len() == 2)
-                        .map(|c| show(&calc::simplify(&crate::build::div(crate::build::neg(c[0].clone()), c[1].clone()))))
+                        .map(|c| {
+                            show(&calc::simplify(&crate::build::div(
+                                crate::build::neg(c[0].clone()),
+                                c[1].clone(),
+                            )))
+                        })
                         .unwrap_or_else(|| show(f));
-                    if *m > 1 { format!("{} ({} times)", r, m) } else { r }
+                    if *m > 1 {
+                        format!("{} ({} times)", r, m)
+                    } else {
+                        r
+                    }
                 })
                 .collect();
             md.push(format!(
@@ -161,7 +188,16 @@ pub fn factor_poly_note(input: &Expr, result: &Expr) -> String {
                 .iter()
                 .map(|(f, m)| {
                     let d = x.as_ref().and_then(|x| degree(f, x)).unwrap_or(0);
-                    format!("{} (degree {}{})", show(f), d, if *m > 1 { format!(", {} times", m) } else { String::new() })
+                    format!(
+                        "{} (degree {}{})",
+                        show(f),
+                        d,
+                        if *m > 1 {
+                            format!(", {} times", m)
+                        } else {
+                            String::new()
+                        }
+                    )
                 })
                 .collect();
             md.push(format!(
@@ -374,13 +410,23 @@ fn shape_hint(f: &Expr, k: &str) -> String {
 
 /// explain = "teach" for dsolve(ode, y, x): `residual` is what is left when the
 /// answer is put back into the equation (0 when it solves it).
-pub fn dsolve_note(order: usize, y: &str, x: &str, result: &Expr, residual: Option<&Expr>) -> String {
+pub fn dsolve_note(
+    order: usize,
+    y: &str,
+    x: &str,
+    result: &Expr,
+    residual: Option<&Expr>,
+) -> String {
     let mut md = vec![format!(
         "**Solving the differential equation for {y}({x}).** A solution is a function that turns the equation into a true statement at every {x}. This one is of order {order}, so {conds} pin down one solution out of the family; without them the answer carries the constants C1, C2, ... .",
         y = y,
         x = x,
         order = order,
-        conds = if order == 1 { "one condition".to_string() } else { format!("{} conditions", order) }
+        conds = if order == 1 {
+            "one condition".to_string()
+        } else {
+            format!("{} conditions", order)
+        }
     )];
     md.push(format!(
         "**Method.** The shape of the equation picks it. A linear equation with constant coefficients goes through its characteristic equation: try {y} = e^(r·{x}), which turns each derivative into a power of r, so the equation becomes a polynomial in r, and every root gives one piece of the answer (a repeated root brings an extra factor {x}; a pair of complex roots a ± b·i becomes e^(a·{x})·cos(b·{x}) and e^(a·{x})·sin(b·{x})). A first-order linear equation {y}' + p·{y} = q is multiplied by e^∫p, which makes the left side a single derivative. A separable equation is rearranged so that each side holds one letter, and then both sides are integrated.",
@@ -403,7 +449,10 @@ pub fn dsolve_note(order: usize, y: &str, x: &str, result: &Expr, residual: Opti
 // ---------- matrices ----------
 
 fn mat_text(m: &Mat) -> String {
-    let rows: Vec<String> = m.iter().map(|r| r.iter().map(show).collect::<Vec<_>>().join(" ")).collect();
+    let rows: Vec<String> = m
+        .iter()
+        .map(|r| r.iter().map(show).collect::<Vec<_>>().join(" "))
+        .collect();
     format!("`[{}]`", rows.join("; "))
 }
 
@@ -458,7 +507,9 @@ pub fn det_note(m: &Mat, result: &Expr) -> String {
 /// explain = "teach" for inv(A)
 pub fn inv_note(m: &Mat, result: &Mat) -> String {
     let (r, _) = linalg::dims(m);
-    let d = linalg::det(m).map(|d| calc::simplify(&d)).unwrap_or(Expr::zero());
+    let d = linalg::det(m)
+        .map(|d| calc::simplify(&d))
+        .unwrap_or(Expr::zero());
     let mut md = vec![format!(
         "**The inverse of {}.** The inverse undoes the matrix: A·A⁻¹ = I. It exists exactly when det(A) ≠ 0; here det(A) = {}.",
         mat_text(m),
@@ -478,8 +529,14 @@ pub fn inv_note(m: &Mat, result: &Mat) -> String {
     }
     md.push(format!("**Result.** {}.", mat_text(result)));
     if let Ok(p) = linalg::matmul(m, result) {
-        let p: Mat = p.iter().map(|row| row.iter().map(|e| calc::simplify(e)).collect()).collect();
-        md.push(format!("**Check.** A times the answer is {}, the identity.", mat_text(&p)));
+        let p: Mat = p
+            .iter()
+            .map(|row| row.iter().map(|e| calc::simplify(e)).collect())
+            .collect();
+        md.push(format!(
+            "**Check.** A times the answer is {}, the identity.",
+            mat_text(&p)
+        ));
     }
     md.join("\n\n")
 }
@@ -514,7 +571,9 @@ pub fn rref_note(m: &Mat, result: &Mat, pivots: &[usize]) -> String {
 pub fn eig_note(m: &Mat, poly: &Expr, var: &str, vals: &[Expr]) -> String {
     let (r, _) = linalg::dims(m);
     let trace = calc::simplify(&add((0..r).map(|i| m[i][i].clone()).collect()));
-    let det = linalg::det(m).map(|d| calc::simplify(&d)).unwrap_or(Expr::zero());
+    let det = linalg::det(m)
+        .map(|d| calc::simplify(&d))
+        .unwrap_or(Expr::zero());
     let mut md = vec![format!(
         "**The eigenvalues of {}.** An eigenvalue is a number λ for which A·v = λ·v has a solution v other than 0: the matrix only stretches such a v, it does not turn it. That asks A − λI to squash something to 0, which happens exactly when det(A − λI) = 0.",
         mat_text(m)
@@ -525,7 +584,10 @@ pub fn eig_note(m: &Mat, poly: &Expr, var: &str, vals: &[Expr]) -> String {
     ));
     if let Some(f) = crate::factor_cmd::factor_poly(poly) {
         if f != *poly {
-            md.push(format!("**Factored.** {} = 0, which can be read off root by root.", show(&f)));
+            md.push(format!(
+                "**Factored.** {} = 0, which can be read off root by root.",
+                show(&f)
+            ));
         }
     }
     md.push(format!("**Result.** {}.", list(vals)));
@@ -573,14 +635,22 @@ pub fn finite_sum_note(
         if product { "multiplied" } else { "added" }
     )];
     // a short sum is written out whole; a long one shows its first terms
-    let keep = if count <= shown.len() { shown.len() } else { 5.min(shown.len()) };
+    let keep = if count <= shown.len() {
+        shown.len()
+    } else {
+        5.min(shown.len())
+    };
     let parts: Vec<String> = shown[..keep].iter().map(show).collect();
     let listed = if count > parts.len() {
         format!("{}{}...", parts.join(joiner), joiner)
     } else {
         parts.join(joiner)
     };
-    md.push(format!("**The terms, in order.** {} = {}.", listed, show(result)));
+    md.push(format!(
+        "**The terms, in order.** {} = {}.",
+        listed,
+        show(result)
+    ));
     if count > parts.len() {
         md.push(format!(
             "Only the first {} of the {} terms are written out here; the last one, at {k} = {}, is {}.",

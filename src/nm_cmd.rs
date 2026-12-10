@@ -103,7 +103,12 @@ struct Rel {
 }
 
 fn relation_nodes(n: &Node) -> Option<Vec<&Node>> {
-    let is_rel = |n: &Node| matches!(n, Node::Bin(Op::Le | Op::Ge | Op::Eq | Op::Lt | Op::Gt, _, _));
+    let is_rel = |n: &Node| {
+        matches!(
+            n,
+            Node::Bin(Op::Le | Op::Ge | Op::Eq | Op::Lt | Op::Gt, _, _)
+        )
+    };
     match n {
         Node::Matrix(rows) => {
             let v: Vec<&Node> = rows.iter().flatten().collect();
@@ -126,7 +131,9 @@ pub(crate) fn value_relations(v: &Expr) -> Option<Vec<(String, Expr, Expr)>> {
     let mut any = false;
     for e in items {
         match e {
-            Expr::Apply(op, ab) if ab.len() == 2 && matches!(op.as_str(), "<=" | ">=" | "==" | "<" | ">") => {
+            Expr::Apply(op, ab)
+                if ab.len() == 2 && matches!(op.as_str(), "<=" | ">=" | "==" | "<" | ">") =>
+            {
                 out.push((op.clone(), ab[0].clone(), ab[1].clone()));
                 any = true;
             }
@@ -205,7 +212,12 @@ fn quadratic(e: &Expr, vs: &[String]) -> Option<(Number, Vec<Number>, Vec<Vec<Nu
     for (i, x) in vs.iter().enumerate() {
         model.push(mul2(Expr::Num(g[i].clone()), Expr::sym(x)));
         for (j, y) in vs.iter().enumerate() {
-            model.push(mul(vec![rat(1, 2), Expr::Num(h[i][j].clone()), Expr::sym(x), Expr::sym(y)]));
+            model.push(mul(vec![
+                rat(1, 2),
+                Expr::Num(h[i][j].clone()),
+                Expr::sym(x),
+                Expr::sym(y),
+            ]));
         }
     }
     if !crate::cas::is_zero(&simplify(&sub(e.clone(), add(model)))) {
@@ -246,14 +258,27 @@ impl Session {
     }
 
     /// evaluate the pieces (or nearest values) at every entry of t, keeping its shape
-    fn at_points(&mut self, t: &Node, f: &str, x: &[Number], st: Style, value: &dyn Fn(&Number) -> Option<Number>) -> R<Expr> {
+    fn at_points(
+        &mut self,
+        t: &Node,
+        f: &str,
+        x: &[Number],
+        st: Style,
+        value: &dyn Fn(&Number) -> Option<Number>,
+    ) -> R<Expr> {
         let tv = self.eval(t)?;
         let one = |e: &Expr| -> R<Expr> {
             let n = number_of(e, f).map_err(|_| {
                 format!("{}: the points must be numbers, got {}; spline(xs, ys) gives the pieces as polynomials", f, show(e))
             })?;
             let v = value(&n).ok_or_else(|| {
-                format!("{}: {} is outside the data, which run from {} to {}", f, show(e), x[0], x[x.len() - 1])
+                format!(
+                    "{}: {} is outside the data, which run from {} to {}",
+                    f,
+                    show(e),
+                    x[0],
+                    x[x.len() - 1]
+                )
             })?;
             let mut st = st;
             st.see(&n);
@@ -261,7 +286,9 @@ impl Session {
         };
         match tv {
             Expr::Matrix(m) => Ok(Expr::Matrix(
-                m.iter().map(|r| r.iter().map(&one).collect::<R<Vec<_>>>()).collect::<R<Vec<_>>>()?,
+                m.iter()
+                    .map(|r| r.iter().map(&one).collect::<R<Vec<_>>>())
+                    .collect::<R<Vec<_>>>()?,
             )),
             other => one(&other),
         }
@@ -287,13 +314,17 @@ impl Session {
             "spline" => interp::cubic(&x, &y, Ends::Natural),
             "monotone" => interp::monotone(&x, &y),
             "nearest" => {
-                let r = self.at_points(t, "interp", &x, Style::of(&[&x, &y]), &|v| interp::nearest(&x, &y, v))?;
+                let r = self.at_points(t, "interp", &x, Style::of(&[&x, &y]), &|v| {
+                    interp::nearest(&x, &y, v)
+                })?;
                 self.note("Nearest-neighbour interpolation: each point takes the y value of the closest data x (the right one when two are equally close).");
                 return Ok(r);
             }
             _ => return Err(usage.into()),
         };
-        let r = self.at_points(t, "interp", &x, Style::of(&[&x, &y]), &|v| interp::locate(&pieces, v).map(|p| p.at(v)))?;
+        let r = self.at_points(t, "interp", &x, Style::of(&[&x, &y]), &|v| {
+            interp::locate(&pieces, v).map(|p| p.at(v))
+        })?;
         self.note(match method.as_str() {
             "linear" => "Linear interpolation: between neighbouring data points the value runs along the straight line joining them.",
             "spline" => "Natural cubic spline: one cubic between each pair of neighbouring points, joined so that value, slope and curvature match, with curvature 0 at both ends. spline(xs, ys) shows the pieces.",
@@ -351,7 +382,9 @@ impl Session {
                 .collect();
             return Ok(Expr::Matrix(rows));
         }
-        self.at_points(t.unwrap(), "spline", &x, Style::of(&[&x, &y]), &|v| interp::locate(&pieces, v).map(|p| p.at(v)))
+        self.at_points(t.unwrap(), "spline", &x, Style::of(&[&x, &y]), &|v| {
+            interp::locate(&pieces, v).map(|p| p.at(v))
+        })
     }
 
     /// polyfit(xs, ys, n) or polyfit(xs, ys, n, x)
@@ -368,25 +401,50 @@ impl Session {
             .num()
             .and_then(|n| n.as_int())
             .filter(|k| (0..=50).contains(k))
-            .ok_or("polyfit: the degree must be a whole number from 0 to 50")? as usize;
+            .ok_or("polyfit: the degree must be a whole number from 0 to 50")?
+            as usize;
         if deg + 1 > x.len() {
-            return Err(format!("polyfit: a polynomial of degree {} needs at least {} points, got {}", deg, deg + 1, x.len()));
+            return Err(format!(
+                "polyfit: a polynomial of degree {} needs at least {} points, got {}",
+                deg,
+                deg + 1,
+                x.len()
+            ));
         }
         let st = Style::of(&[&x, &y]);
-        let c: Vec<Number> = interp::polyfit(&x, &y, deg).ok_or("polyfit: the data do not determine the polynomial")?.iter().map(|v| st.num(v)).collect();
-        let p = simplify(&add(
-            c.iter().enumerate().map(|(k, ck)| mul2(Expr::Num(ck.clone()), pow(Expr::sym(&var), Expr::int(k as i128)))).collect(),
-        ));
+        let c: Vec<Number> = interp::polyfit(&x, &y, deg)
+            .ok_or("polyfit: the data do not determine the polynomial")?
+            .iter()
+            .map(|v| st.num(v))
+            .collect();
+        let p = simplify(&add(c
+            .iter()
+            .enumerate()
+            .map(|(k, ck)| {
+                mul2(
+                    Expr::Num(ck.clone()),
+                    pow(Expr::sym(&var), Expr::int(k as i128)),
+                )
+            })
+            .collect()));
         // residuals
         let fitted: Vec<Number> = x
             .iter()
-            .map(|xi| c.iter().rev().fold(Number::zero(), |s, ck| s.mul(xi).add(ck)))
+            .map(|xi| {
+                c.iter()
+                    .rev()
+                    .fold(Number::zero(), |s, ck| s.mul(xi).add(ck))
+            })
             .collect();
         let rss = y.iter().zip(&fitted).fold(Number::zero(), |s, (a, b)| {
             let r = a.sub(b);
             s.add(&r.mul(&r))
         });
-        let mean = y.iter().fold(Number::zero(), |s, v| s.add(v)).div(Number::int(y.len() as i128)).unwrap();
+        let mean = y
+            .iter()
+            .fold(Number::zero(), |s, v| s.add(v))
+            .div(Number::int(y.len() as i128))
+            .unwrap();
         let tss = y.iter().fold(Number::zero(), |s, v| {
             let r = v.sub(&mean);
             s.add(&r.mul(&r))
@@ -397,7 +455,11 @@ impl Session {
                 x.len(), deg
             ));
         } else {
-            let r2 = if tss.is_zero() { Number::one() } else { Number::one().sub(&rss.div(&tss).unwrap()) };
+            let r2 = if tss.is_zero() {
+                Number::one()
+            } else {
+                Number::one().sub(&rss.div(&tss).unwrap())
+            };
             self.note(format!(
                 "Least-squares polynomial of degree {}: of all such polynomials it has the smallest sum of squared vertical distances to the {} points, here {}. r² = {}: the fraction of the variance of y it explains.",
                 deg, x.len(), show(&st.show(&rss)), show(&st.show(&r2))
@@ -417,7 +479,11 @@ impl Session {
                 let xs = numbers_of(self.eval(a)?, "trapz")?;
                 let ys = numbers_of(self.eval(b)?, "trapz")?;
                 if xs.len() != ys.len() {
-                    return Err(format!("trapz: xs and ys need the same length ({} and {})", xs.len(), ys.len()));
+                    return Err(format!(
+                        "trapz: xs and ys need the same length ({} and {})",
+                        xs.len(),
+                        ys.len()
+                    ));
                 }
                 (xs, ys)
             }
@@ -432,7 +498,9 @@ impl Session {
 
     fn relations(&mut self, n: &Node, vs: &[String], out: &mut Vec<Rel>) -> R<()> {
         let Node::Bin(op, l, r) = n else {
-            return Err("constraints must be relations such as x + y <= 4, x >= 0 or x == 2*y".into());
+            return Err(
+                "constraints must be relations such as x + y <= 4, x >= 0 or x == 2*y".into(),
+            );
         };
         // a chain such as 0 <= x <= 1
         let left = match &**l {
@@ -444,11 +512,16 @@ impl Session {
         };
         let a = self.eval_hidden(left, vs)?;
         let b = self.eval_hidden(r, vs)?;
-        let text = format!("{} {} {}", crate::parser::source(left), match op {
-            Op::Le => "<=",
-            Op::Ge => ">=",
-            _ => "==",
-        }, crate::parser::source(r));
+        let text = format!(
+            "{} {} {}",
+            crate::parser::source(left),
+            match op {
+                Op::Le => "<=",
+                Op::Ge => ">=",
+                _ => "==",
+            },
+            crate::parser::source(r)
+        );
         let eq = match op {
             Op::Le | Op::Ge => false,
             Op::Eq => true,
@@ -479,7 +552,10 @@ impl Session {
             (Some(x), Some(y)) => {
                 let (va, vb) = (flat(a), flat(b));
                 if va.len() != vb.len() || (x != y && x != (y.1, y.0)) {
-                    return Err(format!("the constraint {} compares a {}×{} matrix with a {}×{} one", text, x.0, x.1, y.0, y.1));
+                    return Err(format!(
+                        "the constraint {} compares a {}×{} matrix with a {}×{} one",
+                        text, x.0, x.1, y.0, y.1
+                    ));
                 }
                 (va, vb)
             }
@@ -490,8 +566,16 @@ impl Session {
                 Op::Ge => sub(b, a),
                 _ => sub(a, b),
             };
-            let text = if many { format!("{} (entry {})", text, k + 1) } else { text.clone() };
-            out.push(Rel { g: simplify(&g), eq, text });
+            let text = if many {
+                format!("{} (entry {})", text, k + 1)
+            } else {
+                text.clone()
+            };
+            out.push(Rel {
+                g: simplify(&g),
+                eq,
+                text,
+            });
         }
         Ok(())
     }
@@ -529,7 +613,17 @@ impl Session {
             if let Some(Expr::Matrix(m)) = s.vars.get(k) {
                 let v: Vec<&Expr> = m.iter().flatten().collect();
                 if !v.is_empty() && v.iter().all(|e| matches!(e, Expr::Sym(_))) {
-                    return Some(v.iter().map(|e| if let Expr::Sym(s) = e { s.clone() } else { unreachable!() }).collect());
+                    return Some(
+                        v.iter()
+                            .map(|e| {
+                                if let Expr::Sym(s) = e {
+                                    s.clone()
+                                } else {
+                                    unreachable!()
+                                }
+                            })
+                            .collect(),
+                    );
                 }
             }
             None
@@ -543,11 +637,16 @@ impl Session {
             // [u v] with u and v such names: all of them, in order
             Node::Matrix(rows) => {
                 let items: Vec<&Node> = rows.iter().flatten().collect();
-                if items.iter().any(|x| matches!(x, Node::Ident(k) if held(self, k).is_some())) {
+                if items
+                    .iter()
+                    .any(|x| matches!(x, Node::Ident(k) if held(self, k).is_some()))
+                {
                     let mut out = vec![];
                     for x in items {
                         match x {
-                            Node::Ident(k) => out.extend(held(self, k).unwrap_or_else(|| vec![k.clone()])),
+                            Node::Ident(k) => {
+                                out.extend(held(self, k).unwrap_or_else(|| vec![k.clone()]))
+                            }
                             other => out.push(crate::commands::ident(other, what)?),
                         }
                     }
@@ -566,7 +665,12 @@ impl Session {
         let (fnode, vnode, cnode, start) = match args {
             [f, v, c] => (f, v, c, None),
             [f, v, c, s] => (f, v, c, Some(s)),
-            _ => return Err(format!("usage: {}(f, [x y], [constraints]) or {}(f, [x y], [constraints], [x0 y0])", cmd, cmd)),
+            _ => {
+                return Err(format!(
+                    "usage: {}(f, [x y], [constraints]) or {}(f, [x y], [constraints], [x0 y0])",
+                    cmd, cmd
+                ));
+            }
         };
         let vs = self.var_names(vnode, &format!("{}: the variables", cmd))?;
         let fx = self.eval_hidden(fnode, &vs)?;
@@ -584,16 +688,30 @@ impl Session {
             None => {
                 // a name or expression holding relations: cons = [x + y <= 4, x >= 0]
                 let v = self.eval(cnode)?;
-                let rs = value_relations(&v).ok_or_else(|| format!("{}: the constraints must be relations such as x + y <= 4", cmd))?;
+                let rs = value_relations(&v).ok_or_else(|| {
+                    format!(
+                        "{}: the constraints must be relations such as x + y <= 4",
+                        cmd
+                    )
+                })?;
                 for (op, a, b) in rs {
-                    let text = format!("{} {} {}", crate::print::show(&a), op, crate::print::show(&b));
+                    let text = format!(
+                        "{} {} {}",
+                        crate::print::show(&a),
+                        op,
+                        crate::print::show(&b)
+                    );
                     let (g, eq) = match op.as_str() {
                         "<=" => (sub(a, b), false),
                         ">=" => (sub(b, a), false),
                         "==" => (sub(a, b), true),
                         _ => return Err("use <= or >= in constraints: with a strict inequality the minimum need not be attained".into()),
                     };
-                    rels.push(Rel { g: simplify(&g), eq, text });
+                    rels.push(Rel {
+                        g: simplify(&g),
+                        eq,
+                        text,
+                    });
                 }
             }
         }
@@ -601,7 +719,10 @@ impl Session {
             Some(s) => {
                 let v = self.numbers(s, &format!("{}: the starting point", cmd))?;
                 if v.len() != vs.len() {
-                    return Err(format!("{}: the starting point needs one number per variable", cmd));
+                    return Err(format!(
+                        "{}: the starting point needs one number per variable",
+                        cmd
+                    ));
                 }
                 Some(v)
             }
@@ -612,7 +733,11 @@ impl Session {
         let fq = quadratic(&target, &vs);
         let lins: Option<Vec<(Number, Vec<Number>)>> = rels
             .iter()
-            .map(|r| quadratic(&r.g, &vs).filter(|(_, _, h)| h.iter().flatten().all(|v| v.is_zero())).map(|(k, g, _)| (k, g)))
+            .map(|r| {
+                quadratic(&r.g, &vs)
+                    .filter(|(_, _, h)| h.iter().flatten().all(|v| v.is_zero()))
+                    .map(|(k, g, _)| (k, g))
+            })
             .collect();
         if let (Some((_, c, h)), Some(lins)) = (fq, lins) {
             let mut style = Style::default();
@@ -626,7 +751,11 @@ impl Session {
             let cons: Vec<Lin> = lins
                 .iter()
                 .zip(&rels)
-                .map(|((k, g), r)| Lin { a: g.iter().map(exact).collect(), b: exact(&k.neg()), eq: r.eq })
+                .map(|((k, g), r)| Lin {
+                    a: g.iter().map(exact).collect(),
+                    b: exact(&k.neg()),
+                    eq: r.eq,
+                })
                 .collect();
             let c: Vec<Number> = c.iter().map(exact).collect();
             let h: Vec<Vec<Number>> = h.iter().map(|r| r.iter().map(exact).collect()).collect();
@@ -644,13 +773,29 @@ impl Session {
                 let act: Vec<&str> = cons
                     .iter()
                     .zip(&rels)
-                    .filter(|(k, _)| !k.eq && k.a.iter().zip(x).fold(Number::zero(), |s, (a, b)| s.add(&a.mul(b))).sub(&k.b).is_zero())
+                    .filter(|(k, _)| {
+                        !k.eq
+                            && k.a
+                                .iter()
+                                .zip(x)
+                                .fold(Number::zero(), |s, (a, b)| s.add(&a.mul(b)))
+                                .sub(&k.b)
+                                .is_zero()
+                    })
                     .map(|(_, r)| r.text.as_str())
                     .collect();
-                if act.is_empty() { "none of the inequalities is tight there".into() } else { format!("tight constraints there: {}", group_entries(&act)) }
+                if act.is_empty() {
+                    "none of the inequalities is tight there".into()
+                } else {
+                    format!("tight constraints there: {}", group_entries(&act))
+                }
             };
             let assign = |p: &[Expr]| -> String {
-                vs.iter().zip(p).map(|(v, e)| format!("{} = {}", v, show(e))).collect::<Vec<_>>().join(", ")
+                vs.iter()
+                    .zip(p)
+                    .map(|(v, e)| format!("{} = {}", v, show(e)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
             };
             let result = |p: Vec<Expr>| if p.len() == 1 { p[0].clone() } else { row(p) };
             if linear {
@@ -682,11 +827,24 @@ impl Session {
                     let v = value_at(self, &p);
                     let how = if info.convex {
                         // maximize works on -f: f itself is concave
-                        format!("f is {}, so the point that meets the optimality (KKT) conditions is the global {}", if max { "concave" } else { "convex" }, word)
+                        format!(
+                            "f is {}, so the point that meets the optimality (KKT) conditions is the global {}",
+                            if max { "concave" } else { "convex" },
+                            word
+                        )
                     } else if info.proven {
-                        format!("f is not {}; the region is bounded, so Galileo compared every point that meets the optimality (KKT) conditions and took the best: the global {}", if max { "concave" } else { "convex" }, word)
+                        format!(
+                            "f is not {}; the region is bounded, so Galileo compared every point that meets the optimality (KKT) conditions and took the best: the global {}",
+                            if max { "concave" } else { "convex" },
+                            word
+                        )
                     } else {
-                        format!("f is not {} and the region is unbounded: this is the best point that meets the optimality (KKT) conditions, a local {}; f may be {} far away", if max { "concave" } else { "convex" }, word, if max { "larger" } else { "smaller" })
+                        format!(
+                            "f is not {} and the region is unbounded: this is the best point that meets the optimality (KKT) conditions, a local {}; f may be {} far away",
+                            if max { "concave" } else { "convex" },
+                            word,
+                            if max { "larger" } else { "smaller" }
+                        )
                     };
                     self.note(format!(
                         "Quadratic program, solved exactly by checking the optimality (KKT) conditions on each set of tight constraints: the {} is f = {} at {}; {}. {}.",
@@ -721,12 +879,23 @@ impl Session {
             Smooth {
                 f: numeric::compile(e, &nm),
                 grad: d.iter().map(|g| numeric::compile(g, &nm)).collect(),
-                hess: d.iter().map(|g| vs.iter().map(|y| numeric::compile(&simplify(&deriv(g, y)), &nm)).collect()).collect(),
+                hess: d
+                    .iter()
+                    .map(|g| {
+                        vs.iter()
+                            .map(|y| numeric::compile(&simplify(&deriv(g, y)), &nm))
+                            .collect()
+                    })
+                    .collect(),
             }
         };
         let prob = Nlp {
             f: smooth(&target),
-            ineq: rels.iter().filter(|r| !r.eq).map(|r| smooth(&r.g)).collect(),
+            ineq: rels
+                .iter()
+                .filter(|r| !r.eq)
+                .map(|r| smooth(&r.g))
+                .collect(),
             eq: rels.iter().filter(|r| r.eq).map(|r| smooth(&r.g)).collect(),
         };
         let given = start.clone();
@@ -740,10 +909,16 @@ impl Session {
                 let mut v = vec![vec![0.0; n], vec![1.0; n]];
                 let mut seed: u64 = 0x9e37_79b9_7f4a_7c15;
                 for _ in 0..10 {
-                    v.push((0..n).map(|_| {
-                        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                        ((seed >> 11) as f64 / (1u64 << 53) as f64) * 6.0 - 3.0
-                    }).collect());
+                    v.push(
+                        (0..n)
+                            .map(|_| {
+                                seed = seed
+                                    .wrapping_mul(6364136223846793005)
+                                    .wrapping_add(1442695040888963407);
+                                ((seed >> 11) as f64 / (1u64 << 53) as f64) * 6.0 - 3.0
+                            })
+                            .collect(),
+                    );
                 }
                 v
             }
@@ -762,7 +937,13 @@ impl Session {
                             None => true,
                             Some(b) => {
                                 let (ok, bok) = (feasible(&r), feasible(b));
-                                (ok && !bok) || (ok == bok && if ok { r.value < b.value } else { r.violation < b.violation })
+                                (ok && !bok)
+                                    || (ok == bok
+                                        && if ok {
+                                            r.value < b.value
+                                        } else {
+                                            r.violation < b.violation
+                                        })
                             }
                         };
                         if better {
@@ -775,7 +956,11 @@ impl Session {
             best.ok_or(last_err)
         };
         let mut from_spread = starts.is_empty();
-        let mut res = if from_spread { search(&spread()) } else { search(&starts) };
+        let mut res = if from_spread {
+            search(&spread())
+        } else {
+            search(&starts)
+        };
         if !from_spread && !res.as_ref().is_ok_and(feasible) {
             // the given start led nowhere: search from the spread of starts
             if let Ok(r) = search(&spread()) {
@@ -819,7 +1004,11 @@ impl Session {
             if res.violation > 1e-12 * scale { format!(" The constraints hold to within {:.1e}.", res.violation) } else { String::new() },
             word
         ));
-        Ok(if pe.len() == 1 { pe[0].clone() } else { row(pe) })
+        Ok(if pe.len() == 1 {
+            pe[0].clone()
+        } else {
+            row(pe)
+        })
     }
 }
 

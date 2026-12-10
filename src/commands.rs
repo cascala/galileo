@@ -51,23 +51,34 @@ fn function_name(f: &str) -> bool {
 
 /// a plain name: a letter, then letters, digits or _
 fn word(f: &str) -> bool {
-    f.chars().next().is_some_and(|c| c.is_alphabetic()) && f.chars().all(|c| c.is_alphanumeric() || c == '_')
+    f.chars().next().is_some_and(|c| c.is_alphabetic())
+        && f.chars().all(|c| c.is_alphanumeric() || c == '_')
 }
 
 /// the command whose name is f with one letter added or dropped, if any: f is then taken for a slip
 fn near_command(f: &str) -> Option<&'static str> {
     fn one_edit(a: &str, b: &str) -> bool {
         let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-        let (short, long) = if a.len() <= b.len() { (&a, &b) } else { (&b, &a) };
+        let (short, long) = if a.len() <= b.len() {
+            (&a, &b)
+        } else {
+            (&b, &a)
+        };
         if long.len() - short.len() > 1 {
             return false;
         }
-        let k = short.iter().zip(long.iter()).take_while(|(x, y)| x == y).count();
+        let k = short
+            .iter()
+            .zip(long.iter())
+            .take_while(|(x, y)| x == y)
+            .count();
         // one letter too many or too few (sinx, sqr); a changed letter is not a slip,
         // or rho would be taken for who
         short.len() != long.len() && short[k..] == long[k + 1..]
     }
-    crate::help::names().into_iter().find(|n| n.len() >= 3 && *n != f && one_edit(f, n))
+    crate::help::names()
+        .into_iter()
+        .find(|n| n.len() >= 3 && *n != f && one_edit(f, n))
 }
 
 pub(crate) fn ident(n: &Node, what: &str) -> R<String> {
@@ -208,11 +219,15 @@ impl Session {
                 Ok(self.metric_arg(g, f)?.ds2())
             }
             "geodesics" => {
-                let (g, s) = match args {
-                    [g] => (g, "s".to_string()),
-                    [g, Node::Ident(s)] => (g, s.clone()),
-                    _ => return Err("usage: geodesics(g) or geodesics(g, s), with s the curve parameter".into()),
-                };
+                let (g, s) =
+                    match args {
+                        [g] => (g, "s".to_string()),
+                        [g, Node::Ident(s)] => (g, s.clone()),
+                        _ => return Err(
+                            "usage: geodesics(g) or geodesics(g, s), with s the curve parameter"
+                                .into(),
+                        ),
+                    };
                 let m = self.metric_arg(g, f)?;
                 geometry::geodesics(&m, &s).map_err(|e| format!("geodesics: {}", e))
             }
@@ -226,9 +241,15 @@ impl Session {
                     Expr::Obj(o) => match o.as_ref() {
                         Obj::Components(c) => Ok(geometry::nonzero_rows(c, independent)),
                         Obj::Metric(m) => geometry::metric_rows(m, independent),
-                        other => Err(format!("nonzero needs a tensor or a metric, got a {}", other.kind())),
+                        other => Err(format!(
+                            "nonzero needs a tensor or a metric, got a {}",
+                            other.kind()
+                        )),
                     },
-                    other => Err(format!("nonzero needs a tensor or a metric, got {}", show(&other))),
+                    other => Err(format!(
+                        "nonzero needs a tensor or a metric, got {}",
+                        show(&other)
+                    )),
                 }
             }
             "recoord" => {
@@ -238,7 +259,8 @@ impl Session {
                 let m = self.metric_arg(g, f)?;
                 let new = names(new, "the new coordinates")?;
                 let old = flat(self.eval_hidden(old, &new)?);
-                let out = geometry::recoord(&m, &new, &old).map_err(|e| format!("recoord: {}", e))?;
+                let out =
+                    geometry::recoord(&m, &new, &old).map_err(|e| format!("recoord: {}", e))?;
                 self.note_metric(&out);
                 Ok(obj(Obj::Metric(out)))
             }
@@ -269,13 +291,18 @@ impl Session {
                     }
                 }
                 // exact real numbers (1, sqrt(3), pi): the exact angle of the point (x, y), in (-pi, pi]
-                let real = |e: &Expr| e.symbols().is_empty() && !e.contains_const_i() && !crate::vcalc::has_float(e);
+                let real = |e: &Expr| {
+                    e.symbols().is_empty() && !e.contains_const_i() && !crate::vcalc::has_float(e)
+                };
                 if real(&y) && real(&x) {
                     let sign = |e: &Expr| -> Option<f64> {
                         if crate::calc::simplify(e).is_zero() {
                             return Some(0.0);
                         }
-                        crate::calc::evalf(e).num().map(|n| n.to_f64()).filter(|v| v.is_finite())
+                        crate::calc::evalf(e)
+                            .num()
+                            .map(|n| n.to_f64())
+                            .filter(|v| v.is_finite())
                     };
                     if let (Some(yv), Some(xv)) = (sign(&y), sign(&x)) {
                         if xv == 0.0 && yv == 0.0 {
@@ -284,9 +311,18 @@ impl Session {
                         let pi = Expr::Const(crate::expr::Const::Pi);
                         let half = crate::build::div(pi.clone(), Expr::int(2));
                         if xv == 0.0 {
-                            return Ok(if yv > 0.0 { half } else { crate::build::neg(half) });
+                            return Ok(if yv > 0.0 {
+                                half
+                            } else {
+                                crate::build::neg(half)
+                            });
                         }
-                        let at = |n: Expr, d: Expr| crate::calc::simplify(&crate::build::func(crate::expr::Func::Atan, crate::calc::simplify(&crate::build::div(n, d))));
+                        let at = |n: Expr, d: Expr| {
+                            crate::calc::simplify(&crate::build::func(
+                                crate::expr::Func::Atan,
+                                crate::calc::simplify(&crate::build::div(n, d)),
+                            ))
+                        };
                         // left half-plane: pi - atan(y/|x|) above the axis, atan(|y|/|x|) - pi below,
                         // with a positive ratio so that exact angles such as atan(1/sqrt(3)) = pi/6 are found
                         let nx = crate::build::neg(x.clone());
@@ -295,7 +331,10 @@ impl Session {
                         } else if yv >= 0.0 {
                             crate::calc::simplify(&crate::build::sub(pi, at(y.clone(), nx)))
                         } else {
-                            crate::calc::simplify(&crate::build::sub(at(crate::build::neg(y.clone()), nx), pi))
+                            crate::calc::simplify(&crate::build::sub(
+                                at(crate::build::neg(y.clone()), nx),
+                                pi,
+                            ))
                         });
                     }
                 }
@@ -377,19 +416,35 @@ impl Session {
 
     /// The history of a delay equation: start values that are numbers (held
     /// constant before t0) or expressions in t, one per unknown
-    pub(crate) fn dde_history(&mut self, n: &Node, t: &str, count: usize, cmd: &str) -> R<Rc<dyn Fn(f64) -> Vec<f64>>> {
+    pub(crate) fn dde_history(
+        &mut self,
+        n: &Node,
+        t: &str,
+        count: usize,
+        cmd: &str,
+    ) -> R<Rc<dyn Fn(f64) -> Vec<f64>>> {
         let v = flat(self.eval_hidden(n, &[t.to_string()])?);
         if v.len() != count {
-            return Err(format!("{}: give one start value or history per unknown", cmd));
+            return Err(format!(
+                "{}: give one start value or history per unknown",
+                cmd
+            ));
         }
         for e in &v {
             let fr = numeric::free(e, &[t]);
             if !fr.is_empty() {
-                return Err(format!("{}: the history may only use {}; {}", cmd, t, give_values(&fr)));
+                return Err(format!(
+                    "{}: the history may only use {}; {}",
+                    cmd,
+                    t,
+                    give_values(&fr)
+                ));
             }
         }
         let codes: Vec<numeric::Code> = v.iter().map(|e| compile(e, &[t])).collect();
-        Ok(Rc::new(move |tt: f64| codes.iter().map(|c| run(c, &[tt])).collect()))
+        Ok(Rc::new(move |tt: f64| {
+            codes.iter().map(|c| run(c, &[tt])).collect()
+        }))
     }
 
     pub(crate) fn numbers(&mut self, n: &Node, what: &str) -> R<Vec<f64>> {
@@ -403,30 +458,47 @@ impl Session {
     }
 
     /// Two numeric lists of the same length (at least two values), for plot(xs, ys) and scatter(xs, ys)
-    pub(crate) fn two_lists(&mut self, a: &Node, b: &Node, f: &str) -> R<Option<(Vec<f64>, Vec<f64>)>> {
+    pub(crate) fn two_lists(
+        &mut self,
+        a: &Node,
+        b: &Node,
+        f: &str,
+    ) -> R<Option<(Vec<f64>, Vec<f64>)>> {
         if let Node::Ident(n) = b {
             // a plain name with no value is the variable of plot(f, x); s.y is a record field
             let known = self.vars.contains_key(n.as_str())
-                || n.split_once('.').is_some_and(|(r, _)| self.vars.contains_key(r));
+                || n.split_once('.')
+                    .is_some_and(|(r, _)| self.vars.contains_key(r));
             if !known {
                 return Ok(None);
             }
         }
-        let (Ok(va), Ok(vb)) = (self.eval(a), self.eval(b)) else { return Ok(None) };
+        let (Ok(va), Ok(vb)) = (self.eval(a), self.eval(b)) else {
+            return Ok(None);
+        };
         // a single point [x0], [y0] may come out as two plain numbers
         let list = |v: Expr| -> Option<Vec<f64>> {
             match v {
                 Expr::Matrix(_) => Some(flat(v).iter().map(numeric::value).collect()),
-                ref e if !matches!(b, Node::Ident(_)) && e.is_scalar() => Some(vec![numeric::value(e)]),
+                ref e if !matches!(b, Node::Ident(_)) && e.is_scalar() => {
+                    Some(vec![numeric::value(e)])
+                }
                 _ => None,
             }
         };
-        let (Some(xs), Some(ys)) = (list(va), list(vb)) else { return Ok(None) };
+        let (Some(xs), Some(ys)) = (list(va), list(vb)) else {
+            return Ok(None);
+        };
         if xs.is_empty() || !xs.iter().chain(&ys).all(|x| x.is_finite()) {
             return Ok(None);
         }
         if xs.len() != ys.len() {
-            return Err(format!("{}: the two lists need the same length ({} and {})", f, xs.len(), ys.len()));
+            return Err(format!(
+                "{}: the two lists need the same length ({} and {})",
+                f,
+                xs.len(),
+                ys.len()
+            ));
         }
         Ok(Some((xs, ys)))
     }
@@ -466,12 +538,20 @@ impl Session {
     // ---------- plots ----------
 
     fn plot(&mut self, args: &[Node]) -> R<Expr> {
-        let usage = "usage: plot(f, x), plot(f1, f2, ..., x, from, to), or plot(xs, ys) for two lists";
+        let usage =
+            "usage: plot(f, x), plot(f1, f2, ..., x, from, to), or plot(xs, ys) for two lists";
         let k = args.len();
         if k == 2 {
             if let Some((xs, ys)) = self.two_lists(&args[0], &args[1], "plot")? {
-                self.note(format!("plot: a line through the {} points (x, y) of the two lists.", xs.len()));
-                let s = Series { label: label(&args[1], &Expr::sym("y")), points: xs.into_iter().zip(ys).collect(), ..Default::default() };
+                self.note(format!(
+                    "plot: a line through the {} points (x, y) of the two lists.",
+                    xs.len()
+                ));
+                let s = Series {
+                    label: label(&args[1], &Expr::sym("y")),
+                    points: xs.into_iter().zip(ys).collect(),
+                    ..Default::default()
+                };
                 return Ok(obj(Obj::Figure(Figure::new(vec![s], "", "", false))));
             }
         }
@@ -560,10 +640,21 @@ impl Session {
                 }
             }
         };
-        let tag = |t: &str, v: f64| format!("{} = {}", t, { let r = (v * 1000.0).round() / 1000.0; if r == r.trunc() { format!("{}", r as i64) } else { format!("{}", r) } });
+        let tag = |t: &str, v: f64| {
+            format!("{} = {}", t, {
+                let r = (v * 1000.0).round() / 1000.0;
+                if r == r.trunc() {
+                    format!("{}", r as i64)
+                } else {
+                    format!("{}", r)
+                }
+            })
+        };
         match args.len() {
             7 | 8 => {
-                let [f, x, a, b, t, t0, t1] = &args[..7] else { unreachable!() };
+                let [f, x, a, b, t, t0, t1] = &args[..7] else {
+                    unreachable!()
+                };
                 let nf = frames_arg(self, args.get(7))?;
                 let (x, t) = (ident(x, "x")?, ident(t, "the time")?);
                 let (a, b) = self.range("animate", a, b)?;
@@ -571,21 +662,34 @@ impl Session {
                 let (g, e) = self.function(f, &[x.clone(), t.clone()])?;
                 let xs = plot::steps(a, b, plot::SAMPLES);
                 let ts = plot::steps(t0, t1, nf - 1);
-                let at = |tv: f64| xs.iter().map(|&xv| (xv, run(&g, &[xv, tv]))).collect::<Vec<_>>();
+                let at = |tv: f64| {
+                    xs.iter()
+                        .map(|&xv| (xv, run(&g, &[xv, tv])))
+                        .collect::<Vec<_>>()
+                };
                 let mut fig = Figure::new(
-                    vec![Series { label: label(f, &e), points: at(t0), ..Default::default() }],
+                    vec![Series {
+                        label: label(f, &e),
+                        points: at(t0),
+                        ..Default::default()
+                    }],
                     &x,
                     "",
                     false,
                 );
                 fig.frames = ts
                     .iter()
-                    .map(|&tv| plot::Frame { label: tag(&t, tv), series: vec![(0, at(tv))] })
+                    .map(|&tv| plot::Frame {
+                        label: tag(&t, tv),
+                        series: vec![(0, at(tv))],
+                    })
                     .collect();
                 Ok(obj(Obj::Figure(fig)))
             }
             5 | 6 => {
-                let [fx, fy, t, t0, t1] = &args[..5] else { unreachable!() };
+                let [fx, fy, t, t0, t1] = &args[..5] else {
+                    unreachable!()
+                };
                 let nf = frames_arg(self, args.get(5))?;
                 let t = ident(t, "the time")?;
                 let (t0, t1) = self.range("animate", t0, t1)?;
@@ -593,7 +697,10 @@ impl Session {
                 let (gx, ex) = self.function(fx, ts1)?;
                 let (gy, ey) = self.function(fy, ts1)?;
                 let p = |tv: f64| (run(&gx, &[tv]), run(&gy, &[tv]));
-                let path: Vec<(f64, f64)> = plot::steps(t0, t1, plot::SAMPLES).iter().map(|&tv| p(tv)).collect();
+                let path: Vec<(f64, f64)> = plot::steps(t0, t1, plot::SAMPLES)
+                    .iter()
+                    .map(|&tv| p(tv))
+                    .collect();
                 let ts = plot::steps(t0, t1, nf - 1);
                 Ok(obj(Obj::Figure(moving_point(
                     path,
@@ -622,7 +729,11 @@ impl Session {
                     .step_by(step)
                     .map(|(k, &q)| (format!("point {}", k + 1), q))
                     .collect();
-                Ok(obj(Obj::Figure(moving_point(path, "the moving point".into(), pts))))
+                Ok(obj(Obj::Figure(moving_point(
+                    path,
+                    "the moving point".into(),
+                    pts,
+                ))))
             }
             _ => Err(usage.into()),
         }
@@ -635,7 +746,16 @@ impl Session {
         let bad = "animate(X, Y): X and Y are matrices of the same size, one row per point and one column per moment";
         let num = |rows: &[Vec<Expr>]| -> R<Vec<Vec<f64>>> {
             rows.iter()
-                .map(|r| r.iter().map(|x| x.num().or_else(|| crate::calc::evalf(x).num()).map(|v| v.to_f64()).ok_or_else(|| bad.to_string())).collect())
+                .map(|r| {
+                    r.iter()
+                        .map(|x| {
+                            x.num()
+                                .or_else(|| crate::calc::evalf(x).num())
+                                .map(|v| v.to_f64())
+                                .ok_or_else(|| bad.to_string())
+                        })
+                        .collect()
+                })
                 .collect()
         };
         let (xs, ys) = (num(rx)?, num(ry)?);
@@ -650,25 +770,56 @@ impl Session {
         let picks: Vec<usize> = (0..m).step_by(step).collect();
         let mut fig = Figure::new(
             vec![
-                Series { label: "trail of the last point".into(), points: vec![trail[0]], thin: true, ..Default::default() },
-                Series { label: "the linkage".into(), points: at(0), ..Default::default() },
-                Series { label: "the points".into(), points: at(0), markers: true, ..Default::default() },
+                Series {
+                    label: "trail of the last point".into(),
+                    points: vec![trail[0]],
+                    thin: true,
+                    ..Default::default()
+                },
+                Series {
+                    label: "the linkage".into(),
+                    points: at(0),
+                    ..Default::default()
+                },
+                Series {
+                    label: "the points".into(),
+                    points: at(0),
+                    markers: true,
+                    ..Default::default()
+                },
             ],
             "x",
             "y",
             true,
         );
         // the trail grows; the view stays put, fixed by the whole motion
-        let all: Vec<(f64, f64)> = xs.iter().flatten().copied().zip(ys.iter().flatten().copied()).collect();
-        let (x0, x1) = all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.0), b.max(p.0)));
-        let (y0, y1) = all.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| (a.min(p.1), b.max(p.1)));
+        let all: Vec<(f64, f64)> = xs
+            .iter()
+            .flatten()
+            .copied()
+            .zip(ys.iter().flatten().copied())
+            .collect();
+        let (x0, x1) = all
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
+                (a.min(p.0), b.max(p.0))
+            });
+        let (y0, y1) = all
+            .iter()
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), p| {
+                (a.min(p.1), b.max(p.1))
+            });
         let pad = 0.06 * (x1 - x0).max(y1 - y0).max(1e-9);
         fig.window = Some((x0 - pad, x1 + pad, y0 - pad, y1 + pad));
         fig.frames = picks
             .iter()
             .map(|&j| plot::Frame {
                 label: format!("moment {}", j + 1),
-                series: vec![(0, trail[j.saturating_sub(60 * step)..=j].to_vec()), (1, at(j)), (2, at(j))],
+                series: vec![
+                    (0, trail[j.saturating_sub(60 * step)..=j].to_vec()),
+                    (1, at(j)),
+                    (2, at(j)),
+                ],
             })
             .collect();
         self.note(format!(
@@ -844,10 +995,16 @@ impl Session {
                     .flatten()
                     .map(|x| match x {
                         Expr::Sym(s) => Ok(s),
-                        _ => Err("metric: the coordinates must be names such as [r phi]".to_string()),
+                        _ => {
+                            Err("metric: the coordinates must be names such as [r phi]".to_string())
+                        }
                     })
                     .collect::<R<Vec<String>>>()?,
-                _ => return Err("metric: the first argument must be a list of names such as [r phi]".into()),
+                _ => {
+                    return Err(
+                        "metric: the first argument must be a list of names such as [r phi]".into(),
+                    );
+                }
             },
         };
         // the differentials dr, dphi of the coordinates stay symbols too
@@ -962,7 +1119,11 @@ impl Session {
         let stiff = matches!(args.last(), Some(Node::Str(s)) if s == "stiff");
         let args = if stiff { &args[..args.len() - 1] } else { args };
         if let Some(Node::Str(s)) = args.last() {
-            return Err(format!("{}: unknown option \"{}\"; the option is \"stiff\"", if plot { "odeplot" } else { "odesolve" }, s));
+            return Err(format!(
+                "{}: unknown option \"{}\"; the option is \"stiff\"",
+                if plot { "odeplot" } else { "odesolve" },
+                s
+            ));
         }
         let (map, steps) = match (plot, args.len()) {
             (true, 7) => (Some(&args[6]), None),
@@ -980,9 +1141,13 @@ impl Session {
         // delay equations: y(t - tau) in a right-hand side
         let delay = if crate::dde::has_lags(&rhs, &vars) {
             if stiff {
-                return Err(format!("{}: the stiff solver doesn't take delayed terms; leave out \"stiff\"", cmd));
+                return Err(format!(
+                    "{}: the stiff solver doesn't take delayed terms; leave out \"stiff\"",
+                    cmd
+                ));
             }
-            let (r, lags) = crate::dde::split(&rhs, &vars, &t).map_err(|e| format!("{}: {}", cmd, e))?;
+            let (r, lags) =
+                crate::dde::split(&rhs, &vars, &t).map_err(|e| format!("{}: {}", cmd, e))?;
             let hist = self.dde_history(&args[3], &t, vars.len(), cmd)?;
             Some((r, lags, hist))
         } else {
@@ -1041,7 +1206,9 @@ impl Session {
         if !free.is_empty() {
             return Err(give_values(&free));
         }
-        let dsys = delay.as_ref().map(|(r, lags, h)| (crate::dde::System::new(r, lags, &vars, &t), h));
+        let dsys = delay
+            .as_ref()
+            .map(|(r, lags, h)| (crate::dde::System::new(r, lags, &vars, &t), h));
         let fs: Vec<numeric::Code> = rhs.iter().map(|r| compile(r, &nm)).collect();
         let n = vars.len();
         let f = |tt: f64, y: &[f64]| -> Vec<f64> {
@@ -1050,26 +1217,45 @@ impl Session {
             fs.iter().map(|g| run(g, &a)).collect()
         };
         if stiff && steps_given {
-            return Err("with \"stiff\" the solver picks its own steps: leave out the number of steps".into());
+            return Err(
+                "with \"stiff\" the solver picks its own steps: leave out the number of steps"
+                    .into(),
+            );
         }
         // stiff: implicit Radau steps with the exact Jacobian d rhs_i / d y_j
         let jac: Vec<Vec<numeric::Code>> = if stiff {
-            rhs.iter().map(|r| vars.iter().map(|v| compile(&crate::calc::simplify(&crate::calc::deriv(r, v)), &nm)).collect()).collect()
+            rhs.iter()
+                .map(|r| {
+                    vars.iter()
+                        .map(|v| compile(&crate::calc::simplify(&crate::calc::deriv(r, v)), &nm))
+                        .collect()
+                })
+                .collect()
         } else {
             vec![]
         };
         let jf = |tt: f64, y: &[f64]| -> Vec<Vec<f64>> {
             let mut a = y.to_vec();
             a.push(tt);
-            jac.iter().map(|r| r.iter().map(|g| run(g, &a)).collect()).collect()
+            jac.iter()
+                .map(|r| r.iter().map(|g| run(g, &a)).collect())
+                .collect()
         };
-        let solver = crate::stiff::Stiff { f: &f, jac: &jf, rtol: 1e-8, atol: 1e-10 };
+        let solver = crate::stiff::Stiff {
+            f: &f,
+            jac: &jf,
+            rtol: 1e-8,
+            atol: 1e-10,
+        };
         let solve = |s0: &[f64]| -> R<Vec<(f64, Vec<f64>)>> {
             if let Some((sys, hist)) = &dsys {
                 let _ = s0;
-                sys.solve(&***hist, t0, t1, steps).map_err(|e| format!("{}: {}", cmd, e))
+                sys.solve(&***hist, t0, t1, steps)
+                    .map_err(|e| format!("{}: {}", cmd, e))
             } else if stiff {
-                solver.solve(s0, t0, t1, (t1 - t0).abs() / 400.0).map_err(|e| format!("{}: {}", if plot { "odeplot" } else { "odesolve" }, e))
+                solver
+                    .solve(s0, t0, t1, (t1 - t0).abs() / 400.0)
+                    .map_err(|e| format!("{}: {}", if plot { "odeplot" } else { "odesolve" }, e))
             } else {
                 Ok(ode::rk4(&f, s0, t0, t1, steps))
             }
@@ -1248,8 +1434,18 @@ fn moving_point(path: Vec<(f64, f64)>, name: String, frames: Vec<(String, (f64, 
     let first = frames.first().map(|f| f.1).unwrap_or((0.0, 0.0));
     let mut fig = Figure::new(
         vec![
-            Series { label: "path".into(), points: path, thin: true, ..Default::default() },
-            Series { label: name, points: vec![first], markers: true, ..Default::default() },
+            Series {
+                label: "path".into(),
+                points: path,
+                thin: true,
+                ..Default::default()
+            },
+            Series {
+                label: name,
+                points: vec![first],
+                markers: true,
+                ..Default::default()
+            },
         ],
         "x",
         "y",
@@ -1257,7 +1453,10 @@ fn moving_point(path: Vec<(f64, f64)>, name: String, frames: Vec<(String, (f64, 
     );
     fig.frames = frames
         .into_iter()
-        .map(|(label, q)| plot::Frame { label, series: vec![(1, vec![q])] })
+        .map(|(label, q)| plot::Frame {
+            label,
+            series: vec![(1, vec![q])],
+        })
         .collect();
     fig
 }
@@ -1279,8 +1478,12 @@ impl Session {
             );
         }
         let line = match (n, zero) {
-            (3, true) => "The Cotton tensor is zero, so this 3-dimensional metric is conformally flat.",
-            (3, false) => "The Cotton tensor is not zero, so this 3-dimensional metric is not conformally flat.",
+            (3, true) => {
+                "The Cotton tensor is zero, so this 3-dimensional metric is conformally flat."
+            }
+            (3, false) => {
+                "The Cotton tensor is not zero, so this 3-dimensional metric is not conformally flat."
+            }
             (_, true) => "The Cotton tensor is zero (C_abc = ∇_c P_ab - ∇_b P_ac).",
             _ => "C_abc = ∇_c P_ab - ∇_b P_ac, with P the Schouten tensor.",
         };

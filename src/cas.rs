@@ -378,7 +378,9 @@ fn sqrt_square_content(d: Expr) -> Expr {
     let mut g: i128 = 0;
     for t in ts {
         let (c, _) = t.coeff_and_rest();
-        let Some(n) = (if c.is_exact() { c.as_int() } else { None }) else { return sqrt(d) };
+        let Some(n) = (if c.is_exact() { c.as_int() } else { None }) else {
+            return sqrt(d);
+        };
         g = num_integer::Integer::gcd(&g, &n.abs());
     }
     let (mut k, mut f) = (1i128, 2i128);
@@ -403,7 +405,10 @@ pub(crate) fn quadratic(a: &Expr, b: &Expr, c: &Expr) -> Vec<Expr> {
     ));
     let two_a = mul2(int(2), a.clone());
     // zero next to the sizes of b^2 and 4ac (h^2 - 1e-14 has the discriminant 4e-14, not 0)
-    let parts = [pow(b.clone(), int(2)), mul(vec![int(4), a.clone(), c.clone()])];
+    let parts = [
+        pow(b.clone(), int(2)),
+        mul(vec![int(4), a.clone(), c.clone()]),
+    ];
     if coeff_zero(&disc, &parts) {
         return vec![tidy(&div(neg(b.clone()), two_a))];
     }
@@ -492,7 +497,10 @@ pub fn poly_roots(c: &[Expr]) -> R<Vec<Expr>> {
                 4 | 5 => out.extend(by_formula(&e)?),
                 _ if radicals::quietly(|| binomial_roots(&piece)).is_some() => {
                     let rs = radicals::quietly(|| binomial_roots(&piece)).unwrap();
-                    radicals::record(radicals::Trace::Binomial { poly: e, n: piece.len() - 1 });
+                    radicals::record(radicals::Trace::Binomial {
+                        poly: e,
+                        n: piece.len() - 1,
+                    });
                     out.extend(rs)
                 }
                 _ => {
@@ -770,7 +778,12 @@ pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
     if cleared {
         radicals::record_at(
             mark,
-            radicals::Trace::Cleared { num: n.clone(), den: d.clone(), dropped: dropped.clone(), kept: out.len() },
+            radicals::Trace::Cleared {
+                num: n.clone(),
+                den: d.clone(),
+                dropped: dropped.clone(),
+                kept: out.len(),
+            },
         );
     }
     if out.is_empty() {
@@ -779,9 +792,17 @@ pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
         } else {
             format!(
                 "no solution: {} would make the denominator {} zero, so {} not allowed",
-                dropped.iter().map(crate::print::show).collect::<Vec<_>>().join(", "),
+                dropped
+                    .iter()
+                    .map(crate::print::show)
+                    .collect::<Vec<_>>()
+                    .join(", "),
                 crate::print::show(&d),
-                if dropped.len() == 1 { "it is" } else { "they are" }
+                if dropped.len() == 1 {
+                    "it is"
+                } else {
+                    "they are"
+                }
             )
         });
     }
@@ -815,7 +836,11 @@ pub fn solve_linear(eqs: &[Expr], vars: &[String]) -> R<Vec<Expr>> {
     }
     // singular or not square: row reduce [A | b]; free unknowns stay as symbols
     let n = vars.len();
-    let aug: Vec<Vec<Expr>> = a.iter().zip(&b).map(|(r, c)| r.iter().chain(c).cloned().collect()).collect();
+    let aug: Vec<Vec<Expr>> = a
+        .iter()
+        .zip(&b)
+        .map(|(r, c)| r.iter().chain(c).cloned().collect())
+        .collect();
     let (r, pivots) = crate::linalg::rref(&aug);
     if pivots.contains(&n) {
         return Err("solve: no solution; elimination leads to 0 = 1, so the equations contradict each other".into());
@@ -871,11 +896,18 @@ pub fn fsolve(f: &Expr, x: &str, x0: f64) -> R<f64> {
 /// why Newton's method stopped where f is flat
 fn flat_slope(x: &str, x0: f64, xv: f64, fv: f64) -> String {
     if xv == x0 {
-        format!("fsolve: f is flat at the guess {} = {} (slope 0), so Newton's method has no direction; try another guess", x, x0)
+        format!(
+            "fsolve: f is flat at the guess {} = {} (slope 0), so Newton's method has no direction; try another guess",
+            x, x0
+        )
     } else {
         format!(
             "fsolve: Newton's method wandered from the guess {} = {} to {} = {}, where f = {} is flat (slope 0), without finding a root; try a guess closer to the root (plot f to see where it crosses 0)",
-            x, x0, x, crate::print::show(&Expr::float(xv)), crate::print::show(&Expr::float(fv))
+            x,
+            x0,
+            x,
+            crate::print::show(&Expr::float(xv)),
+            crate::print::show(&Expr::float(fv))
         )
     }
 }
@@ -983,7 +1015,10 @@ fn sign_near(e: &Expr, x: &str, p: &Point) -> Option<i32> {
             }
         }
     }
-    let signs: Option<Vec<i32>> = others.iter().map(|n| crate::assume::facts(n).sign).collect();
+    let signs: Option<Vec<i32>> = others
+        .iter()
+        .map(|n| crate::assume::facts(n).sign)
+        .collect();
     let signs = signs?;
     if others.is_empty() {
         return None;
@@ -1108,8 +1143,10 @@ fn bounded(e: &Expr, x: &str) -> bool {
         Func(Func::Sin | Func::Cos | Func::Atan | Func::Tanh, _) => true,
         Pow(b, q) => q.num().is_some_and(|n| n.is_integer() && !n.is_negative()) && bounded(b, x),
         Apply(f, a) => {
-            matches!(f.as_str(), "sinint" | "fresnels" | "fresnelc" | "sign" | "erf")
-                || (matches!(f.as_str(), "besselj") && a.len() == 2 && !a[0].contains_sym(x))
+            matches!(
+                f.as_str(),
+                "sinint" | "fresnels" | "fresnelc" | "sign" | "erf"
+            ) || (matches!(f.as_str(), "besselj") && a.len() == 2 && !a[0].contains_sym(x))
         }
         _ => false,
     }
@@ -1130,7 +1167,11 @@ fn group_logs(ts: &[Expr], x: &str, p: &Point) -> Option<Expr> {
             Func(Func::Abs, v) => {
                 let a = calc::expand(v);
                 let b = calc::expand(&neg((**v).clone()));
-                let w = if crate::print::show(&a) <= crate::print::show(&b) { a } else { b };
+                let w = if crate::print::show(&a) <= crate::print::show(&b) {
+                    a
+                } else {
+                    b
+                };
                 func(Func::Abs, w)
             }
             o => o.clone(),
@@ -1316,11 +1357,15 @@ fn lim(e: &Expr, x: &str, p: &Point, depth: usize) -> Option<L> {
                     // inf / (1/0) usually works (x log x = log x / x^-1); else 0 / (1/inf)
                     let (z, i) = (mul(zeros), mul(infs));
                     let has = |e: &Expr, pred: &dyn Fn(&Expr) -> bool| contains(e, pred);
-                    let inf_on_top = has(&i, &|t| matches!(t, Func(Func::Log | Func::Asinh | Func::Acosh | Func::Atanh, _)))
-                        || has(
-                            &z,
-                            &|t| matches!(t, Pow(b, q) if !q.is_number() && **b == Const(Const::E)),
-                        );
+                    let inf_on_top = has(&i, &|t| {
+                        matches!(
+                            t,
+                            Func(Func::Log | Func::Asinh | Func::Acosh | Func::Atanh, _)
+                        )
+                    }) || has(
+                        &z,
+                        &|t| matches!(t, Pow(b, q) if !q.is_number() && **b == Const(Const::E)),
+                    );
                     let (top, bottom) = if inf_on_top {
                         (i.clone(), z.clone())
                     } else {
@@ -1491,20 +1536,23 @@ fn stirling_limit(e: &Expr, x: &str, p: &Point) -> Option<L> {
     let e = to_gamma(e, x);
     let mut prev: Option<Expr> = None;
     for k in [3usize, 5, 8] {
-        let Some(t) = st_transform(&e, x, k) else { continue };
+        let Some(t) = st_transform(&e, x, k) else {
+            continue;
+        };
         // log(x) left over (in the input or from the expansion) is held as a
         // constant lam while the series in 1/x is taken, then lam -> inf
         const LAM: &str = "_stirling_lam";
         let t = subst_log(&t, x, LAM);
         let lam_limit = |t: &Expr| {
-            series_limit(t, x, p).and_then(|l| match l {
-                L::F(v) if v.contains_sym(LAM) => {
-                    BUDGET.with(|b| b.set(1000));
-                    lim(&simplify(&v), LAM, &Point::PosInf, 0)
-                }
-                l => Some(l),
-            })
-            .or_else(|| lam_split_limit(t, x, p, LAM))
+            series_limit(t, x, p)
+                .and_then(|l| match l {
+                    L::F(v) if v.contains_sym(LAM) => {
+                        BUDGET.with(|b| b.set(1000));
+                        lim(&simplify(&v), LAM, &Point::PosInf, 0)
+                    }
+                    l => Some(l),
+                })
+                .or_else(|| lam_split_limit(t, x, p, LAM))
         };
         // exp(T): the limit of the exponent T, a sum of powers of x and lam
         let l = match &t {
@@ -1527,7 +1575,10 @@ fn stirling_limit(e: &Expr, x: &str, p: &Point) -> Option<L> {
         match l {
             L::F(v) => {
                 let v = exp_of_logs(&simplify(&v));
-                if prev.as_ref().is_some_and(|q| is_zero(&simplify(&sub(q.clone(), v.clone())))) {
+                if prev
+                    .as_ref()
+                    .is_some_and(|q| is_zero(&simplify(&sub(q.clone(), v.clone()))))
+                {
                     return Some(L::F(v));
                 }
                 prev = Some(v);
@@ -1562,14 +1613,22 @@ fn to_gamma(e: &Expr, x: &str) -> Expr {
     let e = e.map_children(&mut |c| to_gamma(c, x));
     let g = |u: Expr| Apply("gamma".into(), vec![u]);
     match &e {
-        Apply(f, a) if f == "factorial" && a.len() == 1 && a[0].contains_sym(x) => g(add2(a[0].clone(), Expr::one())),
-        Apply(f, a) if f == "binomial" && a.len() == 2 && (a[0].contains_sym(x) || a[1].contains_sym(x)) => div(
-            g(add2(a[0].clone(), Expr::one())),
-            mul2(
-                g(add2(a[1].clone(), Expr::one())),
-                g(add(vec![a[0].clone(), neg(a[1].clone()), Expr::one()])),
-            ),
-        ),
+        Apply(f, a) if f == "factorial" && a.len() == 1 && a[0].contains_sym(x) => {
+            g(add2(a[0].clone(), Expr::one()))
+        }
+        Apply(f, a)
+            if f == "binomial"
+                && a.len() == 2
+                && (a[0].contains_sym(x) || a[1].contains_sym(x)) =>
+        {
+            div(
+                g(add2(a[0].clone(), Expr::one())),
+                mul2(
+                    g(add2(a[1].clone(), Expr::one())),
+                    g(add(vec![a[0].clone(), neg(a[1].clone()), Expr::one()])),
+                ),
+            )
+        }
         _ => e,
     }
 }
@@ -1597,12 +1656,18 @@ fn st_transform(e: &Expr, x: &str, k: usize) -> Option<Expr> {
             Some(l) => Some(pow(Const(Const::E), l)),
             // gamma inside a sum or a log: transform the parts
             None => match e {
-                Mul(fs) => Some(mul(fs.iter().map(|f| st_transform(f, x, k)).collect::<Option<Vec<_>>>()?)),
+                Mul(fs) => Some(mul(fs
+                    .iter()
+                    .map(|f| st_transform(f, x, k))
+                    .collect::<Option<Vec<_>>>()?)),
                 Pow(b, u) => Some(pow(st_transform(b, x, k)?, st_transform(u, x, k)?)),
                 _ => None,
             },
         },
-        Add(ts) => Some(add(ts.iter().map(|t| st_transform(t, x, k)).collect::<Option<Vec<_>>>()?)),
+        Add(ts) => Some(add(ts
+            .iter()
+            .map(|t| st_transform(t, x, k))
+            .collect::<Option<Vec<_>>>()?)),
         _ => None,
     }
 }
@@ -1620,7 +1685,11 @@ fn lam_split_limit(t: &Expr, x: &str, p: &Point, lam: &str) -> Option<L> {
     let lb = series_limit(&b, x, p)?;
     let sign = |v: &Expr| {
         let n = numeric::value(v);
-        (v.symbols().is_empty() && n.is_finite() && n != 0.0).then_some(if n > 0.0 { 1 } else { -1 })
+        (v.symbols().is_empty() && n.is_finite() && n != 0.0).then_some(if n > 0.0 {
+            1
+        } else {
+            -1
+        })
     };
     match (la, lb) {
         // A lam -> 0
@@ -1719,7 +1788,11 @@ fn st_log_raw(e: &Expr, x: &str, k: usize, lx: &str) -> Option<Expr> {
         let mut v = vec![func(Func::Log, c), Expr::sym(lx)];
         for j in 1..=order {
             let sgn = if j % 2 == 1 { 1 } else { -1 };
-            v.push(mul(vec![rat(sgn, j), pow(beta.clone(), Expr::int(j)), pow(xs.clone(), Expr::int(-j))]));
+            v.push(mul(vec![
+                rat(sgn, j),
+                pow(beta.clone(), Expr::int(j)),
+                pow(xs.clone(), Expr::int(-j)),
+            ]));
         }
         add(v)
     };
@@ -1741,7 +1814,10 @@ fn st_log_raw(e: &Expr, x: &str, k: usize, lx: &str) -> Option<Expr> {
     };
     match e {
         Sym(_) => Some(Expr::sym(lx)),
-        Mul(fs) => Some(add(fs.iter().map(|f| st_log_raw(f, x, k, lx)).collect::<Option<Vec<_>>>()?)),
+        Mul(fs) => Some(add(fs
+            .iter()
+            .map(|f| st_log_raw(f, x, k, lx))
+            .collect::<Option<Vec<_>>>()?)),
         Pow(b, u) if **b == Const(Const::E) => Some((**u).clone()),
         Pow(b, u) => Some(mul2((**u).clone(), st_log_raw(b, x, k, lx)?)),
         Apply(f, a) if f == "gamma" && a.len() == 1 => {
@@ -1750,7 +1826,10 @@ fn st_log_raw(e: &Expr, x: &str, k: usize, lx: &str) -> Option<Expr> {
             let mut v = vec![
                 mul2(sub(u.clone(), rat(1, 2)), log_lin(c.clone(), b.clone())),
                 neg(u.clone()),
-                div(func(Func::Log, mul2(Expr::int(2), Const(Const::Pi))), Expr::int(2)),
+                div(
+                    func(Func::Log, mul2(Expr::int(2), Const(Const::Pi))),
+                    Expr::int(2),
+                ),
             ];
             for (j, &(n, d)) in STIRLING.iter().take(k).enumerate() {
                 v.push(mul2(rat(n, d), inv_pow(&c, &b, 2 * j as i128 + 1)));
@@ -1834,8 +1913,16 @@ fn exp_merge_limit(e: &Expr, x: &str, p: &Point) -> Option<L> {
 fn series_limit(e: &Expr, x: &str, p: &Point) -> Option<L> {
     let (f, a, side) = match p {
         Point::At(a, s) => (e.clone(), a.clone(), *s),
-        Point::PosInf => (subst(e, x, &pow(Expr::sym(x), int(-1))), Expr::zero(), Side::Right),
-        Point::NegInf => (subst(e, x, &neg(pow(Expr::sym(x), int(-1)))), Expr::zero(), Side::Right),
+        Point::PosInf => (
+            subst(e, x, &pow(Expr::sym(x), int(-1))),
+            Expr::zero(),
+            Side::Right,
+        ),
+        Point::NegInf => (
+            subst(e, x, &neg(pow(Expr::sym(x), int(-1)))),
+            Expr::zero(),
+            Side::Right,
+        ),
     };
     for n in [8i64, 16, 32] {
         let l = crate::laurent::laurent(&f, x, &a, n, 0).ok()?;
@@ -1900,7 +1987,11 @@ pub fn limit(e: &Expr, x: &str, p: &Point) -> R<Expr> {
                         (L::NInf, L::NInf) => return Ok(infinity(-1)),
                         (L::F(a), L::F(b)) => {
                             let (a, b) = (tidy(a), tidy(b));
-                            if a == b && !(a.symbols().is_empty() && !numeric::value(&a).is_finite() && !matches!(a, Num(_))) {
+                            if a == b
+                                && !(a.symbols().is_empty()
+                                    && !numeric::value(&a).is_finite()
+                                    && !matches!(a, Num(_)))
+                            {
                                 return Ok(a);
                             }
                         }
@@ -1958,13 +2049,18 @@ fn assumed_limit(e: &Expr, x: &str, p: &Point) -> Option<Expr> {
     }
     // a decaying exponential times polynomial or bounded factors -> 0
     if let Mul(v) = e {
-        let (ex, rest): (Vec<Expr>, Vec<Expr>) =
-            v.iter().cloned().partition(|f| matches!(f, Pow(b, _) if **b == Expr::Const(Const::E)));
+        let (ex, rest): (Vec<Expr>, Vec<Expr>) = v
+            .iter()
+            .cloned()
+            .partition(|f| matches!(f, Pow(b, _) if **b == Expr::Const(Const::E)));
         if !ex.is_empty() && rest.iter().all(|f| tame(f, x)) {
-            let u = add(ex.iter().map(|f| match f {
-                Pow(_, u) => (**u).clone(),
-                _ => unreachable!(),
-            }).collect());
+            let u = add(ex
+                .iter()
+                .map(|f| match f {
+                    Pow(_, u) => (**u).clone(),
+                    _ => unreachable!(),
+                })
+                .collect());
             if let Ok(l) = limit(&u, x, p) {
                 if is_inf_expr(&l) < 0 {
                     return Some(Expr::zero());
@@ -1975,13 +2071,16 @@ fn assumed_limit(e: &Expr, x: &str, p: &Point) -> Option<Expr> {
     // constant factors and sums first: the limit of c*g is c times that of g
     match e {
         Mul(v) => {
-            let (c, rest): (Vec<Expr>, Vec<Expr>) = v.iter().cloned().partition(|f| !f.contains_sym(x));
+            let (c, rest): (Vec<Expr>, Vec<Expr>) =
+                v.iter().cloned().partition(|f| !f.contains_sym(x));
             if !c.is_empty() && !rest.is_empty() {
                 let c = mul(c);
                 let l = limit(&mul(rest), x, p).ok()?;
                 return match is_inf_expr(&l) {
                     0 => Some(simplify(&mul2(c, l))),
-                    k => crate::assume::sign(&c).filter(|s| *s != 0).map(|s| infinity(s * k)),
+                    k => crate::assume::sign(&c)
+                        .filter(|s| *s != 0)
+                        .map(|s| infinity(s * k)),
                 };
             }
         }
@@ -2012,7 +2111,10 @@ fn assumed_limit(e: &Expr, x: &str, p: &Point) -> Option<Expr> {
             // the same number for every sample: erf(sqrt(a) x) -> 1
             L::F(v) if v.symbols().is_empty() => {
                 let v = tidy(&v);
-                if finite.as_ref().is_some_and(|f| !is_zero(&sub(f.clone(), v.clone()))) {
+                if finite
+                    .as_ref()
+                    .is_some_and(|f| !is_zero(&sub(f.clone(), v.clone())))
+                {
                     return None;
                 }
                 finite = Some(v);
@@ -2172,9 +2274,15 @@ fn table(e: &Expr, x: &str) -> Option<Expr> {
                 return Some(div(pow((**b).clone(), p1.clone()), mul2(p1, a)));
             }
             // 1/tan(u) = cot(u): log(sin(u)); 1/tanh(u): log(sinh(u))
-            if let (Func(f @ (Func::Tan | Func::Tanh), u), true) = (&**b, p.num().is_some_and(|n| n.is_minus_one())) {
+            if let (Func(f @ (Func::Tan | Func::Tanh), u), true) =
+                (&**b, p.num().is_some_and(|n| n.is_minus_one()))
+            {
                 if let Some((a, _)) = linear(u, x) {
-                    let g = if *f == Func::Tan { Func::Sin } else { Func::Sinh };
+                    let g = if *f == Func::Tan {
+                        Func::Sin
+                    } else {
+                        Func::Sinh
+                    };
                     return Some(div(func(Func::Log, func(g, (**u).clone())), a));
                 }
             }
@@ -2416,7 +2524,11 @@ fn inner_candidates(e: &Expr, x: &str, out: &mut Vec<Expr>) {
 /// a variable name the user can't type, different from x (nested substitutions)
 fn fresh_t(x: &str, depth: usize) -> String {
     let t = format!("{}{}", T, depth);
-    if t == x { format!("{}{}_", T, depth) } else { t }
+    if t == x {
+        format!("{}{}_", T, depth)
+    } else {
+        t
+    }
 }
 
 fn inverse_substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
@@ -2445,7 +2557,13 @@ fn inverse_substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         if h.contains_sym(x) {
             continue;
         }
-        if let Some(r) = integ(&h, t, depth + 1).or_else(|| integ(&calc::expand(&crate::extra_cmd::trig_reduce(&h)), t, depth + 1)) {
+        if let Some(r) = integ(&h, t, depth + 1).or_else(|| {
+            integ(
+                &calc::expand(&crate::extra_cmd::trig_reduce(&h)),
+                t,
+                depth + 1,
+            )
+        }) {
             return Some(subst(&r, t, &u));
         }
     }
@@ -2482,10 +2600,19 @@ fn substitution(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
             g
         };
         // e^(e^x)/e^x simplifies to e^(e^x - x), which hides u = e^x: divide factor by factor
-        let g = if g.contains_sym(x) && crate::print::show(e).len() <= if has_exp(e) { 120 } else { 60 } { simplify(&div(replace(e, &u, &tv), replace(&du, &u, &tv))) } else { g };
+        let g = if g.contains_sym(x)
+            && crate::print::show(e).len() <= if has_exp(e) { 120 } else { 60 }
+        {
+            simplify(&div(replace(e, &u, &tv), replace(&du, &u, &tv)))
+        } else {
+            g
+        };
         // sin(2 y) next to u = sin(y): double angles written out
         // (only for short integrands: written out, a multiple angle such as 6 x grows fast)
-        let g = if g.contains_sym(x) && matches!(u, Func(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, _)) && crate::print::show(&ratio).len() <= 80 {
+        let g = if g.contains_sym(x)
+            && matches!(u, Func(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, _))
+            && crate::print::show(&ratio).len() <= 80
+        {
             replace(&simplify(&crate::extra_cmd::trig_expand(&ratio)), &u, &tv)
         } else {
             g
@@ -2601,10 +2728,9 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         }
     }
     // x^c (c not -1) next to a logarithm also goes by parts: log(x)/x^2
-    let power = |f: &Expr| {
-        matches!(f, Pow(b, c) if is_x(b, x) && !c.contains_sym(x) && !c.num().is_some_and(|k| k.is_minus_one()))
-    };
-    let (polys, others): (Vec<Expr>, Vec<Expr>) = fs.into_iter().partition(|f| is_poly(f, x) || power(f));
+    let power = |f: &Expr| matches!(f, Pow(b, c) if is_x(b, x) && !c.contains_sym(x) && !c.num().is_some_and(|k| k.is_minus_one()));
+    let (polys, others): (Vec<Expr>, Vec<Expr>) =
+        fs.into_iter().partition(|f| is_poly(f, x) || power(f));
     if others.len() != 1 {
         return liate(e, x, depth);
     }
@@ -2613,7 +2739,13 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         matches!(
             f,
             Func(
-                Func::Log | Func::Atan | Func::Asin | Func::Acos | Func::Asinh | Func::Acosh | Func::Atanh,
+                Func::Log
+                    | Func::Atan
+                    | Func::Asin
+                    | Func::Acos
+                    | Func::Asinh
+                    | Func::Acosh
+                    | Func::Atanh,
                 _
             )
         ) || elementary_derivative(f)
@@ -2624,7 +2756,11 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     if polys.is_empty() && !log_like {
         return liate(e, x, depth);
     }
-    let p = if polys.is_empty() { Expr::one() } else { mul(polys) };
+    let p = if polys.is_empty() {
+        Expr::one()
+    } else {
+        mul(polys)
+    };
     if !log_like && !is_poly(&p, x) {
         return None;
     }
@@ -2633,7 +2769,11 @@ fn parts(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         let rest = simplify(&mul2(pi.clone(), deriv(g, x)));
         let ri = integ(&calc::expand(&rest), x, depth + 1).or_else(|| {
             // a log of a sum with a square root: rationalize its derivative first
-            integ(&calc::expand(&crate::introot::conj_rationalize(&rest, x)?), x, depth + 1)
+            integ(
+                &calc::expand(&crate::introot::conj_rationalize(&rest, x)?),
+                x,
+                depth + 1,
+            )
         })?;
         Some(sub(mul2(pi, g.clone()), ri))
     } else {
@@ -2655,7 +2795,10 @@ fn liate(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         return None;
     }
     // steps and impulses have their own rules (heaviside(x - a) (x - a)^n forms)
-    if contains(e, &|t| matches!(t, Apply(f, _) if f == "heaviside" || f == "dirac" || f == "sign")) {
+    if contains(
+        e,
+        &|t| matches!(t, Apply(f, _) if f == "heaviside" || f == "dirac" || f == "sign"),
+    ) {
         return None;
     }
     let fs = match e {
@@ -2669,21 +2812,37 @@ fn liate(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
                 if u.contains_sym(x)
         ) || (elementary_derivative(f) && f.contains_sym(x))
     };
-    let is_inv = |f: &Expr| inverse_fn(f) || matches!(f, Pow(b, n) if inverse_fn(b) && n.num().is_some_and(|k| k.is_integer() && !k.is_negative()));
+    let is_inv = |f: &Expr| {
+        inverse_fn(f)
+            || matches!(f, Pow(b, n) if inverse_fn(b) && n.num().is_some_and(|k| k.is_integer() && !k.is_negative()))
+    };
     for i in 0..fs.len() {
         if !is_inv(&fs[i]) {
             continue;
         }
         let g = fs[i].clone();
-        let rest = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, f)| f.clone()).collect());
+        let rest = mul(fs
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, f)| f.clone())
+            .collect());
         if rest.is_one() {
             continue;
         }
-        let Some(v) = integ(&rest, x, depth + 2) else { continue };
+        let Some(v) = integ(&rest, x, depth + 2) else {
+            continue;
+        };
         let w = simplify(&mul2(v.clone(), deriv(&g, x)));
         if let Some(r) = integ(&w, x, depth + 2)
             .or_else(|| integ(&calc::expand(&w), x, depth + 2))
-            .or_else(|| integ(&calc::expand(&crate::introot::conj_rationalize(&w, x)?), x, depth + 2))
+            .or_else(|| {
+                integ(
+                    &calc::expand(&crate::introot::conj_rationalize(&w, x)?),
+                    x,
+                    depth + 2,
+                )
+            })
         {
             return Some(sub(mul2(v, g), r));
         }
@@ -2775,7 +2934,9 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         return Some(r);
     }
     if depth <= 8 {
-        if let Some(r) = crate::introot::even_root(e, x, &|g: &Expr, v: &str| integ(g, v, depth + 2)) {
+        if let Some(r) =
+            crate::introot::even_root(e, x, &|g: &Expr, v: &str| integ(g, v, depth + 2))
+        {
             return Some(r);
         }
     }
@@ -2792,7 +2953,11 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
         let inner = |g: &Expr, v: &str| {
             integ(g, v, depth + 2).or_else(|| {
                 let h = crate::extra_cmd::trig_reduce(g);
-                if h == *g { None } else { integ(&calc::expand(&h), v, depth + 2) }
+                if h == *g {
+                    None
+                } else {
+                    integ(&calc::expand(&h), v, depth + 2)
+                }
             })
         };
         if let Some(r) = crate::intmore::special_power(e, x, &inner) {
@@ -2855,7 +3020,11 @@ fn gaussian(e: &Expr, x: &str) -> Option<Expr> {
     }
     let (c0, b, a) = (qc[0].clone(), qc[1].clone(), qc[2].clone());
     let av = numeric::value(&a);
-    let negative = if av.is_finite() { av < 0.0 } else { a.is_negative_term() };
+    let negative = if av.is_finite() {
+        av < 0.0
+    } else {
+        a.is_negative_term()
+    };
     let p = poly_coeffs(&calc::expand(&mul(poly)), x)?;
     let n = p.len() - 1;
     // r_{m-1} = (p_m - b r_m - (m+1) r_{m+1}) / (2a), from the top down
@@ -2867,18 +3036,30 @@ fn gaussian(e: &Expr, x: &str) -> Option<Expr> {
         );
         r[m - 1] = simplify(&div(t, mul2(int(2), a.clone())));
     }
-    let k = simplify(&sub(p[0].clone(), add2(mul2(b.clone(), r[0].clone()), r[1].clone())));
+    let k = simplify(&sub(
+        p[0].clone(),
+        add2(mul2(b.clone(), r[0].clone()), r[1].clone()),
+    ));
     let xs = Expr::sym(x);
-    let big_r = add((0..n).map(|j| mul2(r[j].clone(), pow(xs.clone(), int(j as i128)))).collect());
+    let big_r = add((0..n)
+        .map(|j| mul2(r[j].clone(), pow(xs.clone(), int(j as i128))))
+        .collect());
     let eq = exp(q.clone());
     let mut out = mul2(big_r, eq);
     if !is_zero(&k) {
         // e^q = e^(c - b^2/(4a)) e^(a (x + b/(2a))^2)
         let shift = add2(xs.clone(), div(b.clone(), mul2(int(2), a.clone())));
         let konst = exp(sub(c0, div(pow(b, int(2)), mul2(int(4), a.clone()))));
-        let (name, s2) = if negative { ("erf", neg(a)) } else { ("erfi", a) };
+        let (name, s2) = if negative {
+            ("erf", neg(a))
+        } else {
+            ("erfi", a)
+        };
         let base = mul(vec![
-            div(mul2(sqrt(Const(Const::Pi)), rsqrt(&div(Expr::one(), s2.clone()))), int(2)),
+            div(
+                mul2(sqrt(Const(Const::Pi)), rsqrt(&div(Expr::one(), s2.clone()))),
+                int(2),
+            ),
             konst,
             crate::special::apply(name, vec![mul2(rsqrt(&s2), shift)]),
         ]);
@@ -2889,7 +3070,10 @@ fn gaussian(e: &Expr, x: &str) -> Option<Expr> {
 
 /// sqrt with rationals written as sqrt(p q)/q, so sqrt(1/2) = sqrt(2)/2
 pub fn rsqrt(e: &Expr) -> Expr {
-    if let Some(n) = e.num().filter(|n| n.is_exact() && !n.is_integer() && !n.is_negative()) {
+    if let Some(n) = e
+        .num()
+        .filter(|n| n.is_exact() && !n.is_integer() && !n.is_negative())
+    {
         if let (Some(p), Some(q)) = (n.numer(), n.denom()) {
             return div(sqrt(int(p * q)), int(q));
         }
@@ -2929,8 +3113,14 @@ fn verify(f: &Expr, big_f: &Expr, x: &str) -> bool {
         if a.is_finite() && !b.is_finite() {
             // a real integrand whose antiderivative is written with complex numbers
             // (polylog(2, i x)): compare at the same point in complex arithmetic
-            let env: Vec<(&str, crate::cnum::C)> = nm.iter().zip(&v).map(|(n, x)| (*n, crate::cnum::C::new(*x, 0.0))).collect();
-            if let Some(c) = crate::cnum::ceval(&d, &env).filter(|c| c.is_finite() && c.im.abs() <= 1e-8 * (1.0 + c.re.abs())) {
+            let env: Vec<(&str, crate::cnum::C)> = nm
+                .iter()
+                .zip(&v)
+                .map(|(n, x)| (*n, crate::cnum::C::new(*x, 0.0)))
+                .collect();
+            if let Some(c) = crate::cnum::ceval(&d, &env)
+                .filter(|c| c.is_finite() && c.im.abs() <= 1e-8 * (1.0 + c.re.abs()))
+            {
                 b = c.re;
             }
         }
@@ -2981,14 +3171,29 @@ fn distinct_linear(f: &Expr, x: &str) -> Option<Expr> {
     let c = mul(c);
     let mut terms = vec![];
     for (i, (t, a, root)) in lin.iter().enumerate() {
-        let others = mul(lin.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, (u, _, _))| subst(u, x, root)).collect());
-        let coef = simplify(&div(subst(&n, x, root), mul(vec![c.clone(), a.clone(), others])));
+        let others = mul(lin
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, (u, _, _))| subst(u, x, root))
+            .collect());
+        let coef = simplify(&div(
+            subst(&n, x, root),
+            mul(vec![c.clone(), a.clone(), others]),
+        ));
         terms.push(mul2(coef, func(Func::Log, t.clone())));
     }
     Some(add(terms))
 }
 
 fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
+    // sqrt(e^w), (e^w)^(1/3): integrate e^(k w), then put (e^w)^k back
+    let mut seen = vec![];
+    let g = crate::intmore::exp_power_form(f, x, &mut seen);
+    if g != *f {
+        let r = antiderivative(&g, x)?;
+        return Some(crate::intmore::exp_power_back(&r, &seen));
+    }
     let g = crate::intmore::exp_form(f, x);
     if g != *f {
         let r = antiderivative(&g, x)?;
@@ -3005,7 +3210,11 @@ fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
         None => {
             // products and powers of sines and cosines: reduce to sums first
             let g = crate::extra_cmd::trig_reduce(f);
-            let reduced = if g == *f { None } else { integ(&calc::expand(&g), x, 0) };
+            let reduced = if g == *f {
+                None
+            } else {
+                integ(&calc::expand(&g), x, 0)
+            };
             match reduced {
                 Some(r) => r,
                 None => {
@@ -3014,7 +3223,11 @@ fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
                     let inner = |g: &Expr, v: &str| {
                         integ(g, v, 1).or_else(|| {
                             let h = crate::extra_cmd::trig_reduce(g);
-                            if h == *g { None } else { integ(&calc::expand(&h), v, 1) }
+                            if h == *g {
+                                None
+                            } else {
+                                integ(&calc::expand(&h), v, 1)
+                            }
                         })
                     };
                     crate::intsub::trig_rational(f, x, &inner)
@@ -3172,7 +3385,8 @@ pub fn quad(f: &dyn Fn(f64) -> f64, a: f64, b: f64) -> R<f64> {
         }
         let m = (a + b) / 2.0;
         let t = (tol / 2.0).max(1e-16);
-        Ok(rec_capped(f, a, m, t, depth + 1, evals, hit)? + rec_capped(f, m, b, t, depth + 1, evals, hit)?)
+        Ok(rec_capped(f, a, m, t, depth + 1, evals, hit)?
+            + rec_capped(f, m, b, t, depth + 1, evals, hit)?)
     }
     let (r, hit) = capped(f);
     if !hit {
@@ -3203,7 +3417,11 @@ pub fn tanh_sinh(f: &dyn Fn(f64) -> f64, a: f64, b: f64) -> Option<f64> {
         if gap * half.abs() < 1e-300 || w < 1e-300 {
             return Some(0.0);
         }
-        let x = if u >= 0.0 { b - half * gap } else { a + half * gap };
+        let x = if u >= 0.0 {
+            b - half * gap
+        } else {
+            a + half * gap
+        };
         if x <= a || x >= b {
             return Some(0.0);
         }
@@ -3265,8 +3483,16 @@ pub fn nintegrate(f: &Expr, x: &str, a: f64, b: f64) -> R<f64> {
         }
         None
     };
-    let lo = if a.is_finite() { None } else { cut(-1.0, if b.is_finite() { b } else { 0.0 }) };
-    let hi = if b.is_finite() { None } else { cut(1.0, if a.is_finite() { a } else { 0.0 }) };
+    let lo = if a.is_finite() {
+        None
+    } else {
+        cut(-1.0, if b.is_finite() { b } else { 0.0 })
+    };
+    let hi = if b.is_finite() {
+        None
+    } else {
+        cut(1.0, if a.is_finite() { a } else { 0.0 })
+    };
     let g = |t: f64| {
         if lo.is_some_and(|l| t <= l) || hi.is_some_and(|h| t >= h) {
             return 0.0;
@@ -3398,5 +3624,9 @@ fn binomial_roots(c: &[Number]) -> Option<Vec<Expr>> {
     } else {
         pow(Num(a), rat(1, n as i128))
     };
-    Some(zs.into_iter().map(|z| simplify(&mul2(base.clone(), z))).collect())
+    Some(
+        zs.into_iter()
+            .map(|z| simplify(&mul2(base.clone(), z)))
+            .collect(),
+    )
 }

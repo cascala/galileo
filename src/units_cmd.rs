@@ -13,7 +13,9 @@ impl Session {
             "convert" => self.convert_cmd(args),
             "value" => self.value_cmd(args),
             "dimension" => match args {
-                [q] => self.eval(q).and_then(|q| units::dimension(&q).map(Expr::Str)),
+                [q] => self
+                    .eval(q)
+                    .and_then(|q| units::dimension(&q).map(Expr::Str)),
                 _ => Err("usage: dimension(q), such as dimension(3 m/s)".into()),
             },
             _ => return None,
@@ -28,7 +30,9 @@ impl Session {
             [u] => (Expr::one(), self.eval(u)?),
             _ => return Err(usage.into()),
         };
-        let Expr::Str(u) = u else { return Err(usage.into()) };
+        let Expr::Str(u) = u else {
+            return Err(usage.into());
+        };
         let u = units::expr_of(&units::parse(&u)?);
         crate::eval::arith(crate::parser::Op::Mul, x, u)
     }
@@ -38,7 +42,12 @@ impl Session {
         let (q, t) = match args {
             [q] => (self.eval(q)?, None),
             [q, t] => (self.eval(q)?, Some(self.eval(t)?)),
-            _ => return Err("usage: value(q) is the number in SI units, value(q, km/h) in other units".into()),
+            _ => {
+                return Err(
+                    "usage: value(q) is the number in SI units, value(q, km/h) in other units"
+                        .into(),
+                );
+            }
         };
         let c = units::convert(&q, t.as_ref())?;
         Ok(units::strip(&c))
@@ -52,7 +61,9 @@ impl Session {
                 let t = self.eval(t)?;
                 units::convert(&q, Some(&t))
             }
-            _ => Err("usage: convert(q, km/h) changes units; convert(q) gives SI base units".into()),
+            _ => {
+                Err("usage: convert(q, km/h) changes units; convert(q) gives SI base units".into())
+            }
         }
     }
 }

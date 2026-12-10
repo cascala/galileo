@@ -70,7 +70,11 @@ impl Graph {
                 self.label(u)
             ));
         }
-        let (a, b) = if self.directed || u < v { (u, v) } else { (v, u) };
+        let (a, b) = if self.directed || u < v {
+            (u, v)
+        } else {
+            (v, u)
+        };
         if let Some(e) = self.edges.iter_mut().find(|e| e.u == a && e.v == b) {
             e.w = w;
         } else {
@@ -86,7 +90,9 @@ impl Graph {
 
     pub fn index(&self, e: &Expr) -> Option<usize> {
         let s = crate::print::show_value(e);
-        self.labels.iter().position(|l| crate::print::show_value(l) == s)
+        self.labels
+            .iter()
+            .position(|l| crate::print::show_value(l) == s)
     }
 
     /// Whether the vertices are 1, 2, ..., n
@@ -213,7 +219,10 @@ impl Graph {
 
     /// The graph on some of the vertices with the edges between them
     pub fn induced(&self, keep: &[usize]) -> Graph {
-        let mut g = Graph::new(keep.iter().map(|&i| self.labels[i].clone()).collect(), self.directed);
+        let mut g = Graph::new(
+            keep.iter().map(|&i| self.labels[i].clone()).collect(),
+            self.directed,
+        );
         g.weighted = self.weighted;
         let at = |i: usize| keep.iter().position(|&k| k == i);
         for e in &self.edges {
@@ -221,7 +230,10 @@ impl Graph {
                 let _ = g.add(a, b, e.w.clone());
             }
         }
-        g.pos = self.pos.as_ref().map(|p| keep.iter().map(|&i| p[i]).collect());
+        g.pos = self
+            .pos
+            .as_ref()
+            .map(|p| keep.iter().map(|&i| p[i]).collect());
         g.name = g.edge_call();
         g
     }
@@ -242,7 +254,11 @@ impl Graph {
         for u in 0..n {
             for v in 0..n {
                 if u != v && (self.directed || u < v) && !self.has_edge(u, v) {
-                    es.push(Edge { u, v, w: Number::one() });
+                    es.push(Edge {
+                        u,
+                        v,
+                        w: Number::one(),
+                    });
                 }
             }
         }
@@ -256,7 +272,11 @@ pub fn one_line(e: &Expr) -> String {
         Expr::Matrix(m) => format!(
             "[{}]",
             m.iter()
-                .map(|r| r.iter().map(crate::print::show_value).collect::<Vec<_>>().join(", "))
+                .map(|r| r
+                    .iter()
+                    .map(crate::print::show_value)
+                    .collect::<Vec<_>>()
+                    .join(", "))
                 .collect::<Vec<_>>()
                 .join("; ")
         ),
@@ -492,7 +512,10 @@ pub fn shortest_from(g: &Graph, s: usize) -> R<(Vec<Option<Number>>, Vec<Option<
             break;
         }
         if round == n - 1 {
-            return Err("the graph has a cycle of negative total weight, so there is no shortest path".into());
+            return Err(
+                "the graph has a cycle of negative total weight, so there is no shortest path"
+                    .into(),
+            );
         }
     }
     Ok((d, prev))
@@ -569,7 +592,10 @@ pub fn mst(g: &Graph) -> Vec<usize> {
     }
     let mut out = vec![];
     for k in order {
-        let (a, b) = (find(&mut parent, g.edges[k].u), find(&mut parent, g.edges[k].v));
+        let (a, b) = (
+            find(&mut parent, g.edges[k].u),
+            find(&mut parent, g.edges[k].v),
+        );
         if a != b {
             parent[a] = b;
             out.push(k);
@@ -604,9 +630,23 @@ pub fn max_flow(g: &Graph, s: usize, t: usize) -> R<Flow> {
     let mut arcs: Vec<Vec<Arc>> = (0..n).map(|_| vec![]).collect();
     for (k, e) in g.edges.iter().enumerate() {
         let (iu, iv) = (arcs[e.u].len(), arcs[e.v].len());
-        let back = if g.directed { Number::zero() } else { e.w.clone() };
-        arcs[e.u].push(Arc { to: e.v, cap: e.w.clone(), rev: iv, edge: Some((k, true)) });
-        arcs[e.v].push(Arc { to: e.u, cap: back, rev: iu, edge: Some((k, false)) });
+        let back = if g.directed {
+            Number::zero()
+        } else {
+            e.w.clone()
+        };
+        arcs[e.u].push(Arc {
+            to: e.v,
+            cap: e.w.clone(),
+            rev: iv,
+            edge: Some((k, true)),
+        });
+        arcs[e.v].push(Arc {
+            to: e.u,
+            cap: back,
+            rev: iu,
+            edge: Some((k, false)),
+        });
     }
     let mut value = Number::zero();
     let mut on = vec![Number::zero(); g.edges.len()];
@@ -630,7 +670,11 @@ pub fn max_flow(g: &Graph, s: usize, t: usize) -> R<Flow> {
             }
         }
         if !seen[t] {
-            return Ok(Flow { value, on, source_side: seen });
+            return Ok(Flow {
+                value,
+                on,
+                source_side: seen,
+            });
         }
         let mut b: Option<Number> = None;
         let mut x = t;
@@ -784,7 +828,11 @@ fn dsatur(a: &[Vec<usize>]) -> Vec<usize> {
             if col[u] != usize::MAX {
                 continue;
             }
-            let mut sat: Vec<usize> = a[u].iter().map(|&v| col[v]).filter(|&c| c != usize::MAX).collect();
+            let mut sat: Vec<usize> = a[u]
+                .iter()
+                .map(|&v| col[v])
+                .filter(|&c| c != usize::MAX)
+                .collect();
             sat.sort();
             sat.dedup();
             let k = (sat.len(), a[u].len());
@@ -852,7 +900,14 @@ pub fn coloring(g: &Graph) -> (Vec<usize>, bool) {
     (best, exact)
 }
 
-fn color_k(a: &[Vec<usize>], order: &[usize], i: usize, k: usize, col: &mut [usize], budget: &mut u64) -> Option<bool> {
+fn color_k(
+    a: &[Vec<usize>],
+    order: &[usize],
+    i: usize,
+    k: usize,
+    col: &mut [usize],
+    budget: &mut u64,
+) -> Option<bool> {
     if i == order.len() {
         return Some(true);
     }
@@ -862,7 +917,11 @@ fn color_k(a: &[Vec<usize>], order: &[usize], i: usize, k: usize, col: &mut [usi
     *budget -= 1;
     let u = order[i];
     // symmetry: never use a color more than one above the largest used so far
-    let maxc = order[..i].iter().map(|&v| col[v]).max().map_or(0, |m| m + 1);
+    let maxc = order[..i]
+        .iter()
+        .map(|&v| col[v])
+        .max()
+        .map_or(0, |m| m + 1);
     for c in 0..k.min(maxc + 1) {
         if a[u].iter().all(|&v| col[v] != c) {
             col[u] = c;
@@ -895,11 +954,17 @@ pub fn chromatic_poly(g: &Graph) -> R<Vec<i128>> {
     }
     let mut memo = HashMap::new();
     let mut budget: u64 = 3_000_000;
-    let p = cp(n, es, &mut memo, &mut budget).ok_or("chromaticpoly: the graph is too large to finish")?;
+    let p = cp(n, es, &mut memo, &mut budget)
+        .ok_or("chromaticpoly: the graph is too large to finish")?;
     Ok(p)
 }
 
-fn cp(n: usize, es: Vec<(usize, usize)>, memo: &mut HashMap<(usize, Vec<(usize, usize)>), Vec<i128>>, budget: &mut u64) -> Option<Vec<i128>> {
+fn cp(
+    n: usize,
+    es: Vec<(usize, usize)>,
+    memo: &mut HashMap<(usize, Vec<(usize, usize)>), Vec<i128>>,
+    budget: &mut u64,
+) -> Option<Vec<i128>> {
     if *budget == 0 {
         return None;
     }
@@ -1034,7 +1099,11 @@ pub fn euler(g: &Graph) -> Option<Vec<usize>> {
         odd.first().copied().unwrap_or(start_any)
     };
     // Hierholzer, smaller neighbours first
-    let mut adj: Vec<Vec<(usize, usize)>> = g.adj().into_iter().map(|l| l.into_iter().map(|(v, _, k)| (v, k)).collect()).collect();
+    let mut adj: Vec<Vec<(usize, usize)>> = g
+        .adj()
+        .into_iter()
+        .map(|l| l.into_iter().map(|(v, _, k)| (v, k)).collect())
+        .collect();
     for l in adj.iter_mut() {
         l.sort();
         l.reverse();
@@ -1071,10 +1140,15 @@ pub fn hamiltonian(g: &Graph) -> R<Option<Vec<usize>>> {
         return Ok(Some(vec![0, 0]));
     }
     if n > 22 {
-        return Err(format!("hamiltonian: {} vertices is too many to decide (at most 22)", n));
+        return Err(format!(
+            "hamiltonian: {} vertices is too many to decide (at most 22)",
+            n
+        ));
     }
     let adj = |u: usize, v: usize| {
-        g.edges.iter().any(|e| (e.u == u && e.v == v) || (!g.directed && e.u == v && e.v == u))
+        g.edges
+            .iter()
+            .any(|e| (e.u == u && e.v == v) || (!g.directed && e.u == v && e.v == u))
     };
     let mut m = vec![0u32; n];
     for u in 0..n {
@@ -1203,7 +1277,8 @@ pub fn betweenness(g: &Graph) -> Vec<f64> {
         loop {
             let mut best = None;
             for u in 0..n {
-                if !done[u] && dist[u].is_finite() && best.is_none_or(|b: usize| dist[u] < dist[b]) {
+                if !done[u] && dist[u].is_finite() && best.is_none_or(|b: usize| dist[u] < dist[b])
+                {
                     best = Some(u);
                 }
             }
@@ -1270,7 +1345,8 @@ pub fn layout(g: &Graph) -> Vec<(f64, f64)> {
     let circle = |n: usize| -> Vec<(f64, f64)> {
         (0..n)
             .map(|k| {
-                let t = std::f64::consts::TAU * k as f64 / n.max(1) as f64 + std::f64::consts::FRAC_PI_2;
+                let t = std::f64::consts::TAU * k as f64 / n.max(1) as f64
+                    + std::f64::consts::FRAC_PI_2;
                 (t.cos(), t.sin())
             })
             .collect()
@@ -1294,21 +1370,30 @@ pub fn layout(g: &Graph) -> Vec<(f64, f64)> {
             if depth > 0 {
                 // within a layer, order by the average position of the parents (one pass)
                 let mut pos = vec![(0.0, 0.0); n];
-                let width = (0..=depth).map(|l| level.iter().filter(|&&x| x == l).count()).max().unwrap() as f64;
+                let width = (0..=depth)
+                    .map(|l| level.iter().filter(|&&x| x == l).count())
+                    .max()
+                    .unwrap() as f64;
                 let mut parents: Vec<Vec<usize>> = vec![vec![]; n];
                 for e in &g.edges {
                     parents[e.v].push(e.u);
                 }
                 for l in 0..=depth {
-                    let mut layer: Vec<usize> = order.iter().copied().filter(|&v| level[v] == l).collect();
+                    let mut layer: Vec<usize> =
+                        order.iter().copied().filter(|&v| level[v] == l).collect();
                     let key = |v: usize, pos: &Vec<(f64, f64)>| {
                         if parents[v].is_empty() {
                             v as f64 / n as f64
                         } else {
-                            parents[v].iter().map(|&p| pos[p].0).sum::<f64>() / parents[v].len() as f64
+                            parents[v].iter().map(|&p| pos[p].0).sum::<f64>()
+                                / parents[v].len() as f64
                         }
                     };
-                    layer.sort_by(|&a, &b| key(a, &pos).partial_cmp(&key(b, &pos)).unwrap_or(std::cmp::Ordering::Equal));
+                    layer.sort_by(|&a, &b| {
+                        key(a, &pos)
+                            .partial_cmp(&key(b, &pos))
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    });
                     let k = layer.len() as f64;
                     for (j, &v) in layer.iter().enumerate() {
                         pos[v] = ((j as f64 + 0.5) * width / k, -(l as f64) * 0.8);
@@ -1344,7 +1429,10 @@ pub fn layout(g: &Graph) -> Vec<(f64, f64)> {
             }
         }
     }
-    let comps = components(&Graph { directed: false, ..g.clone() });
+    let comps = components(&Graph {
+        directed: false,
+        ..g.clone()
+    });
     // forest: a tidy tree drawing (leaves side by side, parents above the middle of their children)
     if m + comps.len() == n {
         let mut pos = vec![(0.0, 0.0); n];
@@ -1368,7 +1456,13 @@ pub fn layout(g: &Graph) -> Vec<(f64, f64)> {
                 }
                 k += 1;
             }
-            fn place(u: usize, depth: f64, kids: &[Vec<usize>], pos: &mut [(f64, f64)], next_x: &mut f64) {
+            fn place(
+                u: usize,
+                depth: f64,
+                kids: &[Vec<usize>],
+                pos: &mut [(f64, f64)],
+                next_x: &mut f64,
+            ) {
                 if kids[u].is_empty() {
                     pos[u] = (*next_x, -depth);
                     *next_x += 1.0;
@@ -1404,7 +1498,10 @@ pub fn layout(g: &Graph) -> Vec<(f64, f64)> {
             continue;
         }
         let sub = g.induced(c);
-        let mut sub = Graph { directed: false, ..sub };
+        let mut sub = Graph {
+            directed: false,
+            ..sub
+        };
         sub.pos = None;
         let p = layout(&sub);
         let (mut lo, mut hi, mut ylo, mut yhi) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
@@ -1418,7 +1515,10 @@ pub fn layout(g: &Graph) -> Vec<(f64, f64)> {
         let size = (hi - lo).max(yhi - ylo).max(1e-9);
         let want = (c.len() as f64).sqrt();
         for (k, &v) in c.iter().enumerate() {
-            pos[v] = (x0 + (p[k].0 - lo) / size * want, (p[k].1 - (ylo + yhi) / 2.0) / size * want);
+            pos[v] = (
+                x0 + (p[k].0 - lo) / size * want,
+                (p[k].1 - (ylo + yhi) / 2.0) / size * want,
+            );
         }
         x0 += (hi - lo) / size * want + 1.0;
     }
@@ -1477,11 +1577,15 @@ fn spring(a: &[Vec<usize>], start: Vec<(f64, f64)>) -> Vec<(f64, f64)> {
 }
 
 const COLORS: &[&str] = &[
-    "#2563eb", "#dc2626", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d", "#475569", "#ea580c",
+    "#2563eb", "#dc2626", "#16a34a", "#d97706", "#7c3aed", "#0891b2", "#db2777", "#65a30d",
+    "#475569", "#ea580c",
 ];
 
 fn esc(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 impl Graph {
@@ -1504,11 +1608,18 @@ impl Graph {
             Expr::Str(st) => st.clone(),
             _ => self.label(i),
         };
-        let longest = (0..n).map(|i| text_of(i).chars().count()).max().unwrap_or(1);
+        let longest = (0..n)
+            .map(|i| text_of(i).chars().count())
+            .max()
+            .unwrap_or(1);
         let big = if longest > 3 { 560.0 } else { 420.0 };
         let scale = if w >= h { big / w } else { big / h };
         let scale = scale.min(if n <= 2 { 120.0 } else { f64::MAX });
-        let pad = if longest > 3 { 12.0 + 3.4 * longest.min(16) as f64 } else { 28.0 };
+        let pad = if longest > 3 {
+            12.0 + 3.4 * longest.min(16) as f64
+        } else {
+            28.0
+        };
         let (pw, ph) = (w * scale + 2.0 * pad, h * scale + 2.0 * pad);
         let (pw, ph) = (pw.max(2.0 * pad + 40.0), ph.max(2.0 * pad + 40.0));
         let cx = |x: f64| pad + (x - x0) * scale + (pw - 2.0 * pad - w * scale).max(0.0) / 2.0;
@@ -1542,7 +1653,12 @@ impl Graph {
             }
         };
         for e in &self.edges {
-            let (ax, ay, bx, by) = (cx(pos[e.u].0), cy(pos[e.u].1), cx(pos[e.v].0), cy(pos[e.v].1));
+            let (ax, ay, bx, by) = (
+                cx(pos[e.u].0),
+                cy(pos[e.u].1),
+                cx(pos[e.v].0),
+                cy(pos[e.v].1),
+            );
             let (dx, dy) = (bx - ax, by - ay);
             let l = (dx * dx + dy * dy).sqrt().max(1e-9);
             let (ux, uy) = (dx / l, dy / l);
@@ -1554,9 +1670,17 @@ impl Graph {
             let (sx, sy) = (ax + ux * ra + ox, ay + uy * ra + oy);
             let (tx, ty) = (bx - ux * (rb + 1.0) + ox, by - uy * (rb + 1.0) + oy);
             let m = marked(e.u, e.v);
-            let (col, width) = if m { ("#d97706", "3.5") } else { ("#9ca3af", "1.6") };
+            let (col, width) = if m {
+                ("#d97706", "3.5")
+            } else {
+                ("#9ca3af", "1.6")
+            };
             let marker = if self.directed {
-                if m { r#" marker-end="url(#arrm)""# } else { r#" marker-end="url(#arr)""# }
+                if m {
+                    r#" marker-end="url(#arrm)""#
+                } else {
+                    r#" marker-end="url(#arr)""#
+                }
             } else {
                 ""
             };
@@ -1578,7 +1702,11 @@ impl Graph {
                 Some(&c) => COLORS[c % COLORS.len()],
                 None => "white",
             };
-            let text = if self.marks.colors.get(i).is_some() { "white" } else { "#111827" };
+            let text = if self.marks.colors.get(i).is_some() {
+                "white"
+            } else {
+                "#111827"
+            };
             let t = text_of(i);
             let len = t.chars().count();
             if labels && len > 2 {

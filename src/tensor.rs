@@ -15,8 +15,16 @@ use crate::ratfun::tidy;
 use std::rc::Rc;
 
 /// commands that only tensors answer to
-const OWN: [&str; 8] =
-    ["tensor", "raise", "lower", "contract", "outer", "covd", "symmetrize", "antisymmetrize"];
+const OWN: [&str; 8] = [
+    "tensor",
+    "raise",
+    "lower",
+    "contract",
+    "outer",
+    "covd",
+    "symmetrize",
+    "antisymmetrize",
+];
 /// commands that give a tensor, so their result can be told from the call alone
 const GIVES_TENSOR: &[&str] = &[
     "tensor",
@@ -121,9 +129,18 @@ impl Components {
         self.need_tensor(what)?;
         self.slot(k, what)?;
         if self.upper[k] == up {
-            return Err(format!("{}: index {} is already {}", what, k, if up { "up" } else { "down" }));
+            return Err(format!(
+                "{}: index {} is already {}",
+                what,
+                k,
+                if up { "up" } else { "down" }
+            ));
         }
-        let g = if up { self.metric.raised()? } else { self.metric.lower()? };
+        let g = if up {
+            self.metric.raised()?
+        } else {
+            self.metric.lower()?
+        };
         let n = self.dim();
         let values = tuples(self.rank(), n)
             .iter()
@@ -135,7 +152,10 @@ impl Components {
                     }
                     let mut from = ix.clone();
                     from[k] = b;
-                    ts.push(mul2(g[ix[k]][b].clone(), self.values[address(&from, n)].clone()));
+                    ts.push(mul2(
+                        g[ix[k]][b].clone(),
+                        self.values[address(&from, n)].clone(),
+                    ));
                 }
                 add(ts)
             })
@@ -195,7 +215,10 @@ impl Components {
         self.need_tensor(what)?;
         o.need_tensor(what)?;
         if self.metric.coords != o.metric.coords || self.metric.g != o.metric.g {
-            return Err(format!("{}: the two tensors belong to different metrics", what));
+            return Err(format!(
+                "{}: the two tensors belong to different metrics",
+                what
+            ));
         }
         Ok(())
     }
@@ -244,12 +267,19 @@ impl Components {
 
     /// The symmetric (sign 1) or antisymmetric (sign -1) part in slots i and j
     pub fn symmetrized(&self, i: usize, j: usize, sign: i128) -> R<Components> {
-        let what = if sign > 0 { "symmetrize" } else { "antisymmetrize" };
+        let what = if sign > 0 {
+            "symmetrize"
+        } else {
+            "antisymmetrize"
+        };
         self.need_tensor(what)?;
         self.slot(i, what)?;
         self.slot(j, what)?;
         if i == j || self.upper[i] != self.upper[j] {
-            return Err(format!("{}: give two different slots that are both up or both down", what));
+            return Err(format!(
+                "{}: give two different slots that are both up or both down",
+                what
+            ));
         }
         let n = self.dim();
         let values = tuples(self.rank(), n)
@@ -310,7 +340,11 @@ impl Components {
 
 /// The metric itself as a tensor with two lower indices
 pub fn metric_tensor(m: &Metric) -> R<Components> {
-    let mut c = Components::tensor(m, vec![false, false], m.lower()?.into_iter().flatten().collect());
+    let mut c = Components::tensor(
+        m,
+        vec![false, false],
+        m.lower()?.into_iter().flatten().collect(),
+    );
     c.symmetry = Symmetry::Pair;
     c.title = "Metric tensor".into();
     c.symbol = "g".into();
@@ -404,7 +438,8 @@ impl Session {
             }
             Node::Call(f, a) if f == "grad" => a.len() == 2 && self.metric_node(&a[1]),
             Node::Call(f, _) => {
-                GIVES_TENSOR.contains(&f.as_str()) || crate::spacetime::GIVES_TENSOR.contains(&f.as_str())
+                GIVES_TENSOR.contains(&f.as_str())
+                    || crate::spacetime::GIVES_TENSOR.contains(&f.as_str())
             }
             Node::Neg(a) => self.tensor_node(a),
             Node::Bin(_, a, b) => self.tensor_node(a) || self.tensor_node(b),
@@ -417,7 +452,9 @@ impl Session {
         match n {
             Node::Ident(v) => {
                 v.split_once('.').is_some_and(|(b, _)| b == "metric")
-                    || self.vars.get(v).is_some_and(|e| matches!(e, Expr::Obj(o) if matches!(o.as_ref(), Obj::Metric(_))))
+                    || self.vars.get(v).is_some_and(
+                        |e| matches!(e, Expr::Obj(o) if matches!(o.as_ref(), Obj::Metric(_))),
+                    )
             }
             Node::Call(f, _) => matches!(f.as_str(), "metric" | "inducedmetric" | "recoord"),
             _ => false,

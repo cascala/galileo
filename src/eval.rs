@@ -248,14 +248,21 @@ impl Session {
             }
             "eval" => {
                 // a quantity with a root or a constant in it, (355/sqrt(3)) MPa: digits, same units
-                if crate::units::has_units(&v) && v.symbols().iter().all(|s| crate::units::unit_name(s).is_some()) {
+                if crate::units::has_units(&v)
+                    && v.symbols()
+                        .iter()
+                        .all(|s| crate::units::unit_name(s).is_some())
+                {
                     if let Some((c, u)) = crate::units::split(&v) {
                         if !crate::units::has_units(&c) && irrational(&c) {
                             return crate::build::mul2(eval_num(&c), crate::units::expr_of(&u));
                         }
                         // a fraction, (25/974) mol: digits
                         if matches!(&c, Expr::Num(n) if n.is_exact() && !n.is_integer()) {
-                            return crate::build::mul2(crate::units::decimal(c), crate::units::expr_of(&u));
+                            return crate::build::mul2(
+                                crate::units::decimal(c),
+                                crate::units::expr_of(&u),
+                            );
                         }
                     }
                 }
@@ -356,7 +363,11 @@ impl Session {
 
     /// An explanation with separate plain-text and Markdown forms
     pub(crate) fn note2(&mut self, plain: String, markdown: String) {
-        if self.explaining() && self.calls <= 1 && !markdown.trim().is_empty() && !self.notes.iter().any(|n| n.markdown == markdown) {
+        if self.explaining()
+            && self.calls <= 1
+            && !markdown.trim().is_empty()
+            && !self.notes.iter().any(|n| n.markdown == markdown)
+        {
             self.notes.push(Note { plain, markdown });
         }
     }
@@ -444,7 +455,10 @@ impl Session {
                     let (r, mut notes) = self.exec_notes(&s);
                     if r.is_ok() {
                         if let Some(n) = self.dropped_plot_copy(&s, quiet, &later[k + 1..]) {
-                            notes.push(Note { plain: n.clone(), markdown: n });
+                            notes.push(Note {
+                                plain: n.clone(),
+                                markdown: n,
+                            });
                         }
                     }
                     let stop = matches!(r, Ok(Output::Exit)) || (stop_on_error && r.is_err());
@@ -465,14 +479,25 @@ impl Session {
     /// was: a note when that copy is dropped, either hidden by `;` or followed by a later
     /// statement that uses p again, which still has no title
     fn dropped_plot_copy(&self, s: &Stmt, quiet: bool, later: &[Option<String>]) -> Option<String> {
-        let Stmt::Expr(Node::Call(f, args)) = s else { return None };
-        let Some(Node::Ident(p)) = args.first() else { return None };
-        let copy = ["title", "xlabel", "ylabel", "zlabel", "labels", "legend", "window", "logx", "logy"];
-        if !copy.contains(&f.as_str()) || !self.vars.contains_key(p) || self.funcs.contains_key(f) || self.procs.contains_key(f) {
+        let Stmt::Expr(Node::Call(f, args)) = s else {
+            return None;
+        };
+        let Some(Node::Ident(p)) = args.first() else {
+            return None;
+        };
+        let copy = [
+            "title", "xlabel", "ylabel", "zlabel", "labels", "legend", "window", "logx", "logy",
+        ];
+        if !copy.contains(&f.as_str())
+            || !self.vars.contains_key(p)
+            || self.funcs.contains_key(f)
+            || self.procs.contains_key(f)
+        {
             return None;
         }
         let uses = |src: &str| {
-            src.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == p)
+            src.split(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .any(|w| w == p)
         };
         if !quiet && !later.iter().flatten().any(|src| uses(src)) {
             return None;
@@ -632,7 +657,10 @@ impl Session {
                         .get(name.split('.').next().unwrap_or(""))
                         .is_some_and(|v| !matches!(v, Expr::Sym(_))) =>
             {
-                Err(format!("{} is not a record", name.split('.').next().unwrap_or("")))
+                Err(format!(
+                    "{} is not a record",
+                    name.split('.').next().unwrap_or("")
+                ))
             }
             Stmt::Assign(name, n) if name.contains('.') && self.is_field_path(name) => {
                 let v = self.eval(n)?;
@@ -656,20 +684,28 @@ impl Session {
                 self.lang_call(f, args).unwrap()?;
                 Ok(Output::Nothing)
             }
-            Stmt::Expr(Node::Call(f, args)) if f == "seed" && !self.funcs.contains_key(f) && !self.procs.contains_key(f) => {
+            Stmt::Expr(Node::Call(f, args))
+                if f == "seed" && !self.funcs.contains_key(f) && !self.procs.contains_key(f) =>
+            {
                 self.command_call(f, args)?;
                 Ok(Output::Nothing)
             }
             // clear(x, f): forget these variables and functions, keep the rest
             Stmt::Expr(Node::Call(f, args))
-                if f == "clear" && !args.is_empty() && args.iter().all(|a| matches!(a, Node::Ident(_))) =>
+                if f == "clear"
+                    && !args.is_empty()
+                    && args.iter().all(|a| matches!(a, Node::Ident(_))) =>
             {
                 for a in args {
                     if let Node::Ident(n) = a {
-                        if ["calc", "explain", "pi", "e", "i", "inf", "NaN", "Inf"].contains(&n.as_str()) {
+                        if ["calc", "explain", "pi", "e", "i", "inf", "NaN", "Inf"]
+                            .contains(&n.as_str())
+                        {
                             return Err(format!("clear: {} can't be cleared", n));
                         }
-                        let had = self.vars.remove(n).is_some() | self.funcs.remove(n).is_some() | self.procs.remove(n).is_some();
+                        let had = self.vars.remove(n).is_some()
+                            | self.funcs.remove(n).is_some()
+                            | self.procs.remove(n).is_some();
                         if !had {
                             return Err(format!("clear: {} has no value and is no function", n));
                         }
@@ -696,7 +732,11 @@ impl Session {
                 }
             }
             Stmt::Expr(n) => {
-                let v = if self.holding() { self.eval_held(n)? } else { self.eval(n)? };
+                let v = if self.holding() {
+                    self.eval_held(n)?
+                } else {
+                    self.eval(n)?
+                };
                 let v = self.finish(n, v);
                 self.note_report(&v);
                 self.set("ans", v.clone());
@@ -704,12 +744,18 @@ impl Session {
             }
             Stmt::Assign(name, n) => {
                 let setting = matches!(name.as_str(), "calc" | "explain");
-                let v = if self.holding() && !setting { self.eval_held(n)? } else { self.eval(n)? };
+                let v = if self.holding() && !setting {
+                    self.eval_held(n)?
+                } else {
+                    self.eval(n)?
+                };
                 let v = if setting { v } else { self.finish(n, v) };
                 if name == "simplify" {
                     return Err("simplify is a command; the setting is calc = \"simplify\" (work results out exactly), \"eval\" (give digits) or \"off\" (keep what you type as typed)".into());
                 }
-                if name == "calc" && !matches!(&v, Expr::Str(m) if matches!(m.as_str(), "off" | "simplify" | "eval")) {
+                if name == "calc"
+                    && !matches!(&v, Expr::Str(m) if matches!(m.as_str(), "off" | "simplify" | "eval"))
+                {
                     return Err(format!(
                         "calc is \"simplify\" (work results out exactly), \"eval\" (give digits) or \"off\" (keep what you type as typed), not {}",
                         show(&v)
@@ -770,16 +816,24 @@ impl Session {
                         }
                     }
                     // [m, k] = max(v) / min(v): the value and its position
-                    Node::Call(f, args) if (f == "max" || f == "min") && args.len() == 1 && names.len() == 2 => {
+                    Node::Call(f, args)
+                        if (f == "max" || f == "min") && args.len() == 1 && names.len() == 2 =>
+                    {
                         let v = self.eval(&args[0])?;
-                        let items = unpack_items(&v).ok_or_else(|| format!("[m, k] = {}(v) needs a row or a column", f))?;
+                        let items = unpack_items(&v)
+                            .ok_or_else(|| format!("[m, k] = {}(v) needs a row or a column", f))?;
                         if items.is_empty() {
                             return Err(format!("{}: no values", f));
                         }
                         let mut best = 0;
-                        let mut bv = calc::evalf(&items[0]).num().map(|n| n.to_f64()).ok_or_else(|| format!("{} needs real numbers", f))?;
+                        let mut bv = calc::evalf(&items[0])
+                            .num()
+                            .map(|n| n.to_f64())
+                            .ok_or_else(|| format!("{} needs real numbers", f))?;
                         for (k, x) in items.iter().enumerate().skip(1) {
-                            let y = calc::evalf(x).num().map(|n| n.to_f64()).ok_or_else(|| format!("{} needs real numbers, got {}", f, show(x)))?;
+                            let y = calc::evalf(x).num().map(|n| n.to_f64()).ok_or_else(|| {
+                                format!("{} needs real numbers, got {}", f, show(x))
+                            })?;
                             if (f == "max" && y > bv) || (f == "min" && y < bv) {
                                 best = k;
                                 bv = y;
@@ -801,11 +855,24 @@ impl Session {
                                         m[0].len()
                                     ));
                                 }
-                                (0..k).map(|j| Expr::Matrix(m.iter().map(|r| vec![r[j].clone()]).collect())).collect()
+                                (0..k)
+                                    .map(|j| {
+                                        Expr::Matrix(m.iter().map(|r| vec![r[j].clone()]).collect())
+                                    })
+                                    .collect()
                             }
                             // a variable holding a fitted formula: its coefficients
-                            _ if unpack_items(&v).is_none() && self.fits.iter().any(|(e, _)| *e == v) => {
-                                let named = self.fits.iter().rev().find(|(e, _)| *e == v).unwrap().1.clone();
+                            _ if unpack_items(&v).is_none()
+                                && self.fits.iter().any(|(e, _)| *e == v) =>
+                            {
+                                let named = self
+                                    .fits
+                                    .iter()
+                                    .rev()
+                                    .find(|(e, _)| *e == v)
+                                    .unwrap()
+                                    .1
+                                    .clone();
                                 fit_values(names, named)?
                             }
                             _ => {
@@ -939,7 +1006,9 @@ impl Session {
             }
             "exit" | "quit" => Ok(Output::Exit),
             "pwd" => Ok(Output::Value(Expr::Str(crate::vfs::cwd()?))),
-            "ls" => Ok(Output::Value(crate::files::ls(arg.map(unquote).unwrap_or("."))?)),
+            "ls" => Ok(Output::Value(crate::files::ls(
+                arg.map(unquote).unwrap_or("."),
+            )?)),
             "cd" => {
                 let dir = arg.ok_or("cd needs a folder")?;
                 crate::vfs::cd(unquote(dir))?;
@@ -1031,12 +1100,26 @@ impl Session {
             Node::Neg(a) => {
                 let x = self.eval_held(a)?;
                 // a negative number is a number: [1 -1] is data, not held
-                if float_data(&x) || matches!(x, Expr::Num(_)) || crate::tensor::as_tensor(&x).is_some() {
+                if float_data(&x)
+                    || matches!(x, Expr::Num(_))
+                    || crate::tensor::as_tensor(&x).is_some()
+                {
                     return arith(Op::Mul, Expr::int(-1), x);
                 }
                 Ok(Expr::Held(Hop::Neg, vec![x]))
             }
-            Node::Bin(op @ (Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Pow | Op::EMul | Op::EDiv | Op::EPow), a, b) => {
+            Node::Bin(
+                op @ (Op::Add
+                | Op::Sub
+                | Op::Mul
+                | Op::Div
+                | Op::Pow
+                | Op::EMul
+                | Op::EDiv
+                | Op::EPow),
+                a,
+                b,
+            ) => {
                 let x = self.eval_held(a)?;
                 let y = self.eval_held(b)?;
                 // float arithmetic runs at once, and so does joining strings ("x = " + 3)
@@ -1204,26 +1287,36 @@ impl Session {
             Node::Num(s) => Expr::Num(Number::parse(s).ok_or_else(|| format!("bad number {}", s))?),
             Node::Str(s) => Expr::Str(s.clone()),
             Node::Ident(name)
-                if name.split_once('.').is_some_and(|(b, _)| b == "const") && !self.vars.contains_key("const") =>
+                if name.split_once('.').is_some_and(|(b, _)| b == "const")
+                    && !self.vars.contains_key("const") =>
             {
                 let key = name.split_once('.').map(|(_, k)| k).unwrap_or_default();
                 crate::units::constant(key).ok_or_else(|| {
                     format!(
                         "{} is not a constant; the constants are {}",
                         name,
-                        crate::units::CONSTANTS.iter().map(|c| c.0).collect::<Vec<_>>().join(", ")
+                        crate::units::CONSTANTS
+                            .iter()
+                            .map(|c| c.0)
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     )
                 })?
             }
             Node::Ident(name)
-                if name.split_once('.').is_some_and(|(b, _)| b == "metric") && !self.vars.contains_key("metric") =>
+                if name.split_once('.').is_some_and(|(b, _)| b == "metric")
+                    && !self.vars.contains_key("metric") =>
             {
                 let key = name.split_once('.').map(|(_, k)| k).unwrap_or_default();
                 let m = crate::geometry::template(key).ok_or_else(|| {
                     format!(
                         "{} is not a built-in metric; they are {}",
                         name,
-                        crate::geometry::TEMPLATES.iter().map(|t| format!("metric.{}", t)).collect::<Vec<_>>().join(", ")
+                        crate::geometry::TEMPLATES
+                            .iter()
+                            .map(|t| format!("metric.{}", t))
+                            .collect::<Vec<_>>()
+                            .join(", ")
                     )
                 })?;
                 self.note2(format!("ds^2 = {}", m.ds2_text()), m.latex());
@@ -1243,11 +1336,7 @@ impl Session {
             }
             Node::Ident(name) => {
                 let v = self.lookup(name);
-                if has_held(&v) {
-                    self.lower(&v)?
-                } else {
-                    v
-                }
+                if has_held(&v) { self.lower(&v)? } else { v }
             }
             Node::List(items) => {
                 let mut v = vec![];
@@ -1271,7 +1360,9 @@ impl Session {
                 let a = self.eval(a)?;
                 arith(Op::Mul, Expr::int(-1), a)?
             }
-            Node::Bin(Op::Tilde, _, _) => return Err("y ~ x is a model formula; use it inside fit(...) or anova(...)".into()),
+            Node::Bin(Op::Tilde, _, _) => {
+                return Err("y ~ x is a model formula; use it inside fit(...) or anova(...)".into());
+            }
             Node::Bin(op, a, b) => {
                 let a = self.eval(a)?;
                 // short-circuit boolean operators
@@ -1285,7 +1376,9 @@ impl Session {
                 match op {
                     Op::Eq | Op::Ne | Op::Lt | Op::Gt | Op::Le | Op::Ge => compare(*op, a, b)?,
                     Op::EEq | Op::ENe => compare_entries(*op == Op::EEq, a, b)?,
-                    Op::Solve if calc::has_decimal(&a) || calc::has_decimal(&b) => calc::decimals(&arith(*op, a, b)?),
+                    Op::Solve if calc::has_decimal(&a) || calc::has_decimal(&b) => {
+                        calc::decimals(&arith(*op, a, b)?)
+                    }
                     _ => arith(*op, a, b)?,
                 }
             }
@@ -1345,7 +1438,10 @@ impl Session {
             }
             Node::Transpose(a) => {
                 if let Node::Ident(n) = &**a {
-                    if !self.vars.contains_key(n) && !self.hidden.contains(n) && !matches!(n.as_str(), "pi" | "e" | "i" | "inf") {
+                    if !self.vars.contains_key(n)
+                        && !self.hidden.contains(n)
+                        && !matches!(n.as_str(), "pi" | "e" | "i" | "inf")
+                    {
                         return Err(format!(
                             "{}' is the transpose of {}, which has no value; for a derivative write d({}, t) (or d({}, x), ...)",
                             n, n, n, n
@@ -1359,7 +1455,11 @@ impl Session {
             }
             Node::Pick(a, idx) => {
                 let target = self.eval(a)?;
-                let target = if has_held(&target) { self.lower(&target)? } else { target };
+                let target = if has_held(&target) {
+                    self.lower(&target)?
+                } else {
+                    target
+                };
                 // zmod(5)(8): a ring computed on the spot, used as R(expr)
                 if let Expr::Obj(o) = &target {
                     let w = match &**o {
@@ -1369,7 +1469,10 @@ impl Session {
                     };
                     if let Some(w) = w {
                         let [x] = idx.as_slice() else {
-                            return Err(format!("{}(x) takes one argument", crate::parser::source(a)));
+                            return Err(format!(
+                                "{}(x) takes one argument",
+                                crate::parser::source(a)
+                            ));
                         };
                         return self.wrap_top(x, &w);
                     }
@@ -1442,7 +1545,9 @@ impl Session {
                 let r = r?;
                 // a result worked out from decimals reads as decimals where it can
                 // (min, max, sort and unique only pick or reorder: 1/3 among decimals stays 1/3)
-                if !matches!(f.as_str(), "eval" | "min" | "max" | "sort" | "unique") && args.iter().any(|a| self.node_has_decimal(a)) {
+                if !matches!(f.as_str(), "eval" | "min" | "max" | "sort" | "unique")
+                    && args.iter().any(|a| self.node_has_decimal(a))
+                {
                     calc::decimals(&r)
                 } else {
                     r
@@ -1457,10 +1562,15 @@ impl Session {
         // a variable that holds a row of names, X = [x1 y1 x2 y2], stands for those
         // names where a command wants them: odedata(f, X, t, ...), scatter(T, X)
         let spelled;
-        let args: &[Node] = if !self.vars.contains_key(f) && !self.funcs.contains_key(f) && !self.procs.contains_key(f)
+        let args: &[Node] = if !self.vars.contains_key(f)
+            && !self.funcs.contains_key(f)
+            && !self.procs.contains_key(f)
             && args.iter().any(|a| self.names_held(a).is_some())
         {
-            spelled = args.iter().map(|a| self.names_held(a).unwrap_or_else(|| a.clone())).collect::<Vec<_>>();
+            spelled = args
+                .iter()
+                .map(|a| self.names_held(a).unwrap_or_else(|| a.clone()))
+                .collect::<Vec<_>>();
             &spelled
         } else {
             args
@@ -1477,14 +1587,22 @@ impl Session {
                 ))
             }
         };
-        if f == "version" && !self.vars.contains_key(f) && !self.funcs.contains_key(f) && !self.procs.contains_key(f) {
+        if f == "version"
+            && !self.vars.contains_key(f)
+            && !self.funcs.contains_key(f)
+            && !self.procs.contains_key(f)
+        {
             arity(0)?;
             return Ok(Expr::Str(crate::version()));
         }
         if let Some(r) = self.rpoly_call(f, args) {
             return r;
         }
-        if f == "hensel" && !self.vars.contains_key(f) && !self.procs.contains_key(f) && !self.funcs.contains_key(f) {
+        if f == "hensel"
+            && !self.vars.contains_key(f)
+            && !self.procs.contains_key(f)
+            && !self.funcs.contains_key(f)
+        {
             return self.hensel_cmd(args);
         }
         if self.procs.contains_key(f) || self.funcs.contains_key(f) {
@@ -1509,7 +1627,8 @@ impl Session {
                 .is_some_and(|v| crate::lang::as_record(v).is_some());
             if is_record && !args.is_empty() {
                 let v = self.eval(&Node::Ident(f.to_string()))?;
-                if matches!(v, Expr::Matrix(_) | Expr::Str(_)) || crate::lang::as_list(&v).is_some() {
+                if matches!(v, Expr::Matrix(_) | Expr::Str(_)) || crate::lang::as_list(&v).is_some()
+                {
                     if args.len() > 2 {
                         return Err(format!("{}(...) takes one or two positions", f));
                     }
@@ -1518,7 +1637,12 @@ impl Session {
             }
         }
         // a variable kept as typed is worked out before it is indexed: w = A*v; w(1)
-        let var = match self.vars.get(f).filter(|_| !self.hidden.iter().any(|h| h == f)).cloned() {
+        let var = match self
+            .vars
+            .get(f)
+            .filter(|_| !self.hidden.iter().any(|h| h == f))
+            .cloned()
+        {
             Some(v) if has_held(&v) => Some(self.lower(&v)?),
             v => v,
         };
@@ -1528,7 +1652,12 @@ impl Session {
                 for a in args {
                     let k = self.eval(a)?;
                     if !k.is_one() {
-                        return Err(format!("{}({}): {} has one entry, so its only position is 1", f, show(&k), f));
+                        return Err(format!(
+                            "{}({}): {} has one entry, so its only position is 1",
+                            f,
+                            show(&k),
+                            f
+                        ));
                     }
                 }
                 return Ok(v.clone());
@@ -1579,7 +1708,9 @@ impl Session {
                 Expr::Bool(b) => self.eval(&args[if b { 1 } else { 2 }]),
                 Expr::Num(n) => self.eval(&args[if n.is_zero() { 2 } else { 1 }]),
                 // a comparison waiting for numbers: the if waits too
-                Expr::Apply(ref op, ref v) if crate::special::is_held_logic(op, v.len()) && op != "max" && op != "min" => {
+                Expr::Apply(ref op, ref v)
+                    if crate::special::is_held_logic(op, v.len()) && op != "max" && op != "min" =>
+                {
                     let a = self.eval(&args[1])?;
                     let b = self.eval(&args[2])?;
                     Ok(crate::special::apply("if", vec![c.clone(), a, b]))
@@ -1611,12 +1742,25 @@ impl Session {
             });
         }
         // logarithms to a base: log(x, b), log10(x), log2(x)
-        if (f == "log" && args.len() == 2) || ((f == "log10" || f == "log2") && !self.funcs.contains_key(f)) {
+        if (f == "log" && args.len() == 2)
+            || ((f == "log10" || f == "log2") && !self.funcs.contains_key(f))
+        {
             let (x, b) = match (f, args) {
                 ("log", [x, b]) => (self.eval(x)?, self.eval(b)?),
                 ("log10", [x]) => (self.eval(x)?, Expr::int(10)),
                 ("log2", [x]) => (self.eval(x)?, Expr::int(2)),
-                _ => return Err(format!("usage: {}", if f == "log" { "log(x, b)" } else if f == "log10" { "log10(x)" } else { "log2(x)" })),
+                _ => {
+                    return Err(format!(
+                        "usage: {}",
+                        if f == "log" {
+                            "log(x, b)"
+                        } else if f == "log10" {
+                            "log10(x)"
+                        } else {
+                            "log2(x)"
+                        }
+                    ));
+                }
             };
             return Ok(log_base(&x, &b));
         }
@@ -1654,7 +1798,9 @@ impl Session {
             return elementwise(&a, &|x| {
                 // |(3 - 4i) V| = 5 V: the size of the number, with its units
                 if func == Func::Abs && crate::units::has_units(x) {
-                    if let Some((c, u)) = crate::units::split(x).filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c)) {
+                    if let Some((c, u)) = crate::units::split(x)
+                        .filter(|(c, u)| !u.is_empty() && !crate::units::has_units(c))
+                    {
                         return build::mul2(apply1(func, &c), crate::units::expr_of(&u));
                     }
                 }
@@ -1706,7 +1852,12 @@ impl Session {
                     if let Node::Call(g, sargs) = &args[0] {
                         if g == "sum" && sargs.len() == 4 {
                             let d = match args.get(1) {
-                                Some(d) => self.eval(d)?.num().and_then(|n| n.as_int()).filter(|&k| (1..=100_000).contains(&k)).map(|k| k as u32),
+                                Some(d) => self
+                                    .eval(d)?
+                                    .num()
+                                    .and_then(|n| n.as_int())
+                                    .filter(|&k| (1..=100_000).contains(&k))
+                                    .map(|k| k as u32),
                                 None => Some(crate::num::FLOAT_DIGITS),
                             };
                             if let Some(d) = d {
@@ -1715,19 +1866,35 @@ impl Session {
                                 // first, when there is one that evaluates
                                 let v = match self.sum_digits(sargs, d, false)? {
                                     Some(v) => Some(v),
-                                    None => match self.eval(&args[0]).ok().filter(|v| v.symbols().is_empty() && !show(v).contains('.')).and_then(|v| crate::prec::eval_digits(&v, dd).ok()) {
+                                    None => match self
+                                        .eval(&args[0])
+                                        .ok()
+                                        .filter(|v| {
+                                            v.symbols().is_empty() && !show(v).contains('.')
+                                        })
+                                        .and_then(|v| crate::prec::eval_digits(&v, dd).ok())
+                                    {
                                         Some(v) => Some(v),
                                         // many digits; with float digits, the float extrapolation of
                                         // sum itself is a second chance
                                         None => match self.sum_digits(sargs, dd, true) {
                                             Ok(v) => v,
-                                            Err(e) if d >= crate::num::FLOAT_DIGITS || e.contains("diverges") => return Err(e),
+                                            Err(e)
+                                                if d >= crate::num::FLOAT_DIGITS
+                                                    || e.contains("diverges") =>
+                                            {
+                                                return Err(e);
+                                            }
                                             Err(_) => None,
                                         },
                                     },
                                 };
                                 if let Some(v) = v {
-                                    return Ok(if args.len() == 2 { shown_digits(&v, d) } else { eval_num(&v) });
+                                    return Ok(if args.len() == 2 {
+                                        shown_digits(&v, d)
+                                    } else {
+                                        eval_num(&v)
+                                    });
                                 }
                             }
                         }
@@ -1753,16 +1920,32 @@ impl Session {
                         if !crate::units::has_units(a) {
                             return None;
                         }
-                        let (c, u) = crate::units::split(a).filter(|(c, _)| !crate::units::has_units(c))?;
+                        let (c, u) =
+                            crate::units::split(a).filter(|(c, _)| !crate::units::has_units(c))?;
                         Some(match &c {
                             // [755.03, 652.4] Hz: each number, the units once
                             Expr::Matrix(m) => m
                                 .iter()
-                                .map(|r| r.iter().map(|x| crate::prec::eval_digits(x, (d as u32).max(crate::num::FLOAT_DIGITS)).map(|v| shown_digits(&v, d as u32))).collect::<R<Vec<_>>>())
+                                .map(|r| {
+                                    r.iter()
+                                        .map(|x| {
+                                            crate::prec::eval_digits(
+                                                x,
+                                                (d as u32).max(crate::num::FLOAT_DIGITS),
+                                            )
+                                            .map(|v| shown_digits(&v, d as u32))
+                                        })
+                                        .collect::<R<Vec<_>>>()
+                                })
                                 .collect::<R<Vec<_>>>()
                                 .map(|m| build::mul2(Expr::Matrix(m), crate::units::expr_of(&u))),
-                            _ => crate::prec::eval_digits(&c, (d as u32).max(crate::num::FLOAT_DIGITS))
-                                .map(|c| build::mul2(shown_digits(&c, d as u32), crate::units::expr_of(&u))),
+                            _ => crate::prec::eval_digits(
+                                &c,
+                                (d as u32).max(crate::num::FLOAT_DIGITS),
+                            )
+                            .map(|c| {
+                                build::mul2(shown_digits(&c, d as u32), crate::units::expr_of(&u))
+                            }),
                         })
                     };
                     if let Expr::Matrix(m) = &a {
@@ -1773,7 +1956,13 @@ impl Session {
                                 for x in r {
                                     row.push(match quantity(x) {
                                         Some(v) => v?,
-                                        None => shown_digits(&crate::prec::eval_digits(x, (d as u32).max(crate::num::FLOAT_DIGITS))?, d as u32),
+                                        None => shown_digits(
+                                            &crate::prec::eval_digits(
+                                                x,
+                                                (d as u32).max(crate::num::FLOAT_DIGITS),
+                                            )?,
+                                            d as u32,
+                                        ),
                                     });
                                 }
                                 out.push(row);
@@ -1799,8 +1988,15 @@ impl Session {
                     let field = self.eval(&args[1])?;
                     return self.factor_over(&a, &field);
                 }
-                if self.teaching() && matches!(f, "simplify" | "expand") && !matches!(a, Expr::Matrix(_)) {
-                    let r = if f == "simplify" { calc::simplify_target(&a) } else { calc::expand(&a) };
+                if self.teaching()
+                    && matches!(f, "simplify" | "expand")
+                    && !matches!(a, Expr::Matrix(_))
+                {
+                    let r = if f == "simplify" {
+                        calc::simplify_target(&a)
+                    } else {
+                        calc::expand(&a)
+                    };
                     let md = if f == "simplify" {
                         crate::teach_algebra::simplify_note(&a, &r)
                     } else {
@@ -1853,7 +2049,11 @@ impl Session {
                         other => vec![other.clone()],
                     };
                     if vals.len() != names.len() {
-                        return Err(format!("subs(expr, [x, y, ...], [a, b, ...]): {} names but {} values", names.len(), vals.len()));
+                        return Err(format!(
+                            "subs(expr, [x, y, ...], [a, b, ...]): {} names but {} values",
+                            names.len(),
+                            vals.len()
+                        ));
                     }
                     let mut r = e;
                     let mut held = vec![];
@@ -1879,7 +2079,9 @@ impl Session {
                 }
                 let x = match &args[1] {
                     // subs(w, i, m): the imaginary unit is a constant, not a name
-                    Node::Ident(n) if n == "i" && self.lookup("i") == Expr::Const(crate::expr::Const::I) => {
+                    Node::Ident(n)
+                        if n == "i" && self.lookup("i") == Expr::Const(crate::expr::Const::I) =>
+                    {
                         // w = re + im*i (symbols count as real), then i -> value
                         let (re, im) = crate::extra_cmd::tidy_parts(&e)?;
                         return Ok(calc::simplify(&build::add2(re, build::mul2(im, v))));
@@ -1891,11 +2093,30 @@ impl Session {
                         if let Expr::Sym(n) = &target {
                             n.clone()
                         } else {
-                            if matches!(target, Expr::Num(_) | Expr::Matrix(_) | Expr::Obj(_) | Expr::Str(_) | Expr::Bool(_)) {
+                            if matches!(
+                                target,
+                                Expr::Num(_)
+                                    | Expr::Matrix(_)
+                                    | Expr::Obj(_)
+                                    | Expr::Str(_)
+                                    | Expr::Bool(_)
+                            ) {
                                 return Err("subs(expr, x, value): x must be a variable name or an expression such as d(y, t)".into());
                             }
                             if let (Expr::Matrix(m), false) = (&v, matches!(e, Expr::Matrix(_))) {
-                                return Ok(Expr::Matrix(m.iter().map(|row| row.iter().map(|val| calc::simplify(&calc::subst_expr(&e, &target, val))).collect()).collect()));
+                                return Ok(Expr::Matrix(
+                                    m.iter()
+                                        .map(|row| {
+                                            row.iter()
+                                                .map(|val| {
+                                                    calc::simplify(&calc::subst_expr(
+                                                        &e, &target, val,
+                                                    ))
+                                                })
+                                                .collect()
+                                        })
+                                        .collect(),
+                                ));
                             }
                             return Ok(calc::subst_expr(&e, &target, &v));
                         }
@@ -1903,7 +2124,15 @@ impl Session {
                 };
                 // a list of values into a scalar expression: one result per value
                 if let (Expr::Matrix(m), false) = (&v, matches!(e, Expr::Matrix(_))) {
-                    return Ok(Expr::Matrix(m.iter().map(|row| row.iter().map(|val| calc::simplify(&calc::subst(&e, &x, val))).collect()).collect()));
+                    return Ok(Expr::Matrix(
+                        m.iter()
+                            .map(|row| {
+                                row.iter()
+                                    .map(|val| calc::simplify(&calc::subst(&e, &x, val)))
+                                    .collect()
+                            })
+                            .collect(),
+                    ));
                 }
                 Ok(calc::subst(&e, &x, &v))
             }
@@ -1936,7 +2165,10 @@ impl Session {
                     }
                     Expr::Matrix(m) => {
                         let inv = linalg::inverse(&m)?;
-                        let inv: Vec<Vec<Expr>> = inv.iter().map(|r| r.iter().map(crate::ratfun::tidy).collect()).collect();
+                        let inv: Vec<Vec<Expr>> = inv
+                            .iter()
+                            .map(|r| r.iter().map(crate::ratfun::tidy).collect())
+                            .collect();
                         if self.teaching() {
                             let md = crate::teach_algebra::inv_note(&m, &inv);
                             self.note2(crate::teach::plain(&md), md);
@@ -1983,7 +2215,9 @@ impl Session {
                     Expr::Matrix(m) => m,
                     v if crate::qring::as_elem(&v).is_some() && args.len() == 1 => {
                         self.note("The field norm: the determinant of multiplication by the element (the product of its conjugates).");
-                        return Ok(crate::qring::qnum(crate::qring::as_elem(&v).unwrap().norm()));
+                        return Ok(crate::qring::qnum(
+                            crate::qring::as_elem(&v).unwrap().norm(),
+                        ));
                     }
                     v if crate::quat::as_quat(&v).is_some() && args.len() == 1 => {
                         self.note("|q| = sqrt(a^2 + b^2 + c^2 + d^2); it is multiplicative: |p q| = |p| |q|.");
@@ -2006,7 +2240,9 @@ impl Session {
                     let sq = m
                         .iter()
                         .flatten()
-                        .map(|x| build::pow(build::func(crate::expr::Func::Abs, x.clone()), Expr::int(2)))
+                        .map(|x| {
+                            build::pow(build::func(crate::expr::Func::Abs, x.clone()), Expr::int(2))
+                        })
                         .collect();
                     return Ok(calc::simplify(&build::sqrt(calc::simplify(&build::add(
                         sq,
@@ -2080,7 +2316,9 @@ impl Session {
                 // a letter among scalars: held until numbers come in (plots, ODEs)
                 if !vals.is_empty()
                     && vals.iter().all(|v| v.is_scalar())
-                    && vals.iter().any(|v| calc::evalf(v).num().is_none() && !v.symbols().is_empty())
+                    && vals
+                        .iter()
+                        .any(|v| calc::evalf(v).num().is_none() && !v.symbols().is_empty())
                 {
                     return Ok(crate::special::apply(f, vals));
                 }
@@ -2115,7 +2353,9 @@ impl Session {
         if self.hidden.iter().any(|h| h == v) {
             return None;
         }
-        let Some(Expr::Matrix(m)) = self.vars.get(v) else { return None };
+        let Some(Expr::Matrix(m)) = self.vars.get(v) else {
+            return None;
+        };
         let items: Vec<&Expr> = m.iter().flatten().collect();
         if items.len() < 2 || !(m.len() == 1 || m.iter().all(|r| r.len() == 1)) {
             return None;
@@ -2132,7 +2372,9 @@ impl Session {
 
     fn call_either(&mut self, f: &str, args: &[Node]) -> R<Expr> {
         if self.procs.contains_key(f) {
-            return self.call_proc(f, args)?.ok_or_else(|| format!("{} gives no value", f));
+            return self
+                .call_proc(f, args)?
+                .ok_or_else(|| format!("{} gives no value", f));
         }
         self.call_user(f, args)
     }
@@ -2147,7 +2389,9 @@ impl Session {
         }
         let shape = |v: &Expr| match v {
             Expr::Matrix(m) if m.len() == 1 && m[0].len() > 1 => Some((true, m[0].len())),
-            Expr::Matrix(m) if m.len() > 1 && m.iter().all(|r| r.len() == 1) => Some((false, m.len())),
+            Expr::Matrix(m) if m.len() > 1 && m.iter().all(|r| r.len() == 1) => {
+                Some((false, m.len()))
+            }
             _ => None,
         };
         let shapes: Vec<Option<(bool, usize)>> = vals.iter().map(shape).collect();
@@ -2174,7 +2418,11 @@ impl Session {
                 Err(_) => return None,
             }
         }
-        Some(Ok(Expr::Matrix(if row { vec![out] } else { out.into_iter().map(|y| vec![y]).collect() })))
+        Some(Ok(Expr::Matrix(if row {
+            vec![out]
+        } else {
+            out.into_iter().map(|y| vec![y]).collect()
+        })))
     }
 
     fn call_user(&mut self, f: &str, args: &[Node]) -> R<Expr> {
@@ -2256,10 +2504,17 @@ impl Session {
                 let pick = match c {
                     Expr::Bool(b) => b,
                     Expr::Num(n) => !n.is_zero(),
-                    Expr::Apply(ref op, ref v) if crate::special::is_held_logic(op, v.len()) && op != "max" && op != "min" => {
+                    Expr::Apply(ref op, ref v)
+                        if crate::special::is_held_logic(op, v.len())
+                            && op != "max"
+                            && op != "min" =>
+                    {
                         let a = self.eval(&args[1])?;
                         let b = self.eval(&args[2])?;
-                        return Ok(Tail::Value(crate::special::apply("if", vec![c.clone(), a, b])));
+                        return Ok(Tail::Value(crate::special::apply(
+                            "if",
+                            vec![c.clone(), a, b],
+                        )));
                     }
                     other => {
                         return Err(format!(
@@ -2292,7 +2547,13 @@ impl Session {
             let bound = self.vars.contains_key(y) || self.hidden.contains(y);
             if let Some((params, body)) = self.funcs.get(y).cloned() {
                 if params.len() != 1 {
-                    return Err(format!("d({}, ...): {} takes {} arguments; write d({}(...), x) for a partial derivative", y, y, params.len(), y));
+                    return Err(format!(
+                        "d({}, ...): {} takes {} arguments; write d({}(...), x) for a partial derivative",
+                        y,
+                        y,
+                        params.len(),
+                        y
+                    ));
                 }
                 let p = &params[0];
                 let mut e = self.eval_hidden(&body, std::slice::from_ref(p))?;
@@ -2375,7 +2636,10 @@ impl Session {
             // a matrix of plain numbers (fast for large arrays)
             Expr::Matrix(m)
                 if m.iter().flatten().all(|x| {
-                    matches!(x, Expr::Num(_) | Expr::Const(_) | Expr::Bool(_) | Expr::Str(_))
+                    matches!(
+                        x,
+                        Expr::Num(_) | Expr::Const(_) | Expr::Bool(_) | Expr::Str(_)
+                    )
                 }) =>
             {
                 e.clone()
@@ -2405,7 +2669,9 @@ impl Session {
                 // e^2 written for the unknown e; exp(-k*t) is fine
                 Expr::Pow(b, x) if **b == Expr::Const(Const::E) => x.is_number(),
                 Expr::Pow(a, b) => bare_e(a) || bare_e(b),
-                Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) | Expr::Held(_, v) => v.iter().any(bare_e),
+                Expr::Add(v) | Expr::Mul(v) | Expr::Apply(_, v) | Expr::Held(_, v) => {
+                    v.iter().any(bare_e)
+                }
                 Expr::Func(_, a) => bare_e(a),
                 Expr::Matrix(m) => m.iter().flatten().any(bare_e),
                 _ => false,
@@ -2540,10 +2806,12 @@ fn inf_sign(e: &Expr) -> Option<i8> {
     match e {
         Expr::Sym(s) if s == "inf" => Some(1),
         Expr::Num(n) if !n.is_exact() && n.to_f64().is_infinite() => Some(sign(n)),
-        Expr::Mul(f) if f.len() == 2 && matches!(&f[1], Expr::Sym(s) if s == "inf") => match &f[0] {
-            Expr::Num(n) if !n.is_zero() => Some(sign(n)),
-            _ => None,
-        },
+        Expr::Mul(f) if f.len() == 2 && matches!(&f[1], Expr::Sym(s) if s == "inf") => {
+            match &f[0] {
+                Expr::Num(n) if !n.is_zero() => Some(sign(n)),
+                _ => None,
+            }
+        }
         _ => None,
     }
 }
@@ -2577,8 +2845,10 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
         return crate::tensor::arith(op, &a, &b);
     }
     // matrices over a finite ring: exact arithmetic in the ring
-    if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Solve | Op::Pow)
-        && (matches!(a, M(_)) || matches!(b, M(_)))
+    if matches!(
+        op,
+        Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Solve | Op::Pow
+    ) && (matches!(a, M(_)) || matches!(b, M(_)))
     {
         let pr = match crate::pmat::ring_of_expr(&a)? {
             Some(r) => Some(r),
@@ -2693,7 +2963,10 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
         }
     }
     // quantities with units: dimension checks, conversions, cancelling
-    if !matches!(&a, M(_)) && !matches!(&b, M(_)) && (crate::units::has_units(&a) || crate::units::has_units(&b)) {
+    if !matches!(&a, M(_))
+        && !matches!(&b, M(_))
+        && (crate::units::has_units(&a) || crate::units::has_units(&b))
+    {
         match op {
             Op::Add | Op::Sub => {
                 if let Some(r) = crate::units::add(&a, &b, op == Op::Sub)? {
@@ -2705,7 +2978,11 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
                     return Ok(crate::units::tidy(r));
                 }
                 if crate::units::has_units(&b) {
-                    return Err(format!("{}^{}: an exponent can't have units", show(&a), show(&b)));
+                    return Err(format!(
+                        "{}^{}: an exponent can't have units",
+                        show(&a),
+                        show(&b)
+                    ));
                 }
             }
             Op::Mul => return Ok(crate::units::tidy(mul2(a, b))),
@@ -2714,18 +2991,24 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
         }
     }
     Ok(match (op, a, b) {
-        (Op::Tilde, _, _) => return Err("y ~ x is a model formula; use it inside fit(...) or anova(...)".into()),
+        (Op::Tilde, _, _) => {
+            return Err("y ~ x is a model formula; use it inside fit(...) or anova(...)".into());
+        }
         (Op::Add, M(x), M(y)) => M(linalg::zip(&x, &y, "sum", |p, q| {
             undefined(Op::Add, p, q).unwrap_or_else(|| add2(p.clone(), q.clone()))
         })?),
         (Op::Sub, M(x), M(y)) => M(linalg::zip(&x, &y, "difference", |p, q| {
             undefined(Op::Sub, p, q).unwrap_or_else(|| sub(p.clone(), q.clone()))
         })?),
-        (Op::Add, M(x), s) | (Op::Add, s, M(x)) => {
-            M(linalg::map(&x, |p| undefined(Op::Add, p, &s).unwrap_or_else(|| add2(p.clone(), s.clone()))))
-        }
-        (Op::Sub, M(x), s) => M(linalg::map(&x, |p| undefined(Op::Sub, p, &s).unwrap_or_else(|| sub(p.clone(), s.clone())))),
-        (Op::Sub, s, M(x)) => M(linalg::map(&x, |p| undefined(Op::Sub, &s, p).unwrap_or_else(|| sub(s.clone(), p.clone())))),
+        (Op::Add, M(x), s) | (Op::Add, s, M(x)) => M(linalg::map(&x, |p| {
+            undefined(Op::Add, p, &s).unwrap_or_else(|| add2(p.clone(), s.clone()))
+        })),
+        (Op::Sub, M(x), s) => M(linalg::map(&x, |p| {
+            undefined(Op::Sub, p, &s).unwrap_or_else(|| sub(p.clone(), s.clone()))
+        })),
+        (Op::Sub, s, M(x)) => M(linalg::map(&x, |p| {
+            undefined(Op::Sub, &s, p).unwrap_or_else(|| sub(s.clone(), p.clone()))
+        })),
         (Op::Mul, M(x), M(y)) => {
             let r = linalg::matmul(&x, &y)?;
             // a row times a column is a number (the dot product)
@@ -2735,10 +3018,16 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
                 M(r)
             }
         }
-        (Op::Mul, M(x), s) => M(linalg::map(&x, |p| undefined(Op::Mul, p, &s).unwrap_or_else(|| mul2(p.clone(), s.clone())))),
-        (Op::Mul, s, M(x)) => M(linalg::map(&x, |p| undefined(Op::Mul, &s, p).unwrap_or_else(|| mul2(s.clone(), p.clone())))),
+        (Op::Mul, M(x), s) => M(linalg::map(&x, |p| {
+            undefined(Op::Mul, p, &s).unwrap_or_else(|| mul2(p.clone(), s.clone()))
+        })),
+        (Op::Mul, s, M(x)) => M(linalg::map(&x, |p| {
+            undefined(Op::Mul, &s, p).unwrap_or_else(|| mul2(s.clone(), p.clone()))
+        })),
         (Op::Div, M(x), M(y)) => M(linalg::matmul(&x, &linalg::inverse(&y)?)?),
-        (Op::Div, M(x), s) => M(linalg::map(&x, |p| undefined(Op::Div, p, &s).unwrap_or_else(|| div(p.clone(), s.clone())))),
+        (Op::Div, M(x), s) => M(linalg::map(&x, |p| {
+            undefined(Op::Div, p, &s).unwrap_or_else(|| div(p.clone(), s.clone()))
+        })),
         (Op::Div, _, M(_)) => return Err("can't divide by a matrix; use inv(A)".into()),
         (Op::Solve, M(x), M(y))
             if (x.iter().chain(&y).flatten().any(crate::vcalc::has_float))
@@ -2791,14 +3080,28 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
             M(acc)
         }
         (Op::Pow, _, M(_)) => return Err("matrix exponents are not supported".into()),
-        (op @ (Op::Add | Op::Sub | Op::Mul | Op::Div), x, y) if undefined(op, &x, &y).is_some() => Expr::float(f64::NAN),
+        (op @ (Op::Add | Op::Sub | Op::Mul | Op::Div), x, y) if undefined(op, &x, &y).is_some() => {
+            Expr::float(f64::NAN)
+        }
         (Op::Add, x, y) => add2(x, y),
         (Op::Sub, x, y) => sub(x, y),
         (Op::Mul, x, y) => mul2(x, y),
         (Op::Div, x, y) => div(x, y),
         (Op::Pow, x, y) => pow(x, y),
         (Op::EMul | Op::EDiv | Op::EPow, ..) => unreachable!(),
-        (Op::And | Op::Or | Op::Eq | Op::Ne | Op::EEq | Op::ENe | Op::Lt | Op::Gt | Op::Le | Op::Ge, ..) => {
+        (
+            Op::And
+            | Op::Or
+            | Op::Eq
+            | Op::Ne
+            | Op::EEq
+            | Op::ENe
+            | Op::Lt
+            | Op::Gt
+            | Op::Le
+            | Op::Ge,
+            ..,
+        ) => {
             return Err("comparisons are not arithmetic".into());
         }
     })
@@ -2811,7 +3114,9 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
     // a.type == "closed" is 1 for each closed airport
     if matches!(op, Op::Eq | Op::Ne) {
         let one = |e: &Expr| crate::lang::as_list(e).is_none() && !matches!(e, Expr::Matrix(_));
-        if (crate::lang::as_list(&a).is_some() && one(&b)) || (crate::lang::as_list(&b).is_some() && one(&a)) {
+        if (crate::lang::as_list(&a).is_some() && one(&b))
+            || (crate::lang::as_list(&b).is_some() && one(&a))
+        {
             return compare_entries(op == Op::Eq, a, b);
         }
     }
@@ -2823,7 +3128,8 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
         }
     }
     // 3 m > 200 cm: compare the difference with 0
-    if !matches!(a, Expr::Matrix(_)) && !matches!(b, Expr::Matrix(_))
+    if !matches!(a, Expr::Matrix(_))
+        && !matches!(b, Expr::Matrix(_))
         && (crate::units::has_units(&a) || crate::units::has_units(&b))
     {
         let (a0, b0) = (a.clone(), b.clone());
@@ -2831,7 +3137,11 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
         let c = match crate::units::split(&d) {
             Some((c, _)) if !crate::units::has_units(&c) => c,
             // an equation with unknowns, 2 kN*x == 10 kN*m: kept for solve
-            _ if op == Op::Eq && d.symbols().iter().any(|s| crate::units::unit_name(s).is_none()) => {
+            _ if op == Op::Eq
+                && d.symbols()
+                    .iter()
+                    .any(|s| crate::units::unit_name(s).is_none()) =>
+            {
                 return Ok(Expr::Apply("==".into(), vec![a0, b0]));
             }
             _ => return Err(format!("can't compare quantities with units {}", show(&d))),
@@ -2900,7 +3210,11 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
             .map(|r| {
                 r.iter()
                     .map(|x| {
-                        let (p, q) = if flip { (y.clone(), x.clone()) } else { (x.clone(), y.clone()) };
+                        let (p, q) = if flip {
+                            (y.clone(), x.clone())
+                        } else {
+                            (x.clone(), y.clone())
+                        };
                         as01(compare(op, p, q))
                     })
                     .collect::<R<_>>()
@@ -2927,16 +3241,35 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
                 let rows: Vec<Vec<Expr>> = m
                     .iter()
                     .zip(n)
-                    .map(|(r, s)| r.iter().zip(s).map(|(x, y)| as01(compare(op, x.clone(), y.clone()))).collect::<R<_>>())
+                    .map(|(r, s)| {
+                        r.iter()
+                            .zip(s)
+                            .map(|(x, y)| as01(compare(op, x.clone(), y.clone())))
+                            .collect::<R<_>>()
+                    })
                     .collect::<R<_>>()?;
                 return Ok(Expr::Matrix(rows));
             }
             (Expr::Matrix(m), y) => {
-                let rows: Vec<Vec<Expr>> = m.iter().map(|r| r.iter().map(|x| as01(compare(op, x.clone(), y.clone()))).collect::<R<_>>()).collect::<R<_>>()?;
+                let rows: Vec<Vec<Expr>> = m
+                    .iter()
+                    .map(|r| {
+                        r.iter()
+                            .map(|x| as01(compare(op, x.clone(), y.clone())))
+                            .collect::<R<_>>()
+                    })
+                    .collect::<R<_>>()?;
                 return Ok(Expr::Matrix(rows));
             }
             (x, Expr::Matrix(n)) => {
-                let rows: Vec<Vec<Expr>> = n.iter().map(|r| r.iter().map(|y| as01(compare(op, x.clone(), y.clone()))).collect::<R<_>>()).collect::<R<_>>()?;
+                let rows: Vec<Vec<Expr>> = n
+                    .iter()
+                    .map(|r| {
+                        r.iter()
+                            .map(|y| as01(compare(op, x.clone(), y.clone())))
+                            .collect::<R<_>>()
+                    })
+                    .collect::<R<_>>()?;
                 return Ok(Expr::Matrix(rows));
             }
             _ => {}
@@ -3039,7 +3372,12 @@ pub fn compare_entries(eq: bool, a: Expr, b: Expr) -> R<Expr> {
     let bit = |x: Expr, y: Expr| -> R<Expr> {
         match compare(op, x.clone(), y.clone())? {
             Expr::Bool(t) => Ok(Expr::int(t as i128)),
-            _ => Err(format!("{} {} {}: can't tell whether they are equal", show(&x), if eq { ".==" } else { ".~=" }, show(&y))),
+            _ => Err(format!(
+                "{} {} {}: can't tell whether they are equal",
+                show(&x),
+                if eq { ".==" } else { ".~=" },
+                show(&y)
+            )),
         }
     };
     // the entries and the shape to give back: (rows, list?)
@@ -3056,22 +3394,54 @@ pub fn compare_entries(eq: bool, a: Expr, b: Expr) -> R<Expr> {
         (Some((m, _)), Some((n, _))) => {
             if m.len() != n.len() || m.iter().zip(&n).any(|(r, s)| r.len() != s.len()) {
                 // a row and a list of the same length still pair up
-                let (fa, fb): (Vec<Expr>, Vec<Expr>) = (m.into_iter().flatten().collect(), n.into_iter().flatten().collect());
+                let (fa, fb): (Vec<Expr>, Vec<Expr>) = (
+                    m.into_iter().flatten().collect(),
+                    n.into_iter().flatten().collect(),
+                );
                 if fa.len() != fb.len() {
-                    return Err(format!("entry-by-entry comparison needs the same size on both sides ({} and {} entries)", fa.len(), fb.len()));
+                    return Err(format!(
+                        "entry-by-entry comparison needs the same size on both sides ({} and {} entries)",
+                        fa.len(),
+                        fb.len()
+                    ));
                 }
-                let row: Vec<Expr> = fa.into_iter().zip(fb).map(|(x, y)| bit(x, y)).collect::<R<_>>()?;
+                let row: Vec<Expr> = fa
+                    .into_iter()
+                    .zip(fb)
+                    .map(|(x, y)| bit(x, y))
+                    .collect::<R<_>>()?;
                 return Ok(Expr::Matrix(vec![row]));
             }
             let rows = m
                 .into_iter()
                 .zip(n)
-                .map(|(r, s)| r.into_iter().zip(s).map(|(x, y)| bit(x, y)).collect::<R<Vec<_>>>())
+                .map(|(r, s)| {
+                    r.into_iter()
+                        .zip(s)
+                        .map(|(x, y)| bit(x, y))
+                        .collect::<R<Vec<_>>>()
+                })
                 .collect::<R<_>>()?;
             Ok(Expr::Matrix(rows))
         }
-        (Some((m, _)), None) => Ok(Expr::Matrix(m.into_iter().map(|r| r.into_iter().map(|x| bit(x, b.clone())).collect::<R<Vec<_>>>()).collect::<R<_>>()?)),
-        (None, Some((n, _))) => Ok(Expr::Matrix(n.into_iter().map(|r| r.into_iter().map(|y| bit(a.clone(), y)).collect::<R<Vec<_>>>()).collect::<R<_>>()?)),
+        (Some((m, _)), None) => Ok(Expr::Matrix(
+            m.into_iter()
+                .map(|r| {
+                    r.into_iter()
+                        .map(|x| bit(x, b.clone()))
+                        .collect::<R<Vec<_>>>()
+                })
+                .collect::<R<_>>()?,
+        )),
+        (None, Some((n, _))) => Ok(Expr::Matrix(
+            n.into_iter()
+                .map(|r| {
+                    r.into_iter()
+                        .map(|y| bit(a.clone(), y))
+                        .collect::<R<Vec<_>>>()
+                })
+                .collect::<R<_>>()?,
+        )),
         (None, None) => compare(op, a, b),
     }
 }
@@ -3237,7 +3607,12 @@ pub fn has_held(e: &Expr) -> bool {
 fn float_data(e: &Expr) -> bool {
     match e {
         Expr::Num(n) => !n.is_exact(),
-        Expr::Matrix(m) => m.iter().flatten().all(|x| x.is_number()) && m.iter().flatten().any(|x| matches!(x, Expr::Num(n) if !n.is_exact())),
+        Expr::Matrix(m) => {
+            m.iter().flatten().all(|x| x.is_number())
+                && m.iter()
+                    .flatten()
+                    .any(|x| matches!(x, Expr::Num(n) if !n.is_exact()))
+        }
         _ => false,
     }
 }
@@ -3355,8 +3730,14 @@ mod tests {
         let mut s = Session::tidy();
         let e = s.run_to_string("explain = true");
         assert!(e.contains("explain = \"brief\""), "{}", e);
-        assert!(s.run_to_string("explain = false").contains("explain = \"off\""));
-        assert!(s.run_to_string("explain = \"loud\"").contains("\"off\", \"brief\" or \"teach\""));
+        assert!(
+            s.run_to_string("explain = false")
+                .contains("explain = \"off\"")
+        );
+        assert!(
+            s.run_to_string("explain = \"loud\"")
+                .contains("\"off\", \"brief\" or \"teach\"")
+        );
         assert_eq!(s.explain_level(), "brief");
         // commands without a teaching note give their whole help text
         assert!(notes("explain = \"teach\"; mod(7, 3)").contains("greatest common divisor"));
@@ -3480,7 +3861,11 @@ mod tests {
 /// operators, matrices written out, and elementary functions, not commands
 fn is_arithmetic(n: &Node, s: &Session) -> bool {
     match n {
-        Node::Bin(Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Pow | Op::EMul | Op::EDiv | Op::EPow, _, _) => true,
+        Node::Bin(
+            Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Pow | Op::EMul | Op::EDiv | Op::EPow,
+            _,
+            _,
+        ) => true,
         Node::Neg(_) => true,
         Node::Matrix(_) => true,
         Node::Call(f, args) => {
@@ -3550,7 +3935,11 @@ pub(crate) fn eval_num(e: &Expr) -> Expr {
 
 fn complex_evalf(e: &Expr) -> Expr {
     match e {
-        Expr::Matrix(m) => Expr::Matrix(m.iter().map(|r| r.iter().map(complex_evalf).collect()).collect()),
+        Expr::Matrix(m) => Expr::Matrix(
+            m.iter()
+                .map(|r| r.iter().map(complex_evalf).collect())
+                .collect(),
+        ),
         Expr::Num(_) => e.clone(),
         _ if e.symbols().is_empty() => match crate::cnum::ceval(e, &[]) {
             Some(c) if c.re.is_finite() && c.im.is_finite() => {
@@ -3595,7 +3984,11 @@ fn shown_digits(v: &Expr, digits: u32) -> Expr {
 /// (log(1000, 10) is 3, log10(0.01) is -2), else log(x)/log(b)
 pub(crate) fn log_base(x: &Expr, b: &Expr) -> Expr {
     if let Expr::Matrix(m) = x {
-        return Expr::Matrix(m.iter().map(|r| r.iter().map(|e| log_base(e, b)).collect()).collect());
+        return Expr::Matrix(
+            m.iter()
+                .map(|r| r.iter().map(|e| log_base(e, b)).collect())
+                .collect(),
+        );
     }
     if let (Some(xn), Some(bn)) = (x.num(), b.num()) {
         if !xn.is_exact() || !bn.is_exact() {
@@ -3613,7 +4006,10 @@ pub(crate) fn log_base(x: &Expr, b: &Expr) -> Expr {
             }
         }
     }
-    calc::simplify(&build::div(build::func(Func::Log, x.clone()), build::func(Func::Log, b.clone())))
+    calc::simplify(&build::div(
+        build::func(Func::Log, x.clone()),
+        build::func(Func::Log, b.clone()),
+    ))
 }
 
 /// An error message with long values cut short: a vector or list of thousands of
@@ -3676,14 +4072,20 @@ pub fn shorten_error(e: &str) -> String {
 /// [a, b] = a fit: names that are the fit's parameters get their own values, in any
 /// order; other names take the coefficients in the order the fit's note lists them
 fn fit_values(names: &[String], named: Vec<(String, Expr)>) -> Result<Vec<Expr>, String> {
-    let by_name: Option<Vec<Expr>> =
-        names.iter().map(|k| named.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone())).collect();
+    let by_name: Option<Vec<Expr>> = names
+        .iter()
+        .map(|k| named.iter().find(|(n, _)| n == k).map(|(_, v)| v.clone()))
+        .collect();
     let c = match by_name {
         Some(c) => c,
         None => named.into_iter().map(|(_, v)| v).collect(),
     };
     if c.len() != names.len() {
-        return Err(format!("{} names on the left, but the fit has {} coefficients", names.len(), c.len()));
+        return Err(format!(
+            "{} names on the left, but the fit has {} coefficients",
+            names.len(),
+            c.len()
+        ));
     }
     Ok(c)
 }
@@ -3694,11 +4096,12 @@ fn unpack_items(v: &Expr) -> Option<Vec<Expr>> {
     }
     match v {
         Expr::Matrix(m) if m.len() == 1 => Some(m[0].clone()),
-        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => Some(m.iter().map(|r| r[0].clone()).collect()),
+        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => {
+            Some(m.iter().map(|r| r[0].clone()).collect())
+        }
         _ => None,
     }
 }
-
 
 /// The ring of a wrap form R(expr)
 pub(crate) enum Wrap {
@@ -3727,7 +4130,10 @@ impl Wrap {
             Wrap::F(r) => crate::rpoly::to_ring(r, v),
             Wrap::Q(r) => {
                 if matches!(v, Expr::Matrix(_)) {
-                    return Err(format!("{}: matrices over this ring are not supported", r.name()));
+                    return Err(format!(
+                        "{}: matrices over this ring are not supported",
+                        r.name()
+                    ));
                 }
                 crate::qring::to_ring(r, v).map(crate::qring::value)
             }
@@ -3763,18 +4169,31 @@ impl Session {
     fn wrap(&mut self, n: &Node, w: &Wrap, steps: &mut Vec<String>) -> R<Expr> {
         let hidden: Vec<String> = w.letter().into_iter().collect();
         match n {
-            Node::Bin(op @ (Op::Add | Op::Sub | Op::Mul | Op::Div | Op::EMul | Op::EDiv | Op::Solve), a, b) => {
+            Node::Bin(
+                op @ (Op::Add | Op::Sub | Op::Mul | Op::Div | Op::EMul | Op::EDiv | Op::Solve),
+                a,
+                b,
+            ) => {
                 let x = self.wrap(a, w, steps)?;
                 let y = self.wrap(b, w, steps)?;
                 if matches!(op, Op::Div | Op::EDiv) {
                     if let Some(d) = crate::ffield::as_elem(&y).filter(|d| d.ring.k == 1) {
                         if let Ok(inv) = d.inv() {
                             let (dv, iv, m) = (d.lift(), inv.lift(), d.ring.n.clone());
-                            let (dv, iv) = (dv.num().and_then(|n| n.as_bigint()).unwrap_or_default(), iv.num().and_then(|n| n.as_bigint()).unwrap_or_default());
+                            let (dv, iv) = (
+                                dv.num().and_then(|n| n.as_bigint()).unwrap_or_default(),
+                                iv.num().and_then(|n| n.as_bigint()).unwrap_or_default(),
+                            );
                             let prod = &dv * &iv;
                             let line = format!(
                                 "- Dividing by {} multiplies by its inverse {}, because {}*{} = {} = {}*{} + 1.",
-                                dv, iv, dv, iv, prod, &prod / &m, m
+                                dv,
+                                iv,
+                                dv,
+                                iv,
+                                prod,
+                                &prod / &m,
+                                m
                             );
                             if !steps.contains(&line) {
                                 steps.push(line);
@@ -3787,7 +4206,10 @@ impl Session {
             Node::Bin(Op::Pow | Op::EPow, a, b) => {
                 let x = self.wrap(a, w, steps)?;
                 let k = self.eval_hidden(b, &hidden)?;
-                if let (Some(e), Some(kk)) = (crate::ffield::as_elem(&x), k.num().and_then(|n| n.as_bigint())) {
+                if let (Some(e), Some(kk)) = (
+                    crate::ffield::as_elem(&x),
+                    k.num().and_then(|n| n.as_bigint()),
+                ) {
                     if kk > num_bigint::BigInt::from(3) {
                         let line = format!(
                             "- {}^{} is found by repeated squaring, reducing after every step; the exponent {} counts repetitions, so it is never reduced in the ring.",

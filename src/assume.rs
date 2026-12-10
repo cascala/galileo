@@ -46,7 +46,10 @@ pub fn forget(name: &str) {
     FACTS.with(|f| {
         f.borrow_mut().remove(name);
     });
-    RELS.with(|r| r.borrow_mut().retain(|(e, _)| !e.symbols().iter().any(|s| s == name)));
+    RELS.with(|r| {
+        r.borrow_mut()
+            .retain(|(e, _)| !e.symbols().iter().any(|s| s == name))
+    });
 }
 
 pub fn set_sign(name: &str, s: i32) {
@@ -58,7 +61,9 @@ pub fn set_lower(name: &str, v: Number, strict: bool) {
     FACTS.with(|f| {
         let mut m = f.borrow_mut();
         let e = m.entry(name.to_string()).or_default();
-        if e.lo.as_ref().is_none_or(|(old, os)| matches!(v.cmp_value(old), std::cmp::Ordering::Greater) || (v == *old && strict && !os)) {
+        if e.lo.as_ref().is_none_or(|(old, os)| {
+            matches!(v.cmp_value(old), std::cmp::Ordering::Greater) || (v == *old && strict && !os)
+        }) {
             e.lo = Some((v, strict));
         }
     });
@@ -69,7 +74,9 @@ pub fn set_upper(name: &str, v: Number, strict: bool) {
     FACTS.with(|f| {
         let mut m = f.borrow_mut();
         let e = m.entry(name.to_string()).or_default();
-        if e.hi.as_ref().is_none_or(|(old, os)| matches!(v.cmp_value(old), std::cmp::Ordering::Less) || (v == *old && strict && !os)) {
+        if e.hi.as_ref().is_none_or(|(old, os)| {
+            matches!(v.cmp_value(old), std::cmp::Ordering::Less) || (v == *old && strict && !os)
+        }) {
             e.hi = Some((v, strict));
         }
     });
@@ -113,7 +120,15 @@ pub fn is_real(e: &Expr) -> bool {
             is_real(b) && is_real(k) && (whole || sign(b) == Some(1))
         }
         Expr::Func(f, a) => match f {
-            Func::Sin | Func::Cos | Func::Tan | Func::Sinh | Func::Cosh | Func::Tanh | Func::Atan | Func::Asinh | Func::Abs => is_real(a),
+            Func::Sin
+            | Func::Cos
+            | Func::Tan
+            | Func::Sinh
+            | Func::Cosh
+            | Func::Tanh
+            | Func::Atan
+            | Func::Asinh
+            | Func::Abs => is_real(a),
             Func::Log => is_real(a) && sign(a) == Some(1),
             _ => false,
         },
@@ -141,7 +156,9 @@ pub fn nonneg(e: &Expr) -> bool {
     }
     match e {
         Expr::Pow(b, k) => {
-            k.num().is_some_and(|n| n.is_integer() && !n.is_negative() && n.as_int().is_some_and(|i| i % 2 == 0)) && is_real(b)
+            k.num().is_some_and(|n| {
+                n.is_integer() && !n.is_negative() && n.as_int().is_some_and(|i| i % 2 == 0)
+            }) && is_real(b)
                 || nonneg(b) && is_real(k) && sign(b) == Some(1)
         }
         Expr::Func(Func::Abs, a) => is_real(a),
@@ -164,7 +181,11 @@ pub fn has_bounds() -> bool {
 }
 
 fn bounded() -> bool {
-    FACTS.with(|f| f.borrow().values().any(|x| x.lo.is_some() || x.hi.is_some())) || RELS.with(|r| !r.borrow().is_empty())
+    FACTS.with(|f| {
+        f.borrow()
+            .values()
+            .any(|x| x.lo.is_some() || x.hi.is_some())
+    }) || RELS.with(|r| !r.borrow().is_empty())
 }
 
 /// all assumptions, readable: ["0 < u < 1", "n integer", "c - v > 0"]
@@ -177,13 +198,38 @@ pub fn list() -> Vec<String> {
                 let show = |b: &Bound| crate::print::show(&Expr::Num(b.0.clone()));
                 // a sign is a bound at 0 for the reader: x > 0 with x < 1 is 0 < x < 1
                 let zero = Some((num(0), true));
-                let lo = x.lo.clone().or_else(|| if x.sign == Some(1) { zero.clone() } else { None });
-                let hi = x.hi.clone().or_else(|| if x.sign == Some(-1) { zero } else { None });
+                let lo = x.lo.clone().or_else(|| {
+                    if x.sign == Some(1) {
+                        zero.clone()
+                    } else {
+                        None
+                    }
+                });
+                let hi =
+                    x.hi.clone()
+                        .or_else(|| if x.sign == Some(-1) { zero } else { None });
                 match (&lo, &hi) {
                     // a range on both sides reads as one line, 0 < u < 1
-                    (Some(lo), Some(hi)) => v.push(format!("{} {} {} {} {}", show(lo), if lo.1 { "<" } else { "<=" }, n, if hi.1 { "<" } else { "<=" }, show(hi))),
-                    (Some(lo), None) => v.push(format!("{} {} {}", n, if lo.1 { ">" } else { ">=" }, show(lo))),
-                    (None, Some(hi)) => v.push(format!("{} {} {}", n, if hi.1 { "<" } else { "<=" }, show(hi))),
+                    (Some(lo), Some(hi)) => v.push(format!(
+                        "{} {} {} {} {}",
+                        show(lo),
+                        if lo.1 { "<" } else { "<=" },
+                        n,
+                        if hi.1 { "<" } else { "<=" },
+                        show(hi)
+                    )),
+                    (Some(lo), None) => v.push(format!(
+                        "{} {} {}",
+                        n,
+                        if lo.1 { ">" } else { ">=" },
+                        show(lo)
+                    )),
+                    (None, Some(hi)) => v.push(format!(
+                        "{} {} {}",
+                        n,
+                        if hi.1 { "<" } else { "<=" },
+                        show(hi)
+                    )),
                     (None, None) => {}
                 }
                 if x.integer {
@@ -199,7 +245,13 @@ pub fn list() -> Vec<String> {
     out.extend(RELS.with(|r| {
         r.borrow()
             .iter()
-            .map(|(e, strict)| format!("{} {} 0", crate::print::show(e), if *strict { ">" } else { ">=" }))
+            .map(|(e, strict)| {
+                format!(
+                    "{} {} 0",
+                    crate::print::show(e),
+                    if *strict { ">" } else { ">=" }
+                )
+            })
             .collect::<Vec<_>>()
     }));
     out
@@ -286,7 +338,9 @@ pub fn is_integer(e: &Expr) -> bool {
         Expr::Num(n) => n.is_integer(),
         Expr::Sym(s) => facts(s).integer,
         Expr::Add(v) | Expr::Mul(v) => v.iter().all(is_integer),
-        Expr::Pow(b, x) => is_integer(b) && x.num().is_some_and(|k| k.is_integer() && !k.is_negative()),
+        Expr::Pow(b, x) => {
+            is_integer(b) && x.num().is_some_and(|k| k.is_integer() && !k.is_negative())
+        }
         _ => false,
     }
 }
@@ -300,7 +354,11 @@ pub fn integer_pi_multiple(x: &Expr) -> Option<Expr> {
     if !v.contains(&Expr::Const(Const::Pi)) {
         return None;
     }
-    let rest: Vec<Expr> = v.iter().filter(|f| **f != Expr::Const(Const::Pi)).cloned().collect();
+    let rest: Vec<Expr> = v
+        .iter()
+        .filter(|f| **f != Expr::Const(Const::Pi))
+        .cloned()
+        .collect();
     let k = crate::build::mul(rest);
     if k.symbols().is_empty() || !is_integer(&k) {
         return None;
@@ -313,8 +371,14 @@ pub fn minus_one_power(k: &Expr) -> Expr {
     use crate::build::*;
     // split off an integer coefficient
     let (c, rest) = match k {
-        Expr::Mul(v) if v.first().is_some_and(|f| f.num().is_some_and(|n| n.is_integer())) => {
-            (v[0].num().unwrap().as_int().unwrap_or(1), mul(v[1..].to_vec()))
+        Expr::Mul(v)
+            if v.first()
+                .is_some_and(|f| f.num().is_some_and(|n| n.is_integer())) =>
+        {
+            (
+                v[0].num().unwrap().as_int().unwrap_or(1),
+                mul(v[1..].to_vec()),
+            )
         }
         _ => (1, k.clone()),
     };
@@ -337,8 +401,16 @@ pub fn samples(e: &Expr, avoid: &str) -> Option<Vec<Vec<(String, Expr)>>> {
         signs.push(facts(s).sign?);
     }
     let vals = [
-        [Expr::Num(crate::num::Number::rat(7, 10).unwrap()), Expr::int(2), Expr::Num(crate::num::Number::rat(37, 10).unwrap())],
-        [Expr::Num(crate::num::Number::rat(13, 10).unwrap()), Expr::Num(crate::num::Number::rat(1, 3).unwrap()), Expr::int(5)],
+        [
+            Expr::Num(crate::num::Number::rat(7, 10).unwrap()),
+            Expr::int(2),
+            Expr::Num(crate::num::Number::rat(37, 10).unwrap()),
+        ],
+        [
+            Expr::Num(crate::num::Number::rat(13, 10).unwrap()),
+            Expr::Num(crate::num::Number::rat(1, 3).unwrap()),
+            Expr::int(5),
+        ],
     ];
     Some(
         (0..3)
@@ -371,16 +443,25 @@ fn num(i: i128) -> Number {
 
 impl Iv {
     fn point(n: Number) -> Iv {
-        Iv { lo: Some((n.clone(), false)), hi: Some((n, false)) }
+        Iv {
+            lo: Some((n.clone(), false)),
+            hi: Some((n, false)),
+        }
     }
     fn all() -> Iv {
         Iv { lo: None, hi: None }
     }
     fn above(n: Number, strict: bool) -> Iv {
-        Iv { lo: Some((n, strict)), hi: None }
+        Iv {
+            lo: Some((n, strict)),
+            hi: None,
+        }
     }
     fn between(a: i128, b: i128, strict: bool) -> Iv {
-        Iv { lo: Some((num(a), strict)), hi: Some((num(b), strict)) }
+        Iv {
+            lo: Some((num(a), strict)),
+            hi: Some((num(b), strict)),
+        }
     }
     /// 1 when every value is > 0, -1 when every value is < 0, 0 when the only
     /// value is 0, None otherwise
@@ -422,7 +503,11 @@ fn bound_mul(a: &Bound, b: &Bound) -> Bound {
 fn pick(c: Vec<Bound>, least: bool) -> Bound {
     let mut best = c[0].0.clone();
     for (v, _) in &c[1..] {
-        let takes = if least { v.cmp_value(&best) == std::cmp::Ordering::Less } else { v.cmp_value(&best) == std::cmp::Ordering::Greater };
+        let takes = if least {
+            v.cmp_value(&best) == std::cmp::Ordering::Less
+        } else {
+            v.cmp_value(&best) == std::cmp::Ordering::Greater
+        };
         if takes {
             best = v.clone();
         }
@@ -458,14 +543,34 @@ fn iv_mul(a: &Iv, b: &Iv) -> Option<Iv> {
                     lo: q.lo.as_ref().map(|x| bound_mul(x, &(c.clone(), false))),
                     hi: q.hi.as_ref().map(|x| bound_mul(x, &(c.clone(), false))),
                 };
-                return Some(if c.is_negative() { Iv { lo: scaled.hi, hi: scaled.lo } } else { scaled });
+                return Some(if c.is_negative() {
+                    Iv {
+                        lo: scaled.hi,
+                        hi: scaled.lo,
+                    }
+                } else {
+                    scaled
+                });
             }
         }
     }
     // two ranges with both ends known: the four corner products
-    let (al, ah, bl, bh) = (a.lo.as_ref()?, a.hi.as_ref()?, b.lo.as_ref()?, b.hi.as_ref()?);
-    let corners: Vec<Bound> = vec![bound_mul(al, bl), bound_mul(al, bh), bound_mul(ah, bl), bound_mul(ah, bh)];
-    Some(Iv { lo: Some(pick(corners.clone(), true)), hi: Some(pick(corners, false)) })
+    let (al, ah, bl, bh) = (
+        a.lo.as_ref()?,
+        a.hi.as_ref()?,
+        b.lo.as_ref()?,
+        b.hi.as_ref()?,
+    );
+    let corners: Vec<Bound> = vec![
+        bound_mul(al, bl),
+        bound_mul(al, bh),
+        bound_mul(ah, bl),
+        bound_mul(ah, bh),
+    ];
+    Some(Iv {
+        lo: Some(pick(corners.clone(), true)),
+        hi: Some(pick(corners, false)),
+    })
 }
 
 fn iv_pow(b: &Iv, k: i128) -> Option<Iv> {
@@ -504,7 +609,17 @@ fn iv_pow(b: &Iv, k: i128) -> Option<Iv> {
                 },
             )
         };
-        let one_over = if s > 0 { Iv { lo: Some(nlo), hi: nhi } } else { Iv { lo: nhi, hi: Some(nlo) } };
+        let one_over = if s > 0 {
+            Iv {
+                lo: Some(nlo),
+                hi: nhi,
+            }
+        } else {
+            Iv {
+                lo: nhi,
+                hi: Some(nlo),
+            }
+        };
         return iv_pow(&one_over, -k);
     }
     if k > 12 {
@@ -518,7 +633,10 @@ fn iv_pow(b: &Iv, k: i128) -> Option<Iv> {
             _ => None,
         };
         let hi = hi.and_then(|(v, s)| Some((v.pow(&num(k))?, s)));
-        return Some(Iv { lo: Some((num(0), false)), hi });
+        return Some(Iv {
+            lo: Some((num(0), false)),
+            hi,
+        });
     }
     let mut r = b.clone();
     for _ in 1..k {
@@ -550,7 +668,14 @@ fn iv(e: &Expr) -> Option<Iv> {
                 });
                 Some(Iv { lo, hi })
             } else if let Some(s) = f.sign {
-                Some(if s > 0 { Iv::above(num(0), true) } else { Iv { lo: None, hi: Some((num(0), true)) } })
+                Some(if s > 0 {
+                    Iv::above(num(0), true)
+                } else {
+                    Iv {
+                        lo: None,
+                        hi: Some((num(0), true)),
+                    }
+                })
             } else if f.real || f.integer {
                 Some(Iv::all())
             } else {
@@ -585,7 +710,10 @@ fn iv(e: &Expr) -> Option<Iv> {
             }
             // a root or fractional power: only of a range that stays >= 0
             if base.nonneg() && !kn.is_negative() {
-                return Some(Iv::above(num(0), base.lo.is_some_and(|(v, s)| s || !v.is_zero())));
+                return Some(Iv::above(
+                    num(0),
+                    base.lo.is_some_and(|(v, s)| s || !v.is_zero()),
+                ));
             }
             None
         }
@@ -594,7 +722,10 @@ fn iv(e: &Expr) -> Option<Iv> {
             Some(match b.sign_known() {
                 Some(1) => b,
                 Some(-1) => iv_mul(&b, &Iv::point(num(-1)))?,
-                _ => Iv { lo: Some((num(0), false)), hi: None },
+                _ => Iv {
+                    lo: Some((num(0), false)),
+                    hi: None,
+                },
             })
         }
         Expr::Func(Func::Sin | Func::Cos, _) => Some(Iv::between(-1, 1, false)),
@@ -621,7 +752,9 @@ fn linear_form(e: &Expr) -> Option<(BTreeMap<String, Number>, Number)> {
             Expr::Num(n) => c = c.add(n),
             Expr::Sym(s) => bump(&mut m, s, &num(1)),
             Expr::Mul(v) => {
-                let [Expr::Num(k), Expr::Sym(s)] = &v[..] else { return None };
+                let [Expr::Num(k), Expr::Sym(s)] = &v[..] else {
+                    return None;
+                };
                 bump(&mut m, s, k);
             }
             _ => return None,
@@ -643,18 +776,25 @@ fn rel_sign(e: &Expr, strict_only: bool) -> Option<i32> {
         if strict_only && !strict {
             continue;
         }
-        let Some((pm, pc)) = linear_form(&p) else { continue };
+        let Some((pm, pc)) = linear_form(&p) else {
+            continue;
+        };
         if pm.len() != em.len() || pm.is_empty() {
             continue;
         }
         // e = c * p for one number c?
-        let Some((name, pv)) = pm.iter().next() else { continue };
+        let Some((name, pv)) = pm.iter().next() else {
+            continue;
+        };
         let Some(ev) = em.get(name) else { continue };
         let Some(scale) = ev.div(pv) else { continue };
         if scale.is_zero() {
             continue;
         }
-        let same = pm.iter().all(|(n, v)| em.get(n).is_some_and(|w| *w == v.mul(&scale))) && ec == pc.mul(&scale);
+        let same = pm
+            .iter()
+            .all(|(n, v)| em.get(n).is_some_and(|w| *w == v.mul(&scale)))
+            && ec == pc.mul(&scale);
         if same {
             return Some(if scale.is_negative() { -1 } else { 1 });
         }

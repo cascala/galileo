@@ -540,7 +540,10 @@ pub fn conj_rationalize(e: &Expr, x: &str) -> Option<Expr> {
     if simplify(&dd).is_zero() {
         return None;
     }
-    let p0 = sub(mul2(a.clone(), cc.clone()), mul(vec![b.clone(), dd.clone(), q.clone()]));
+    let p0 = sub(
+        mul2(a.clone(), cc.clone()),
+        mul(vec![b.clone(), dd.clone(), q.clone()]),
+    );
     let p1 = sub(mul2(b, cc.clone()), mul2(a, dd.clone()));
     let e2 = calc::expand(&sub(pow(cc, int(2)), mul2(pow(dd, int(2)), q.clone())));
     let cancel = |p: &Expr| -> Expr {
@@ -583,10 +586,16 @@ pub fn asinh_to_log(e: &Expr) -> Expr {
             if v.is_one() || !positive(&v) {
                 return e;
             }
-            let r = simplify(&sqrt(calc::expand(&add2(pow(u.clone(), int(2)), pow(v.clone(), int(2))))));
+            let r = simplify(&sqrt(calc::expand(&add2(
+                pow(u.clone(), int(2)),
+                pow(v.clone(), int(2)),
+            ))));
             sub(func(Func::Log, add2(u, r)), func(Func::Log, v))
         }
-        Pow(b, k) if k.num().is_some_and(|n| n.denom() == Some(2) && n.numer() == Some(1)) => {
+        Pow(b, k)
+            if k.num()
+                .is_some_and(|n| n.denom() == Some(2) && n.numer() == Some(1)) =>
+        {
             let (n, d) = calc::num_den(&calc::together(b));
             if d.is_one() || !positive(&d) {
                 return e;

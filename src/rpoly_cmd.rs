@@ -46,7 +46,11 @@ impl Session {
             }
             Node::Bin(Op::Eq, l, r) => {
                 let a = self.rpoly_node(l);
-                let b = if a.is_none() { self.rpoly_node(r) } else { None };
+                let b = if a.is_none() {
+                    self.rpoly_node(r)
+                } else {
+                    None
+                };
                 let (a, b) = match (a, b) {
                     (Some(a), _) => (a, self.eval(r).ok()?),
                     (None, Some(b)) => (self.eval(l).ok()?, b),
@@ -99,7 +103,9 @@ impl Session {
         let (p, rest) = match first {
             Some(p) => (p, &args[1..]),
             None if f == "gcd" && args.len() == 2 => {
-                let p = self.rpoly_node(&args[1]).filter(|v| rp::as_poly(v).is_some())?;
+                let p = self
+                    .rpoly_node(&args[1])
+                    .filter(|v| rp::as_poly(v).is_some())?;
                 let q = match self.eval(&args[0]) {
                     Ok(q) => q,
                     Err(e) => return Some(Err(e)),
@@ -177,7 +183,9 @@ impl Session {
                 };
                 let v = self.eval(vals)?;
                 let vs: Vec<Expr> = match &v {
-                    Expr::Matrix(m) if names.len() > 1 || m.len() * m.first().map_or(0, |r| r.len()) == 1 => {
+                    Expr::Matrix(m)
+                        if names.len() > 1 || m.len() * m.first().map_or(0, |r| r.len()) == 1 =>
+                    {
                         m.iter().flatten().cloned().collect()
                     }
                     Expr::Obj(o) if matches!(&**o, Obj::List(_)) => {
@@ -234,7 +242,9 @@ impl Session {
                     .and_then(|n| usize::try_from(n).ok())
                     .ok_or("coeff: k must be a whole number")?;
                 let cs = p.coeffs_in(&x);
-                Ok(rp::value(cs.get(k).cloned().unwrap_or_else(|| RPoly::zero(&r))))
+                Ok(rp::value(
+                    cs.get(k).cloned().unwrap_or_else(|| RPoly::zero(&r)),
+                ))
             }
             "gcd" => {
                 let [q] = rest else {
@@ -297,11 +307,15 @@ impl Session {
                 })
             }
             "solve" => {
-                let x = match rest {
-                    [x] => name_of(x, "solve")?,
-                    [] => self.rpoly_var(p, None, "solve")?,
-                    _ => return Err("usage: solve(p, x) or solve(p == q, x) for a polynomial over a ring".into()),
-                };
+                let x =
+                    match rest {
+                        [x] => name_of(x, "solve")?,
+                        [] => self.rpoly_var(p, None, "solve")?,
+                        _ => return Err(
+                            "usage: solve(p, x) or solve(p == q, x) for a polynomial over a ring"
+                                .into(),
+                        ),
+                    };
                 let roots = rp::roots(p, &x)?;
                 if r.k == 1 {
                     let c: Vec<BigInt> = p
@@ -322,7 +336,9 @@ impl Session {
                         roots.len()
                     ));
                 }
-                Ok(Expr::Matrix(vec![roots.into_iter().map(ff::value).collect()]))
+                Ok(Expr::Matrix(vec![
+                    roots.into_iter().map(ff::value).collect(),
+                ]))
             }
             _ => Err(format!("{}: not available for polynomials over a ring", f)),
         }
@@ -347,7 +363,10 @@ impl Session {
         // the polynomial over the integers
         let ints: Vec<BigInt> = if let Some(p) = rp::as_poly(&fv) {
             // the coefficients must be known mod p^k, not only mod p
-            let pk = num_traits::pow(crate::numtheory::factorize(&root.ring.n)?[0].0.clone(), k as usize);
+            let pk = num_traits::pow(
+                crate::numtheory::factorize(&root.ring.n)?[0].0.clone(),
+                k as usize,
+            );
             if p.ring.k != 1 || !num_integer::Integer::is_multiple_of(&p.ring.n, &pk) {
                 return Err(format!(
                     "hensel: {} only knows its coefficients mod {}, but lifting to mod {} needs them as whole numbers; give the polynomial with integer coefficients, such as lift(f) when that is meant",

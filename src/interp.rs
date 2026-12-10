@@ -34,7 +34,12 @@ fn n(k: i128) -> Number {
 /// The data as (x, y) pairs sorted by x; equal x values are an error
 pub fn sorted(xs: &[Number], ys: &[Number], f: &str) -> R<(Vec<Number>, Vec<Number>)> {
     if xs.len() != ys.len() {
-        return Err(format!("{}: xs and ys need the same length ({} and {})", f, xs.len(), ys.len()));
+        return Err(format!(
+            "{}: xs and ys need the same length ({} and {})",
+            f,
+            xs.len(),
+            ys.len()
+        ));
     }
     let mut p: Vec<(Number, Number)> = xs.iter().cloned().zip(ys.iter().cloned()).collect();
     p.sort_by(|a, b| a.0.cmp_value(&b.0));
@@ -113,7 +118,12 @@ pub fn cubic(x: &[Number], y: &[Number], ends: Ends) -> Vec<Piece> {
             Piece {
                 x0: x[i].clone(),
                 x1: x[i + 1].clone(),
-                c: [y[i].clone(), b, q(&mm[i], &n(2)), q(&mm[i + 1].sub(&mm[i]), &n(6).mul(&h[i]))],
+                c: [
+                    y[i].clone(),
+                    b,
+                    q(&mm[i], &n(2)),
+                    q(&mm[i + 1].sub(&mm[i]), &n(6).mul(&h[i])),
+                ],
             }
         })
         .collect()
@@ -150,7 +160,9 @@ pub fn monotone(x: &[Number], y: &[Number]) -> Vec<Piece> {
         let v = q(&n(2).mul(h0).add(h1).mul(s0).sub(&h0.mul(s1)), &h0.add(h1));
         if sign(&v) != sign(s0) {
             n(0)
-        } else if sign(s0) != sign(s1) && v.abs().cmp_value(n(3).mul(&s0.abs())) == Ordering::Greater {
+        } else if sign(s0) != sign(s1)
+            && v.abs().cmp_value(n(3).mul(&s0.abs())) == Ordering::Greater
+        {
             n(3).mul(s0)
         } else {
             v
@@ -162,7 +174,11 @@ pub fn monotone(x: &[Number], y: &[Number]) -> Vec<Piece> {
         .map(|i| {
             let c = q(&n(3).mul(&s[i]).sub(&n(2).mul(&d[i])).sub(&d[i + 1]), &h[i]);
             let e = q(&d[i].add(&d[i + 1]).sub(&n(2).mul(&s[i])), &h[i].mul(&h[i]));
-            Piece { x0: x[i].clone(), x1: x[i + 1].clone(), c: [y[i].clone(), d[i].clone(), c, e] }
+            Piece {
+                x0: x[i].clone(),
+                x1: x[i + 1].clone(),
+                c: [y[i].clone(), d[i].clone(), c, e],
+            }
         })
         .collect()
 }
@@ -200,7 +216,11 @@ pub fn solve(mut a: Vec<Vec<Number>>, mut b: Vec<Number>) -> Option<Vec<Number>>
     let m = b.len();
     for c in 0..m {
         let p = (c..m).filter(|&r| !a[r][c].is_zero()).max_by(|&r, &s| {
-            a[r][c].to_f64().abs().partial_cmp(&a[s][c].to_f64().abs()).unwrap_or(Ordering::Equal)
+            a[r][c]
+                .to_f64()
+                .abs()
+                .partial_cmp(&a[s][c].to_f64().abs())
+                .unwrap_or(Ordering::Equal)
         })?;
         a.swap(c, p);
         b.swap(c, p);
@@ -266,7 +286,11 @@ fn qr_fit(x: &[f64], y: &[f64], d: usize) -> Option<Vec<f64>> {
     let m = x.len();
     let k = d + 1;
     // scale x to [-1, 1] for conditioning, fit there, then convert back
-    let (lo, hi) = x.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
+    let (lo, hi) = x
+        .iter()
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| {
+            (a.min(*v), b.max(*v))
+        });
     let (mid, half) = ((hi + lo) / 2.0, ((hi - lo) / 2.0).max(f64::MIN_POSITIVE));
     let mut a: Vec<Vec<f64>> = x
         .iter()
@@ -352,7 +376,10 @@ mod tests {
         let x = ns(&[0, 1, 2]);
         let y = ns(&[0, 1, 0]);
         let p = cubic(&x, &y, Ends::Natural);
-        assert_eq!(p[0].at(&Number::rat(1, 2).unwrap()), Number::rat(11, 16).unwrap());
+        assert_eq!(
+            p[0].at(&Number::rat(1, 2).unwrap()),
+            Number::rat(11, 16).unwrap()
+        );
     }
 
     #[test]
@@ -374,7 +401,10 @@ mod tests {
     #[test]
     fn float_polyfit() {
         let x: Vec<Number> = (0..6).map(|k| Number::Float(k as f64)).collect();
-        let y: Vec<Number> = x.iter().map(|v| Number::Float(2.0 - 3.0 * v.to_f64() + 0.5 * v.to_f64().powi(2))).collect();
+        let y: Vec<Number> = x
+            .iter()
+            .map(|v| Number::Float(2.0 - 3.0 * v.to_f64() + 0.5 * v.to_f64().powi(2)))
+            .collect();
         let c = polyfit(&x, &y, 2).unwrap();
         for (a, b) in c.iter().zip([2.0, -3.0, 0.5]) {
             assert!((a.to_f64() - b).abs() < 1e-12);

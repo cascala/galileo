@@ -155,7 +155,11 @@ impl RPoly {
         RPoly {
             ring: self.ring.clone(),
             vars: self.vars.clone(),
-            terms: self.terms.iter().map(|(e, c)| (e.clone(), c.neg())).collect(),
+            terms: self
+                .terms
+                .iter()
+                .map(|(e, c)| (e.clone(), c.neg()))
+                .collect(),
         }
     }
     pub fn sub(&self, o: &RPoly) -> R<RPoly> {
@@ -179,7 +183,10 @@ impl RPoly {
         }
         let p = RPoly::normal(&self.ring, vars, t);
         if p.total_degree() > MAX_DEG {
-            return Err(format!("the polynomial would have degree above {}", MAX_DEG));
+            return Err(format!(
+                "the polynomial would have degree above {}",
+                MAX_DEG
+            ));
         }
         Ok(p)
     }
@@ -187,7 +194,10 @@ impl RPoly {
         RPoly::normal(
             &self.ring,
             self.vars.clone(),
-            self.terms.iter().map(|(e, d)| (e.clone(), d.mul(c))).collect(),
+            self.terms
+                .iter()
+                .map(|(e, d)| (e.clone(), d.mul(c)))
+                .collect(),
         )
     }
     pub fn pow(&self, e: &BigInt) -> R<RPoly> {
@@ -203,7 +213,10 @@ impl RPoly {
         }
         let td = BigInt::from(self.total_degree()) * e;
         if td > BigInt::from(MAX_DEG) {
-            return Err(format!("the polynomial would have degree {}, above {}", td, MAX_DEG));
+            return Err(format!(
+                "the polynomial would have degree {}, above {}",
+                td, MAX_DEG
+            ));
         }
         let mut acc = RPoly::constant(self.ring.int(BigInt::one()));
         let mut base = self.clone();
@@ -296,7 +309,12 @@ impl RPoly {
         if self.vars.iter().any(|v| v != x) {
             return None;
         }
-        Some(self.coeffs_in(x).iter().map(|c| c.as_const().unwrap()).collect())
+        Some(
+            self.coeffs_in(x)
+                .iter()
+                .map(|c| c.as_const().unwrap())
+                .collect(),
+        )
     }
     pub fn from_dense(ring: &Rc<Ring>, x: &str, v: &[Elem]) -> RPoly {
         let t = v
@@ -342,9 +360,7 @@ impl RPoly {
                 break;
             }
             let top = rem.coeffs_in(&x).pop().unwrap();
-            let t = top
-                .scale(&linv)
-                .mul(&xv.pow(&BigInt::from(k - n))?)?;
+            let t = top.scale(&linv).mul(&xv.pow(&BigInt::from(k - n))?)?;
             quo = quo.add(&t)?;
             rem = rem.sub(&t.mul(d)?)?;
         }
@@ -597,9 +613,7 @@ pub fn to_ring(r: &Rc<Ring>, e: &Expr) -> R<Expr> {
             m.iter()
                 .map(|row| {
                     row.iter()
-                        .map(|x| {
-                            Ok(value(to_poly(r, x, true)?))
-                        })
+                        .map(|x| Ok(value(to_poly(r, x, true)?)))
                         .collect::<R<Vec<_>>>()
                 })
                 .collect::<R<Vec<_>>>()?,
@@ -636,8 +650,14 @@ pub fn claims(a: &Expr, b: &Expr) -> bool {
     if as_poly(a).is_some() || as_poly(b).is_some() {
         return true;
     }
-    (ff::as_elem(a).is_some() && !matches!(b, Expr::Num(_)) && ff::as_elem(b).is_none() && polyish(b))
-        || (ff::as_elem(b).is_some() && !matches!(a, Expr::Num(_)) && ff::as_elem(a).is_none() && polyish(a))
+    (ff::as_elem(a).is_some()
+        && !matches!(b, Expr::Num(_))
+        && ff::as_elem(b).is_none()
+        && polyish(b))
+        || (ff::as_elem(b).is_some()
+            && !matches!(a, Expr::Num(_))
+            && ff::as_elem(a).is_none()
+            && polyish(a))
 }
 
 /// Arithmetic with a polynomial over a ring on one side
@@ -685,7 +705,12 @@ pub fn gcd(a: &RPoly, b: &RPoly, x: &str) -> R<RPoly> {
     if u.is_zero() {
         return Ok(u);
     }
-    let lc = u.coeffs_in(x).pop().unwrap().as_const().unwrap_or_else(|| u.zero_elem());
+    let lc = u
+        .coeffs_in(x)
+        .pop()
+        .unwrap()
+        .as_const()
+        .unwrap_or_else(|| u.zero_elem());
     if lc.is_zero() {
         return Ok(u);
     }
@@ -695,18 +720,20 @@ pub fn gcd(a: &RPoly, b: &RPoly, x: &str) -> R<RPoly> {
 /// Roots in the ring of a polynomial in one variable
 pub fn roots(f: &RPoly, x: &str) -> R<Vec<Elem>> {
     let r = &f.ring;
-    let c = f.dense(x).ok_or_else(|| {
-        format!(
-            "solve: {} has variables other than {}",
-            f.text(),
-            x
-        )
-    })?;
+    let c = f
+        .dense(x)
+        .ok_or_else(|| format!("solve: {} has variables other than {}", f.text(), x))?;
     if f.is_zero() {
-        return Err(format!("solve: the polynomial is 0, so every element of {} is a root", r.name()));
+        return Err(format!(
+            "solve: the polynomial is 0, so every element of {} is a root",
+            r.name()
+        ));
     }
     if r.k == 1 {
-        let ints: Vec<BigInt> = c.iter().map(|e| e.v.first().cloned().unwrap_or_default()).collect();
+        let ints: Vec<BigInt> = c
+            .iter()
+            .map(|e| e.v.first().cloned().unwrap_or_default())
+            .collect();
         let s = crate::modsolve::solve(&ints, &r.n)?;
         return Ok(s.roots.iter().map(|v| r.int(v.clone())).collect());
     }
@@ -727,13 +754,25 @@ pub fn factor(f: &RPoly, x: &str) -> R<(Elem, Vec<(RPoly, u32)>)> {
             }
         ));
     }
-    let p = r.n.to_u64().filter(|&p| p < (1u64 << 31)).ok_or("factor: the prime must be below 2^31")?;
-    let c = f.dense(x).ok_or_else(|| format!("factor: {} has variables other than {}", f.text(), x))?;
+    let p =
+        r.n.to_u64()
+            .filter(|&p| p < (1u64 << 31))
+            .ok_or("factor: the prime must be below 2^31")?;
+    let c = f
+        .dense(x)
+        .ok_or_else(|| format!("factor: {} has variables other than {}", f.text(), x))?;
     if c.len() < 2 {
-        return Ok((c.first().cloned().unwrap_or_else(|| r.int(BigInt::zero())), vec![]));
+        return Ok((
+            c.first().cloned().unwrap_or_else(|| r.int(BigInt::zero())),
+            vec![],
+        ));
     }
-    let ints: Vec<BigInt> = c.iter().map(|e| e.v.first().cloned().unwrap_or_default()).collect();
-    let (lc, fs) = crate::algfactor::factor_mod_p(&ints, p).ok_or("factor: the factorization mod p failed")?;
+    let ints: Vec<BigInt> = c
+        .iter()
+        .map(|e| e.v.first().cloned().unwrap_or_default())
+        .collect();
+    let (lc, fs) =
+        crate::algfactor::factor_mod_p(&ints, p).ok_or("factor: the factorization mod p failed")?;
     Ok((
         r.int(BigInt::from(lc)),
         fs.into_iter()
@@ -759,17 +798,34 @@ pub fn hensel(f: &[BigInt], root: &Elem, k: u32) -> R<Elem> {
         ));
     };
     if k < *j {
-        return Err(format!("hensel: the root is already known mod {}^{}; ask for k ≥ {}", p, j, j));
+        return Err(format!(
+            "hensel: the root is already known mod {}^{}; ask for k ≥ {}",
+            p, j, j
+        ));
     }
     let ev = |x: &BigInt, m: &BigInt| -> BigInt {
-        f.iter().rev().fold(BigInt::zero(), |acc, c| (acc * x + c).mod_floor(m))
+        f.iter()
+            .rev()
+            .fold(BigInt::zero(), |acc, c| (acc * x + c).mod_floor(m))
     };
-    let df: Vec<BigInt> = f.iter().enumerate().skip(1).map(|(i, c)| c * BigInt::from(i)).collect();
+    let df: Vec<BigInt> = f
+        .iter()
+        .enumerate()
+        .skip(1)
+        .map(|(i, c)| c * BigInt::from(i))
+        .collect();
     let mut x = root.v.first().cloned().unwrap_or_default();
     if !ev(&x, n).is_zero() {
-        return Err(format!("hensel: {} is not a root of the polynomial mod {}", root.text(), n));
+        return Err(format!(
+            "hensel: {} is not a root of the polynomial mod {}",
+            root.text(),
+            n
+        ));
     }
-    let d = df.iter().rev().fold(BigInt::zero(), |acc, c| (acc * &x + c).mod_floor(p));
+    let d = df
+        .iter()
+        .rev()
+        .fold(BigInt::zero(), |acc, c| (acc * &x + c).mod_floor(p));
     if d.is_zero() {
         return Err(format!(
             "hensel: the derivative vanishes at {} mod {}, so the root is not simple and Newton's step can't divide by it",

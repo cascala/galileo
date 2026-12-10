@@ -27,11 +27,16 @@ fn zero(n: usize) -> S {
 }
 
 fn s_add(a: &S, b: &S) -> S {
-    a.iter().zip(b).map(|(x, y)| simplify(&add2(x.clone(), y.clone()))).collect()
+    a.iter()
+        .zip(b)
+        .map(|(x, y)| simplify(&add2(x.clone(), y.clone())))
+        .collect()
 }
 
 fn s_scale(a: &S, c: &Expr) -> S {
-    a.iter().map(|x| simplify(&mul2(c.clone(), x.clone()))).collect()
+    a.iter()
+        .map(|x| simplify(&mul2(c.clone(), x.clone())))
+        .collect()
 }
 
 fn s_mul(a: &S, b: &S) -> S {
@@ -86,7 +91,11 @@ struct Asy {
 
 impl Asy {
     fn konst(c: Expr, n: usize) -> Asy {
-        Asy { logx: Expr::zero(), rest: c, ser: zero(n) }
+        Asy {
+            logx: Expr::zero(),
+            rest: c,
+            ser: zero(n),
+        }
     }
     fn plus(self, o: Asy) -> Asy {
         Asy {
@@ -124,7 +133,10 @@ fn log1p_lin(c: &Expr, m: usize) -> S {
     let mut out = zero(m);
     for (j, o) in out.iter_mut().enumerate().skip(1) {
         let sign = if j % 2 == 1 { 1 } else { -1 };
-        *o = simplify(&mul2(rat(sign, j as i128), pow(c.clone(), Expr::int(j as i128))));
+        *o = simplify(&mul2(
+            rat(sign, j as i128),
+            pow(c.clone(), Expr::int(j as i128)),
+        ));
     }
     out
 }
@@ -134,7 +146,10 @@ fn inv_u(a: &Expr, b: &Expr, n: usize) -> S {
     let c = simplify(&div(b.clone(), a.clone()));
     let mut out = zero(n);
     for (j, o) in out.iter_mut().enumerate().skip(1) {
-        *o = simplify(&div(pow(neg(c.clone()), Expr::int(j as i128 - 1)), a.clone()));
+        *o = simplify(&div(
+            pow(neg(c.clone()), Expr::int(j as i128 - 1)),
+            a.clone(),
+        ));
     }
     out
 }
@@ -149,13 +164,24 @@ fn s_pow(s: &S, k: usize) -> S {
 }
 
 fn bern(m: usize) -> Vec<Expr> {
-    crate::special::bernoulli(m).into_iter().map(Expr::Num).collect()
+    crate::special::bernoulli(m)
+        .into_iter()
+        .map(Expr::Num)
+        .collect()
 }
 
 /// log u split as log(a) + log(x) + log(1 + (b/a)·t)
 fn log_lin(a: &Expr, b: &Expr, n: usize) -> Asy {
     let c = simplify(&div(b.clone(), a.clone()));
-    Asy { logx: Expr::one(), rest: if a.is_one() { Expr::zero() } else { log(a.clone()) }, ser: log1p_lin(&c, n) }
+    Asy {
+        logx: Expr::one(),
+        rest: if a.is_one() {
+            Expr::zero()
+        } else {
+            log(a.clone())
+        },
+        ser: log1p_lin(&c, n),
+    }
 }
 
 fn log(e: Expr) -> Expr {
@@ -168,7 +194,13 @@ fn loggamma(a: &Expr, b: &Expr, x: &str, n: usize) -> Asy {
     let half = rat(1, 2);
     let lead = add(vec![mul2(a.clone(), xs(x)), b.clone(), neg(half.clone())]);
     // (a x + b - 1/2)(log a + log x) - a x - b + log(2π)/2, and b comes back from (a/t)·log(1 + c t)
-    let mut rest = vec![neg(mul2(a.clone(), xs(x))), mul2(half.clone(), log(mul2(Expr::int(2), Expr::Const(Const::Pi))))];
+    let mut rest = vec![
+        neg(mul2(a.clone(), xs(x))),
+        mul2(
+            half.clone(),
+            log(mul2(Expr::int(2), Expr::Const(Const::Pi))),
+        ),
+    ];
     if !a.is_one() {
         rest.push(mul2(lead.clone(), log(a.clone())));
     }
@@ -176,7 +208,10 @@ fn loggamma(a: &Expr, b: &Expr, x: &str, n: usize) -> Asy {
     let mut ser = zero(n);
     for j in 1..=n {
         // (a/t)·log(1 + c t) at t^j, and (b - 1/2)·log(1 + c t) at t^j
-        ser[j] = simplify(&add2(mul2(a.clone(), l[j + 1].clone()), mul2(sub(b.clone(), half.clone()), l[j].clone())));
+        ser[j] = simplify(&add2(
+            mul2(a.clone(), l[j + 1].clone()),
+            mul2(sub(b.clone(), half.clone()), l[j].clone()),
+        ));
     }
     let w = inv_u(a, b, n);
     let bn = bern(n + 1);
@@ -186,7 +221,11 @@ fn loggamma(a: &Expr, b: &Expr, x: &str, n: usize) -> Asy {
         ser = s_add(&ser, &s_scale(&s_pow(&w, 2 * k - 1), &coef));
         k += 1;
     }
-    Asy { logx: lead, rest: add(rest), ser }
+    Asy {
+        logx: lead,
+        rest: add(rest),
+        ser,
+    }
 }
 
 /// digamma(a·x + b) = log u - 1/(2u) - Σ B_2k / (2k u^(2k))
@@ -207,7 +246,9 @@ fn digamma(a: &Expr, b: &Expr, n: usize) -> Asy {
 /// polygamma(m, a·x + b) = (-1)^(m+1) [ (m-1)!/u^m + m!/(2 u^(m+1)) + Σ B_2k (2k+m-1)!/((2k)! u^(2k+m)) ], m ≥ 1
 fn polygamma(m: usize, a: &Expr, b: &Expr, n: usize) -> Asy {
     let w = inv_u(a, b, n);
-    let f = |k: usize| -> Expr { Expr::Num((1..=k).fold(Number::one(), |p, j| p.mul(&Number::int(j as i128)))) };
+    let f = |k: usize| -> Expr {
+        Expr::Num((1..=k).fold(Number::one(), |p, j| p.mul(&Number::int(j as i128))))
+    };
     let mut ser = s_scale(&s_pow(&w, m), &f(m - 1));
     ser = s_add(&ser, &s_scale(&s_pow(&w, m + 1), &div(f(m), Expr::int(2))));
     let bn = bern(n + 1);
@@ -217,8 +258,16 @@ fn polygamma(m: usize, a: &Expr, b: &Expr, n: usize) -> Asy {
         ser = s_add(&ser, &s_scale(&s_pow(&w, 2 * k + m), &coef));
         k += 1;
     }
-    let sign = if m % 2 == 1 { Expr::one() } else { Expr::int(-1) };
-    Asy { logx: Expr::zero(), rest: Expr::zero(), ser: s_scale(&ser, &sign) }
+    let sign = if m % 2 == 1 {
+        Expr::one()
+    } else {
+        Expr::int(-1)
+    };
+    Asy {
+        logx: Expr::zero(),
+        rest: Expr::zero(),
+        ser: s_scale(&ser, &sign),
+    }
 }
 
 /// the Laurent series of e(1/t) at t = 0: x^k terms and constants in rest, 1/x^j in ser
@@ -257,7 +306,11 @@ fn generic_factor(e: &Expr, x: &str, n: usize) -> Option<Asy> {
             r[j as usize] = simplify(&div(ck, c.clone()));
         }
     }
-    Some(Asy { logx: Expr::int(-v as i128), rest: log(c), ser: s_log1p(&r) })
+    Some(Asy {
+        logx: Expr::int(-v as i128),
+        rest: log(c),
+        ser: s_log1p(&r),
+    })
 }
 
 fn free(e: &Expr, x: &str) -> bool {
@@ -315,7 +368,11 @@ fn mlog(e: &Expr, x: &str, n: usize) -> Option<Asy> {
         return Some(Asy::konst(log(e.clone()), n));
     }
     match e {
-        Expr::Sym(s) if s == x => Some(Asy { logx: Expr::one(), rest: Expr::zero(), ser: zero(n) }),
+        Expr::Sym(s) if s == x => Some(Asy {
+            logx: Expr::one(),
+            rest: Expr::zero(),
+            ser: zero(n),
+        }),
         Expr::Mul(v) => {
             let mut r = Asy::konst(Expr::zero(), n);
             for f in v {
@@ -325,7 +382,11 @@ fn mlog(e: &Expr, x: &str, n: usize) -> Option<Asy> {
         }
         Expr::Pow(b, p) if **b == Expr::Const(Const::E) => additive(p, x, n),
         Expr::Pow(b, p) if free(p, x) => Some(mlog(b, x, n)?.times(p)),
-        Expr::Pow(b, p) if **b == xs(x) => Some(Asy { logx: (**p).clone(), rest: Expr::zero(), ser: zero(n) }),
+        Expr::Pow(b, p) if **b == xs(x) => Some(Asy {
+            logx: (**p).clone(),
+            rest: Expr::zero(),
+            ser: zero(n),
+        }),
         Expr::Apply(f, a) => match (f.as_str(), a.as_slice()) {
             ("gamma", [u]) => {
                 let (a, b) = linear(u, x)?;
@@ -344,7 +405,18 @@ fn mlog(e: &Expr, x: &str, n: usize) -> Option<Asy> {
 /// does e hold a function that needs the log-domain path?
 fn special(e: &Expr) -> bool {
     match e {
-        Expr::Apply(f, a) => matches!(f.as_str(), "gamma" | "factorial" | "digamma" | "polygamma" | "harmonic" | "lgamma" | "loggamma") || a.iter().any(special),
+        Expr::Apply(f, a) => {
+            matches!(
+                f.as_str(),
+                "gamma"
+                    | "factorial"
+                    | "digamma"
+                    | "polygamma"
+                    | "harmonic"
+                    | "lgamma"
+                    | "loggamma"
+            ) || a.iter().any(special)
+        }
         Expr::Func(Func::Log, _) => true,
         // exp(...), and powers like x^x
         Expr::Pow(b, p) => **b == Expr::Const(Const::E) || p.num().is_none() || special(b),
@@ -364,14 +436,21 @@ fn coeff_log_var(t: &Expr, x: &str) -> Option<(Expr, Expr)> {
     let Expr::Mul(v) = t else {
         return None;
     };
-    let logs: Vec<usize> = (0..v.len()).filter(|&j| matches!(&v[j], Expr::Func(Func::Log, k) if free(k, x))).collect();
+    let logs: Vec<usize> = (0..v.len())
+        .filter(|&j| matches!(&v[j], Expr::Func(Func::Log, k) if free(k, x)))
+        .collect();
     let [j] = logs.as_slice() else {
         return None;
     };
     let Expr::Func(Func::Log, k) = &v[*j] else {
         return None;
     };
-    let q: Vec<Expr> = v.iter().enumerate().filter(|(m, _)| m != j).map(|(_, e)| e.clone()).collect();
+    let q: Vec<Expr> = v
+        .iter()
+        .enumerate()
+        .filter(|(m, _)| m != j)
+        .map(|(_, e)| e.clone())
+        .collect();
     Some((mul(q), (**k).clone()))
 }
 
@@ -391,7 +470,13 @@ fn coeff_log(t: &Expr) -> Option<(Expr, Expr)> {
 fn ser_terms(s: &S, x: &str, from: usize) -> Vec<Expr> {
     (from..s.len())
         .filter(|&j| !s[j].is_zero())
-        .map(|j| if j == 0 { s[0].clone() } else { div(s[j].clone(), pow(xs(x), Expr::int(j as i128))) })
+        .map(|j| {
+            if j == 0 {
+                s[0].clone()
+            } else {
+                div(s[j].clone(), pow(xs(x), Expr::int(j as i128)))
+            }
+        })
         .collect()
 }
 
@@ -470,10 +555,18 @@ fn additive_expr(l: Asy, x: &str) -> Expr {
 
 /// taylor(f, x, inf, n)
 pub fn at_inf(f: &Expr, x: &str, n: usize) -> R<Expr> {
-    let none = || format!("taylor: no expansion of {} for large {} found (gamma, factorial, binomial, digamma, polygamma, harmonic, log, exp of a polynomial, powers and rational functions work)", crate::print::show(f), x);
+    let none = || {
+        format!(
+            "taylor: no expansion of {} for large {} found (gamma, factorial, binomial, digamma, polygamma, harmonic, log, exp of a polynomial, powers and rational functions work)",
+            crate::print::show(f),
+            x
+        )
+    };
     let f = crate::rewrite::rewrite(f, crate::rewrite::Target::Gamma);
     if !special(&f) {
-        return generic(&f, x, n).map(|l| additive_expr(l, x)).ok_or_else(none);
+        return generic(&f, x, n)
+            .map(|l| additive_expr(l, x))
+            .ok_or_else(none);
     }
     let multiplicative = match &f {
         Expr::Mul(_) | Expr::Pow(..) => true,
@@ -485,5 +578,7 @@ pub fn at_inf(f: &Expr, x: &str, n: usize) -> R<Expr> {
             return Ok(exponentiate(l, x));
         }
     }
-    additive(&f, x, n).map(|l| additive_expr(l, x)).ok_or_else(none)
+    additive(&f, x, n)
+        .map(|l| additive_expr(l, x))
+        .ok_or_else(none)
 }

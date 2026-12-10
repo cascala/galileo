@@ -47,7 +47,9 @@ fn transition(e: &Expr, f: &str) -> R<Vec<Vec<Number>>> {
             f
         )
     };
-    let Expr::Matrix(m) = e else { return Err(usage()) };
+    let Expr::Matrix(m) = e else {
+        return Err(usage());
+    };
     let n = m.len();
     if n == 0 || m.iter().any(|r| r.len() != n) {
         return Err(usage());
@@ -62,14 +64,24 @@ fn transition(e: &Expr, f: &str) -> R<Vec<Vec<Number>>> {
                 .or_else(|| crate::calc::evalf(x).num())
                 .ok_or_else(usage)?;
             if v.is_negative() || v.cmp_value(Number::one()) == std::cmp::Ordering::Greater {
-                return Err(format!("{}: entry {} in row {} is not a probability", f, show(x), i + 1));
+                return Err(format!(
+                    "{}: entry {} in row {} is not a probability",
+                    f,
+                    show(x),
+                    i + 1
+                ));
             }
             sum = sum.add(&v);
             out.push(v);
         }
         let off = (sum.to_f64() - 1.0).abs();
         if (sum.is_exact() && !sum.is_one()) || off > 1e-9 {
-            return Err(format!("{}: row {} adds up to {}, not 1", f, i + 1, show(&Expr::Num(sum))));
+            return Err(format!(
+                "{}: row {} adds up to {}, not 1",
+                f,
+                i + 1,
+                show(&Expr::Num(sum))
+            ));
         }
         p.push(out);
     }
@@ -84,7 +96,13 @@ fn solve(mut a: Vec<Vec<Number>>, mut b: Vec<Vec<Number>>) -> Option<Vec<Vec<Num
         let p = if (c..n).all(|r| a[r][c].is_exact()) {
             (c..n).find(|&r| !a[r][c].is_zero())?
         } else {
-            (c..n).max_by(|&x, &y| a[x][c].to_f64().abs().partial_cmp(&a[y][c].to_f64().abs()).unwrap_or(std::cmp::Ordering::Equal))?
+            (c..n).max_by(|&x, &y| {
+                a[x][c]
+                    .to_f64()
+                    .abs()
+                    .partial_cmp(&a[y][c].to_f64().abs())
+                    .unwrap_or(std::cmp::Ordering::Equal)
+            })?
         };
         if a[p][c].is_zero() || (!a[p][c].is_exact() && a[p][c].to_f64().abs() < 1e-14) {
             return None;
@@ -157,7 +175,10 @@ fn closed_classes(p: &[Vec<Number>]) -> Vec<Vec<usize>> {
 }
 
 fn states(v: &[usize]) -> String {
-    v.iter().map(|i| (i + 1).to_string()).collect::<Vec<_>>().join(", ")
+    v.iter()
+        .map(|i| (i + 1).to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl Session {
@@ -181,7 +202,10 @@ impl Session {
         let v = self.eval(n)?;
         let k = crate::extra_cmd::int_of(&v, f)?;
         if k < 1 || k > hi {
-            return Err(format!("{}: {} must be a whole number from 1 to {}", f, what, hi));
+            return Err(format!(
+                "{}: {} must be a whole number from 1 to {}",
+                f, what, hi
+            ));
         }
         Ok(k as usize)
     }
@@ -189,7 +213,9 @@ impl Session {
     fn stoch(&mut self, f: &str, args: &[Node]) -> R<Expr> {
         match f {
             "stationary" => {
-                let [pn] = args else { return Err("usage: stationary(P) for a transition matrix P".into()) };
+                let [pn] = args else {
+                    return Err("usage: stationary(P) for a transition matrix P".into());
+                };
                 let p = transition(&self.eval(pn)?, f)?;
                 let n = p.len();
                 let classes = closed_classes(&p);
@@ -210,7 +236,8 @@ impl Session {
                         a[m - 1][k] = Number::one();
                     }
                     b[m - 1][0] = Number::one();
-                    let x = solve(a, b).ok_or("stationary: could not solve for the stationary distribution")?;
+                    let x = solve(a, b)
+                        .ok_or("stationary: could not solve for the stationary distribution")?;
                     let mut full = vec![Expr::int(0); n];
                     for (k, &i) in c.iter().enumerate() {
                         full[i] = Expr::Num(x[k][0].clone());
@@ -218,7 +245,8 @@ impl Session {
                     rows.push(full);
                 }
                 if rows.len() == 1 {
-                    let transient: Vec<usize> = (0..n).filter(|i| !classes[0].contains(i)).collect();
+                    let transient: Vec<usize> =
+                        (0..n).filter(|i| !classes[0].contains(i)).collect();
                     self.note(format!(
                         "the long-run share of time in each state: pi P = pi with the entries adding up to 1{}",
                         if transient.is_empty() {
@@ -237,12 +265,19 @@ impl Session {
                 Ok(Expr::Matrix(rows))
             }
             "absorption" => {
-                let [pn] = args else { return Err("usage: absorption(P) for a transition matrix P with absorbing states (P(i, i) = 1)".into()) };
+                let [pn] = args else {
+                    return Err("usage: absorption(P) for a transition matrix P with absorbing states (P(i, i) = 1)".into());
+                };
                 let p = transition(&self.eval(pn)?, f)?;
                 let n = p.len();
-                let abs: Vec<usize> = (0..n).filter(|&i| p[i][i].is_one() || (p[i][i].to_f64() - 1.0).abs() < 1e-12).collect();
+                let abs: Vec<usize> = (0..n)
+                    .filter(|&i| p[i][i].is_one() || (p[i][i].to_f64() - 1.0).abs() < 1e-12)
+                    .collect();
                 if abs.is_empty() {
-                    return Err("absorption: no state is absorbing (an absorbing state i has P(i, i) = 1)".into());
+                    return Err(
+                        "absorption: no state is absorbing (an absorbing state i has P(i, i) = 1)"
+                            .into(),
+                    );
                 }
                 let tr: Vec<usize> = (0..n).filter(|i| !abs.contains(i)).collect();
                 let mut is_abs = vec![false; n];
@@ -250,16 +285,30 @@ impl Session {
                     is_abs[a] = true;
                 }
                 // every transient state must be able to reach an absorbing one
-                let back = (0..n).filter(|&i| !reach_from(&p, &[i], &is_abs).iter().enumerate().any(|(j, &r)| r && is_abs[j])).collect::<Vec<_>>();
+                let back = (0..n)
+                    .filter(|&i| {
+                        !reach_from(&p, &[i], &is_abs)
+                            .iter()
+                            .enumerate()
+                            .any(|(j, &r)| r && is_abs[j])
+                    })
+                    .collect::<Vec<_>>();
                 if !back.is_empty() {
-                    return Err(format!("absorption: from state {} no absorbing state can be reached", back[0] + 1));
+                    return Err(format!(
+                        "absorption: from state {} no absorbing state can be reached",
+                        back[0] + 1
+                    ));
                 }
                 let m = tr.len();
                 let mut a = vec![vec![Number::zero(); m]; m];
                 let mut b = vec![vec![Number::zero(); abs.len() + 1]; m];
                 for (r, &i) in tr.iter().enumerate() {
                     for (k, &j) in tr.iter().enumerate() {
-                        a[r][k] = if i == j { Number::one().sub(&p[i][j]) } else { p[i][j].neg() };
+                        a[r][k] = if i == j {
+                            Number::one().sub(&p[i][j])
+                        } else {
+                            p[i][j].neg()
+                        };
                     }
                     for (k, &j) in abs.iter().enumerate() {
                         b[r][k] = p[i][j].clone();
@@ -275,7 +324,13 @@ impl Session {
                         abs.iter().map(|&a| Expr::int((a == i) as i128)).collect()
                     });
                 }
-                let steps: Vec<String> = tr.iter().enumerate().map(|(r, &i)| format!("{}: {}", i + 1, show(&Expr::Num(x[r][abs.len()].clone())))).collect();
+                let steps: Vec<String> = tr
+                    .iter()
+                    .enumerate()
+                    .map(|(r, &i)| {
+                        format!("{}: {}", i + 1, show(&Expr::Num(x[r][abs.len()].clone())))
+                    })
+                    .collect();
                 self.note(format!(
                     "row i: the probabilities that the chain started in state i ends in absorbing state {} (one column each); B = (I - Q)^-1 R. Expected steps until absorption, from each other state: {}",
                     states(&abs),
@@ -284,7 +339,9 @@ impl Session {
                 Ok(Expr::Matrix(rows))
             }
             "hitting" => {
-                let [pn, tn] = args else { return Err("usage: hitting(P, targets): expected steps to reach one of the target states, from each state".into()) };
+                let [pn, tn] = args else {
+                    return Err("usage: hitting(P, targets): expected steps to reach one of the target states, from each state".into());
+                };
                 let p = transition(&self.eval(pn)?, f)?;
                 let n = p.len();
                 let tv = self.eval(tn)?;
@@ -305,11 +362,25 @@ impl Session {
                     target[k as usize - 1] = true;
                 }
                 // states that can never reach a target
-                let lost: Vec<bool> = (0..n).map(|i| !target[i] && !reach_from(&p, &[i], &target).iter().enumerate().any(|(j, &r)| r && target[j])).collect();
+                let lost: Vec<bool> = (0..n)
+                    .map(|i| {
+                        !target[i]
+                            && !reach_from(&p, &[i], &target)
+                                .iter()
+                                .enumerate()
+                                .any(|(j, &r)| r && target[j])
+                    })
+                    .collect();
                 let lost_list: Vec<usize> = (0..n).filter(|&i| lost[i]).collect();
                 // states that may get lost (reach a lost state before a target): infinite expectation
                 let infinite: Vec<bool> = (0..n)
-                    .map(|i| !target[i] && reach_from(&p, &[i], &target).iter().enumerate().any(|(j, &r)| r && lost[j]))
+                    .map(|i| {
+                        !target[i]
+                            && reach_from(&p, &[i], &target)
+                                .iter()
+                                .enumerate()
+                                .any(|(j, &r)| r && lost[j])
+                    })
                     .collect();
                 let free: Vec<usize> = (0..n).filter(|&i| !target[i] && !infinite[i]).collect();
                 let m = free.len();
@@ -317,10 +388,18 @@ impl Session {
                 let mut b = vec![vec![Number::one()]; m];
                 for (r, &i) in free.iter().enumerate() {
                     for (k, &j) in free.iter().enumerate() {
-                        a[r][k] = if i == j { Number::one().sub(&p[i][j]) } else { p[i][j].neg() };
+                        a[r][k] = if i == j {
+                            Number::one().sub(&p[i][j])
+                        } else {
+                            p[i][j].neg()
+                        };
                     }
                 }
-                let x = if m > 0 { solve(a, std::mem::take(&mut b)).ok_or("hitting: could not solve")? } else { vec![] };
+                let x = if m > 0 {
+                    solve(a, std::mem::take(&mut b)).ok_or("hitting: could not solve")?
+                } else {
+                    vec![]
+                };
                 let out: Vec<Expr> = (0..n)
                     .map(|i| {
                         if target[i] {
@@ -340,11 +419,16 @@ impl Session {
                 Ok(row(out))
             }
             "randchain" => {
-                let [pn, sn, kn] = args else { return Err("usage: randchain(P, start, n): n random steps of the Markov chain with transition matrix P".into()) };
+                let [pn, sn, kn] = args else {
+                    return Err("usage: randchain(P, start, n): n random steps of the Markov chain with transition matrix P".into());
+                };
                 let p = transition(&self.eval(pn)?, f)?;
                 let s = self.count_arg(sn, f, "the start state", p.len() as i128)? - 1;
                 let k = self.count_arg(kn, f, "the number of steps", 10_000_000)?;
-                let pf: Vec<Vec<f64>> = p.iter().map(|r| r.iter().map(|x| x.to_f64()).collect()).collect();
+                let pf: Vec<Vec<f64>> = p
+                    .iter()
+                    .map(|r| r.iter().map(|x| x.to_f64()).collect())
+                    .collect();
                 let mut x = s;
                 let mut out = vec![Expr::int(s as i128 + 1)];
                 for _ in 0..k {
@@ -365,7 +449,10 @@ impl Session {
                     x = next;
                     out.push(Expr::int(x as i128 + 1));
                 }
-                self.note(format!("states visited, starting in {}; seed(k) first makes the run repeatable", s + 1));
+                self.note(format!(
+                    "states visited, starting in {}; seed(k) first makes the run repeatable",
+                    s + 1
+                ));
                 Ok(row(out))
             }
             "randwalk" => {
@@ -404,14 +491,19 @@ impl Session {
                 Ok(Expr::Matrix(rows))
             }
             "arrivals" => {
-                let [rn, tn] = args else { return Err("usage: arrivals(rate, T): the times of a Poisson process with that rate up to time T".into()) };
+                let [rn, tn] = args else {
+                    return Err("usage: arrivals(rate, T): the times of a Poisson process with that rate up to time T".into());
+                };
                 let rate = self.num_arg(rn, f, "the rate")?;
                 let t = self.num_arg(tn, f, "the time T")?;
                 if rate <= 0.0 || t <= 0.0 {
                     return Err("arrivals: the rate and T must be positive".into());
                 }
                 if rate * t > 5e6 {
-                    return Err("arrivals: rate * T is too large (at most 5000000 arrivals expected)".into());
+                    return Err(
+                        "arrivals: rate * T is too large (at most 5000000 arrivals expected)"
+                            .into(),
+                    );
                 }
                 let mut s = 0.0;
                 let mut out = vec![];
@@ -445,7 +537,9 @@ impl Session {
                     return Err("brownian: T must be positive".into());
                 }
                 if k * m > 20_000_000 {
-                    return Err("brownian: too many points (steps times paths at most 20000000)".into());
+                    return Err(
+                        "brownian: too many points (steps times paths at most 20000000)".into(),
+                    );
                 }
                 let sd = (t / k as f64).sqrt();
                 let rows: Vec<Vec<Expr>> = (0..m)
@@ -518,7 +612,9 @@ impl Session {
                 Ok(Expr::Matrix(rows))
             }
             "ising" => {
-                let [nn, tn, sn] = args else { return Err("usage: ising(n, T, sweeps): the Ising model on an n by n grid at temperature T (Metropolis, J = 1, k = 1)".into()) };
+                let [nn, tn, sn] = args else {
+                    return Err("usage: ising(n, T, sweeps): the Ising model on an n by n grid at temperature T (Metropolis, J = 1, k = 1)".into());
+                };
                 let n = self.count_arg(nn, f, "the size n", 400)?;
                 let temp = self.num_arg(tn, f, "the temperature T")?;
                 let sweeps = self.count_arg(sn, f, "the number of sweeps", 1_000_000)?;
@@ -538,7 +634,10 @@ impl Session {
                     for _ in 0..n * n {
                         let i = ((rand_f64() * n as f64) as usize).min(n - 1);
                         let j = ((rand_f64() * n as f64) as usize).min(n - 1);
-                        let nb = s[at((i + 1) % n, j)] as i32 + s[at((i + n - 1) % n, j)] as i32 + s[at(i, (j + 1) % n)] as i32 + s[at(i, (j + n - 1) % n)] as i32;
+                        let nb = s[at((i + 1) % n, j)] as i32
+                            + s[at((i + n - 1) % n, j)] as i32
+                            + s[at(i, (j + 1) % n)] as i32
+                            + s[at(i, (j + n - 1) % n)] as i32;
                         let de = 2 * s[at(i, j)] as i32 * nb;
                         if de <= 0 || rand_f64() < if de == 4 { w4 } else { w8 } {
                             s[at(i, j)] = -s[at(i, j)];
@@ -550,7 +649,8 @@ impl Session {
                         let mut e: i64 = 0;
                         for i in 0..n {
                             for j in 0..n {
-                                e -= s[at(i, j)] as i64 * (s[at((i + 1) % n, j)] as i64 + s[at(i, (j + 1) % n)] as i64);
+                                e -= s[at(i, j)] as i64
+                                    * (s[at((i + 1) % n, j)] as i64 + s[at(i, (j + 1) % n)] as i64);
                             }
                         }
                         msum += (m as f64).abs() / (n * n) as f64;
@@ -558,7 +658,9 @@ impl Session {
                         count += 1;
                     }
                 }
-                let spins: Vec<Vec<Expr>> = (0..n).map(|i| (0..n).map(|j| Expr::int(s[at(i, j)] as i128)).collect()).collect();
+                let spins: Vec<Vec<Expr>> = (0..n)
+                    .map(|i| (0..n).map(|j| Expr::int(s[at(i, j)] as i128)).collect())
+                    .collect();
                 let tc = 2.0 / (1.0 + 2f64.sqrt()).ln();
                 self.note(format!(
                     "m: the average |magnetization| per spin, e: the average energy per spin (both over the last {} sweeps), spins: the final grid of +1 and -1. Onsager's exact critical temperature is 2 / ln(1 + sqrt(2)) = {:.4}: below it the spins line up (m near 1), above it they do not (m near 0)",
@@ -572,7 +674,10 @@ impl Session {
             }
             "bscall" | "bsput" => {
                 let [s, k, r, sig, t] = args else {
-                    return Err(format!("usage: {}(S, K, r, sigma, T): stock price S, strike K, interest rate r, volatility sigma, years to expiry T", f));
+                    return Err(format!(
+                        "usage: {}(S, K, r, sigma, T): stock price S, strike K, interest rate r, volatility sigma, years to expiry T",
+                        f
+                    ));
                 };
                 let s = self.num_arg(s, f, "S")?;
                 let k = self.num_arg(k, f, "K")?;

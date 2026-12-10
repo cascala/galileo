@@ -33,7 +33,8 @@ fn dd(e: &Expr, x: &str) -> String {
 }
 
 fn is_num(e: &Expr, v: i128) -> bool {
-    e.num().is_some_and(|n| n.is_exact() && n.as_int() == Some(v) && n.is_integer())
+    e.num()
+        .is_some_and(|n| n.is_exact() && n.as_int() == Some(v) && n.is_integer())
 }
 
 fn is_e(e: &Expr) -> bool {
@@ -95,7 +96,11 @@ impl Steps {
 }
 
 fn walk(e: &Expr, x: &str, st: &mut Steps) {
-    if !e.contains_sym(x) || matches!(e, Expr::Sym(_)) || st.seen.contains(e) || st.lines.len() >= 16 {
+    if !e.contains_sym(x)
+        || matches!(e, Expr::Sym(_))
+        || st.seen.contains(e)
+        || st.lines.len() >= 16
+    {
         return;
     }
     st.seen.push(e.clone());
@@ -108,13 +113,21 @@ fn walk(e: &Expr, x: &str, st: &mut Steps) {
             }
         }
         Expr::Add(terms) => {
-            let parts: Vec<String> = terms.iter().filter(|t| t.contains_sym(x)).map(|t| dd(t, x)).collect();
+            let parts: Vec<String> = terms
+                .iter()
+                .filter(|t| t.contains_sym(x))
+                .map(|t| dd(t, x))
+                .collect();
             st.push(format!(
                 "**Sum rule.** {} is a sum, so differentiate term by term: {} = {}{}.",
                 code(e),
                 dd(e, x),
                 parts.join(" + "),
-                if terms.iter().any(|t| !t.contains_sym(x)) { " (a constant term has derivative 0)" } else { "" }
+                if terms.iter().any(|t| !t.contains_sym(x)) {
+                    " (a constant term has derivative 0)"
+                } else {
+                    ""
+                }
             ));
             for t in terms {
                 walk(t, x, st);
@@ -174,7 +187,9 @@ fn walk(e: &Expr, x: &str, st: &mut Steps) {
                 };
                 st.push(format!(
                     "**Power rule.** d({x}^n, {x}) = n·{x}^(n−1){extra}. With n = {}: {} = {}.",
-                    show(p), dd(e, x), code(&de)
+                    show(p),
+                    dd(e, x),
+                    code(&de)
                 ));
             } else {
                 let db = d_of(b, x);
@@ -194,7 +209,12 @@ fn walk(e: &Expr, x: &str, st: &mut Steps) {
                 format!("a^u becomes a^u·log(a) (here a = {})", base)
             };
             if matches!(&**p, Expr::Sym(s) if s == x) {
-                st.push(format!("**Exponential.** {}: {} = {}.", rule, dd(e, x), code(&de)));
+                st.push(format!(
+                    "**Exponential.** {}: {} = {}.",
+                    rule,
+                    dd(e, x),
+                    code(&de)
+                ));
             } else {
                 st.push(format!(
                     "**Chain rule with an exponential.** {} is {}^u with u = {}; {}, times u' = {}: {} = {}.",
@@ -213,10 +233,19 @@ fn walk(e: &Expr, x: &str, st: &mut Steps) {
         }
         Expr::Func(f, a) => {
             if matches!(&**a, Expr::Sym(s) if s == x) {
-                st.push(format!("**Table derivative.** {} (with u = {x}): {} = {}.", table_rule(*f), dd(e, x), code(&de)));
+                st.push(format!(
+                    "**Table derivative.** {} (with u = {x}): {} = {}.",
+                    table_rule(*f),
+                    dd(e, x),
+                    code(&de)
+                ));
             } else {
                 let da = d_of(a, x);
-                let outer = calc::simplify(&calc::subst(&calc::deriv(&func(*f, Expr::sym("u__")), "u__"), "u__", a));
+                let outer = calc::simplify(&calc::subst(
+                    &calc::deriv(&func(*f, Expr::sym("u__")), "u__"),
+                    "u__",
+                    a,
+                ));
                 st.push(format!(
                     "**Chain rule.** {} is an outer function of an inner one, u = {}. The outer rule: {}; then multiply by u' = {}: {} = {}·{}, which simplifies to {}.",
                     code(e), code(a), table_rule(*f), code(&da), dd(e, x), par(&outer), par(&da), code(&de)
@@ -227,7 +256,11 @@ fn walk(e: &Expr, x: &str, st: &mut Steps) {
         Expr::Apply(name, args) if args.len() == 1 => {
             st.push(format!(
                 "**Chain rule for an unknown function.** {} = {}'({})·d({}, {x}) = {}.",
-                dd(e, x), name, show(&args[0]), show(&args[0]), code(&de)
+                dd(e, x),
+                name,
+                show(&args[0]),
+                show(&args[0]),
+                code(&de)
             ));
             walk(&args[0], x, st);
         }
@@ -237,14 +270,20 @@ fn walk(e: &Expr, x: &str, st: &mut Steps) {
 
 /// explain = "teach" for d(f, x): the rules, outside in, with this f
 pub fn diff_teach(e: &Expr, x: &str, result: &Expr) -> String {
-    let mut st = Steps { lines: vec![], seen: vec![] };
+    let mut st = Steps {
+        lines: vec![],
+        seen: vec![],
+    };
     walk(e, x, &mut st);
     let mut md = vec![format!(
         "**The derivative of {} with respect to {x}, rule by rule.** Work from the outside in: name the last operation you would do to compute the value (a sum, a product, a quotient, a power, a function of something), use its rule, then differentiate the pieces it leaves. Other letters count as constants.",
         code(e)
     )];
     if st.lines.is_empty() {
-        md.push(format!("{} does not change with {x}, so its derivative is 0.", code(e)));
+        md.push(format!(
+            "{} does not change with {x}, so its derivative is 0.",
+            code(e)
+        ));
     }
     for (k, l) in st.lines.iter().enumerate() {
         md.push(format!("{}. {}", k + 1, l));
@@ -268,12 +307,23 @@ fn method(t: &Expr, x: &str) -> Option<String> {
     let big = cas::antiderivative(t, x)?;
     let r = code(&big);
     if !t.contains_sym(x) {
-        return Some(format!("{} is a constant: its integral is {} times {x}, {}.", code(t), show(t), r));
+        return Some(format!(
+            "{} is a constant: its integral is {} times {x}, {}.",
+            code(t),
+            show(t),
+            r
+        ));
     }
     if let Some((u, g, gg)) = cas::find_substitution(t, x) {
         return Some(format!(
             "substitution. Let u = {}; then du = {} d{x}, and the integrand is exactly {} du. Integrate in u: ∫{} du = {}. Put u = {} back: {}.",
-            code(&u), show(&d_of(&u, x)), par(&g), par(&g), show(&gg), show(&u), r
+            code(&u),
+            show(&d_of(&u, x)),
+            par(&g),
+            par(&g),
+            show(&gg),
+            show(&u),
+            r
         ));
     }
     if is_x(t, x) {
@@ -284,24 +334,41 @@ fn method(t: &Expr, x: &str) -> Option<String> {
         if !c.is_empty() && !rest.is_empty() {
             let c = mul(c);
             let rest = mul(rest);
-            let inner = method(&rest, x).unwrap_or_else(|| format!("∫{} d{x} = {}.", show(&rest), code(&cas::antiderivative(&rest, x).unwrap_or(rest.clone()))));
-            return Some(format!("the constant {} comes out front, and {}", code(&c), inner));
+            let inner = method(&rest, x).unwrap_or_else(|| {
+                format!(
+                    "∫{} d{x} = {}.",
+                    show(&rest),
+                    code(&cas::antiderivative(&rest, x).unwrap_or(rest.clone()))
+                )
+            });
+            return Some(format!(
+                "the constant {} comes out front, and {}",
+                code(&c),
+                inner
+            ));
         }
     }
     match t {
         Expr::Pow(b, p) if is_x(b, x) && !p.contains_sym(x) => {
             if is_num(p, -1) {
-                return Some(format!("∫1/{x} d{x} = log|{x}| (Galileo writes log({x})); this is the one power the power rule can't do."));
+                return Some(format!(
+                    "∫1/{x} d{x} = log|{x}| (Galileo writes log({x})); this is the one power the power rule can't do."
+                ));
             }
             return Some(format!(
                 "power rule: ∫{x}^n d{x} = {x}^(n+1)/(n+1) with n = {}, giving {}.",
-                show(p), r
+                show(p),
+                r
             ));
         }
         Expr::Pow(b, p) if !p.contains_sym(x) && cas::is_linear(b, x) => {
             return Some(format!(
                 "the base {} is linear in {x}: integrate u^n by the power rule with u = {}, and divide by the slope d({}, {x}) = {}, giving {}.",
-                code(b), show(b), show(b), show(&d_of(b, x)), r
+                code(b),
+                show(b),
+                show(b),
+                show(&d_of(b, x)),
+                r
             ));
         }
         Expr::Pow(b, p) if is_e(b) && is_x(p, x) => {
@@ -327,7 +394,11 @@ fn method(t: &Expr, x: &str) -> Option<String> {
             let lin = if is_x(a, x) {
                 String::new()
             } else {
-                format!(" with u = {}, divided by its slope {}", show(a), show(&d_of(a, x)))
+                format!(
+                    " with u = {}, divided by its slope {}",
+                    show(a),
+                    show(&d_of(a, x))
+                )
             };
             return Some(format!("table integral: {}{}, giving {}.", table, lin, r));
         }
@@ -336,22 +407,47 @@ fn method(t: &Expr, x: &str) -> Option<String> {
     // integration by parts: a polynomial times e^, sin, cos; or log/atan times a polynomial
     if let Expr::Mul(f) = t {
         if f.len() == 2 {
-            let powlike = |g: &Expr| poly_degree(g, x).is_some() || matches!(g, Expr::Pow(b, c) if is_x(b, x) && c.num().is_some_and(|k| !k.is_minus_one()));
-            let (p, q) = if powlike(&f[0]) { (&f[0], &f[1]) } else { (&f[1], &f[0]) };
+            let powlike = |g: &Expr| {
+                poly_degree(g, x).is_some()
+                    || matches!(g, Expr::Pow(b, c) if is_x(b, x) && c.num().is_some_and(|k| !k.is_minus_one()))
+            };
+            let (p, q) = if powlike(&f[0]) {
+                (&f[0], &f[1])
+            } else {
+                (&f[1], &f[0])
+            };
             let deg = poly_degree(p, x).unwrap_or(1);
             if powlike(p) && (deg >= 1 || poly_degree(p, x).is_none()) {
-                let q_easy = poly_degree(p, x).is_some() && matches!(q, Expr::Func(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, a) if cas::is_linear(a, x))
+                let q_easy = poly_degree(p, x).is_some()
+                    && matches!(q, Expr::Func(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, a) if cas::is_linear(a, x))
                     || matches!(q, Expr::Pow(b, e) if !b.contains_sym(x) && cas::is_linear(e, x));
                 let q_log = matches!(q, Expr::Func(Func::Log | Func::Atan | Func::Asin | Func::Acos, a) if cas::is_linear(a, x));
                 if q_easy || q_log {
-                    let (u, dv) = if q_easy { (p.clone(), q.clone()) } else { (q.clone(), p.clone()) };
+                    let (u, dv) = if q_easy {
+                        (p.clone(), q.clone())
+                    } else {
+                        (q.clone(), p.clone())
+                    };
                     let v = cas::antiderivative(&dv, x)?;
                     let du = d_of(&u, x);
                     let rest = calc::simplify(&mul2(v.clone(), du.clone()));
                     return Some(format!(
                         "integration by parts, ∫u dv = u·v − ∫v du. Choose u = {} (it gets simpler when differentiated) and dv = {} d{x}. Then du = {} d{x} and v = {}, so the integral is ({})·({}) − ∫{} d{x}{}. The result is {}.",
-                        code(&u), show(&dv), show(&du), code(&v), show(&u), show(&v), show(&rest),
-                        if q_easy && deg > 1 { format!("; the polynomial has degree {}, so use parts {} times, lowering the degree each time", deg, deg) } else { String::new() },
+                        code(&u),
+                        show(&dv),
+                        show(&du),
+                        code(&v),
+                        show(&u),
+                        show(&v),
+                        show(&rest),
+                        if q_easy && deg > 1 {
+                            format!(
+                                "; the polynomial has degree {}, so use parts {} times, lowering the degree each time",
+                                deg, deg
+                            )
+                        } else {
+                            String::new()
+                        },
                         r
                     ));
                 }
@@ -363,7 +459,12 @@ fn method(t: &Expr, x: &str) -> Option<String> {
         let deg = poly_degree(&a[0], &show(&a[1])).unwrap_or(0);
         return Some(format!(
             "partial fractions over the roots. If the denominator has roots a_1, ..., a_n (each once), then {t} = sum of c_j/({x} − a_j), and each piece integrates to c_j·log({x} − a_j). The coefficient c_j is the residue at a_j: the numerator divided by the derivative of the denominator, both taken at a_j. Here the roots are those of {p}, a polynomial of degree {deg} with no formula for its roots in square, cube or higher roots, so they cannot be written out. The sum over them can still be written exactly: rootsum(p, {v}, f) means f added up over the {deg} roots {v} of p. The residue at a root {v} is a polynomial in {v}, found by dividing numerator by derivative modulo p; it is the factor in front of log({x} − {v}). The result is {r}. It differentiates term by term, and eval(...) gives its value once {x} is a number.",
-            t = show(t), x = x, p = code(&a[0]), v = show(&a[1]), deg = deg, r = r
+            t = show(t),
+            x = x,
+            p = code(&a[0]),
+            v = show(&a[1]),
+            deg = deg,
+            r = r
         ));
     }
     if d.contains_sym(x) && poly_degree(&n, x).is_some() && poly_degree(&d, x).is_some() {
@@ -371,16 +472,23 @@ fn method(t: &Expr, x: &str) -> Option<String> {
         return Some(match pf {
             Some(pf) if pf != *t => format!(
                 "partial fractions. Split the rational function into simple pieces: {} = {}. Each piece is a power of a linear factor (giving a log or a power) or has an irreducible quadratic below (giving a log and an atan). Adding the pieces gives {}.",
-                show(t), code(&pf), r
+                show(t),
+                code(&pf),
+                r
             ),
-            _ => format!("a rational function: complete the square in the denominator or split it into partial fractions; the pieces give logs and arctangents, here {}.", r),
+            _ => format!(
+                "a rational function: complete the square in the denominator or split it into partial fractions; the pieces give logs and arctangents, here {}.",
+                r
+            ),
         });
     }
     let reduced = crate::extra_cmd::trig_reduce(t);
     if reduced != *t {
         return Some(format!(
             "rewrite the products and powers of sines and cosines as a sum with identities such as sin(a)^2 = (1 − cos(2a))/2: {} = {}. Then integrate term by term, giving {}.",
-            show(t), code(&calc::simplify(&reduced)), r
+            show(t),
+            code(&calc::simplify(&reduced)),
+            r
         ));
     }
     // a power of a logarithm (times a power of x): parts, once per power
@@ -399,7 +507,12 @@ fn method(t: &Expr, x: &str) -> Option<String> {
 }
 
 /// explain = "teach" for integrate(f, x) and integrate(f, x, a, b)
-pub fn integrate_teach(f: &Expr, x: &str, big: &Expr, limits: Option<(&Expr, &Expr, &Expr)>) -> String {
+pub fn integrate_teach(
+    f: &Expr,
+    x: &str,
+    big: &Expr,
+    limits: Option<(&Expr, &Expr, &Expr)>,
+) -> String {
     let mut md = vec![format!(
         "**Finding an antiderivative of {} with respect to {x}.** An antiderivative F is a function whose derivative is the integrand. Look at the shape of the integrand to pick a method: a sum (term by term), a power or a standard function (the table), a function of an inner function next to its derivative (substitution), a product of a polynomial with something easy to integrate (by parts), a quotient of polynomials (partial fractions).",
         code(f)
@@ -465,11 +578,19 @@ pub fn limit_teach(f: &Expr, x: &str, a: &Expr, p: &Point, result: &Expr) -> Str
         Point::At(a, Side::Left) => format!("{} from the left", show(a)),
         Point::At(a, Side::Right) => format!("{} from the right", show(a)),
     };
-    let mut md = vec![format!("**The limit of {} as {x} goes to {}.**", code(f), at)];
+    let mut md = vec![format!(
+        "**The limit of {} as {x} goes to {}.**",
+        code(f),
+        at
+    )];
     let lim = |e: &Expr| cas::limit(e, x, p).ok();
     if let Point::At(..) = p {
         let direct = calc::simplify(&calc::subst(f, x, a));
-        if finite_number(&direct) || (direct.symbols().iter().all(|s| s != x) && !direct.symbols().is_empty() && numeric::free(&direct, &[]).iter().all(|s| s != "inf")) {
+        if finite_number(&direct)
+            || (direct.symbols().iter().all(|s| s != x)
+                && !direct.symbols().is_empty()
+                && numeric::free(&direct, &[]).iter().all(|s| s != "inf"))
+        {
             if direct == *result {
                 md.push(format!(
                     "**Plug in.** Nothing goes wrong at {x} = {} (no division by 0, no root of a negative number), so the function is continuous there and the limit is its value: {} at {x} = {} is {}.",
@@ -499,7 +620,11 @@ pub fn limit_teach(f: &Expr, x: &str, a: &Expr, p: &Point, result: &Expr) -> Str
                 else { "the numerator wins and the quotient grows without bound".to_string() }
             ));
         } else if polys && zero(&ln) {
-            let fac = |e: &Expr| crate::factor_cmd::factor_poly(e).or_else(|| cas::factor_poly(e)).unwrap_or_else(|| calc::factor(e));
+            let fac = |e: &Expr| {
+                crate::factor_cmd::factor_poly(e)
+                    .or_else(|| cas::factor_poly(e))
+                    .unwrap_or_else(|| calc::factor(e))
+            };
             let (g, h) = (fac(&n), fac(&d));
             let left = calc::simplify(&calc::together(f));
             md.push(format!(
@@ -515,7 +640,12 @@ pub fn limit_teach(f: &Expr, x: &str, a: &Expr, p: &Point, result: &Expr) -> Str
                 match lim(&q) { Some(v) if v == *result => format!(", whose limit is {}", show(&v)), _ => ", and repeat while the form stays indeterminate".to_string() }
             ));
         }
-    } else if d.contains_sym(x) && zero(&ld) && ln.as_ref().is_some_and(|v| !v.is_zero() && finite_number(v)) {
+    } else if d.contains_sym(x)
+        && zero(&ld)
+        && ln
+            .as_ref()
+            .is_some_and(|v| !v.is_zero() && finite_number(v))
+    {
         md.push(format!(
             "**Division by something tiny.** The denominator {} goes to 0 while the numerator goes to {}, so the quotient grows without bound. Its sign depends on the side you come from: check the sign of the denominator just left and just right of {x} = {}.",
             code(&d), show(ln.as_ref().unwrap()), show(a)
@@ -560,7 +690,12 @@ fn short(v: f64) -> String {
         return crate::num::fmt_float(v);
     }
     let d = 5 - v.abs().log10().floor() as i32;
-    let r = if d >= 0 { let m = 10f64.powi(d); (v * m).round() / m } else { v };
+    let r = if d >= 0 {
+        let m = 10f64.powi(d);
+        (v * m).round() / m
+    } else {
+        v
+    };
     crate::num::fmt_float(r)
 }
 
@@ -589,10 +724,26 @@ fn positive_test(b: &Expr, n: &str) -> Option<(bool, String)> {
                 r < 1.0,
                 format!(
                     "**Ratio test.** The ratio of consecutive terms, a({n}+1)/a({n}), {} {}. {} 1, so the terms shrink {} and the series {}.",
-                    if ratio.contains_sym(n) { format!("is {} and goes to", code(&ratio)) } else { "is always".to_string() },
-                    if r.is_finite() { show(&re) } else { "∞".to_string() },
-                    if r < 1.0 { "That is below" } else { "That is above" },
-                    if r < 1.0 { "at least as fast as a geometric series" } else { "too slowly (they even grow)" },
+                    if ratio.contains_sym(n) {
+                        format!("is {} and goes to", code(&ratio))
+                    } else {
+                        "is always".to_string()
+                    },
+                    if r.is_finite() {
+                        show(&re)
+                    } else {
+                        "∞".to_string()
+                    },
+                    if r < 1.0 {
+                        "That is below"
+                    } else {
+                        "That is above"
+                    },
+                    if r < 1.0 {
+                        "at least as fast as a geometric series"
+                    } else {
+                        "too slowly (they even grow)"
+                    },
                     if r < 1.0 { "converges" } else { "diverges" }
                 ),
             ));
@@ -601,24 +752,36 @@ fn positive_test(b: &Expr, n: &str) -> Option<(bool, String)> {
     // comparison with 1/n^p
     for k in 1..=24 {
         let p = k as f64 / 2.0;
-        let pe = if k % 2 == 0 { Expr::int(k / 2) } else { rat(k, 2) };
+        let pe = if k % 2 == 0 {
+            Expr::int(k / 2)
+        } else {
+            rat(k, 2)
+        };
         let scaled = calc::simplify(&mul2(pow(Expr::sym(n), pe.clone()), b.clone()));
         if let Some((ce, c)) = lim_inf_expr(&scaled, n) {
             if c.is_finite() && c > 0.0 {
-                let np = if k == 2 { n.to_string() } else { format!("{n}^{}", pw(&pe)) };
+                let np = if k == 2 {
+                    n.to_string()
+                } else {
+                    format!("{n}^{}", pw(&pe))
+                };
                 let verdict = if p > 1.0 { "converges" } else { "diverges" };
-                let pseries = calc::simplify(&sub(b.clone(), pow(Expr::sym(n), neg(pe.clone())))).is_zero();
+                let pseries =
+                    calc::simplify(&sub(b.clone(), pow(Expr::sym(n), neg(pe.clone())))).is_zero();
                 return Some((
                     p > 1.0,
                     if pseries {
                         format!(
                             "**p-series.** The terms are 1/{np}. The series of 1/{n}^p converges exactly when p > 1 (compare it with the integral of 1/x^p), and here p = {}, so it {}.",
-                            show(&pe), verdict
+                            show(&pe),
+                            verdict
                         )
                     } else {
                         format!(
                             "**Comparison with 1/{n}^p.** For large {n} the terms behave like c/{np}: {np}·a goes to {} (not 0 and not ∞). The series of 1/{n}^p converges exactly when p > 1, and here p = {}, so this series {} too (limit comparison test).",
-                            show(&ce), show(&pe), verdict
+                            show(&ce),
+                            show(&pe),
+                            verdict
                         )
                     },
                 ));
@@ -627,20 +790,32 @@ fn positive_test(b: &Expr, n: &str) -> Option<(bool, String)> {
     }
     // direct comparison: eventually below 1/n^q with q > 1, or above 1/n
     for k in 3..=24 {
-        let qe = if k % 2 == 0 { Expr::int(k / 2) } else { rat(k, 2) };
+        let qe = if k % 2 == 0 {
+            Expr::int(k / 2)
+        } else {
+            rat(k, 2)
+        };
         let scaled = calc::simplify(&mul2(pow(Expr::sym(n), qe.clone()), b.clone()));
         if lim_inf_expr(&scaled, n).is_some_and(|(_, v)| v == 0.0) {
-            return Some((true, format!(
-                "**Comparison test.** {n}^{}·a goes to 0, so for large {n} the terms are smaller than 1/{n}^{}. That series converges (p = {} > 1), so this one does too.",
-                pw(&qe), pw(&qe), show(&qe)
-            )));
+            return Some((
+                true,
+                format!(
+                    "**Comparison test.** {n}^{}·a goes to 0, so for large {n} the terms are smaller than 1/{n}^{}. That series converges (p = {} > 1), so this one does too.",
+                    pw(&qe),
+                    pw(&qe),
+                    show(&qe)
+                ),
+            ));
         }
     }
     let scaled = calc::simplify(&mul2(Expr::sym(n), b.clone()));
     if lim_inf_expr(&scaled, n).is_some_and(|(_, v)| v == f64::INFINITY) {
-        return Some((false, format!(
-            "**Comparison test.** {n}·a grows without bound, so for large {n} the terms are bigger than 1/{n}. The harmonic series of 1/{n} diverges, so this one does too."
-        )));
+        return Some((
+            false,
+            format!(
+                "**Comparison test.** {n}·a grows without bound, so for large {n} the terms are bigger than 1/{n}. The harmonic series of 1/{n} diverges, so this one does too."
+            ),
+        ));
     }
     // the power of n the terms decay like, read off numerically
     let c = numeric::compile(b, &[n]);
@@ -651,14 +826,25 @@ fn positive_test(b: &Expr, n: &str) -> Option<(bool, String)> {
         if (est * 2.0 - k).abs() < 1e-3 && k >= 0.0 {
             let p = k / 2.0;
             let ks = [1e4f64, 1e5, 1e6].map(|t| t.powf(p) * at(t));
-            if ks.iter().all(|v| *v > 0.0 && v.is_finite()) && ((ks[2] - ks[1]) / ks[2]).abs() < 1e-3 {
-                let pe = if k as i128 % 2 == 0 { Expr::int(k as i128 / 2) } else { rat(k as i128, 2) };
-                let np = if k == 2.0 { n.to_string() } else { format!("{n}^{}", pw(&pe)) };
+            if ks.iter().all(|v| *v > 0.0 && v.is_finite())
+                && ((ks[2] - ks[1]) / ks[2]).abs() < 1e-3
+            {
+                let pe = if k as i128 % 2 == 0 {
+                    Expr::int(k as i128 / 2)
+                } else {
+                    rat(k as i128, 2)
+                };
+                let np = if k == 2.0 {
+                    n.to_string()
+                } else {
+                    format!("{n}^{}", pw(&pe))
+                };
                 return Some((
                     p > 1.0,
                     format!(
                         "**Comparison with 1/{n}^p.** For large {n} the terms behave like c/{np}: {np}·a settles near {} (checked numerically up to {n} = 10^6). The series of 1/{n}^p converges exactly when p > 1, and here p = {}, so this series {} too (limit comparison test).",
-                        short(ks[2]), show(&pe),
+                        short(ks[2]),
+                        show(&pe),
                         if p > 1.0 { "converges" } else { "diverges" }
                     ),
                 ));
@@ -673,7 +859,14 @@ fn positive_test(b: &Expr, n: &str) -> Option<(bool, String)> {
         v.is_finite(),
         format!(
             "**Integral test.** The terms are positive and decreasing, so the series and the integral of {} out to ∞ converge or diverge together. An antiderivative is {}, and it goes to {} as {n} → ∞, so the series {}.",
-            code(b), code(&big), show(&end), if v.is_finite() { "converges" } else { "diverges" }
+            code(b),
+            code(&big),
+            show(&end),
+            if v.is_finite() {
+                "converges"
+            } else {
+                "diverges"
+            }
         ),
     ))
 }
@@ -682,17 +875,36 @@ fn positive_test(b: &Expr, n: &str) -> Option<(bool, String)> {
 pub fn converges(a: &Expr, n: &str) -> R<(bool, String)> {
     let a = calc::simplify(a);
     if !a.contains_sym(n) {
-        return Ok((a.is_zero(), format!("**Constant terms.** Every term is {}, so the partial sums {}.", code(&a), if a.is_zero() { "stay 0" } else { "grow without bound" })));
+        return Ok((
+            a.is_zero(),
+            format!(
+                "**Constant terms.** Every term is {}, so the partial sums {}.",
+                code(&a),
+                if a.is_zero() {
+                    "stay 0"
+                } else {
+                    "grow without bound"
+                }
+            ),
+        ));
     }
     let alt = alternating(&a, n);
     let b = alt.clone().unwrap_or_else(|| a.clone());
     // divergence test
     if let Some((le, l)) = lim_inf_expr(&b, n) {
         if l.abs() > 1e-12 {
-            return Ok((false, format!(
-                "**Divergence test.** The terms {} do not go to 0 (their size tends to {}), so the partial sums can't settle down: the series diverges.",
-                code(&a), if l.is_finite() { show(&le) } else { "∞".to_string() }
-            )));
+            return Ok((
+                false,
+                format!(
+                    "**Divergence test.** The terms {} do not go to 0 (their size tends to {}), so the partial sums can't settle down: the series diverges.",
+                    code(&a),
+                    if l.is_finite() {
+                        show(&le)
+                    } else {
+                        "∞".to_string()
+                    }
+                ),
+            ));
         }
     }
     // sign check: are the terms of b positive for large n?
@@ -715,14 +927,22 @@ pub fn converges(a: &Expr, n: &str) -> R<(bool, String)> {
     };
     match (alt, test) {
         (None, Some(t)) => Ok(t),
-        (Some(_), Some((true, why))) => Ok((true, format!(
-            "**Absolute convergence.** The signs alternate, but the series of the sizes {} already converges, so the series converges absolutely, whatever the signs.\n\n{}",
-            code(&b), why
-        ))),
-        (Some(_), Some((false, why))) if positive && decreasing => Ok((true, format!(
-            "**Alternating series test.** The signs alternate and the sizes {} decrease to 0, so the partial sums swing back and forth by ever smaller steps and settle: the series converges (Leibniz). It converges only conditionally, since the series of the sizes alone diverges.\n\n{}",
-            code(&b), why
-        ))),
+        (Some(_), Some((true, why))) => Ok((
+            true,
+            format!(
+                "**Absolute convergence.** The signs alternate, but the series of the sizes {} already converges, so the series converges absolutely, whatever the signs.\n\n{}",
+                code(&b),
+                why
+            ),
+        )),
+        (Some(_), Some((false, why))) if positive && decreasing => Ok((
+            true,
+            format!(
+                "**Alternating series test.** The signs alternate and the sizes {} decrease to 0, so the partial sums swing back and forth by ever smaller steps and settle: the series converges (Leibniz). It converges only conditionally, since the series of the sizes alone diverges.\n\n{}",
+                code(&b),
+                why
+            ),
+        )),
         _ => Err(format!(
             "converges: none of the tests (divergence, ratio, comparison with 1/{n}^p, integral, alternating) decides the sum of {}",
             show(&a)
@@ -740,9 +960,22 @@ fn nodes(rule: &str, a: f64, h: f64, n: usize) -> Vec<(f64, f64)> {
         "left" => (0..n).map(|k| (a + k as f64 * h, 1.0)).collect(),
         "right" => (1..=n).map(|k| (a + k as f64 * h, 1.0)).collect(),
         "mid" => (0..n).map(|k| (a + (k as f64 + 0.5) * h, 1.0)).collect(),
-        "trap" => (0..=n).map(|k| (a + k as f64 * h, if k == 0 || k == n { 0.5 } else { 1.0 })).collect(),
+        "trap" => (0..=n)
+            .map(|k| (a + k as f64 * h, if k == 0 || k == n { 0.5 } else { 1.0 }))
+            .collect(),
         _ => (0..=n)
-            .map(|k| (a + k as f64 * h, if k == 0 || k == n { 1.0 / 3.0 } else if k % 2 == 1 { 4.0 / 3.0 } else { 2.0 / 3.0 }))
+            .map(|k| {
+                (
+                    a + k as f64 * h,
+                    if k == 0 || k == n {
+                        1.0 / 3.0
+                    } else if k % 2 == 1 {
+                        4.0 / 3.0
+                    } else {
+                        2.0 / 3.0
+                    },
+                )
+            })
             .collect(),
     }
 }
@@ -751,12 +984,40 @@ fn nodes(rule: &str, a: f64, h: f64, n: usize) -> Vec<(f64, f64)> {
 fn exact_nodes(rule: &str, a: &Expr, h: &Expr, n: usize) -> Vec<(Expr, Expr)> {
     let at = |k: Expr| calc::simplify(&add2(a.clone(), mul2(k, h.clone())));
     match rule {
-        "left" => (0..n).map(|k| (at(Expr::int(k as i128)), Expr::one())).collect(),
-        "right" => (1..=n).map(|k| (at(Expr::int(k as i128)), Expr::one())).collect(),
-        "mid" => (0..n).map(|k| (at(rat(2 * k as i128 + 1, 2)), Expr::one())).collect(),
-        "trap" => (0..=n).map(|k| (at(Expr::int(k as i128)), if k == 0 || k == n { rat(1, 2) } else { Expr::one() })).collect(),
+        "left" => (0..n)
+            .map(|k| (at(Expr::int(k as i128)), Expr::one()))
+            .collect(),
+        "right" => (1..=n)
+            .map(|k| (at(Expr::int(k as i128)), Expr::one()))
+            .collect(),
+        "mid" => (0..n)
+            .map(|k| (at(rat(2 * k as i128 + 1, 2)), Expr::one()))
+            .collect(),
+        "trap" => (0..=n)
+            .map(|k| {
+                (
+                    at(Expr::int(k as i128)),
+                    if k == 0 || k == n {
+                        rat(1, 2)
+                    } else {
+                        Expr::one()
+                    },
+                )
+            })
+            .collect(),
         _ => (0..=n)
-            .map(|k| (at(Expr::int(k as i128)), if k == 0 || k == n { rat(1, 3) } else if k % 2 == 1 { rat(4, 3) } else { rat(2, 3) }))
+            .map(|k| {
+                (
+                    at(Expr::int(k as i128)),
+                    if k == 0 || k == n {
+                        rat(1, 3)
+                    } else if k % 2 == 1 {
+                        rat(4, 3)
+                    } else {
+                        rat(2, 3)
+                    },
+                )
+            })
             .collect(),
     }
 }
@@ -768,22 +1029,53 @@ pub struct Riemann {
 
 fn rule_words(rule: &str) -> (&'static str, &'static str, &'static str) {
     match rule {
-        "left" => ("left Riemann sum", "rectangles whose height is f at the left end of each piece", "1/n"),
-        "right" => ("right Riemann sum", "rectangles whose height is f at the right end of each piece", "1/n"),
-        "mid" => ("midpoint sum", "rectangles whose height is f at the middle of each piece", "1/n^2"),
-        "trap" => ("trapezoid rule", "trapezoids joining the values of f at the ends of each piece", "1/n^2"),
-        _ => ("Simpson's rule", "parabolas through the values of f at the ends and middle of each pair of pieces", "1/n^4"),
+        "left" => (
+            "left Riemann sum",
+            "rectangles whose height is f at the left end of each piece",
+            "1/n",
+        ),
+        "right" => (
+            "right Riemann sum",
+            "rectangles whose height is f at the right end of each piece",
+            "1/n",
+        ),
+        "mid" => (
+            "midpoint sum",
+            "rectangles whose height is f at the middle of each piece",
+            "1/n^2",
+        ),
+        "trap" => (
+            "trapezoid rule",
+            "trapezoids joining the values of f at the ends of each piece",
+            "1/n^2",
+        ),
+        _ => (
+            "Simpson's rule",
+            "parabolas through the values of f at the ends and middle of each pair of pieces",
+            "1/n^4",
+        ),
     }
 }
 
-pub fn riemann(f: &Expr, x: &str, a: &Expr, b: &Expr, n: usize, rule: &str, teach: bool) -> R<Riemann> {
+pub fn riemann(
+    f: &Expr,
+    x: &str,
+    a: &Expr,
+    b: &Expr,
+    n: usize,
+    rule: &str,
+    teach: bool,
+) -> R<Riemann> {
     let (af, bf) = (numeric::value(a), numeric::value(b));
     if !af.is_finite() || !bf.is_finite() || !a.symbols().is_empty() || !b.symbols().is_empty() {
         return Err("riemannsum: the ends a and b must be numbers".into());
     }
     let free = numeric::free(f, &[x]);
     if !free.is_empty() {
-        return Err(format!("riemannsum: give values to {} first", free.join(", ")));
+        return Err(format!(
+            "riemannsum: give values to {} first",
+            free.join(", ")
+        ));
     }
     if rule == "simpson" && n % 2 == 1 {
         return Err("riemannsum: Simpson's rule needs an even number of pieces n".into());
@@ -806,21 +1098,30 @@ pub fn riemann(f: &Expr, x: &str, a: &Expr, b: &Expr, n: usize, rule: &str, teac
         calc::simplify(&mul2(he, add(terms)))
     } else {
         let c = numeric::compile(f, &[x]);
-        let s: f64 = nodes(rule, af, h, n).iter().map(|(t, w)| w * numeric::run(&c, &[*t])).sum();
+        let s: f64 = nodes(rule, af, h, n)
+            .iter()
+            .map(|(t, w)| w * numeric::run(&c, &[*t]))
+            .sum();
         Expr::float(s * h)
     };
     let (name, how, order) = rule_words(rule);
     let v = numeric::value(&value);
-    let integral = cas::antiderivative(f, x).map(|big| {
-        calc::simplify(&sub(calc::subst(&big, x, b), calc::subst(&big, x, a)))
-    });
+    let integral = cas::antiderivative(f, x)
+        .map(|big| calc::simplify(&sub(calc::subst(&big, x, b), calc::subst(&big, x, a))));
     let iv = match &integral {
         Some(i) => numeric::value(i),
         None => cas::nintegrate(f, x, af, bf).unwrap_or(f64::NAN),
     };
-    let hs = if a.num().is_some_and(|v| v.is_exact()) || !a.symbols().is_empty() || matches!(a, Expr::Num(_)) {
+    let hs = if a.num().is_some_and(|v| v.is_exact())
+        || !a.symbols().is_empty()
+        || matches!(a, Expr::Num(_))
+    {
         let he = calc::simplify(&div(sub(b.clone(), a.clone()), Expr::int(n as i128)));
-        if matches!(he, Expr::Num(_)) || he.symbols().is_empty() { show(&he) } else { short(h) }
+        if matches!(he, Expr::Num(_)) || he.symbols().is_empty() {
+            show(&he)
+        } else {
+            short(h)
+        }
     } else {
         short(h)
     };
@@ -830,14 +1131,33 @@ pub fn riemann(f: &Expr, x: &str, a: &Expr, b: &Expr, n: usize, rule: &str, teac
     }
     let mut note = format!(
         "{} for {} from {} to {} with n = {} pieces of width h = {}: {}{}.",
-        name_cap, code(f), show(a), show(b), n, hs, show(&value),
-        if matches!(value, Expr::Num(ref q) if q.is_exact()) && !value.num().is_some_and(|q| q.is_integer()) { format!(" = {}", short(v)) } else { String::new() }
+        name_cap,
+        code(f),
+        show(a),
+        show(b),
+        n,
+        hs,
+        show(&value),
+        if matches!(value, Expr::Num(ref q) if q.is_exact())
+            && !value.num().is_some_and(|q| q.is_integer())
+        {
+            format!(" = {}", short(v))
+        } else {
+            String::new()
+        }
     );
     if iv.is_finite() {
         note.push_str(&format!(
             " The integral is {}{}; the error is {}.",
-            match &integral { Some(i) if numeric::value(i).is_finite() => show(i), _ => short(iv) },
-            match &integral { Some(i) if !matches!(i, Expr::Num(_)) && numeric::value(i).is_finite() => format!(" = {}", short(iv)), _ => String::new() },
+            match &integral {
+                Some(i) if numeric::value(i).is_finite() => show(i),
+                _ => short(iv),
+            },
+            match &integral {
+                Some(i) if !matches!(i, Expr::Num(_)) && numeric::value(i).is_finite() =>
+                    format!(" = {}", short(iv)),
+                _ => String::new(),
+            },
             short(v - iv)
         ));
     }
@@ -845,7 +1165,12 @@ pub fn riemann(f: &Expr, x: &str, a: &Expr, b: &Expr, n: usize, rule: &str, teac
         let pts = nodes(rule, af, h, n);
         let mut md = vec![format!(
             "**{}.** Cut [{}, {}] into n = {} pieces of width h = (b − a)/n = {}. The area under the curve is approximated by {}.",
-            name_cap, show(a), show(b), n, hs, how
+            name_cap,
+            show(a),
+            show(b),
+            n,
+            hs,
+            how
         )];
         let formula = match rule {
             "left" => "h·(f(x0) + f(x1) + … + f(x(n−1)))",
@@ -854,12 +1179,20 @@ pub fn riemann(f: &Expr, x: &str, a: &Expr, b: &Expr, n: usize, rule: &str, teac
             "trap" => "h·(f(x0)/2 + f(x1) + … + f(x(n−1)) + f(xn)/2)",
             _ => "(h/3)·(f(x0) + 4f(x1) + 2f(x2) + 4f(x3) + … + 4f(x(n−1)) + f(xn))",
         };
-        md.push(format!("**The formula.** The sum is {}, where xk = a + k·h.", formula));
+        md.push(format!(
+            "**The formula.** The sum is {}, where xk = a + k·h.",
+            formula
+        ));
         if pts.len() <= 9 {
             let c = numeric::compile(f, &[x]);
             let mut t = "| point | f there | weight |\n|---|---|---|".to_string();
             for (p, w) in &pts {
-                t.push_str(&format!("\n| {} | {} | {} |", short(*p), short(numeric::run(&c, &[*p])), short(*w)));
+                t.push_str(&format!(
+                    "\n| {} | {} | {} |",
+                    short(*p),
+                    short(numeric::run(&c, &[*p])),
+                    short(*w)
+                ));
             }
             md.push(t);
         }
@@ -875,7 +1208,14 @@ pub fn riemann(f: &Expr, x: &str, a: &Expr, b: &Expr, n: usize, rule: &str, teac
 }
 
 /// The curve and the shapes of a Riemann sum
-pub fn riemann_figure(f: &Expr, x: &str, a: f64, b: f64, n: usize, rule: &str) -> crate::plot::Figure {
+pub fn riemann_figure(
+    f: &Expr,
+    x: &str,
+    a: f64,
+    b: f64,
+    n: usize,
+    rule: &str,
+) -> crate::plot::Figure {
     use crate::plot::{Figure, Series};
     let c = numeric::compile(f, &[x]);
     let y = |t: f64| numeric::run(&c, &[t]);
@@ -886,7 +1226,11 @@ pub fn riemann_figure(f: &Expr, x: &str, a: f64, b: f64, n: usize, rule: &str) -
         let (l, r) = (a + k as f64 * h, a + (k + 1) as f64 * h);
         match rule {
             "left" | "right" | "mid" => {
-                let t = match rule { "left" => l, "right" => r, _ => (l + r) / 2.0 };
+                let t = match rule {
+                    "left" => l,
+                    "right" => r,
+                    _ => (l + r) / 2.0,
+                };
                 let v = y(t);
                 pts.extend([(l, 0.0), (l, v), (r, v), (r, 0.0), gap]);
             }
@@ -910,11 +1254,19 @@ pub fn riemann_figure(f: &Expr, x: &str, a: f64, b: f64, n: usize, rule: &str) -
             }
         }
     }
-    let shapes = Series { label: rule_words(rule).0.to_string(), points: pts, fill: true, ..Default::default() };
+    let shapes = Series {
+        label: rule_words(rule).0.to_string(),
+        points: pts,
+        fill: true,
+        ..Default::default()
+    };
     let (lo, hi) = (a - 0.04 * (b - a), b + 0.04 * (b - a));
     let curve = Series {
         label: show(f),
-        points: crate::plot::steps(lo, hi, crate::plot::SAMPLES).iter().map(|&t| (t, y(t))).collect(),
+        points: crate::plot::steps(lo, hi, crate::plot::SAMPLES)
+            .iter()
+            .map(|&t| (t, y(t)))
+            .collect(),
         ..Default::default()
     };
     let mut fig = Figure::new(vec![shapes, curve], x, "", false);
@@ -970,7 +1322,12 @@ fn real_roots(p: &Expr, x: &str) -> R<Vec<(Expr, f64)>> {
             Ok((re, im)) => (numeric::value(&re), numeric::value(&im)),
             Err(_) => (numeric::value(&r), 0.0),
         };
-        if re.is_finite() && im.abs() < 1e-12 * (1.0 + re.abs()) && !out.iter().any(|(_, v)| (v - re).abs() < 1e-12 * (1.0 + re.abs())) {
+        if re.is_finite()
+            && im.abs() < 1e-12 * (1.0 + re.abs())
+            && !out
+                .iter()
+                .any(|(_, v)| (v - re).abs() < 1e-12 * (1.0 + re.abs()))
+        {
             out.push((r, re));
         }
     }
@@ -984,16 +1341,26 @@ pub fn inequality(f: &Expr, x: &str, rel: Rel, teach: bool, typed: &str) -> R<(E
     let n = calc::expand(&n);
     let d = calc::expand(&d);
     if poly_degree(&n, x).is_none() || poly_degree(&d, x).is_none() {
-        return Err("solve: inequalities work for polynomials and quotients of polynomials in one unknown".into());
+        return Err(
+            "solve: inequalities work for polynomials and quotients of polynomials in one unknown"
+                .into(),
+        );
     }
     if !numeric::free(&f, &[x]).is_empty() {
-        return Err(format!("solve: give values to {} first", numeric::free(&f, &[x]).join(", ")));
+        return Err(format!(
+            "solve: give values to {} first",
+            numeric::free(&f, &[x]).join(", ")
+        ));
     }
     let zeros = real_roots(&n, x)?;
     let poles = real_roots(&d, x)?;
-    let mut crit: Vec<(Expr, f64, bool)> = zeros.iter().map(|(e, v)| (e.clone(), *v, false)).collect();
+    let mut crit: Vec<(Expr, f64, bool)> =
+        zeros.iter().map(|(e, v)| (e.clone(), *v, false)).collect();
     for (e, v) in &poles {
-        if let Some(c) = crit.iter_mut().find(|c| (c.1 - v).abs() < 1e-12 * (1.0 + v.abs())) {
+        if let Some(c) = crit
+            .iter_mut()
+            .find(|c| (c.1 - v).abs() < 1e-12 * (1.0 + v.abs()))
+        {
             c.2 = true;
         } else {
             crit.push((e.clone(), *v, true));
@@ -1037,15 +1404,29 @@ pub fn inequality(f: &Expr, x: &str, rel: Rel, teach: bool, typed: &str) -> R<(E
         while k < m && at[k] && inside[k + 1] {
             k += 1;
         }
-        let lo = if start == 0 { ninf.clone() } else { crit[start - 1].0.clone() };
-        let hi = if k == m { pinf.clone() } else { crit[k].0.clone() };
+        let lo = if start == 0 {
+            ninf.clone()
+        } else {
+            crit[start - 1].0.clone()
+        };
+        let hi = if k == m {
+            pinf.clone()
+        } else {
+            crit[k].0.clone()
+        };
         let lo_in = start > 0 && at[start - 1];
         let hi_in = k < m && at[k];
         words.push(match (start == 0, k == m) {
             (true, true) => format!("every {x}"),
             (true, false) => format!("{x} {} {}", if hi_in { "<=" } else { "<" }, show(&hi)),
             (false, true) => format!("{x} {} {}", if lo_in { ">=" } else { ">" }, show(&lo)),
-            (false, false) => format!("{} {} {x} {} {}", show(&lo), if lo_in { "<=" } else { "<" }, if hi_in { "<=" } else { "<" }, show(&hi)),
+            (false, false) => format!(
+                "{} {} {x} {} {}",
+                show(&lo),
+                if lo_in { "<=" } else { "<" },
+                if hi_in { "<=" } else { "<" },
+                show(&hi)
+            ),
         });
         rows.push(vec![lo, hi]);
         if k < m && at[k] && !inside[k + 1] {
@@ -1053,28 +1434,68 @@ pub fn inequality(f: &Expr, x: &str, rel: Rel, teach: bool, typed: &str) -> R<(E
         }
         k += 1;
     }
-    let set = if words.is_empty() { "no real number".to_string() } else { words.join(" or ") };
+    let set = if words.is_empty() {
+        "no real number".to_string()
+    } else {
+        words.join(" or ")
+    };
     let mut md = format!(
         "{} holds for {}. Each row of the result is an interval [from, to]{}.",
-        typed, set,
-        if rel.strict() { "; the ends are not included" } else { "; ends where the expression is 0 are included, ends where it is undefined are not" }
+        typed,
+        set,
+        if rel.strict() {
+            "; the ends are not included"
+        } else {
+            "; ends where the expression is 0 are included, ends where it is undefined are not"
+        }
     );
     if teach {
         let mut t = vec![format!(
             "**Solving {} by a sign table.** Bring everything to one side: {} {} 0. A polynomial or a quotient of polynomials can only change sign where it is 0 or undefined, so find those points first.",
-            typed, code(&f), rel.text()
+            typed,
+            code(&f),
+            rel.text()
         )];
         if crit.is_empty() {
             t.push(format!("{} is never 0 and never undefined, so it has one sign everywhere: at {x} = 0 it is {}.", code(&f), crate::num::fmt_float(val(0.0))));
         } else {
-            let list: Vec<String> = crit.iter().map(|c| format!("{} ({})", show(&c.0), if c.2 { "undefined" } else { "zero" })).collect();
+            let list: Vec<String> = crit
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{} ({})",
+                        show(&c.0),
+                        if c.2 { "undefined" } else { "zero" }
+                    )
+                })
+                .collect();
             t.push(format!("**The points.** {}.", list.join(", ")));
             let mut tab = "| interval | test point | sign |\n|---|---|---|".to_string();
             for k in 0..=m {
-                let lo = if k == 0 { "-inf".to_string() } else { show(&crit[k - 1].0) };
-                let hi = if k == m { "inf".to_string() } else { show(&crit[k].0) };
+                let lo = if k == 0 {
+                    "-inf".to_string()
+                } else {
+                    show(&crit[k - 1].0)
+                };
+                let hi = if k == m {
+                    "inf".to_string()
+                } else {
+                    show(&crit[k].0)
+                };
                 let s = val(sample(k));
-                tab.push_str(&format!("\n| ({}, {}) | {} | {} |", lo, hi, crate::num::fmt_float(sample(k)), if s > 0.0 { "+" } else if s < 0.0 { "−" } else { "0" }));
+                tab.push_str(&format!(
+                    "\n| ({}, {}) | {} | {} |",
+                    lo,
+                    hi,
+                    crate::num::fmt_float(sample(k)),
+                    if s > 0.0 {
+                        "+"
+                    } else if s < 0.0 {
+                        "−"
+                    } else {
+                        "0"
+                    }
+                ));
             }
             t.push(format!("**Test one point in each interval.** The sign there is the sign on the whole interval.\n\n{}", tab));
         }

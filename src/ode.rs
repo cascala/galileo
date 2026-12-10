@@ -21,7 +21,9 @@ pub fn rk4(
     let mut y = y0.to_vec();
     for i in 0..steps {
         let t = t0 + i as f64 * h;
-        let Some(next) = refine(f, t, &y, h, 0) else { break };
+        let Some(next) = refine(f, t, &y, h, 0) else {
+            break;
+        };
         if !next.iter().all(|v| v.is_finite() && v.abs() < 1e12) {
             break;
         }
@@ -40,16 +42,25 @@ pub fn advance(f: &dyn Fn(f64, &[f64]) -> Vec<f64>, t: f64, y: &[f64], h: f64) -
 /// One classical Runge-Kutta step
 fn step(f: &dyn Fn(f64, &[f64]) -> Vec<f64>, t: f64, y: &[f64], h: f64) -> Vec<f64> {
     let n = y.len();
-    let axpy = |a: &[f64], s: f64, b: &[f64]| -> Vec<f64> { (0..n).map(|i| a[i] + s * b[i]).collect() };
+    let axpy =
+        |a: &[f64], s: f64, b: &[f64]| -> Vec<f64> { (0..n).map(|i| a[i] + s * b[i]).collect() };
     let k1 = f(t, y);
     let k2 = f(t + h / 2.0, &axpy(y, h / 2.0, &k1));
     let k3 = f(t + h / 2.0, &axpy(y, h / 2.0, &k2));
     let k4 = f(t + h, &axpy(y, h, &k3));
-    (0..n).map(|j| y[j] + h / 6.0 * (k1[j] + 2.0 * k2[j] + 2.0 * k3[j] + k4[j])).collect()
+    (0..n)
+        .map(|j| y[j] + h / 6.0 * (k1[j] + 2.0 * k2[j] + 2.0 * k3[j] + k4[j]))
+        .collect()
 }
 
 /// Advance by h, halving the step until one step and two half steps agree
-fn refine(f: &dyn Fn(f64, &[f64]) -> Vec<f64>, t: f64, y: &[f64], h: f64, depth: u32) -> Option<Vec<f64>> {
+fn refine(
+    f: &dyn Fn(f64, &[f64]) -> Vec<f64>,
+    t: f64,
+    y: &[f64],
+    h: f64,
+    depth: u32,
+) -> Option<Vec<f64>> {
     const TOL: f64 = 1e-9;
     const MAX_DEPTH: u32 = 20;
     let full = step(f, t, y, h);
@@ -58,7 +69,9 @@ fn refine(f: &dyn Fn(f64, &[f64]) -> Vec<f64>, t: f64, y: &[f64], h: f64, depth:
     let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
     if finite(&full) && finite(&half) {
         let scale = y.iter().chain(&half).map(|v| v.abs()).fold(1.0, f64::max);
-        let err = (0..y.len()).map(|j| (full[j] - half[j]).abs()).fold(0.0, f64::max);
+        let err = (0..y.len())
+            .map(|j| (full[j] - half[j]).abs())
+            .fold(0.0, f64::max);
         if err <= TOL * scale {
             return Some(half);
         }

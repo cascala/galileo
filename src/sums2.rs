@@ -95,10 +95,16 @@ fn prepare(f: &Expr, k: &str) -> Expr {
     };
     let f = if ts.len() == 2 && ts.iter().all(rooty) {
         let conj = sub(ts[0].clone(), ts[1].clone());
-        let den = simplify(&expand(&sub(pow(ts[0].clone(), Expr::int(2)), pow(ts[1].clone(), Expr::int(2)))));
+        let den = simplify(&expand(&sub(
+            pow(ts[0].clone(), Expr::int(2)),
+            pow(ts[1].clone(), Expr::int(2)),
+        )));
         if !rooty(&den) && !den.is_zero() {
             let num = expand(&mul2(n, conj));
-            add(terms(&num).into_iter().map(|t| simplify(&div(t, den.clone()))).collect())
+            add(terms(&num)
+                .into_iter()
+                .map(|t| simplify(&div(t, den.clone())))
+                .collect())
         } else {
             f.clone()
         }
@@ -189,7 +195,12 @@ fn binomial_over(f: &Expr, k: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     }
     let fs = factors(f);
     let i = fs.iter().position(|g| matches!(g, Expr::Apply(h, v) if h == "binomial" && v.len() == 2 && v[1] == Expr::sym(k) && v[0] == *b))?;
-    let rest = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, g)| g.clone()).collect());
+    let rest = mul(fs
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != i)
+        .map(|(_, g)| g.clone())
+        .collect());
     let r = simplify(&mul2(rest, add2(Expr::sym(k), Expr::one())));
     let z = simplify(&div(shift(&r, k, 1), r.clone()));
     if z.contains_sym(k) {
@@ -197,7 +208,13 @@ fn binomial_over(f: &Expr, k: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     }
     let c = at(&r, k, Expr::zero());
     let n1 = add2(b.clone(), Expr::one());
-    Some(mul2(c, div(sub(pow(add2(Expr::one(), z.clone()), n1.clone()), Expr::one()), mul2(n1, z))))
+    Some(mul2(
+        c,
+        div(
+            sub(pow(add2(Expr::one(), z.clone()), n1.clone()), Expr::one()),
+            mul2(n1, z),
+        ),
+    ))
 }
 
 // ---------- series ----------
@@ -207,7 +224,12 @@ fn harmonic_series(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     let hk = Expr::Apply("harmonic".into(), vec![Expr::sym(k)]);
     let fs = factors(f);
     let i = fs.iter().position(|g| *g == hk)?;
-    let r = simplify(&mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, g)| g.clone()).collect()));
+    let r = simplify(&mul(fs
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != i)
+        .map(|(_, g)| g.clone())
+        .collect()));
     if r.contains_sym("harmonic") || a0 > 1 || a0 < 0 {
         return None;
     }
@@ -235,11 +257,21 @@ fn harmonic_series(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     if let Some((c, z)) = geo(&|i| mul2(subst(&r, k, &Expr::int(i)), Expr::int(i))) {
         // c z^k / k: polylog(2, z) + log(1 - z)^2/2
         let l = func(Func::Log, sub(Expr::one(), z.clone()));
-        return Some(mul2(c, add2(polylog(z), div(pow(l, Expr::int(2)), Expr::int(2)))));
+        return Some(mul2(
+            c,
+            add2(polylog(z), div(pow(l, Expr::int(2)), Expr::int(2))),
+        ));
     }
     // r(k) = g(k) - g(k + 1), g = sum of r from k on: sum H_k r(k) = sum g(k)/k
     let j = "j__";
-    let g = crate::summation::gosper_sum(&subst(&r, k, &Expr::sym(j)), j, &ks, &Expr::sym("inf"), true).ok()??;
+    let g = crate::summation::gosper_sum(
+        &subst(&r, k, &Expr::sym(j)),
+        j,
+        &ks,
+        &Expr::sym("inf"),
+        true,
+    )
+    .ok()??;
     let g = simplify(&g);
     if !vanishes(&sub(r.clone(), sub(g.clone(), shift(&g, k, 1)))) {
         return None;
@@ -269,7 +301,10 @@ fn central_binomial(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     };
     let fk = |i: i128| subst(f, k, &Expr::int(i));
     for m in 0..=2i128 {
-        let Some((c, w)) = geo(&|i| mul(vec![fk(i), cb(i), pow(Expr::int(i), Expr::int(m))])) else { continue };
+        let Some((c, w)) = geo(&|i| mul(vec![fk(i), cb(i), pow(Expr::int(i), Expr::int(m))]))
+        else {
+            continue;
+        };
         let wv = number(&w)?;
         if wv.abs() > 4.0 || (wv == 4.0 && m == 0) || wv == -4.0 && m == 0 {
             return None;
@@ -284,7 +319,10 @@ fn central_binomial(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
             let s = func(Func::Asin, x.clone());
             let om = sub(Expr::one(), pow(x.clone(), Expr::int(2)));
             match m {
-                0 => add2(div(Expr::one(), om.clone()), div(mul2(x, s), pow(om, rat(3, 2)))),
+                0 => add2(
+                    div(Expr::one(), om.clone()),
+                    div(mul2(x, s), pow(om, rat(3, 2))),
+                ),
                 1 => div(mul(vec![Expr::int(2), x, s]), sqrt(om)),
                 _ => mul2(Expr::int(2), pow(s, Expr::int(2))),
             }
@@ -293,12 +331,22 @@ fn central_binomial(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
             let s = func(Func::Asinh, y.clone());
             let op = add2(Expr::one(), pow(y.clone(), Expr::int(2)));
             match m {
-                0 => sub(div(Expr::one(), op.clone()), div(mul2(y, s), pow(op, rat(3, 2)))),
+                0 => sub(
+                    div(Expr::one(), op.clone()),
+                    div(mul2(y, s), pow(op, rat(3, 2))),
+                ),
                 1 => neg(div(mul(vec![Expr::int(2), y, s]), sqrt(op))),
                 _ => neg(mul2(Expr::int(2), pow(s, Expr::int(2)))),
             }
         };
-        let before: Vec<Expr> = (start..a0).map(|i| div(pow(w.clone(), Expr::int(i)), mul2(pow(Expr::int(i), Expr::int(m)), cb(i)))).collect();
+        let before: Vec<Expr> = (start..a0)
+            .map(|i| {
+                div(
+                    pow(w.clone(), Expr::int(i)),
+                    mul2(pow(Expr::int(i), Expr::int(m)), cb(i)),
+                )
+            })
+            .collect();
         return Some(mul2(c, sub(full, add(before))));
     }
     // c w^k binomial(2k, k): 1/sqrt(1 - 4 w)
@@ -307,7 +355,9 @@ fn central_binomial(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
         return None;
     }
     let full = pow(sub(Expr::one(), mul2(Expr::int(4), w.clone())), rat(-1, 2));
-    let before: Vec<Expr> = (0..a0).map(|i| mul2(pow(w.clone(), Expr::int(i)), cb(i))).collect();
+    let before: Vec<Expr> = (0..a0)
+        .map(|i| mul2(pow(w.clone(), Expr::int(i)), cb(i)))
+        .collect();
     Some(mul2(c, sub(full, add(before))))
 }
 
@@ -341,7 +391,10 @@ fn fourier(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     let tv = number(&t)?;
     let two_pi = 2.0 * std::f64::consts::PI;
     let m = (tv / two_pi).floor();
-    let t0 = simplify(&sub(t.clone(), mul2(Expr::int(m as i128), mul2(Expr::int(2), pi()))));
+    let t0 = simplify(&sub(
+        t.clone(),
+        mul2(Expr::int(m as i128), mul2(Expr::int(2), pi())),
+    ));
     let t0v = tv - m * two_pi;
     if t0v.abs() < 1e-12 || (two_pi - t0v).abs() < 1e-12 {
         return None;
@@ -351,9 +404,20 @@ fn fourier(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     let pp = |e: i128| pow(pi(), Expr::int(e));
     let full = match (h, p) {
         (Func::Sin, 1) => div(sub(pi(), tt.clone()), Expr::int(2)),
-        (Func::Cos, 1) => neg(func(Func::Log, mul2(Expr::int(2), func(Func::Sin, div(tt.clone(), Expr::int(2)))))),
-        (Func::Cos, 2) => add(vec![div(pp(2), Expr::int(6)), neg(div(mul2(pi(), tt.clone()), Expr::int(2))), div(q(2), Expr::int(4))]),
-        (Func::Sin, 3) => add(vec![div(mul2(pp(2), tt.clone()), Expr::int(6)), neg(div(mul2(pi(), q(2)), Expr::int(4))), div(q(3), Expr::int(12))]),
+        (Func::Cos, 1) => neg(func(
+            Func::Log,
+            mul2(Expr::int(2), func(Func::Sin, div(tt.clone(), Expr::int(2)))),
+        )),
+        (Func::Cos, 2) => add(vec![
+            div(pp(2), Expr::int(6)),
+            neg(div(mul2(pi(), tt.clone()), Expr::int(2))),
+            div(q(2), Expr::int(4)),
+        ]),
+        (Func::Sin, 3) => add(vec![
+            div(mul2(pp(2), tt.clone()), Expr::int(6)),
+            neg(div(mul2(pi(), q(2)), Expr::int(4))),
+            div(q(3), Expr::int(12)),
+        ]),
         (Func::Cos, 4) => add(vec![
             div(pp(4), Expr::int(90)),
             neg(div(mul2(pp(2), q(2)), Expr::int(12))),
@@ -362,7 +426,14 @@ fn fourier(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
         ]),
         _ => return None,
     };
-    let before: Vec<Expr> = (1..a0).map(|i| div(func(h, mul2(t.clone(), Expr::int(i))), pow(Expr::int(i), Expr::int(p)))).collect();
+    let before: Vec<Expr> = (1..a0)
+        .map(|i| {
+            div(
+                func(h, mul2(t.clone(), Expr::int(i))),
+                pow(Expr::int(i), Expr::int(p)),
+            )
+        })
+        .collect();
     Some(mul2(mul(c), sub(full, add(before))))
 }
 
@@ -381,7 +452,9 @@ fn poly_exp(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     let mut rest = vec![];
     for h in factors(&g) {
         match &h {
-            Expr::Pow(b, e) if !b.contains_sym(k) && *e.as_ref() == Expr::sym(k) => z = mul2(z, (**b).clone()),
+            Expr::Pow(b, e) if !b.contains_sym(k) && *e.as_ref() == Expr::sym(k) => {
+                z = mul2(z, (**b).clone())
+            }
             _ => rest.push(h),
         }
     }
@@ -392,16 +465,26 @@ fn poly_exp(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     }
     let deg = co.len() - 1;
     // forward differences at 0
-    let mut vals: Vec<Expr> = (0..=deg as i128).map(|i| at(&pk, k, Expr::int(i))).collect();
+    let mut vals: Vec<Expr> = (0..=deg as i128)
+        .map(|i| at(&pk, k, Expr::int(i)))
+        .collect();
     let mut diffs = vec![];
     for _ in 0..=deg {
         diffs.push(vals[0].clone());
-        vals = vals.windows(2).map(|w| simplify(&sub(w[1].clone(), w[0].clone()))).collect();
+        vals = vals
+            .windows(2)
+            .map(|w| simplify(&sub(w[1].clone(), w[0].clone())))
+            .collect();
     }
     let s: Vec<Expr> = diffs
         .iter()
         .enumerate()
-        .map(|(j, d)| div(mul2(d.clone(), pow(z.clone(), Expr::int(j as i128))), crate::special::apply("factorial", vec![Expr::int(j as i128)])))
+        .map(|(j, d)| {
+            div(
+                mul2(d.clone(), pow(z.clone(), Expr::int(j as i128))),
+                crate::special::apply("factorial", vec![Expr::int(j as i128)]),
+            )
+        })
         .collect();
     let full = mul2(exp(z.clone()), add(s));
     let before: Vec<Expr> = (0..a0).map(|i| at(f, k, Expr::int(i))).collect();
@@ -426,13 +509,18 @@ fn log_series(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
     let (full, k0) = if r.is_zero() {
         (neg(func(Func::Log, sub(Expr::one(), t.clone()))), 1)
     } else if r.is_one() {
-        (div(neg(func(Func::Log, sub(Expr::one(), t.clone()))), t.clone()), 0)
+        (
+            div(neg(func(Func::Log, sub(Expr::one(), t.clone()))), t.clone()),
+            0,
+        )
     } else if r == rat(1, 2) {
         // sum t^k/(k + 1/2) = 2 atanh(sqrt t)/sqrt t, and 2 atan(sqrt(-t))/sqrt(-t) when -t is a square
         let nt = simplify(&neg(t.clone()));
         let root = |e: &Expr| simplify(&sqrt(e.clone()));
         let square = |e: &Expr| !matches!(root(e), Expr::Pow(_, ref q) if q.num().is_some_and(|n| !n.is_integer()));
-        if number(&t).is_some_and(|v| v < 0.0) || (number(&t).is_none() && square(&nt) && !square(&t)) {
+        if number(&t).is_some_and(|v| v < 0.0)
+            || (number(&t).is_none() && square(&nt) && !square(&t))
+        {
             let sn = root(&nt);
             (div(mul2(Expr::int(2), func(Func::Atan, sn.clone())), sn), 0)
         } else {
@@ -474,7 +562,10 @@ fn digamma_series(f: &Expr, k: &str, a0: i128) -> Option<Expr> {
             return None;
         }
         total.push(c.clone());
-        out.push(mul2(c, crate::special::apply("digamma", vec![simplify(&sub(Expr::int(a0), root.clone()))])));
+        out.push(mul2(
+            c,
+            crate::special::apply("digamma", vec![simplify(&sub(Expr::int(a0), root.clone()))]),
+        ));
     }
     if !cas::is_zero(&add(total)) {
         return None;

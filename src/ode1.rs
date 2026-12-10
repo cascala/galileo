@@ -45,7 +45,9 @@ pub fn vanishes(e: &Expr) -> bool {
 pub fn sol_subst(s: &Separable, v: &str, by: &Expr) -> Separable {
     match s {
         Separable::Explicit(e) => Separable::Explicit(simplify(&subst(e, v, by))),
-        Separable::Implicit(l, r) => Separable::Implicit(simplify(&subst(l, v, by)), simplify(&subst(r, v, by))),
+        Separable::Implicit(l, r) => {
+            Separable::Implicit(simplify(&subst(l, v, by)), simplify(&subst(r, v, by)))
+        }
     }
 }
 
@@ -127,18 +129,33 @@ fn shifted_homogeneous(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)
     if cas::is_zero(&c1) && cas::is_zero(&c2) {
         return None;
     }
-    let det = simplify(&sub(mul2(a1.clone(), b2.clone()), mul2(a2.clone(), b1.clone())));
+    let det = simplify(&sub(
+        mul2(a1.clone(), b2.clone()),
+        mul2(a2.clone(), b1.clone()),
+    ));
     if cas::is_zero(&det) {
         return None;
     }
-    let h = simplify(&div(sub(mul2(b1.clone(), c2.clone()), mul2(b2.clone(), c1.clone())), det.clone()));
-    let k = simplify(&div(sub(mul2(a2.clone(), c1.clone()), mul2(a1.clone(), c2.clone())), det));
+    let h = simplify(&div(
+        sub(mul2(b1.clone(), c2.clone()), mul2(b2.clone(), c1.clone())),
+        det.clone(),
+    ));
+    let k = simplify(&div(
+        sub(mul2(a2.clone(), c1.clone()), mul2(a1.clone(), c2.clone())),
+        det,
+    ));
     let (xs, ys) = (Expr::sym(x), Expr::sym(y));
-    let moved = simplify(&subst(&subst(r, x, &add2(xs.clone(), h.clone())), y, &add2(ys.clone(), k.clone())));
+    let moved = simplify(&subst(
+        &subst(r, x, &add2(xs.clone(), h.clone())),
+        y,
+        &add2(ys.clone(), k.clone()),
+    ));
     let (sol, _) = homogeneous(&moved, y, x)?;
     let xb = sub(xs, h.clone());
     let sol = match sol {
-        Separable::Explicit(e) => Separable::Explicit(simplify(&add2(subst(&e, x, &xb), k.clone()))),
+        Separable::Explicit(e) => {
+            Separable::Explicit(simplify(&add2(subst(&e, x, &xb), k.clone())))
+        }
         Separable::Implicit(l, rr) => {
             let yb = sub(ys, k.clone());
             let back = |e: &Expr| simplify(&subst(&subst(e, y, &yb), x, &xb));
@@ -147,7 +164,11 @@ fn shifted_homogeneous(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)
     };
     Some((
         sol,
-        format!("Both lines meet at ({}, {}); with that point as origin the equation is homogeneous.", show(&h), show(&k)),
+        format!(
+            "Both lines meet at ({}, {}); with that point as origin the equation is homogeneous.",
+            show(&h),
+            show(&k)
+        ),
     ))
 }
 
@@ -189,10 +210,15 @@ fn exact(m: &Expr, n: &Expr, y: &str, x: &str) -> Option<(Separable, String)> {
         }
         let h = simplify(&subst(&h, x, &Expr::float(0.0)));
         let h = if h.contains_sym(x) { return None } else { h };
-        let hi = if cas::is_zero(&h) { Expr::zero() } else { cas::antiderivative(&h, y)? };
+        let hi = if cas::is_zero(&h) {
+            Expr::zero()
+        } else {
+            cas::antiderivative(&h, y)?
+        };
         Some(simplify(&add2(fm, hi)))
     };
-    let mut note = "Exact equation: M dx + N dy with M_y = N_x is dF = 0, so F(x, y) = C1.".to_string();
+    let mut note =
+        "Exact equation: M dx + N dy with M_y = N_x is dF = 0, so F(x, y) = C1.".to_string();
     let f = potential(m, n).or_else(|| {
         let my = deriv(m, y);
         let nx = deriv(n, x);
@@ -265,7 +291,14 @@ fn linear_argument(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)> {
         Separable::Explicit(e) => Separable::Explicit(simplify(&sub(e, mul2(k.clone(), xs)))),
         o => sol_subst(&o, u, &back),
     };
-    Some((s, format!("The right side depends on u = {} only; u' = {} + F(u) is separable.", show(&back), show(&k))))
+    Some((
+        s,
+        format!(
+            "The right side depends on u = {} only; u' = {} + F(u) is separable.",
+            show(&back),
+            show(&k)
+        ),
+    ))
 }
 
 /// y' = F(y/x): v = y/x gives x v' = F(v) - v
@@ -284,7 +317,10 @@ fn homogeneous(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)> {
         Separable::Explicit(e) => Separable::Explicit(simplify(&mul2(xs.clone(), e))),
         o => sol_subst(&o, v, &div(Expr::sym(y), xs)),
     };
-    Some((s, "Homogeneous: y' = F(y/x); with y = v x the equation x v' = F(v) - v is separable.".into()))
+    Some((
+        s,
+        "Homogeneous: y' = F(y/x); with y = v x the equation x v' = F(v) - v is separable.".into(),
+    ))
 }
 
 /// powers of y in r: the coefficient of each y^k (k a number)
@@ -321,9 +357,15 @@ fn bernoulli_riccati(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)> 
     let pw = y_powers(r, y)?;
     let ys = Expr::sym(y);
     let get = |k: i128| -> Expr {
-        pw.iter().find(|(kk, _)| *kk == Expr::int(k)).map(|(_, c)| simplify(c)).unwrap_or_else(Expr::zero)
+        pw.iter()
+            .find(|(kk, _)| *kk == Expr::int(k))
+            .map(|(_, c)| simplify(c))
+            .unwrap_or_else(Expr::zero)
     };
-    let others: Vec<&(Expr, Expr)> = pw.iter().filter(|(k, _)| *k != Expr::one() && *k != Expr::zero()).collect();
+    let others: Vec<&(Expr, Expr)> = pw
+        .iter()
+        .filter(|(k, _)| *k != Expr::one() && *k != Expr::zero())
+        .collect();
     // Bernoulli
     if others.len() == 1 && pw.iter().all(|(k, _)| *k != Expr::zero()) {
         let (nk, q) = others[0].clone();
@@ -334,17 +376,33 @@ fn bernoulli_riccati(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)> 
         let s = simplify(&pow(v, pow(one_n.clone(), Expr::int(-1))));
         return Some((
             Separable::Explicit(s),
-            format!("Bernoulli equation y' = P y + Q y^n with n = {}: v = y^({}) solves a linear equation.", show(&nk), show(&one_n)),
+            format!(
+                "Bernoulli equation y' = P y + Q y^n with n = {}: v = y^({}) solves a linear equation.",
+                show(&nk),
+                show(&one_n)
+            ),
         ));
     }
     // Riccati
-    if pw.iter().all(|(k, _)| [Expr::zero(), Expr::one(), Expr::int(2)].contains(k)) {
+    if pw
+        .iter()
+        .all(|(k, _)| [Expr::zero(), Expr::one(), Expr::int(2)].contains(k))
+    {
         let (q0, q1, q2) = (get(0), get(1), get(2));
         if cas::is_zero(&q2) || cas::is_zero(&q0) {
             return None;
         }
         let xs = Expr::sym(x);
-        let resid = |yp: &Expr| simplify(&sub(deriv(yp, x), add(vec![q0.clone(), mul2(q1.clone(), yp.clone()), mul2(q2.clone(), pow(yp.clone(), Expr::int(2)))])));
+        let resid = |yp: &Expr| {
+            simplify(&sub(
+                deriv(yp, x),
+                add(vec![
+                    q0.clone(),
+                    mul2(q1.clone(), yp.clone()),
+                    mul2(q2.clone(), pow(yp.clone(), Expr::int(2))),
+                ]),
+            ))
+        };
         let a = Expr::sym("a__");
         let mut yp = None;
         'outer: for k in [1, -1, 0, 2, -2] {
@@ -367,7 +425,11 @@ fn bernoulli_riccati(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)> 
         }
         let Some(yp) = yp else {
             // y = -u'/(q2 u) gives the linear u'' - (q1 + q2'/q2) u' + q0 q2 u = 0
-            let a = [simplify(&mul2(q0.clone(), q2.clone())), simplify(&neg(add2(q1.clone(), div(deriv(&q2, x), q2.clone())))), Expr::one()];
+            let a = [
+                simplify(&mul2(q0.clone(), q2.clone())),
+                simplify(&neg(add2(q1.clone(), div(deriv(&q2, x), q2.clone())))),
+                Expr::one(),
+            ];
             let (b, _) = basis2(&a, x)?;
             let u = add2(b[0].clone(), mul2(c1(), b[1].clone()));
             let s = simplify(&div(neg(deriv(&u, x)), mul2(q2.clone(), u)));
@@ -377,12 +439,19 @@ fn bernoulli_riccati(r: &Expr, y: &str, x: &str) -> Option<(Separable, String)> 
             ));
         };
         // y = yp + 1/v: v' = -(q1 + 2 q2 yp) v - q2
-        let v = linear1(&add2(q1.clone(), mul(vec![Expr::int(2), q2.clone(), yp.clone()])), &neg(q2.clone()), x)?;
+        let v = linear1(
+            &add2(q1.clone(), mul(vec![Expr::int(2), q2.clone(), yp.clone()])),
+            &neg(q2.clone()),
+            x,
+        )?;
         let s = simplify(&add2(yp.clone(), pow(v, Expr::int(-1))));
         let _ = ys;
         return Some((
             Separable::Explicit(s),
-            format!("Riccati equation with the particular solution {y} = {p}; {y} = {p} + 1/v gives a linear equation for v.", p = show(&yp)),
+            format!(
+                "Riccati equation with the particular solution {y} = {p}; {y} = {p} + 1/v gives a linear equation for v.",
+                p = show(&yp)
+            ),
         ));
     }
     None
@@ -415,9 +484,15 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
         if let Some(c) = cas::poly_coeffs(&expand(&neg(q.clone())), x) {
             if c.len() == 2 && !cas::is_zero(&c[1]) && isconst(&c[0]) && isconst(&c[1]) {
                 let (be, al) = (c[0].clone(), c[1].clone());
-                let z = simplify(&mul2(pow(al.clone(), rat(1, 3)), add2(xs.clone(), div(be, al))));
+                let z = simplify(&mul2(
+                    pow(al.clone(), rat(1, 3)),
+                    add2(xs.clone(), div(be, al)),
+                ));
                 return Some((
-                    vec![Expr::Apply("airyai".into(), vec![z.clone()]), Expr::Apply("airybi".into(), vec![z])],
+                    vec![
+                        Expr::Apply("airyai".into(), vec![z.clone()]),
+                        Expr::Apply("airybi".into(), vec![z]),
+                    ],
                     "Airy equation y'' = (a x + b) y: the Airy functions airyai and airybi.".into(),
                 ));
             }
@@ -431,15 +506,32 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
                 let m2 = simplify(&add2(m.clone(), Expr::int(2)));
                 // |m + 2|: the order and the argument stay positive (y'' + y/x^4 = 0 has
                 // argument 1/x, not -1/x)
-                let m2 = if numeric_pos(&m2) { m2 } else { simplify(&neg(m2)) };
+                let m2 = if numeric_pos(&m2) {
+                    m2
+                } else {
+                    simplify(&neg(m2))
+                };
                 let nu = simplify(&pow(m2.clone(), Expr::int(-1)));
-                let z = simplify(&div(mul(vec![Expr::int(2), pow(c, rat(1, 2)), pow(xs.clone(), div(simplify(&add2(m.clone(), Expr::int(2))), Expr::int(2)))]), m2));
+                let z = simplify(&div(
+                    mul(vec![
+                        Expr::int(2),
+                        pow(c, rat(1, 2)),
+                        pow(
+                            xs.clone(),
+                            div(simplify(&add2(m.clone(), Expr::int(2))), Expr::int(2)),
+                        ),
+                    ]),
+                    m2,
+                ));
                 let sq = pow(xs.clone(), rat(1, 2));
                 if nu == rat(1, 2) {
                     // order 1/2: sqrt(z) J and Y are sin(z) and cos(z)
                     // sqrt(x)/sqrt(z) with z = K x^e is x^((1 - e)/2) up to a constant
                     let e = simplify(&div(add2(m.clone(), Expr::int(2)), Expr::int(2)));
-                    let w = pow(xs.clone(), simplify(&div(sub(Expr::one(), e), Expr::int(2))));
+                    let w = pow(
+                        xs.clone(),
+                        simplify(&div(sub(Expr::one(), e), Expr::int(2))),
+                    );
                     return Some((
                         vec![
                             simplify(&mul2(w.clone(), func(crate::expr::Func::Sin, z.clone()))),
@@ -450,7 +542,10 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
                 }
                 return Some((
                     vec![
-                        mul2(sq.clone(), Expr::Apply("besselj".into(), vec![nu.clone(), z.clone()])),
+                        mul2(
+                            sq.clone(),
+                            Expr::Apply("besselj".into(), vec![nu.clone(), z.clone()]),
+                        ),
                         mul2(sq, Expr::Apply("bessely".into(), vec![nu, z])),
                     ],
                     "y'' + c x^m y = 0 turns into Bessel's equation with y = sqrt(x) u.".into(),
@@ -460,16 +555,28 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
     }
     // Bessel: y'' + y'/x + (k^2 - nu^2/x^2) y = 0
     if vanishes(&sub(p.clone(), pow(xs.clone(), Expr::int(-1)))) {
-        if let Some(c) = cas::poly_coeffs(&expand(&simplify(&mul2(q.clone(), pow(xs.clone(), Expr::int(2))))), x) {
-            if c.len() == 3 && cas::is_zero(&c[1]) && isconst(&c[0]) && isconst(&c[2]) && numeric_pos(&c[2]) {
+        if let Some(c) = cas::poly_coeffs(
+            &expand(&simplify(&mul2(q.clone(), pow(xs.clone(), Expr::int(2))))),
+            x,
+        ) {
+            if c.len() == 3
+                && cas::is_zero(&c[1])
+                && isconst(&c[0])
+                && isconst(&c[2])
+                && numeric_pos(&c[2])
+            {
                 let nu = simplify(&pow(neg(c[0].clone()), rat(1, 2)));
                 let k = simplify(&pow(c[2].clone(), rat(1, 2)));
                 let z = simplify(&mul2(k, xs.clone()));
                 // half-integer order: elementary solutions, the factor sqrt(2/pi) dropped
-                let jy = crate::special::half_bessel("besselj", &[nu.clone(), z.clone()])
-                    .zip(crate::special::half_bessel("bessely", &[nu.clone(), z.clone()]));
+                let jy = crate::special::half_bessel("besselj", &[nu.clone(), z.clone()]).zip(
+                    crate::special::half_bessel("bessely", &[nu.clone(), z.clone()]),
+                );
                 if let Some((j, y)) = jy {
-                    let c = div(sqrt(Expr::Const(crate::expr::Const::Pi)), sqrt(Expr::int(2)));
+                    let c = div(
+                        sqrt(Expr::Const(crate::expr::Const::Pi)),
+                        sqrt(Expr::int(2)),
+                    );
                     return Some((
                         vec![simplify(&mul2(c.clone(), j)), simplify(&mul2(neg(c), y))],
                         "Bessel's equation x^2 y'' + x y' + (k^2 x^2 - nu^2) y = 0 with nu = n + 1/2: besselj(nu, k x) and bessely(nu, k x) are elementary, sines and cosines over powers of x.".into(),
@@ -494,18 +601,30 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
     }
     // one simple solution (a polynomial, e^(k x), x^k), then reduction of order
     let lop = |yv: &Expr| -> Expr {
-        simplify(&add(vec![mul2(a[2].clone(), deriv(&deriv(yv, x), x)), mul2(a[1].clone(), deriv(yv, x)), mul2(a[0].clone(), yv.clone())]))
+        simplify(&add(vec![
+            mul2(a[2].clone(), deriv(&deriv(yv, x), x)),
+            mul2(a[1].clone(), deriv(yv, x)),
+            mul2(a[0].clone(), yv.clone()),
+        ]))
     };
     let mut found: Vec<Expr> = vec![];
     for deg in 0..=6usize {
         let names: Vec<String> = (0..deg).map(|i| format!("c__{}", i)).collect();
-        let mut terms: Vec<Expr> = names.iter().enumerate().map(|(i, nm)| mul2(Expr::sym(nm), pow(xs.clone(), Expr::int(i as i128)))).collect();
+        let mut terms: Vec<Expr> = names
+            .iter()
+            .enumerate()
+            .map(|(i, nm)| mul2(Expr::sym(nm), pow(xs.clone(), Expr::int(i as i128))))
+            .collect();
         terms.push(pow(xs.clone(), Expr::int(deg as i128)));
         let cand = add(terms);
         let l = lop(&cand);
         let (nn, _) = num_den(&together(&l));
-        let Some(cs) = cas::poly_coeffs(&expand(&nn), x) else { break };
-        let Ok(vals) = cas::solve_linear(&cs, &names) else { continue };
+        let Some(cs) = cas::poly_coeffs(&expand(&nn), x) else {
+            break;
+        };
+        let Ok(vals) = cas::solve_linear(&cs, &names) else {
+            continue;
+        };
         let mut sol = cand;
         for (nm, v) in names.iter().zip(&vals) {
             sol = subst(&sol, nm, v);
@@ -540,9 +659,15 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
     }
     if found.len() >= 2 {
         let (y1, y2) = (found[0].clone(), found[1].clone());
-        let w = simplify(&sub(mul2(y1.clone(), deriv(&y2, x)), mul2(deriv(&y1, x), y2.clone())));
+        let w = simplify(&sub(
+            mul2(y1.clone(), deriv(&y2, x)),
+            mul2(deriv(&y1, x), y2.clone()),
+        ));
         if !vanishes(&w) {
-            return Some((vec![y1, y2], "Two solutions found by trying polynomials and exponentials.".into()));
+            return Some((
+                vec![y1, y2],
+                "Two solutions found by trying polynomials and exponentials.".into(),
+            ));
         }
     }
     let y1 = found.into_iter().next()?;
@@ -553,7 +678,10 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
     let y2 = crate::ode2::prefer_expanded(&simplify(&mul2(y1.clone(), i)));
     Some((
         vec![y1.clone(), y2],
-        format!("One solution is y1 = {}; reduction of order, y = y1 v, gives the second as y1 times the integral of e^(-∫p)/y1^2.", show(&y1)),
+        format!(
+            "One solution is y1 = {}; reduction of order, y = y1 v, gives the second as y1 times the integral of e^(-∫p)/y1^2.",
+            show(&y1)
+        ),
     ))
 }
 
@@ -561,13 +689,19 @@ pub fn basis2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
 /// so a2 y' + (a1 - a2') y = C, a first-order linear equation
 fn exact2(a: &[Expr], x: &str) -> Option<(Vec<Expr>, String)> {
     let (a0, a1, a2) = (&a[0], &a[1], &a[2]);
-    if !vanishes(&add2(sub(deriv(&deriv(a2, x), x), deriv(a1, x)), a0.clone())) {
+    if !vanishes(&add2(
+        sub(deriv(&deriv(a2, x), x), deriv(a1, x)),
+        a0.clone(),
+    )) {
         return None;
     }
     let pp = simplify(&div(sub(a1.clone(), deriv(a2, x)), a2.clone()));
     let mu = simplify(&exp(cas::antiderivative(&pp, x)?));
     let y1 = simplify(&div(Expr::one(), mu.clone()));
-    let y2 = simplify(&div(cas::antiderivative(&simplify(&div(mu.clone(), a2.clone())), x)?, mu));
+    let y2 = simplify(&div(
+        cas::antiderivative(&simplify(&div(mu.clone(), a2.clone())), x)?,
+        mu,
+    ));
     Some((
         vec![y1, y2],
         "Exact equation: a2'' - a1' + a0 = 0, so it is the derivative of a2 y' + (a1 - a2') y, which equals a constant.".into(),
@@ -591,7 +725,14 @@ fn exp_bessel(p: &Expr, q: &Expr, x: &str) -> Option<(Vec<Expr>, String)> {
     if !numeric_pos(&c) {
         return None;
     }
-    let z = simplify(&div(mul(vec![Expr::int(2), pow(c, rat(1, 2)), exp(div(mul2(k.clone(), Expr::sym(x)), Expr::int(2)))]), k));
+    let z = simplify(&div(
+        mul(vec![
+            Expr::int(2),
+            pow(c, rat(1, 2)),
+            exp(div(mul2(k.clone(), Expr::sym(x)), Expr::int(2))),
+        ]),
+        k,
+    ));
     Some((
         vec![
             Expr::Apply("besselj".into(), vec![Expr::zero(), z.clone()]),
@@ -623,7 +764,10 @@ fn new_variable(p: &Expr, q: &Expr, x: &str) -> Option<(Vec<Expr>, String)> {
     let k = simplify(&pow(mul2(Expr::int(s), c), rat(1, 2)));
     let half = simplify(&div(r, Expr::int(2)));
     let tp = mul2(k.clone(), pow(xs.clone(), half.clone()));
-    let a = simplify(&div(add2(deriv(&tp, x), mul2(p.clone(), tp.clone())), pow(tp.clone(), Expr::int(2))));
+    let a = simplify(&div(
+        add2(deriv(&tp, x), mul2(p.clone(), tp.clone())),
+        pow(tp.clone(), Expr::int(2)),
+    ));
     let av = crate::numeric::value(&a);
     if !a.symbols().is_empty() || !av.is_finite() {
         return None;
@@ -644,7 +788,12 @@ fn new_variable(p: &Expr, q: &Expr, x: &str) -> Option<(Vec<Expr>, String)> {
         vec![decay.clone(), mul2(t.clone(), decay)]
     } else {
         let rt = pow(disc, rat(1, 2));
-        let l = |sg: i128| div(add2(neg(a.clone()), mul2(Expr::int(sg), rt.clone())), Expr::int(2));
+        let l = |sg: i128| {
+            div(
+                add2(neg(a.clone()), mul2(Expr::int(sg), rt.clone())),
+                Expr::int(2),
+            )
+        };
         vec![exp(mul2(l(1), t.clone())), exp(mul2(l(-1), t.clone()))]
     };
     let ys: Vec<Expr> = ys.iter().map(simplify).collect();
@@ -663,14 +812,20 @@ fn normal_form(p: &Expr, q: &Expr, x: &str) -> Option<(Vec<Expr>, String)> {
     if cas::is_zero(p) {
         return None;
     }
-    let inv = simplify(&sub(sub(q.clone(), div(deriv(p, x), Expr::int(2))), div(pow(p.clone(), Expr::int(2)), Expr::int(4))));
+    let inv = simplify(&sub(
+        sub(q.clone(), div(deriv(p, x), Expr::int(2))),
+        div(pow(p.clone(), Expr::int(2)), Expr::int(4)),
+    ));
     let xs = Expr::sym(x);
     let us: Vec<Expr> = if free(&inv, x) {
         if cas::is_zero(&inv) {
             vec![Expr::one(), xs.clone()]
         } else if numeric_pos(&inv) {
             let w = mul2(pow(inv.clone(), rat(1, 2)), xs.clone());
-            vec![func(crate::expr::Func::Cos, w.clone()), func(crate::expr::Func::Sin, w)]
+            vec![
+                func(crate::expr::Func::Cos, w.clone()),
+                func(crate::expr::Func::Sin, w),
+            ]
         } else if numeric_pos(&neg(inv.clone())) {
             let w = mul2(pow(neg(inv.clone()), rat(1, 2)), xs.clone());
             vec![exp(w.clone()), exp(neg(w))]
@@ -689,15 +844,28 @@ fn normal_form(p: &Expr, q: &Expr, x: &str) -> Option<(Vec<Expr>, String)> {
         }
         let sd = pow(d, rat(1, 2));
         vec![
-            pow(xs.clone(), simplify(&div(add2(Expr::one(), sd.clone()), Expr::int(2)))),
-            pow(xs.clone(), simplify(&div(sub(Expr::one(), sd), Expr::int(2)))),
+            pow(
+                xs.clone(),
+                simplify(&div(add2(Expr::one(), sd.clone()), Expr::int(2))),
+            ),
+            pow(
+                xs.clone(),
+                simplify(&div(sub(Expr::one(), sd), Expr::int(2))),
+            ),
         ]
     };
     let v = simplify(&exp(neg(div(cas::antiderivative(p, x)?, Expr::int(2)))));
-    let basis: Vec<Expr> = us.into_iter().map(|u| simplify(&mul2(v.clone(), u))).collect();
+    let basis: Vec<Expr> = us
+        .into_iter()
+        .map(|u| simplify(&mul2(v.clone(), u)))
+        .collect();
     Some((
         basis,
-        format!("With y = {} u the y' term drops out: u'' + ({}) u = 0.", show(&v), show(&inv)),
+        format!(
+            "With y = {} u the y' term drops out: u'' + ({}) u = 0.",
+            show(&v),
+            show(&inv)
+        ),
     ))
 }
 
@@ -709,8 +877,16 @@ pub fn variation_n(basis: &[Expr], an: &Expr, g: &Expr, x: &str) -> Option<Expr>
     let mut eqs = vec![];
     let mut ders: Vec<Expr> = basis.to_vec();
     for k in 0..n {
-        let lhs = add(ders.iter().zip(&names).map(|(d, nm)| mul2(d.clone(), Expr::sym(nm))).collect());
-        let rhs = if k == n - 1 { simplify(&div(g.clone(), an.clone())) } else { Expr::zero() };
+        let lhs = add(ders
+            .iter()
+            .zip(&names)
+            .map(|(d, nm)| mul2(d.clone(), Expr::sym(nm)))
+            .collect());
+        let rhs = if k == n - 1 {
+            simplify(&div(g.clone(), an.clone()))
+        } else {
+            Expr::zero()
+        };
         eqs.push(sub(lhs, rhs));
         ders = ders.iter().map(|d| simplify(&deriv(d, x))).collect();
     }
@@ -730,12 +906,18 @@ fn numeric_pos(e: &Expr) -> bool {
 
 /// a particular solution of a2 y'' + a1 y' + a0 y = g by variation of parameters
 pub fn variation(y1: &Expr, y2: &Expr, a2: &Expr, g: &Expr, x: &str) -> Option<Expr> {
-    let w = simplify(&sub(mul2(y1.clone(), deriv(y2, x)), mul2(deriv(y1, x), y2.clone())));
+    let w = simplify(&sub(
+        mul2(y1.clone(), deriv(y2, x)),
+        mul2(deriv(y1, x), y2.clone()),
+    ));
     if cas::is_zero(&w) {
         return None;
     }
     let f = simplify(&div(g.clone(), a2.clone()));
-    let u1 = cas::antiderivative(&simplify(&div(neg(mul2(y2.clone(), f.clone())), w.clone())), x)?;
+    let u1 = cas::antiderivative(
+        &simplify(&div(neg(mul2(y2.clone(), f.clone())), w.clone())),
+        x,
+    )?;
     let u2 = cas::antiderivative(&simplify(&div(mul2(y1.clone(), f), w)), x)?;
     Some(simplify(&add2(mul2(u1, y1.clone()), mul2(u2, y2.clone()))))
 }
@@ -748,14 +930,21 @@ pub fn autonomous2(rr: &Expr, y: &str, y1: &str, x: &str) -> Option<(Expr, Strin
     let p = "p__";
     let yv = "w__";
     // dp/dw = R(w, p)/p
-    let r = simplify(&div(subst(&subst(rr, y1, &Expr::sym(p)), y, &Expr::sym(yv)), Expr::sym(p)));
+    let r = simplify(&div(
+        subst(&subst(rr, y1, &Expr::sym(p)), y, &Expr::sym(yv)),
+        Expr::sym(p),
+    ));
     let (ps, _) = solve_first(&r, p, yv)?;
-    let Separable::Explicit(pw) = ps else { return None };
+    let Separable::Explicit(pw) = ps else {
+        return None;
+    };
     // rename C1 so the second integration can use C1 again
     let pw = subst(&pw, "C1", &Expr::sym("K__"));
     let r2 = subst(&pw, yv, &Expr::sym(y));
     let (s, _) = solve_first(&r2, y, x)?;
-    let Separable::Explicit(s) = s else { return None };
+    let Separable::Explicit(s) = s else {
+        return None;
+    };
     let s = subst(&subst(&s, "C1", &Expr::sym("C2")), "K__", &c1());
     Some((simplify(&s), "No x in the equation: p = y' as a function of y turns y'' into p dp/dy, a first-order equation; then y' = p(y) is separable.".into()))
 }
@@ -775,8 +964,14 @@ pub fn fix_c1(s: Separable, y: &str, x: &str, x0: &Expr, y0: &Expr) -> Result<Se
             Err("dsolve: no value of the constant meets the start value".into())
         }
         Separable::Implicit(l, r) => {
-            let at = sub(subst(&subst(&l, x, x0), y, y0), subst(&subst(&r, x, x0), y, y0));
-            let c = cas::solve(&simplify(&at), "C1")?.into_iter().next().ok_or("dsolve: no value of the constant meets the start value")?;
+            let at = sub(
+                subst(&subst(&l, x, x0), y, y0),
+                subst(&subst(&r, x, x0), y, y0),
+            );
+            let c = cas::solve(&simplify(&at), "C1")?
+                .into_iter()
+                .next()
+                .ok_or("dsolve: no value of the constant meets the start value")?;
             let r = simplify(&subst(&r, "C1", &c));
             Ok(match ode2::invert(&l, &r, y) {
                 Some(e) => Separable::Explicit(e),

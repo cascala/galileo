@@ -108,7 +108,10 @@ fn log_ticks(lo: f64, hi: f64) -> Vec<f64> {
         return ticks(lo, hi, 4);
     }
     let step = ((b - a) / 8 + 1).max(1);
-    (a..=b).filter(|k| (k - a) % step == 0).map(|k| k as f64).collect()
+    (a..=b)
+        .filter(|k| (k - a) % step == 0)
+        .map(|k| k as f64)
+        .collect()
 }
 
 /// minor grid positions of a log axis: log10 of 2..9 times each power of 10
@@ -130,7 +133,11 @@ fn log_minor(lo: f64, hi: f64) -> Vec<f64> {
 
 /// a tick label: the value, or 10^t on a log axis
 fn tick_label(t: f64, log: bool) -> String {
-    if log { fmt_tick(round_sig(10f64.powf(t))) } else { fmt_tick(t) }
+    if log {
+        fmt_tick(round_sig(10f64.powf(t)))
+    } else {
+        fmt_tick(t)
+    }
 }
 
 fn round_sig(v: f64) -> f64 {
@@ -243,59 +250,66 @@ pub struct Raster {
 impl Raster {
     /// a data: URI with the pixels as a PNG
     pub fn png_uri(&self) -> String {
-        format!("data:image/png;base64,{}", base64(&png_bytes(self.w, self.h, &self.rgb)))
+        format!(
+            "data:image/png;base64,{}",
+            base64(&png_bytes(self.w, self.h, &self.rgb))
+        )
     }
 }
 
 /// RGB pixels (top row first) as a PNG file
 pub fn png_bytes(w: usize, h: usize, rgb: &[u8]) -> Vec<u8> {
-        fn crc32(data: &[u8]) -> u32 {
-            let mut c = 0xffff_ffffu32;
-            for &b in data {
-                c ^= b as u32;
-                for _ in 0..8 {
-                    c = if c & 1 == 1 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 };
-                }
-            }
-            !c
-        }
-        fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
-            out.extend_from_slice(&(data.len() as u32).to_be_bytes());
-            let mut body = kind.to_vec();
-            body.extend_from_slice(data);
-            out.extend_from_slice(&body);
-            out.extend_from_slice(&crc32(&body).to_be_bytes());
-        }
-        // filter each row by its difference from the row above (smooth pictures give small values)
-        let stride = w * 3;
-        let mut raw = Vec::with_capacity(h * (stride + 1));
-        for (j, row) in rgb.chunks(stride).enumerate() {
-            if j == 0 {
-                raw.push(0);
-                raw.extend_from_slice(row);
-            } else {
-                raw.push(2);
-                let up = &rgb[(j - 1) * stride..j * stride];
-                raw.extend(row.iter().zip(up).map(|(a, b)| a.wrapping_sub(*b)));
+    fn crc32(data: &[u8]) -> u32 {
+        let mut c = 0xffff_ffffu32;
+        for &b in data {
+            c ^= b as u32;
+            for _ in 0..8 {
+                c = if c & 1 == 1 {
+                    0xedb8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
             }
         }
-        let mut z = vec![0x78, 0x01];
-        z.extend(deflate_fixed(&raw));
-        let (mut a, mut bb) = (1u32, 0u32);
-        for &c in &raw {
-            a = (a + c as u32) % 65521;
-            bb = (bb + a) % 65521;
+        !c
+    }
+    fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let mut body = kind.to_vec();
+        body.extend_from_slice(data);
+        out.extend_from_slice(&body);
+        out.extend_from_slice(&crc32(&body).to_be_bytes());
+    }
+    // filter each row by its difference from the row above (smooth pictures give small values)
+    let stride = w * 3;
+    let mut raw = Vec::with_capacity(h * (stride + 1));
+    for (j, row) in rgb.chunks(stride).enumerate() {
+        if j == 0 {
+            raw.push(0);
+            raw.extend_from_slice(row);
+        } else {
+            raw.push(2);
+            let up = &rgb[(j - 1) * stride..j * stride];
+            raw.extend(row.iter().zip(up).map(|(a, b)| a.wrapping_sub(*b)));
         }
-        z.extend_from_slice(&((bb << 16) | a).to_be_bytes());
-        let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
-        let mut ihdr = vec![];
-        ihdr.extend_from_slice(&(w as u32).to_be_bytes());
-        ihdr.extend_from_slice(&(h as u32).to_be_bytes());
-        ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
-        chunk(&mut png, b"IHDR", &ihdr);
-        chunk(&mut png, b"IDAT", &z);
-        chunk(&mut png, b"IEND", &[]);
-        png
+    }
+    let mut z = vec![0x78, 0x01];
+    z.extend(deflate_fixed(&raw));
+    let (mut a, mut bb) = (1u32, 0u32);
+    for &c in &raw {
+        a = (a + c as u32) % 65521;
+        bb = (bb + a) % 65521;
+    }
+    z.extend_from_slice(&((bb << 16) | a).to_be_bytes());
+    let mut png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+    let mut ihdr = vec![];
+    ihdr.extend_from_slice(&(w as u32).to_be_bytes());
+    ihdr.extend_from_slice(&(h as u32).to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    chunk(&mut png, b"IHDR", &ihdr);
+    chunk(&mut png, b"IDAT", &z);
+    chunk(&mut png, b"IEND", &[]);
+    png
 }
 
 /// deflate with fixed Huffman codes and greedy LZ77 matching
@@ -332,17 +346,34 @@ fn deflate_fixed(data: &[u8]) -> Vec<u8> {
             }
         }
     }
-    const LB: [u32; 29] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
-    const LE: [u32; 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
-    const DB: [u32; 30] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
-    const DE: [u32; 30] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
-    let mut b = Bits { out: vec![], acc: 0, n: 0 };
+    const LB: [u32; 29] = [
+        3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115,
+        131, 163, 195, 227, 258,
+    ];
+    const LE: [u32; 29] = [
+        0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0,
+    ];
+    const DB: [u32; 30] = [
+        1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537,
+        2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577,
+    ];
+    const DE: [u32; 30] = [
+        0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12,
+        13, 13,
+    ];
+    let mut b = Bits {
+        out: vec![],
+        acc: 0,
+        n: 0,
+    };
     b.put(1, 1);
     b.put(1, 2);
     let n = data.len();
     let mut head = vec![usize::MAX; 1 << 15];
     let mut prev = vec![usize::MAX; n];
-    let hash = |i: usize| ((data[i] as usize) << 10 ^ (data[i + 1] as usize) << 5 ^ data[i + 2] as usize) & 0x7fff;
+    let hash = |i: usize| {
+        ((data[i] as usize) << 10 ^ (data[i + 1] as usize) << 5 ^ data[i + 2] as usize) & 0x7fff
+    };
     let mut i = 0;
     while i < n {
         let (mut best, mut dist) = (0usize, 0usize);
@@ -395,11 +426,21 @@ pub(crate) fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len() * 4 / 3 + 4);
     for c in data.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -438,7 +479,11 @@ impl Figure {
             return f;
         }
         let tr = |p: &(f64, f64)| -> (f64, f64) {
-            if x { (if p.0 > 0.0 { p.0.log10() } else { f64::NAN }, p.1) } else { (p.0, if p.1 > 0.0 { p.1.log10() } else { f64::NAN }) }
+            if x {
+                (if p.0 > 0.0 { p.0.log10() } else { f64::NAN }, p.1)
+            } else {
+                (p.0, if p.1 > 0.0 { p.1.log10() } else { f64::NAN })
+            }
         };
         for s in &mut f.series {
             s.points = s.points.iter().map(tr).collect();
@@ -450,8 +495,14 @@ impl Figure {
         }
         if let Some((x0, x1, y0, y1)) = f.window {
             let l = |v: f64| if v > 0.0 { v.log10() } else { f64::NAN };
-            f.window = Some(if x { (l(x0), l(x1), y0, y1) } else { (x0, x1, l(y0), l(y1)) });
-            if f.window.is_some_and(|w| !(w.0.is_finite() && w.1.is_finite() && w.2.is_finite() && w.3.is_finite())) {
+            f.window = Some(if x {
+                (l(x0), l(x1), y0, y1)
+            } else {
+                (x0, x1, l(y0), l(y1))
+            });
+            if f.window.is_some_and(|w| {
+                !(w.0.is_finite() && w.1.is_finite() && w.2.is_finite() && w.3.is_finite())
+            }) {
                 f.window = None;
             }
         }
@@ -476,7 +527,11 @@ impl Figure {
             image: self.image.clone().or_else(|| o.image.clone()),
             log_x: self.log_x || o.log_x,
             log_y: self.log_y || o.log_y,
-            below: if self.below.is_empty() { o.below.clone() } else { self.below.clone() },
+            below: if self.below.is_empty() {
+                o.below.clone()
+            } else {
+                self.below.clone()
+            },
             notes: self.notes.iter().chain(&o.notes).cloned().collect(),
             axes: self.axes && o.axes,
             frames: {
@@ -519,7 +574,13 @@ impl Figure {
             pts.extend([(r.x0, r.y0), (r.x1, r.y1)]);
         }
         for a in &self.notes {
-            pts.extend(a.from.iter().copied().chain([a.at]).filter(|p| finite(p.0) && finite(p.1)));
+            pts.extend(
+                a.from
+                    .iter()
+                    .copied()
+                    .chain([a.at])
+                    .filter(|p| finite(p.0) && finite(p.1)),
+            );
         }
         for f in &self.frames {
             for (_, p) in &f.series {
@@ -698,7 +759,10 @@ impl Figure {
                         ("showlegend", (!s.label.is_empty()).to_string()),
                         ("x", jnums(&xs)),
                         ("y", jnums(&ys)),
-                        ("line", obj(&[("color", jstr(s.col(i))), ("width", "1.5".into())])),
+                        (
+                            "line",
+                            obj(&[("color", jstr(s.col(i))), ("width", "1.5".into())]),
+                        ),
                     ]);
                 }
                 obj(&[
@@ -710,10 +774,7 @@ impl Figure {
                     ("y", jnums(&ys)),
                     (
                         "line",
-                        obj(&[
-                            ("color", jstr(s.col(i))),
-                            ("width", s.width().into()),
-                        ]),
+                        obj(&[("color", jstr(s.col(i))), ("width", s.width().into())]),
                     ),
                 ])
             })
@@ -728,11 +789,23 @@ impl Figure {
             ("title", obj(&[("text", jstr(&self.x_label))])),
             ("zeroline", "true".into()),
         ];
-        for (log, axis, lo, hi) in [(self.log_x, &mut xaxis, b.x0, b.x1), (self.log_y, &mut yaxis, b.y0, b.y1)] {
+        for (log, axis, lo, hi) in [
+            (self.log_x, &mut xaxis, b.x0, b.x1),
+            (self.log_y, &mut yaxis, b.y0, b.y1),
+        ] {
             if log {
                 let t = log_ticks(lo, hi);
                 axis.push(("tickvals", jnums(&t)));
-                axis.push(("ticktext", format!("[{}]", t.iter().map(|v| jstr(&tick_label(*v, true))).collect::<Vec<_>>().join(","))));
+                axis.push((
+                    "ticktext",
+                    format!(
+                        "[{}]",
+                        t.iter()
+                            .map(|v| jstr(&tick_label(*v, true)))
+                            .collect::<Vec<_>>()
+                            .join(",")
+                    ),
+                ));
                 axis.retain(|(k, _)| *k != "zeroline");
                 axis.push(("zeroline", "false".into()));
             }
@@ -783,7 +856,10 @@ impl Figure {
                     ("l", "60".into()),
                     ("r", "20".into()),
                     ("t", if self.title.is_empty() { "20" } else { "50" }.into()),
-                    ("b", if self.frames.is_empty() { "50" } else { "140" }.into()),
+                    (
+                        "b",
+                        if self.frames.is_empty() { "50" } else { "140" }.into(),
+                    ),
                 ]),
             ),
             ("width", "700".into()),
@@ -832,7 +908,11 @@ impl Figure {
                     obj(&f)
                 })
                 .collect();
-            format!("{},\"annotations\":[{}]}}", &layout[..layout.len() - 1], notes.join(","))
+            format!(
+                "{},\"annotations\":[{}]}}",
+                &layout[..layout.len() - 1],
+                notes.join(",")
+            )
         };
         let layout = match &self.image {
             Some(r) => {
@@ -871,7 +951,10 @@ impl Figure {
                         let mut ys = vec![];
                         match self.series.get(*i) {
                             Some(ser) if !ser.markers => {
-                                let ghost = Series { points: p.clone(), ..ser.clone() };
+                                let ghost = Series {
+                                    points: p.clone(),
+                                    ..ser.clone()
+                                };
                                 for r in self.runs(&ghost, &b) {
                                     xs.extend(r.iter().map(|q| q.0));
                                     ys.extend(r.iter().map(|q| q.1));
@@ -897,19 +980,33 @@ impl Figure {
             .collect();
         let quick = obj(&[
             ("mode", jstr("immediate")),
-            ("frame", obj(&[("duration", "0".into()), ("redraw", "false".into())])),
+            (
+                "frame",
+                obj(&[("duration", "0".into()), ("redraw", "false".into())]),
+            ),
             ("transition", obj(&[("duration", "0".into())])),
         ]);
         let play = obj(&[
             ("fromcurrent", "true".into()),
-            ("frame", obj(&[("duration", "40".into()), ("redraw", "false".into())])),
+            (
+                "frame",
+                obj(&[("duration", "40".into()), ("redraw", "false".into())]),
+            ),
             ("transition", obj(&[("duration", "0".into())])),
         ]);
         let buttons = format!(
             "[{}]",
             [
-                obj(&[("label", jstr("Play")), ("method", jstr("animate")), ("args", format!("[null,{}]", play))]),
-                obj(&[("label", jstr("Pause")), ("method", jstr("animate")), ("args", format!("[[null],{}]", quick))]),
+                obj(&[
+                    ("label", jstr("Play")),
+                    ("method", jstr("animate")),
+                    ("args", format!("[null,{}]", play))
+                ]),
+                obj(&[
+                    ("label", jstr("Pause")),
+                    ("method", jstr("animate")),
+                    ("args", format!("[[null],{}]", quick))
+                ]),
             ]
             .join(",")
         );
@@ -949,7 +1046,13 @@ impl Figure {
                 ("y", "-0.12".into()),
                 // many steps: only the current value is written out
                 ("font", obj(&[("color", jstr("rgba(0,0,0,0)"))])),
-                ("currentvalue", obj(&[("visible", "true".into()), ("font", obj(&[("color", jstr("#374151"))]))])),
+                (
+                    "currentvalue",
+                    obj(&[
+                        ("visible", "true".into()),
+                        ("font", obj(&[("color", jstr("#374151"))]))
+                    ])
+                ),
                 ("steps", format!("[{}]", steps.join(","))),
             ])
         );
@@ -1001,7 +1104,10 @@ impl Figure {
                 .map(|s| s.label.chars().count())
                 .max()
                 .unwrap_or(0);
-        (w as f64, (18 * self.series.iter().filter(|s| !s.label.is_empty()).count() + 2) as f64)
+        (
+            w as f64,
+            (18 * self.series.iter().filter(|s| !s.label.is_empty()).count() + 2) as f64,
+        )
     }
 
     pub fn svg(&self) -> String {
@@ -1027,16 +1133,25 @@ impl Figure {
         let b = self.bounds();
         // the left margin makes room for the widest y tick label (about 7 px a character at 12 px),
         // so a rotated y-axis label never runs over labels such as 1.00e-14
-        let ytl = if !self.axes { 0 } else {
-            let yt = if self.log_y { log_ticks(b.y0, b.y1) } else { ticks(b.y0, b.y1, 6) };
-            yt.iter().map(|&t| tick_label(t, self.log_y).chars().count()).max().unwrap_or(0)
+        let ytl = if !self.axes {
+            0
+        } else {
+            let yt = if self.log_y {
+                log_ticks(b.y0, b.y1)
+            } else {
+                ticks(b.y0, b.y1, 6)
+            };
+            yt.iter()
+                .map(|&t| tick_label(t, self.log_y).chars().count())
+                .max()
+                .unwrap_or(0)
         };
-        let ml = if self.y_label.is_empty() { 60.0 } else { (30.0 + 7.0 * ytl as f64).max(60.0) };
-        let (mr, mt, mb) = (
-            20.0,
-            if self.title.is_empty() { 20.0 } else { 40.0 },
-            44.0,
-        );
+        let ml = if self.y_label.is_empty() {
+            60.0
+        } else {
+            (30.0 + 7.0 * ytl as f64).max(60.0)
+        };
+        let (mr, mt, mb) = (20.0, if self.title.is_empty() { 20.0 } else { 40.0 }, 44.0);
         let (pw, ph) = (width - ml - mr, height - mt - mb);
         let sx = |x: f64| ml + (x - b.x0) / (b.x1 - b.x0) * pw;
         let sy = |y: f64| mt + (1.0 - (y - b.y0) / (b.y1 - b.y0)) * ph;
@@ -1049,16 +1164,32 @@ impl Figure {
         if self.axes && self.log_x {
             for t in log_minor(b.x0, b.x1) {
                 let x = sx(t);
-                let _ = write!(s, r##"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{:.2}" stroke="#f3f4f6"/>"##, mt, mt + ph);
+                let _ = write!(
+                    s,
+                    r##"<line x1="{x:.2}" y1="{:.2}" x2="{x:.2}" y2="{:.2}" stroke="#f3f4f6"/>"##,
+                    mt,
+                    mt + ph
+                );
             }
         }
         if self.axes && self.log_y {
             for t in log_minor(b.y0, b.y1) {
                 let y = sy(t);
-                let _ = write!(s, r##"<line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="#f3f4f6"/>"##, ml, ml + pw);
+                let _ = write!(
+                    s,
+                    r##"<line x1="{:.2}" y1="{y:.2}" x2="{:.2}" y2="{y:.2}" stroke="#f3f4f6"/>"##,
+                    ml,
+                    ml + pw
+                );
             }
         }
-        let xt = if !self.axes { vec![] } else if self.log_x { log_ticks(b.x0, b.x1) } else { ticks(b.x0, b.x1, 6) };
+        let xt = if !self.axes {
+            vec![]
+        } else if self.log_x {
+            log_ticks(b.x0, b.x1)
+        } else {
+            ticks(b.x0, b.x1, 6)
+        };
         for t in xt {
             let x = sx(t);
             let _ = write!(
@@ -1070,7 +1201,13 @@ impl Figure {
                 tick_label(t, self.log_x)
             );
         }
-        let yt = if !self.axes { vec![] } else if self.log_y { log_ticks(b.y0, b.y1) } else { ticks(b.y0, b.y1, 6) };
+        let yt = if !self.axes {
+            vec![]
+        } else if self.log_y {
+            log_ticks(b.y0, b.y1)
+        } else {
+            ticks(b.y0, b.y1, 6)
+        };
         for t in yt {
             let y = sy(t);
             let _ = write!(
@@ -1125,7 +1262,9 @@ impl Figure {
         if n > 3 {
             for k in [n / 3, 2 * n / 3, n - 1] {
                 for (i, pts) in &self.frames[k].series {
-                    let Some(ser) = self.series.get(*i) else { continue };
+                    let Some(ser) = self.series.get(*i) else {
+                        continue;
+                    };
                     let c = ser.col(*i);
                     if ser.markers {
                         for &(x, y) in pts.iter().filter(|p| finite(p.0) && finite(p.1)) {
@@ -1137,15 +1276,28 @@ impl Figure {
                             );
                         }
                     } else {
-                        let ghost = Series { points: pts.clone(), ..ser.clone() };
+                        let ghost = Series {
+                            points: pts.clone(),
+                            ..ser.clone()
+                        };
                         let mut d = String::new();
                         for run in self.runs(&ghost, &b) {
                             for (k, (x, y)) in run.iter().enumerate() {
                                 let yy = y.clamp(b.y0 - span, b.y1 + span);
-                                let _ = write!(d, "{}{:.2},{:.2}", if k == 0 { "M" } else { "L" }, sx(*x), sy(yy));
+                                let _ = write!(
+                                    d,
+                                    "{}{:.2},{:.2}",
+                                    if k == 0 { "M" } else { "L" },
+                                    sx(*x),
+                                    sy(yy)
+                                );
                             }
                         }
-                        let _ = write!(s, r#"<path d="{d}" stroke="{c}" stroke-opacity="0.3" stroke-width="{}"/>"#, ser.width());
+                        let _ = write!(
+                            s,
+                            r#"<path d="{d}" stroke="{c}" stroke-opacity="0.3" stroke-width="{}"/>"#,
+                            ser.width()
+                        );
                     }
                 }
             }
@@ -1194,12 +1346,21 @@ impl Figure {
                 for run in self.runs(ser, &b) {
                     for (k, (x, y)) in run.iter().enumerate() {
                         let yy = y.clamp(b.y0 - span, b.y1 + span);
-                        let _ = write!(d, "{}{:.2},{:.2}", if k == 0 { "M" } else { "L" }, sx(*x), sy(yy));
+                        let _ = write!(
+                            d,
+                            "{}{:.2},{:.2}",
+                            if k == 0 { "M" } else { "L" },
+                            sx(*x),
+                            sy(yy)
+                        );
                     }
                     d.push('Z');
                 }
                 let c = ser.col(i);
-                let _ = write!(s, r#"<path d="{d}" fill="{c}" fill-opacity="0.35" stroke="{c}" stroke-width="1.5"/>"#);
+                let _ = write!(
+                    s,
+                    r#"<path d="{d}" fill="{c}" fill-opacity="0.35" stroke="{c}" stroke-width="1.5"/>"#
+                );
                 continue;
             }
             let mut d = String::new();
@@ -1351,7 +1512,10 @@ impl Figure {
         if !self.below.is_empty() {
             let mut top = self.clone();
             top.below.clear();
-            return std::iter::once(top.ascii()).chain(self.below.iter().map(|f| f.ascii())).collect::<Vec<_>>().join("\n\n");
+            return std::iter::once(top.ascii())
+                .chain(self.below.iter().map(|f| f.ascii()))
+                .collect::<Vec<_>>()
+                .join("\n\n");
         }
         let (width, height) = (64usize, 18usize);
         let marks: Vec<char> = "*+ox#@%&".chars().collect();

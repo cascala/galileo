@@ -21,7 +21,6 @@ use std::rc::Rc;
 /// Results with more bits than this stay symbolic (2^(10^9) is not expanded).
 pub const MAX_BITS: u64 = 1 << 22;
 
-
 fn big_f64(r: &BigRational) -> f64 {
     r.to_f64().unwrap_or_else(|| {
         // numerator and denominator too large for f64: their leading 64 bits
@@ -43,7 +42,6 @@ fn big_f64(r: &BigRational) -> f64 {
         s * top(n, nb) / top(d, db) * 2f64.powi(k as i32)
     })
 }
-
 
 /// gcd, quick when one side is small: num-integer's binary gcd takes about
 /// one step per bit of the big side, so gcd(1, 100000!) took seconds
@@ -277,7 +275,10 @@ fn long_decimal(t: &str) -> Option<(BigRational, u32)> {
 /// the exact value of a decimal literal like 0.1, 2.5e-3 or 1e20
 pub fn decimal_value(t: &str) -> Option<BigRational> {
     let (mant, exp) = match t.find(['e', 'E']) {
-        Some(p) => (&t[..p], t[p + 1..].trim_start_matches('+').parse::<i64>().ok()?),
+        Some(p) => (
+            &t[..p],
+            t[p + 1..].trim_start_matches('+').parse::<i64>().ok()?,
+        ),
         None => (t, 0),
     };
     let (neg, mant) = match mant.strip_prefix('-') {
@@ -295,7 +296,11 @@ pub fn decimal_value(t: &str) -> Option<BigRational> {
         return None;
     }
     let all = format!("{}{}", ip, fp);
-    let n: BigInt = if all.is_empty() { BigInt::zero() } else { all.parse().ok()? };
+    let n: BigInt = if all.is_empty() {
+        BigInt::zero()
+    } else {
+        all.parse().ok()?
+    };
     let n = if neg { -n } else { n };
     let shift = exp - fp.len() as i64;
     if shift.unsigned_abs() > 400 {
@@ -386,7 +391,11 @@ impl Number {
 
     /// arithmetic where a many-digit decimal takes part: Some(result) when
     /// neither side is a float (then the result keeps the smaller digit count)
-    fn dec_op(&self, o: &Number, f: impl Fn(BigRational, BigRational) -> Option<BigRational>) -> Option<Option<Number>> {
+    fn dec_op(
+        &self,
+        o: &Number,
+        f: impl Fn(BigRational, BigRational) -> Option<BigRational>,
+    ) -> Option<Option<Number>> {
         let d = match (self, o) {
             (Dec(_, a), Dec(_, b)) => (*a).min(*b),
             (Dec(_, a), x) | (x, Dec(_, a)) if x.is_exact() => *a,
@@ -573,7 +582,11 @@ impl Number {
                             let (quo, rem) = num_integer::Integer::div_rem(q.denom(), p.numer());
                             if rem.is_zero() {
                                 // already in lowest terms; new() would take a slow gcd
-                                let sign = if quo.is_negative() { -q.numer() } else { q.numer().clone() };
+                                let sign = if quo.is_negative() {
+                                    -q.numer()
+                                } else {
+                                    q.numer().clone()
+                                };
                                 return norm(BigRational::new_raw(sign, quo.abs()));
                             }
                         }
@@ -604,7 +617,10 @@ impl Number {
     /// caller keeps it symbolic.
     pub fn pow(&self, e: impl Borrow<Number>) -> Option<Number> {
         let e = e.borrow();
-        if let (Dec(r, d), true) = (self, e.is_exact() && e.is_integer() && self.digits() >= Some(FLOAT_DIGITS)) {
+        if let (Dec(r, d), true) = (
+            self,
+            e.is_exact() && e.is_integer() && self.digits() >= Some(FLOAT_DIGITS),
+        ) {
             let k = e.as_int()?;
             if k.unsigned_abs() > 100_000 || (r.is_zero() && k < 0) {
                 return None;
@@ -704,7 +720,13 @@ pub fn fmt_float(f: f64) -> String {
     }
     let a = f.abs();
     let sci = a != 0.0 && !(1e-5..1e16).contains(&a);
-    let show = |x: f64| if sci { format!("{:e}", x) } else { format!("{}", x) };
+    let show = |x: f64| {
+        if sci {
+            format!("{:e}", x)
+        } else {
+            format!("{}", x)
+        }
+    };
     let mut s = show(f);
     // binary rounding noise: 0.1 + 0.2 shows as 0.3, 0.35000000000000003 as 0.35, and
     // 574.10 - 531.54 as 42.56 (a value with 16 or 17 digits whose rounding to 15
@@ -733,7 +755,11 @@ fn sig_digits(s: &str) -> usize {
     let s = s.split(['e', 'E']).next().unwrap_or(s);
     let d: String = s.chars().filter(|c| c.is_ascii_digit()).collect();
     let d = d.trim_start_matches('0');
-    if s.contains('.') { d.len() } else { d.trim_end_matches('0').len() }
+    if s.contains('.') {
+        d.len()
+    } else {
+        d.trim_end_matches('0').len()
+    }
 }
 
 impl fmt::Display for Number {

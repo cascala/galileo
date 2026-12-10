@@ -45,10 +45,19 @@ fn alternating_harmonic_series_converges() {
 fn solve_equation_whose_sides_differ_by_a_constant() {
     // x/(x-1) == 1/(x-1) turned into false before solve saw it, and false read as 0 = 0
     assert_eq!(one("solve(x/(x-1) == 1/(x-1), x)"), "ERROR no solution");
-    assert_eq!(one("solve((x-1)/(x-1) == 1, x)"), "ERROR every value is a solution");
-    assert_eq!(one("solve([x/(x-1) == 1/(x-1) + y, x == 2], [x, y])"), "[2, 1]");
+    assert_eq!(
+        one("solve((x-1)/(x-1) == 1, x)"),
+        "ERROR every value is a solution"
+    );
+    assert_eq!(
+        one("solve([x/(x-1) == 1/(x-1) + y, x == 2], [x, y])"),
+        "[2, 1]"
+    );
     // a value already decided is refused, not solved as 0 = 0 or 1 = 0
-    assert!(one("eq = (x/(x-1) == 1/(x-1)); solve(eq, x)").starts_with("ERROR solve: the equation was decided"));
+    assert!(
+        one("eq = (x/(x-1) == 1/(x-1)); solve(eq, x)")
+            .starts_with("ERROR solve: the equation was decided")
+    );
 }
 
 #[test]
@@ -101,7 +110,10 @@ fn factor_gives_up_with_a_pointer_to_algfactor() {
     galileo_rs::numtheory::set_effort(1);
     // 2^128 + 1 splits at effort 1 since the ECM ladder (spot check 2026-12-07);
     // two 30-digit primes are still out of reach there
-    assert!(one("factor(nextprime(10^29)*nextprime(3*10^29))").ends_with("algfactor(n, 50) searches longer"));
+    assert!(
+        one("factor(nextprime(10^29)*nextprime(3*10^29))")
+            .ends_with("algfactor(n, 50) searches longer")
+    );
 }
 
 #[test]
@@ -175,7 +187,10 @@ fn a_free_symbol_is_complex() {
 #[test]
 fn conjugate_transpose_conjugates_symbolic_entries() {
     // a letter is complex, so A' conjugates it; .' is the plain transpose
-    assert_eq!(one("[a, b; c, d]'"), "[conj(a), conj(c);\n conj(b), conj(d)]");
+    assert_eq!(
+        one("[a, b; c, d]'"),
+        "[conj(a), conj(c);\n conj(b), conj(d)]"
+    );
     assert_eq!(one("[a, b; c, d].'"), "[a, c;\n b, d]");
     assert_eq!(one("[1, i; 2, 3]'"), "[ 1, 2;\n -i, 3]");
     // once assumed real, A' and A.' agree
@@ -190,12 +205,23 @@ fn negative_cube_root_of_a_fraction_is_not_a_square_root() {
     assert_eq!(one("simplify((27/8)^(-1/3))"), "2/3");
     assert_eq!(one("simplify((9/4)^(-1/2))"), "2/3");
     assert_eq!(one("simplify(sqrt(1/2))"), "sqrt(2)/2");
-    assert_eq!(one("af = (9/2)^(1/3)*t^(2/3)\nsimplify(d(af, t)^2 - 2/af)"), "0");
+    assert_eq!(
+        one("af = (9/2)^(1/3)*t^(2/3)\nsimplify(d(af, t)^2 - 2/af)"),
+        "0"
+    );
 }
 
 #[test]
 fn power_of_a_quantity_reached_through_a_later_variable() {
     // found 2026-12-10: z = sqrt(w); w = 4 s^2; convert(z, min) said "dimensionless is not time"
-    assert_eq!(one("z = sqrt(w)\nw = 4 s^2\nconvert(z, min)"), "0.0333333333333333 min");
-    assert_eq!(one("A = sqrt(R^3/(8*M))\nR = const.Rsun; M = const.G*const.Msun\nround(eval(convert(pi*A, min)))"), "29 min");
+    assert_eq!(
+        one("z = sqrt(w)\nw = 4 s^2\nconvert(z, min)"),
+        "0.0333333333333333 min"
+    );
+    assert_eq!(
+        one(
+            "A = sqrt(R^3/(8*M))\nR = const.Rsun; M = const.G*const.Msun\nround(eval(convert(pi*A, min)))"
+        ),
+        "29 min"
+    );
 }

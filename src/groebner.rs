@@ -142,7 +142,12 @@ impl Ring {
 
     /// f^k reduced by g, squaring and multiplying, so (1 - x)^2027 never gets expanded
     pub fn pow_rem(&self, f: &Poly, k: u64, g: &[Poly], nvars: usize) -> Poly {
-        let mut acc = self.reduce(&self.poly(vec![(vec![0; nvars], BigRational::one())]).unwrap(), g);
+        let mut acc = self.reduce(
+            &self
+                .poly(vec![(vec![0; nvars], BigRational::one())])
+                .unwrap(),
+            g,
+        );
         let mut base = self.reduce(f, g);
         let mut k = k;
         while k > 0 {

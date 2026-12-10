@@ -264,10 +264,18 @@ fn low_degree_notes() {
 fn equations_with_fractions() {
     // x = 1 + 1/x: clear the denominator x, solve the quadratic
     let (r, brief) = roots("solve(x == 1 + 1/x, x)");
-    assert_eq!(r.iter().map(show).collect::<Vec<_>>(), ["(1-sqrt(5))/2", "(sqrt(5)+1)/2"]);
+    assert_eq!(
+        r.iter().map(show).collect::<Vec<_>>(),
+        ["(1-sqrt(5))/2", "(sqrt(5)+1)/2"]
+    );
     assert!(brief.contains("Cleared the denominator x"), "{}", brief);
     let (_, teach) = roots("explain = \"teach\"; solve(x == 1 + 1/x, x)");
-    for part in ["Clear the fractions", "x^2-x-1 = 0", "completing the square", "Check the roots"] {
+    for part in [
+        "Clear the fractions",
+        "x^2-x-1 = 0",
+        "completing the square",
+        "Check the roots",
+    ] {
         assert!(teach.contains(part), "missing {}: {}", part, teach);
     }
     assert!(teach.find("completing the square") < teach.find("Check the roots"));

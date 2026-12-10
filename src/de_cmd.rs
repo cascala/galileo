@@ -65,7 +65,12 @@ impl Session {
                         "real" => assume::set_real(n),
                         "positive" => assume::set_sign(n, 1),
                         "negative" => assume::set_sign(n, -1),
-                        _ => return Err(format!("assume: unknown property {}; use real, integer, positive or negative", fl)),
+                        _ => {
+                            return Err(format!(
+                                "assume: unknown property {}; use real, integer, positive or negative",
+                                fl
+                            ));
+                        }
                     }
                 }
             }
@@ -108,7 +113,11 @@ impl Session {
             }
             // a symbol against an expression: keep the difference as a relation
             let sym = Expr::sym(&name);
-            let pos = if gt { crate::build::sub(sym, v) } else { crate::build::sub(v, sym) };
+            let pos = if gt {
+                crate::build::sub(sym, v)
+            } else {
+                crate::build::sub(v, sym)
+            };
             if pos.symbols().is_empty() {
                 return Err(usage.into());
             }
@@ -117,7 +126,11 @@ impl Session {
         }
         // neither side is a plain symbol: still usable as a relation
         let (a, b) = (self.eval(l)?, self.eval(r)?);
-        let pos = if matches!(op, Op::Gt | Op::Ge) { crate::build::sub(a, b) } else { crate::build::sub(b, a) };
+        let pos = if matches!(op, Op::Gt | Op::Ge) {
+            crate::build::sub(a, b)
+        } else {
+            crate::build::sub(b, a)
+        };
         if pos.symbols().is_empty() {
             return Err(usage.into());
         }
@@ -180,7 +193,9 @@ impl Session {
         let l = self.eval(&args[2])?;
         let lv = crate::numeric::value(&l);
         if lv.is_nan() || lv <= 0.0 {
-            return Err("fourierseries: L must be a positive number (the interval is -L..L)".into());
+            return Err(
+                "fourierseries: L must be a positive number (the interval is -L..L)".into(),
+            );
         }
         let nmax = match self.eval(&args[3])?.num().and_then(|k| k.as_int()) {
             Some(k) if (1..=60).contains(&k) => k as usize,
@@ -194,7 +209,14 @@ impl Session {
         };
         let xs = Expr::sym(&x);
         let pi = Expr::Const(crate::expr::Const::Pi);
-        let angle = |k: &Expr| simplify(&mul(vec![k.clone(), pi.clone(), xs.clone(), pow(l.clone(), Expr::int(-1))]));
+        let angle = |k: &Expr| {
+            simplify(&mul(vec![
+                k.clone(),
+                pi.clone(),
+                xs.clone(),
+                pow(l.clone(), Expr::int(-1)),
+            ]))
+        };
         let (lo, scale) = if kind == "full" {
             (neg(l.clone()), pow(l.clone(), Expr::int(-1)))
         } else {
@@ -216,8 +238,16 @@ impl Session {
         assume::set_integer(nn);
         assume::set_sign(nn, 1);
         let nv = Expr::sym(nn);
-        let gen_a = if want_a { coef(&nv, Some(Cos)).ok() } else { None };
-        let gen_b = if want_b { coef(&nv, Some(Sin)).ok() } else { None };
+        let gen_a = if want_a {
+            coef(&nv, Some(Cos)).ok()
+        } else {
+            None
+        };
+        let gen_b = if want_b {
+            coef(&nv, Some(Sin)).ok()
+        } else {
+            None
+        };
         assume::forget(nn);
         if before.integer {
             assume::set_integer(nn);
@@ -226,7 +256,11 @@ impl Session {
             assume::set_sign(nn, sg);
         }
         let mut terms = vec![];
-        let a0 = if want_a { coef(&Expr::zero(), None)? } else { Expr::zero() };
+        let a0 = if want_a {
+            coef(&Expr::zero(), None)?
+        } else {
+            Expr::zero()
+        };
         terms.push(simplify(&div(a0.clone(), Expr::int(2))));
         for k in 1..=nmax {
             let kv = Expr::int(k as i128);
@@ -241,13 +275,27 @@ impl Session {
         }
         let series = add(terms.into_iter().map(|t| simplify(&t)).collect());
         let w = show(&angle(&nv));
-        let range = if kind == "full" { format!("[-{}, {}]", show(&l), show(&l)) } else { format!("[0, {}]", show(&l)) };
+        let range = if kind == "full" {
+            format!("[-{}, {}]", show(&l), show(&l))
+        } else {
+            format!("[0, {}]", show(&l))
+        };
         let sv = simplify(&scale);
-        let sc = if sv == Expr::one() { String::new() } else { format!("({}) ", show(&sv)) };
+        let sc = if sv == Expr::one() {
+            String::new()
+        } else {
+            format!("({}) ", show(&sv))
+        };
         let mut msg = match kind {
-            "full" => format!("Fourier series on {range}: f ≈ a0/2 + Σ (a_{nn} cos({w}) + b_{nn} sin({w})), with a_{nn} = {sc}∫ f cos({w}) dx and b_{nn} = {sc}∫ f sin({w}) dx over {range}."),
-            "sine" => format!("Half-range sine series on {range} (f extended as an odd function): f ≈ Σ b_{nn} sin({w}), with b_{nn} = {sc}∫ f sin({w}) dx over {range}."),
-            _ => format!("Half-range cosine series on {range} (f extended as an even function): f ≈ a0/2 + Σ a_{nn} cos({w}), with a_{nn} = {sc}∫ f cos({w}) dx over {range}."),
+            "full" => format!(
+                "Fourier series on {range}: f ≈ a0/2 + Σ (a_{nn} cos({w}) + b_{nn} sin({w})), with a_{nn} = {sc}∫ f cos({w}) dx and b_{nn} = {sc}∫ f sin({w}) dx over {range}."
+            ),
+            "sine" => format!(
+                "Half-range sine series on {range} (f extended as an odd function): f ≈ Σ b_{nn} sin({w}), with b_{nn} = {sc}∫ f sin({w}) dx over {range}."
+            ),
+            _ => format!(
+                "Half-range cosine series on {range} (f extended as an even function): f ≈ a0/2 + Σ a_{nn} cos({w}), with a_{nn} = {sc}∫ f cos({w}) dx over {range}."
+            ),
         };
         if want_a {
             msg.push_str(&format!(" a0 = {}.", show(&a0)));

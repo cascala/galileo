@@ -42,7 +42,11 @@ fn assign(vars: &[String], p: &[Expr]) -> String {
 
 /// 0.1234 style numbers for notes
 fn paren(v: f64) -> String {
-    if v < 0.0 { format!("({})", num(v)) } else { num(v) }
+    if v < 0.0 {
+        format!("({})", num(v))
+    } else {
+        num(v)
+    }
 }
 
 fn num(v: f64) -> String {
@@ -63,10 +67,17 @@ impl Session {
         let r = match f {
             _ if !special::arities(f).is_empty() => {
                 let n: Vec<String> = special::arities(f).iter().map(|k| k.to_string()).collect();
-                Err(format!("{} takes {} argument(s); see help({})", f, n.join(" or "), f))
+                Err(format!(
+                    "{} takes {} argument(s); see help({})",
+                    f,
+                    n.join(" or "),
+                    f
+                ))
             }
             "beta" => self.beta(args),
-            "legendre" | "hermite" | "laguerre" | "chebyshev" | "chebyshevu" => self.orthopoly(f, args),
+            "legendre" | "hermite" | "laguerre" | "chebyshev" | "chebyshevu" => {
+                self.orthopoly(f, args)
+            }
             "grad" | "gradient" => self.grad(args),
             "div" | "divergence" => self.div_cmd(args),
             "curl" => self.curl(args),
@@ -140,7 +151,10 @@ impl Session {
             return self.orthopoly3(f, args);
         }
         let [n, x] = args else {
-            return Err(format!("usage: {}(n, x), the polynomial of degree n in x", f));
+            return Err(format!(
+                "usage: {}(n, x), the polynomial of degree n in x",
+                f
+            ));
         };
         let n = self.eval(n)?;
         let n = n
@@ -162,18 +176,28 @@ impl Session {
     /// legendre(l, m, x), the associated Legendre function, and
     /// laguerre(n, a, x), the generalized Laguerre polynomial
     fn orthopoly3(&mut self, f: &str, args: &[Node]) -> R<Expr> {
-        let whole = |e: &Expr| e.num().filter(|v| v.is_exact() && v.is_integer()).and_then(|v| v.as_int());
+        let whole = |e: &Expr| {
+            e.num()
+                .filter(|v| v.is_exact() && v.is_integer())
+                .and_then(|v| v.as_int())
+        };
         let n = self.eval(&args[0])?;
         let n = whole(&n)
             .filter(|v| (0..=200).contains(v))
-            .ok_or_else(|| format!("{}: the degree must be a whole number from 0 to 200", f))? as usize;
+            .ok_or_else(|| format!("{}: the degree must be a whole number from 0 to 200", f))?
+            as usize;
         let p = self.eval(&args[1])?;
         let x = self.eval(&args[2])?;
         let one = |x: &Expr| -> R<Expr> {
             if f == "legendre" {
-                let m = whole(&p).filter(|m| m.unsigned_abs() as usize <= n).ok_or_else(|| {
-                    format!("legendre(l, m, x): m must be a whole number from -{} to {}", n, n)
-                })?;
+                let m = whole(&p)
+                    .filter(|m| m.unsigned_abs() as usize <= n)
+                    .ok_or_else(|| {
+                        format!(
+                            "legendre(l, m, x): m must be a whole number from -{} to {}",
+                            n, n
+                        )
+                    })?;
                 Ok(crate::quantum::assoc_legendre(n, m, x))
             } else {
                 Ok(crate::quantum::gen_laguerre(n, &p, x))
@@ -194,13 +218,24 @@ impl Session {
     // ---------- vector calculus ----------
 
     /// (vars, scale factors, system name) from [x y z] and an optional "spherical"
-    fn coords(&mut self, cmd: &str, vars: &Node, system: Option<&Node>) -> R<(Vec<String>, Vec<crate::expr::Expr>, String)> {
+    fn coords(
+        &mut self,
+        cmd: &str,
+        vars: &Node,
+        system: Option<&Node>,
+    ) -> R<(Vec<String>, Vec<crate::expr::Expr>, String)> {
         let vs = names(vars, &format!("{}: the variables", cmd))?;
         let sys = match system {
             None => "cartesian".to_string(),
             Some(Node::Str(s)) => s.clone(),
             Some(Node::Ident(s)) => s.clone(),
-            Some(_) => return Err(format!("{}: the coordinate system is one of {}", cmd, vcalc::SYSTEMS)),
+            Some(_) => {
+                return Err(format!(
+                    "{}: the coordinate system is one of {}",
+                    cmd,
+                    vcalc::SYSTEMS
+                ));
+            }
         };
         let h = vcalc::scale_factors(&sys, &vs).map_err(|e| format!("{}: {}", cmd, e))?;
         Ok((vs, h, sys))
@@ -223,7 +258,11 @@ impl Session {
         let (f, v, s) = match args {
             [f, v] => (f, v, None),
             [f, v, s] => (f, v, Some(s)),
-            _ => return Err("usage: grad(f, [x y z]) or grad(f, [r theta phi], \"spherical\")".into()),
+            _ => {
+                return Err(
+                    "usage: grad(f, [x y z]) or grad(f, [r theta phi], \"spherical\")".into(),
+                );
+            }
         };
         let (vs, h, sys) = self.coords("grad", v, s)?;
         let fx = self.eval_hidden(f, &vs)?;
@@ -251,7 +290,11 @@ impl Session {
         let (f, v, s) = match args {
             [f, v] => (f, v, None),
             [f, v, s] => (f, v, Some(s)),
-            _ => return Err("usage: div([P Q R], [x y z]) or div(F, [r theta phi], \"spherical\")".into()),
+            _ => {
+                return Err(
+                    "usage: div([P Q R], [x y z]) or div(F, [r theta phi], \"spherical\")".into(),
+                );
+            }
         };
         let (vs, h, sys) = self.coords("div", v, s)?;
         let fs = self.field("div", f, &vs)?;
@@ -261,10 +304,21 @@ impl Session {
             let terms: Vec<String> = fs
                 .iter()
                 .zip(&vs)
-                .map(|(c, x)| format!("∂({})/∂{} = {}", show(c), x, show(&crate::ratfun::tidy(&deriv(c, x)))))
+                .map(|(c, x)| {
+                    format!(
+                        "∂({})/∂{} = {}",
+                        show(c),
+                        x,
+                        show(&crate::ratfun::tidy(&deriv(c, x)))
+                    )
+                })
                 .collect();
             if sys == "cartesian" {
-                note.push_str(&format!("\n\nHere: {}; the sum is {}.", terms.join(", "), show(&d)));
+                note.push_str(&format!(
+                    "\n\nHere: {}; the sum is {}.",
+                    terms.join(", "),
+                    show(&d)
+                ));
             }
         }
         if sys != "cartesian" {
@@ -292,11 +346,15 @@ impl Session {
     }
 
     fn laplacian(&mut self, args: &[Node]) -> R<Expr> {
-        let (f, v, s) = match args {
-            [f, v] => (f, v, None),
-            [f, v, s] => (f, v, Some(s)),
-            _ => return Err("usage: laplacian(f, [x y z]) or laplacian(f, [r theta phi], \"spherical\")".into()),
-        };
+        let (f, v, s) =
+            match args {
+                [f, v] => (f, v, None),
+                [f, v, s] => (f, v, Some(s)),
+                _ => return Err(
+                    "usage: laplacian(f, [x y z]) or laplacian(f, [r theta phi], \"spherical\")"
+                        .into(),
+                ),
+            };
         let (vs, h, _) = self.coords("laplacian", v, s)?;
         let fx = self.eval_hidden(f, &vs)?;
         let l = vcalc::laplacian(&fx, &vs, &h);
@@ -372,11 +430,25 @@ impl Session {
                 if fs.len() != vs.len() {
                     return Err("lineint: the field needs one component per variable".into());
                 }
-                (add(fs.iter().zip(&dr).map(|(c, d)| mul2(on(c), d.clone())).collect()), "work")
+                (
+                    add(fs
+                        .iter()
+                        .zip(&dr)
+                        .map(|(c, d)| mul2(on(c), d.clone()))
+                        .collect()),
+                    "work",
+                )
             }
             s => {
                 let n2 = add(dr.iter().map(|d| pow(d.clone(), Expr::int(2))).collect());
-                let speed = sqrt_pos(&n2, &[(t.clone(), numeric::value(&self.eval(&args[4])?), numeric::value(&self.eval(&args[5])?))]);
+                let speed = sqrt_pos(
+                    &n2,
+                    &[(
+                        t.clone(),
+                        numeric::value(&self.eval(&args[4])?),
+                        numeric::value(&self.eval(&args[5])?),
+                    )],
+                );
                 (mul2(on(s), speed), "scalar")
             }
         };
@@ -404,7 +476,10 @@ impl Session {
         };
         let vs = names(vars, &format!("{}: the variables", cmd))?;
         if vs.len() != 3 {
-            return Err(format!("{}: surfaces live in 3 variables, e.g. [x y z]", cmd));
+            return Err(format!(
+                "{}: surfaces live in 3 variables, e.g. [x y z]",
+                cmd
+            ));
         }
         let (u, v) = (ident(u, "u")?, ident(v, "v")?);
         let mut hidden = vs.clone();
@@ -413,14 +488,26 @@ impl Session {
         let fx = self.eval_hidden(f, &hidden)?;
         let surf = flat(self.eval_hidden(r, &[u.clone(), v.clone()])?);
         if surf.len() != 3 {
-            return Err(format!("{}: the surface needs three expressions [x(u,v) y(u,v) z(u,v)]", cmd));
+            return Err(format!(
+                "{}: the surface needs three expressions [x(u,v) y(u,v) z(u,v)]",
+                cmd
+            ));
         }
         let ru: Vec<Expr> = surf.iter().map(|p| deriv(p, &u)).collect();
         let rv: Vec<Expr> = surf.iter().map(|p| deriv(p, &v)).collect();
         let n = [
-            sub(mul2(ru[1].clone(), rv[2].clone()), mul2(ru[2].clone(), rv[1].clone())),
-            sub(mul2(ru[2].clone(), rv[0].clone()), mul2(ru[0].clone(), rv[2].clone())),
-            sub(mul2(ru[0].clone(), rv[1].clone()), mul2(ru[1].clone(), rv[0].clone())),
+            sub(
+                mul2(ru[1].clone(), rv[2].clone()),
+                mul2(ru[2].clone(), rv[1].clone()),
+            ),
+            sub(
+                mul2(ru[2].clone(), rv[0].clone()),
+                mul2(ru[0].clone(), rv[2].clone()),
+            ),
+            sub(
+                mul2(ru[0].clone(), rv[1].clone()),
+                mul2(ru[1].clone(), rv[0].clone()),
+            ),
         ];
         let on = |e: &Expr| {
             let mut e = e.clone();
@@ -435,8 +522,16 @@ impl Session {
             }
             let n2 = add(n.iter().map(|c| pow(c.clone(), Expr::int(2))).collect());
             let ranges = [
-                (u.clone(), numeric::value(&self.eval(&args[4])?), numeric::value(&self.eval(&args[5])?)),
-                (v.clone(), numeric::value(&self.eval(&args[7])?), numeric::value(&self.eval(&args[8])?)),
+                (
+                    u.clone(),
+                    numeric::value(&self.eval(&args[4])?),
+                    numeric::value(&self.eval(&args[5])?),
+                ),
+                (
+                    v.clone(),
+                    numeric::value(&self.eval(&args[7])?),
+                    numeric::value(&self.eval(&args[8])?),
+                ),
             ];
             mul2(on(&fx), sqrt_pos(&n2, &ranges))
         } else {
@@ -444,7 +539,11 @@ impl Session {
             if fs.len() != 3 {
                 return Err("flux needs a field with 3 components".into());
             }
-            add(fs.iter().zip(&n).map(|(c, k)| mul2(on(c), k.clone())).collect())
+            add(fs
+                .iter()
+                .zip(&n)
+                .map(|(c, k)| mul2(on(c), k.clone()))
+                .collect())
         };
         let integrand = crate::ratfun::tidy(&crate::calc::simplify(&integrand));
         let (a, b, c, d) = (self.eval(a)?, self.eval(b)?, self.eval(c)?, self.eval(d)?);
@@ -456,12 +555,21 @@ impl Session {
             Err(_) => {
                 // numeric double integral
                 let vals: Vec<f64> = [&a, &b, &c, &d].iter().map(|e| numeric::value(e)).collect();
-                if vals.iter().any(|x| !x.is_finite()) || !numeric::free(&integrand, &[&u, &v]).is_empty() {
-                    return Err(format!("{}: can't integrate {} exactly; give numbers for the limits and the constants", cmd, show(&integrand)));
+                if vals.iter().any(|x| !x.is_finite())
+                    || !numeric::free(&integrand, &[&u, &v]).is_empty()
+                {
+                    return Err(format!(
+                        "{}: can't integrate {} exactly; give numbers for the limits and the constants",
+                        cmd,
+                        show(&integrand)
+                    ));
                 }
                 let code = numeric::compile(&integrand, &[&u, &v]);
                 let q = crate::cas::quad(
-                    &|vv: f64| crate::cas::quad(&|uu: f64| run(&code, &[uu, vv]), vals[0], vals[1]).unwrap_or(f64::NAN),
+                    &|vv: f64| {
+                        crate::cas::quad(&|uu: f64| run(&code, &[uu, vv]), vals[0], vals[1])
+                            .unwrap_or(f64::NAN)
+                    },
                     vals[2],
                     vals[3],
                 )
@@ -494,16 +602,31 @@ impl Session {
             let val = vcalc::at(&fx, &vs, p);
             let pf: Vec<f64> = p.iter().map(numeric::value).collect();
             let kind = vcalc::classify(&vcalc::hessian_at(&fx, &vs, &pf));
-            let vs_ = if val.num().is_some_and(|n| !n.is_exact()) { num(numeric::value(&val)) } else { show(&val) };
-            lines.push(format!("- {}: f = {}, {}", fmt_point(p), vs_, kind_text(kind)));
+            let vs_ = if val.num().is_some_and(|n| !n.is_exact()) {
+                num(numeric::value(&val))
+            } else {
+                show(&val)
+            };
+            lines.push(format!(
+                "- {}: f = {}, {}",
+                fmt_point(p),
+                vs_,
+                kind_text(kind)
+            ));
         }
         let mut note = format!(
             "Critical points are where every partial derivative is 0 (grad f = 0); Galileo solved {} and lists the real solutions, one per row.",
-            g.iter().map(|e| format!("{} = 0", show(&crate::ratfun::tidy(e)))).collect::<Vec<_>>().join(", ")
+            g.iter()
+                .map(|e| format!("{} = 0", show(&crate::ratfun::tidy(e))))
+                .collect::<Vec<_>>()
+                .join(", ")
         );
         note.push_str(vcalc::family_note(&pts, &vs));
         if !lines.is_empty() {
-            note.push_str(&format!(" The second-derivative test (classify) says:\n\n{}", lines.join("\n")));
+            note.push_str(&format!(
+                " The second-derivative test (classify) says:\n\n{}",
+                lines.join("\n")
+            ));
         } else {
             note.push_str(" There are none.");
         }
@@ -530,7 +653,15 @@ impl Session {
         }
         let g: Vec<f64> = vs
             .iter()
-            .map(|x| numeric::run(&numeric::compile(&deriv(&fx, x), &vs.iter().map(|s| s.as_str()).collect::<Vec<_>>()), &pf))
+            .map(|x| {
+                numeric::run(
+                    &numeric::compile(
+                        &deriv(&fx, x),
+                        &vs.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+                    ),
+                    &pf,
+                )
+            })
             .collect();
         let h = vcalc::hessian_at(&fx, &vs, &pf);
         let kind = vcalc::classify(&h);
@@ -539,7 +670,11 @@ impl Session {
         if g.iter().any(|x| x.abs() > 1e-8) {
             note.push_str("Careful: this is not a critical point (grad f is not 0 here), so the test does not apply. ");
         }
-        let hs = h.iter().map(|r| r.iter().map(|x| num(*x)).collect::<Vec<_>>().join(", ")).collect::<Vec<_>>().join("; ");
+        let hs = h
+            .iter()
+            .map(|r| r.iter().map(|x| num(*x)).collect::<Vec<_>>().join(", "))
+            .collect::<Vec<_>>()
+            .join("; ");
         note.push_str(&format!(
             "The Hessian at {} is [{}] with eigenvalues {}. All positive: the graph curves up in every direction (minimum). All negative: maximum. Both signs: a saddle. A zero eigenvalue leaves the test inconclusive.",
             fmt_point(&pt),
@@ -574,7 +709,10 @@ impl Session {
             };
         }
         match r {
-            Ok(e) => crate::calc::evalf(&e).num().map(|n| n.to_f64()).unwrap_or(f64::NAN),
+            Ok(e) => crate::calc::evalf(&e)
+                .num()
+                .map(|n| n.to_f64())
+                .unwrap_or(f64::NAN),
             Err(_) => f64::NAN,
         }
     }
@@ -584,10 +722,18 @@ impl Session {
         let word = if max { "maximum" } else { "minimum" };
         let v0 = self.value_at(f, vs, start);
         if !v0.is_finite() {
-            return Err(format!("{}: f has no numeric value at the starting point {}", cmd, fmt_point(&start.iter().map(|x| Expr::float(*x)).collect::<Vec<_>>())));
+            return Err(format!(
+                "{}: f has no numeric value at the starting point {}",
+                cmd,
+                fmt_point(&start.iter().map(|x| Expr::float(*x)).collect::<Vec<_>>())
+            ));
         }
         let sign = if max { -1.0 } else { 1.0 };
-        let (p, val, evals) = crate::control::nelder_mead(|x| sign * self.value_at(f, vs, x), start, 2000 * vs.len().max(1));
+        let (p, val, evals) = crate::control::nelder_mead(
+            |x| sign * self.value_at(f, vs, x),
+            start,
+            2000 * vs.len().max(1),
+        );
         let val = sign * val;
         self.note(format!(
             "f gives numbers only once its variables are numbers, so the search uses values alone (the Nelder–Mead simplex method: a triangle of trial points, in {} variables {} points, that reflects, stretches and shrinks downhill). After {} evaluations: f = {} at {}. This is a local {}; another start can find another.",
@@ -595,15 +741,24 @@ impl Session {
             vs.iter().zip(&p).map(|(x, v)| format!("{} = {}", x, num(*v))).collect::<Vec<_>>().join(", "),
             word
         ));
-        let pe: Vec<Expr> = p.iter().map(|x| Expr::float(format!("{:.9e}", x).parse().unwrap_or(*x))).collect();
-        Ok(if pe.len() == 1 { pe[0].clone() } else { row(pe) })
+        let pe: Vec<Expr> = p
+            .iter()
+            .map(|x| Expr::float(format!("{:.9e}", x).parse().unwrap_or(*x)))
+            .collect();
+        Ok(if pe.len() == 1 {
+            pe[0].clone()
+        } else {
+            row(pe)
+        })
     }
 
     /// minimize(f, x, a, b), minimize(f, [x y]), minimize(f, [x y], [x0 y0])
     fn optimize(&mut self, max: bool, args: &[Node]) -> R<Expr> {
         let cmd = if max { "maximize" } else { "minimize" };
         let word = if max { "maximum" } else { "minimum" };
-        if args.len() >= 3 && (crate::nm_cmd::is_constraints(&args[2]) || self.holds_constraints(&args[2])) {
+        if args.len() >= 3
+            && (crate::nm_cmd::is_constraints(&args[2]) || self.holds_constraints(&args[2]))
+        {
             let shape = self.var_shape(&args[1]);
             let r = self.constrained(max, args)?;
             // variables kept as a matrix of names (X = [x11 x12; x21 x22]): the answer has its shape
@@ -621,7 +776,10 @@ impl Session {
                 let (a, b) = (self.eval(a)?, self.eval(b)?);
                 let (av, bv) = (numeric::value(&a), numeric::value(&b));
                 if !(av.is_finite() && bv.is_finite() && av < bv) {
-                    return Err(format!("{}(f, x, a, b): a and b must be numbers with a < b", cmd));
+                    return Err(format!(
+                        "{}(f, x, a, b): a and b must be numbers with a < b",
+                        cmd
+                    ));
                 }
                 let df = deriv(&fx, &x);
                 let mut cands: Vec<Expr> = vec![a.clone(), b.clone()];
@@ -665,24 +823,46 @@ impl Session {
                     if !v.is_finite() {
                         continue;
                     }
-                    table.push(format!("- {} = {}: f = {}", x, show(c), show(&vcalc::at(&fx, std::slice::from_ref(&x), std::slice::from_ref(c)))));
+                    table.push(format!(
+                        "- {} = {}: f = {}",
+                        x,
+                        show(c),
+                        show(&vcalc::at(
+                            &fx,
+                            std::slice::from_ref(&x),
+                            std::slice::from_ref(c)
+                        ))
+                    ));
                     let better = match &best {
                         None => true,
-                        Some((_, bvv)) => if max { v > *bvv + 1e-12 } else { v < *bvv - 1e-12 },
+                        Some((_, bvv)) => {
+                            if max {
+                                v > *bvv + 1e-12
+                            } else {
+                                v < *bvv - 1e-12
+                            }
+                        }
                     };
                     if better {
                         best = Some((c.clone(), v));
                     }
                 }
-                let (bx, bv) = best.ok_or_else(|| format!("{}: f has no real value on the interval", cmd))?;
+                let (bx, bv) =
+                    best.ok_or_else(|| format!("{}: f has no real value on the interval", cmd))?;
                 let bval = vcalc::at(&fx, std::slice::from_ref(&x), std::slice::from_ref(&bx));
                 let ties: Vec<String> = cands
                     .iter()
                     .filter(|c| **c != bx)
-                    .filter(|c| (run(&fc, &[numeric::value(c)]) - bv).abs() <= 1e-12 * (1.0 + bv.abs()))
+                    .filter(|c| {
+                        (run(&fc, &[numeric::value(c)]) - bv).abs() <= 1e-12 * (1.0 + bv.abs())
+                    })
                     .map(show)
                     .collect();
-                let also = if ties.is_empty() { String::new() } else { format!(" (reached again at {} = {})", x, ties.join(", ")) };
+                let also = if ties.is_empty() {
+                    String::new()
+                } else {
+                    format!(" (reached again at {} = {})", x, ties.join(", "))
+                };
                 self.note(format!(
                     "Closed interval method: a continuous f on [{}, {}] takes its {} at a critical point (f' = 0) or at an end point. Candidates:\n\n{}\n\nThe {} is f = {} at {} = {}{}.",
                     show(&a), show(&b), word, table.join("\n"), word, show(&bval), x, show(&bx), also
@@ -707,7 +887,13 @@ impl Session {
                     let val = run(&fc, &pf);
                     let better = match &best {
                         None => true,
-                        Some((_, b)) => if max { val > *b } else { val < *b },
+                        Some((_, b)) => {
+                            if max {
+                                val > *b
+                            } else {
+                                val < *b
+                            }
+                        }
                     };
                     if better {
                         best = Some((p.clone(), val));
@@ -727,24 +913,33 @@ impl Session {
                 let vs = names(v, &format!("{}: the variables", cmd))?;
                 let start = self.numbers(s, &format!("{}: the starting point", cmd))?;
                 if start.len() != vs.len() {
-                    return Err(format!("{}: the starting point needs one number per variable", cmd));
+                    return Err(format!(
+                        "{}: the starting point needs one number per variable",
+                        cmd
+                    ));
                 }
                 // f that only works with numbers (it runs a simulation, a loop, ...):
                 // a search that needs no derivatives
                 let symbolic = self.eval_hidden(f, &vs).ok().filter(|fx| {
                     let nm: Vec<&str> = vs.iter().map(|x| x.as_str()).collect();
-                    numeric::free(fx, &nm).is_empty() && run(&numeric::compile(fx, &nm), &start).is_finite()
+                    numeric::free(fx, &nm).is_empty()
+                        && run(&numeric::compile(fx, &nm), &start).is_finite()
                 });
                 let Some(fx) = symbolic else {
                     return self.blackbox_optimize(max, f, &vs, &start);
                 };
                 let target = if max { neg(fx.clone()) } else { fx.clone() };
-                let (p, val, it) = vcalc::bfgs(&target, &vs, &start).map_err(|e| format!("{}: {}", cmd, e))?;
+                let (p, val, it) =
+                    vcalc::bfgs(&target, &vs, &start).map_err(|e| format!("{}: {}", cmd, e))?;
                 let val = if max { -val } else { val };
                 let kind = vcalc::classify(&vcalc::hessian_at(&fx, &vs, &p));
                 let want = if max { "max" } else { "min" };
                 let warn = if kind != want {
-                    format!(" Careful: the second-derivative test at this point gives \"{}\", not a local {}: the search stopped where the gradient is 0. Try another start.", kind_text(kind), word)
+                    format!(
+                        " Careful: the second-derivative test at this point gives \"{}\", not a local {}: the search stopped where the gradient is 0. Try another start.",
+                        kind_text(kind),
+                        word
+                    )
                 } else {
                     String::new()
                 };
@@ -767,9 +962,16 @@ impl Session {
                         }
                     })
                     .collect();
-                Ok(if pe.len() == 1 { pe[0].clone() } else { row(pe) })
+                Ok(if pe.len() == 1 {
+                    pe[0].clone()
+                } else {
+                    row(pe)
+                })
             }
-            _ => Err(format!("usage: {}(f, x, a, b) on an interval, {}(f, [x y]) via critical points, or {}(f, [x y], [x0 y0]) numerically from a start", cmd, cmd, cmd)),
+            _ => Err(format!(
+                "usage: {}(f, x, a, b) on an interval, {}(f, [x y]) via critical points, or {}(f, [x y], [x0 y0]) numerically from a start",
+                cmd, cmd, cmd
+            )),
         }
     }
 
@@ -785,7 +987,13 @@ impl Session {
             .map(|e| crate::eval::equation_lhs(&e))
             .collect();
         let lams: Vec<String> = (0..gs.len())
-            .map(|k| if gs.len() == 1 { "lambda".to_string() } else { format!("lambda{}", k + 1) })
+            .map(|k| {
+                if gs.len() == 1 {
+                    "lambda".to_string()
+                } else {
+                    format!("lambda{}", k + 1)
+                }
+            })
             .collect();
         let mut eqs = vec![];
         for x in &vs {
@@ -827,7 +1035,11 @@ impl Session {
                 format!(
                     "- {}, {}: f = {}{}",
                     fmt_point(&s[..n]),
-                    lams.iter().zip(&s[n..]).map(|(l, x)| format!("{} = {}", l, show(x))).collect::<Vec<_>>().join(", "),
+                    lams.iter()
+                        .zip(&s[n..])
+                        .map(|(l, x)| format!("{} = {}", l, show(x)))
+                        .collect::<Vec<_>>()
+                        .join(", "),
                     show(v),
                     tag
                 )
@@ -841,7 +1053,11 @@ impl Session {
         let mut note = format!(
             "At an extreme of f on the constraint, grad f is parallel to grad g: grad f = λ grad g, together with g = 0. Galileo solved {} and lists the points, one per row:\n\n{}",
             system,
-            if lines.is_empty() { "(no real solutions)".to_string() } else { lines.join("\n") }
+            if lines.is_empty() {
+                "(no real solutions)".to_string()
+            } else {
+                lines.join("\n")
+            }
         );
         note.push_str(vcalc::family_note(&pts, &vs));
         note.push_str("\n\nOn a closed and bounded constraint (a circle, an ellipse) the largest of these values is the maximum and the smallest the minimum. λ tells how fast the best value changes when the constraint is relaxed.");
@@ -855,7 +1071,17 @@ impl Session {
     // ---------- field plots ----------
 
     #[allow(clippy::too_many_arguments)]
-    fn grid_args(&mut self, cmd: &str, f: &Node, x: &Node, a: &Node, b: &Node, y: &Node, c: &Node, d: &Node) -> R<(String, String, f64, f64, f64, f64, Expr)> {
+    fn grid_args(
+        &mut self,
+        cmd: &str,
+        f: &Node,
+        x: &Node,
+        a: &Node,
+        b: &Node,
+        y: &Node,
+        c: &Node,
+        d: &Node,
+    ) -> R<(String, String, f64, f64, f64, f64, Expr)> {
         let (x, y) = (ident(x, "x")?, ident(y, "y")?);
         let (x0, x1) = self.range(cmd, a, b)?;
         let (y0, y1) = self.range(cmd, c, d)?;
@@ -877,17 +1103,33 @@ impl Session {
         let n = 101;
         let xs = plot::steps(x0, x1, n - 1);
         let ys = plot::steps(y0, y1, n - 1);
-        let z: Vec<Vec<f64>> = xs.iter().map(|&p| ys.iter().map(|&q| run(&code, &[p, q])).collect()).collect();
-        let mut fin: Vec<f64> = z.iter().flatten().copied().filter(|v| v.is_finite()).collect();
+        let z: Vec<Vec<f64>> = xs
+            .iter()
+            .map(|&p| ys.iter().map(|&q| run(&code, &[p, q])).collect())
+            .collect();
+        let mut fin: Vec<f64> = z
+            .iter()
+            .flatten()
+            .copied()
+            .filter(|v| v.is_finite())
+            .collect();
         if fin.is_empty() {
-            return Err(format!("contour: {} has no real values on this range", show(&e)));
+            return Err(format!(
+                "contour: {} has no real values on this range",
+                show(&e)
+            ));
         }
         fin.sort_by(|p, q| p.total_cmp(q));
         let levels: Vec<f64> = match lv {
             None => auto_levels(&fin, 10),
             Some(l) => {
                 let vals = self.numbers(l, "contour: the levels")?;
-                if vals.len() == 1 && vals[0].fract() == 0.0 && vals[0] >= 1.0 && vals[0] <= 60.0 && !matches!(l, Node::Matrix(_)) {
+                if vals.len() == 1
+                    && vals[0].fract() == 0.0
+                    && vals[0] >= 1.0
+                    && vals[0] <= 60.0
+                    && !matches!(l, Node::Matrix(_))
+                {
                     auto_levels(&fin, vals[0] as usize)
                 } else {
                     vals
@@ -900,9 +1142,17 @@ impl Session {
             .iter()
             .enumerate()
             .map(|(i, &lvl)| Series {
-                label: if name.len() <= 24 { format!("{} = {}", name, num(lvl)) } else { format!("level {}", num(lvl)) },
+                label: if name.len() <= 24 {
+                    format!("{} = {}", name, num(lvl))
+                } else {
+                    format!("level {}", num(lvl))
+                },
                 points: march(&xs, &ys, &z, lvl),
-                color: Some(if k > 1 { ramp(i as f64 / (k - 1) as f64) } else { crate::plot::INK.to_string() }),
+                color: Some(if k > 1 {
+                    ramp(i as f64 / (k - 1) as f64)
+                } else {
+                    crate::plot::INK.to_string()
+                }),
                 thin: true,
                 ..Default::default()
             })
@@ -918,7 +1168,9 @@ impl Session {
         let unit = matches!(args.last(), Some(Node::Str(s)) if s == "unit");
         let args = if unit { &args[..args.len() - 1] } else { args };
         if matches!(args.last(), Some(Node::Str(_))) {
-            return Err("fieldplot: the last argument can be \"unit\" (arrows of one length)".into());
+            return Err(
+                "fieldplot: the last argument can be \"unit\" (arrows of one length)".into(),
+            );
         }
         let (f, x, a, b, y, c, d, k) = match args {
             [f, x, a, b, y, c, d] => (f, x, a, b, y, c, d, None),
@@ -1019,7 +1271,10 @@ impl Session {
             let mut v = vec![];
             for i in 0..n {
                 for j in 0..n {
-                    v.push((x0 + (i as f64 + 0.5) * (x1 - x0) / n as f64, y0 + (j as f64 + 0.5) * (y1 - y0) / n as f64));
+                    v.push((
+                        x0 + (i as f64 + 0.5) * (x1 - x0) / n as f64,
+                        y0 + (j as f64 + 0.5) * (y1 - y0) / n as f64,
+                    ));
                 }
             }
             v
@@ -1033,7 +1288,12 @@ impl Session {
                     .collect::<R<Vec<_>>>()?,
                 v => match v.num().and_then(|n| n.as_int()) {
                     Some(n) if (1..=30).contains(&n) => grid(n as usize),
-                    _ => return Err(format!("fieldlines: the start points are a matrix with one [x y] per row, or a number n; {}", usage)),
+                    _ => {
+                        return Err(format!(
+                            "fieldlines: the start points are a matrix with one [x y] per row, or a number n; {}",
+                            usage
+                        ));
+                    }
                 },
             },
         };
@@ -1057,10 +1317,19 @@ impl Session {
             for _ in 0..1500 {
                 let k = |p: (f64, f64)| dir(p).map(|(u, v)| (sign * u, sign * v));
                 let Some(k1) = k((px, py)) else { break };
-                let Some(k2) = k((px + h / 2.0 * k1.0 * sx, py + h / 2.0 * k1.1 * sy)) else { break };
-                let Some(k3) = k((px + h / 2.0 * k2.0 * sx, py + h / 2.0 * k2.1 * sy)) else { break };
-                let Some(k4) = k((px + h * k3.0 * sx, py + h * k3.1 * sy)) else { break };
-                let (du, dv) = ((k1.0 + 2.0 * k2.0 + 2.0 * k3.0 + k4.0) / 6.0, (k1.1 + 2.0 * k2.1 + 2.0 * k3.1 + k4.1) / 6.0);
+                let Some(k2) = k((px + h / 2.0 * k1.0 * sx, py + h / 2.0 * k1.1 * sy)) else {
+                    break;
+                };
+                let Some(k3) = k((px + h / 2.0 * k2.0 * sx, py + h / 2.0 * k2.1 * sy)) else {
+                    break;
+                };
+                let Some(k4) = k((px + h * k3.0 * sx, py + h * k3.1 * sy)) else {
+                    break;
+                };
+                let (du, dv) = (
+                    (k1.0 + 2.0 * k2.0 + 2.0 * k3.0 + k4.0) / 6.0,
+                    (k1.1 + 2.0 * k2.1 + 2.0 * k3.1 + k4.1) / 6.0,
+                );
                 // the direction turned around: a source or sink (a charge) was reached
                 if let Some(l) = last {
                     if l.0 * k1.0 + l.1 * k1.1 < 0.0 || k1.0 * k4.0 + k1.1 * k4.1 < 0.0 {
@@ -1124,7 +1393,11 @@ fn sqrt_pos(n2: &Expr, ranges: &[(String, f64, f64)]) -> Expr {
                 .iter()
                 .zip(&idx)
                 .map(|(r, &i)| {
-                    let (a, b) = if r.1.is_finite() && r.2.is_finite() { (r.1, r.2) } else { (0.1, 3.0) };
+                    let (a, b) = if r.1.is_finite() && r.2.is_finite() {
+                        (r.1, r.2)
+                    } else {
+                        (0.1, 3.0)
+                    };
                     a + (b - a) * (i as f64 + 0.5) / k as f64
                 })
                 .collect();
@@ -1150,7 +1423,11 @@ fn sqrt_pos(n2: &Expr, ranges: &[(String, f64, f64)]) -> Expr {
     let mut out = vec![];
     for f in fs {
         match &f {
-            Expr::Pow(g, p) if p.num().is_some_and(|n| n.is_integer() && n.as_int().is_some_and(|k| k > 0 && k % 2 == 0)) && nonneg(g) => {
+            Expr::Pow(g, p)
+                if p.num().is_some_and(|n| {
+                    n.is_integer() && n.as_int().is_some_and(|k| k > 0 && k % 2 == 0)
+                }) && nonneg(g) =>
+            {
                 let k = p.num().unwrap().as_int().unwrap();
                 out.push(pow((**g).clone(), Expr::int(k / 2)));
             }
@@ -1191,7 +1468,11 @@ fn positive_params(e: &Expr, bound: &[&str]) -> Expr {
     let inner = e.map_children(&mut |c| positive_params(c, bound));
     if let Expr::Pow(b, p) = &inner {
         if let Expr::Pow(s, two) = &**b {
-            if matches!(&**s, Expr::Sym(n) if !bound.contains(&n.as_str())) && two.num().is_some_and(|n| n.is_exact() && n.as_int() == Some(2)) {
+            if matches!(&**s, Expr::Sym(n) if !bound.contains(&n.as_str()))
+                && two
+                    .num()
+                    .is_some_and(|n| n.is_exact() && n.as_int() == Some(2))
+            {
                 return pow((**s).clone(), mul2(Expr::int(2), (**p).clone()));
             }
         }
@@ -1211,31 +1492,88 @@ fn kind_text(k: &str) -> &'static str {
 fn special_teach(f: &str, args: &[Expr], r: &Expr) -> Option<String> {
     let a0 = show(&args[0]);
     Some(match f {
-        "gamma" => format!("gamma(x) = ∫₀^∞ t^(x−1) e^(−t) dt extends the factorial: gamma(n) = (n − 1)! for whole n, and gamma(x + 1) = x·gamma(x) for all x. Here gamma({}) = {}.", a0, show(r)),
-        "erf" => format!("erf(x) = (2/√π) ∫₀^x e^(−t²) dt, the area under the bell curve from 0 to x, scaled so erf(∞) = 1. e^(−t²) has no antiderivative made of elementary functions, which is why erf is a function of its own. Here erf({}) = {}.", a0, show(r)),
-        "zeta" => format!("zeta(s) = 1 + 1/2^s + 1/3^s + ... for s > 1, continued to other s. Euler found zeta(2) = π²/6; every even value is a rational multiple of π^s. Here zeta({}) = {}.", a0, show(r)),
-        "polylog" => format!("polylog(s, z) = Li_s(z) = z + z²/2^s + z³/3^s + ... for |z| ≤ 1, continued to the rest of the plane. Li_1(z) = −log(1 − z), Li_s(1) = zeta(s), and for whole s ≤ 0 it is a rational function of z. Here polylog({}, {}) = {}.", a0, show(&args[1]), show(r)),
-        "airyai" | "airybi" => format!("Ai and Bi solve Airy's equation y'' = x y: they oscillate for x < 0 and Ai decays while Bi grows for x > 0. It is the Schrödinger equation near a turning point, where a particle in a uniform field (a linear potential) meets the wall of the potential. Here {}({}) = {}.", f, a0, show(r)),
-        "elliptick" => format!("K(m) = ∫₀^(π/2) dθ/√(1 − m sin²θ), with parameter m = k² (k the modulus). A pendulum released at amplitude θ₀ swings with period 4 √(L/g) K(sin²(θ₀/2)), longer than the small-angle 2π √(L/g). Here elliptick({}) = {}.", a0, show(r)),
-        "elliptice" => format!("E(φ | m) = ∫₀^φ √(1 − m sin²θ) dθ (φ = π/2 for the complete integral E(m)): the arc length of an ellipse of semi-axes 1 and √(1 − m) is 4 E(m). Here elliptice({}) = {}.", args.iter().map(show).collect::<Vec<_>>().join(", "), show(r)),
-        "sn" | "cn" | "dn" => format!("The Jacobi elliptic functions invert the elliptic integral: if u = F(φ | m) then sn(u, m) = sin φ, cn(u, m) = cos φ and dn(u, m) = √(1 − m sin²φ). They are periodic with period 4 K(m) (2 K(m) for dn) and give the exact motion of a pendulum. Here {}({}, {}) = {}.", f, a0, show(&args[1]), show(r)),
-        "hyp2f1" | "hyp1f1" | "hyp0f1" => format!("The hypergeometric series pFq(a; b; z) = Σ (a)_k/(b)_k z^k/k!, with rising factorials (a)_k = a(a + 1)…(a + k − 1) over all top parameters a and bottom parameters b. Many functions are special cases: 2F1(1, 1; 2; z) = −log(1 − z)/z, 1F1(a; a; z) = e^z, and a top parameter 0, −1, −2, … makes it a polynomial. Here {}({}) = {}.", f, args.iter().map(show).collect::<Vec<_>>().join(", "), show(r)),
-        "lambertw" => format!("W(x) is the solution w of w e^w = x, so it solves equations like x e^x = c and a^x = b x. It is real for x ≥ −1/e, where it has two branches: lambertw(x) (w ≥ −1) and lambertw(−1, x) (w ≤ −1, for −1/e ≤ x < 0). Here the result is {}.", show(r)),
-        "besselj" => format!("J_n(x) solves Bessel's equation x²y'' + xy' + (x² − n²)y = 0 and stays finite at x = 0: it describes the vibrating drum and waves in a cylinder. Here besselj({}, {}) = {}.", a0, show(&args[1]), show(r)),
+        "gamma" => format!(
+            "gamma(x) = ∫₀^∞ t^(x−1) e^(−t) dt extends the factorial: gamma(n) = (n − 1)! for whole n, and gamma(x + 1) = x·gamma(x) for all x. Here gamma({}) = {}.",
+            a0,
+            show(r)
+        ),
+        "erf" => format!(
+            "erf(x) = (2/√π) ∫₀^x e^(−t²) dt, the area under the bell curve from 0 to x, scaled so erf(∞) = 1. e^(−t²) has no antiderivative made of elementary functions, which is why erf is a function of its own. Here erf({}) = {}.",
+            a0,
+            show(r)
+        ),
+        "zeta" => format!(
+            "zeta(s) = 1 + 1/2^s + 1/3^s + ... for s > 1, continued to other s. Euler found zeta(2) = π²/6; every even value is a rational multiple of π^s. Here zeta({}) = {}.",
+            a0,
+            show(r)
+        ),
+        "polylog" => format!(
+            "polylog(s, z) = Li_s(z) = z + z²/2^s + z³/3^s + ... for |z| ≤ 1, continued to the rest of the plane. Li_1(z) = −log(1 − z), Li_s(1) = zeta(s), and for whole s ≤ 0 it is a rational function of z. Here polylog({}, {}) = {}.",
+            a0,
+            show(&args[1]),
+            show(r)
+        ),
+        "airyai" | "airybi" => format!(
+            "Ai and Bi solve Airy's equation y'' = x y: they oscillate for x < 0 and Ai decays while Bi grows for x > 0. It is the Schrödinger equation near a turning point, where a particle in a uniform field (a linear potential) meets the wall of the potential. Here {}({}) = {}.",
+            f,
+            a0,
+            show(r)
+        ),
+        "elliptick" => format!(
+            "K(m) = ∫₀^(π/2) dθ/√(1 − m sin²θ), with parameter m = k² (k the modulus). A pendulum released at amplitude θ₀ swings with period 4 √(L/g) K(sin²(θ₀/2)), longer than the small-angle 2π √(L/g). Here elliptick({}) = {}.",
+            a0,
+            show(r)
+        ),
+        "elliptice" => format!(
+            "E(φ | m) = ∫₀^φ √(1 − m sin²θ) dθ (φ = π/2 for the complete integral E(m)): the arc length of an ellipse of semi-axes 1 and √(1 − m) is 4 E(m). Here elliptice({}) = {}.",
+            args.iter().map(show).collect::<Vec<_>>().join(", "),
+            show(r)
+        ),
+        "sn" | "cn" | "dn" => format!(
+            "The Jacobi elliptic functions invert the elliptic integral: if u = F(φ | m) then sn(u, m) = sin φ, cn(u, m) = cos φ and dn(u, m) = √(1 − m sin²φ). They are periodic with period 4 K(m) (2 K(m) for dn) and give the exact motion of a pendulum. Here {}({}, {}) = {}.",
+            f,
+            a0,
+            show(&args[1]),
+            show(r)
+        ),
+        "hyp2f1" | "hyp1f1" | "hyp0f1" => format!(
+            "The hypergeometric series pFq(a; b; z) = Σ (a)_k/(b)_k z^k/k!, with rising factorials (a)_k = a(a + 1)…(a + k − 1) over all top parameters a and bottom parameters b. Many functions are special cases: 2F1(1, 1; 2; z) = −log(1 − z)/z, 1F1(a; a; z) = e^z, and a top parameter 0, −1, −2, … makes it a polynomial. Here {}({}) = {}.",
+            f,
+            args.iter().map(show).collect::<Vec<_>>().join(", "),
+            show(r)
+        ),
+        "lambertw" => format!(
+            "W(x) is the solution w of w e^w = x, so it solves equations like x e^x = c and a^x = b x. It is real for x ≥ −1/e, where it has two branches: lambertw(x) (w ≥ −1) and lambertw(−1, x) (w ≤ −1, for −1/e ≤ x < 0). Here the result is {}.",
+            show(r)
+        ),
+        "besselj" => format!(
+            "J_n(x) solves Bessel's equation x²y'' + xy' + (x² − n²)y = 0 and stays finite at x = 0: it describes the vibrating drum and waves in a cylinder. Here besselj({}, {}) = {}.",
+            a0,
+            show(&args[1]),
+            show(r)
+        ),
         _ => return None,
     })
 }
 
 /// Nice round levels strictly inside the range of values
 pub(crate) fn auto_levels(sorted: &[f64], k: usize) -> Vec<f64> {
-    let q = |p: f64| sorted[((p * (sorted.len() - 1) as f64).round() as usize).min(sorted.len() - 1)];
+    let q =
+        |p: f64| sorted[((p * (sorted.len() - 1) as f64).round() as usize).min(sorted.len() - 1)];
     let (lo, hi) = (q(0.02), q(0.98));
     if hi - lo <= 0.0 {
         return vec![lo];
     }
     let t = plot::ticks(lo, hi, k.max(1));
-    let inside: Vec<f64> = t.into_iter().filter(|v| *v > sorted[0] && *v < sorted[sorted.len() - 1]).collect();
-    if inside.is_empty() { vec![(lo + hi) / 2.0] } else { inside }
+    let inside: Vec<f64> = t
+        .into_iter()
+        .filter(|v| *v > sorted[0] && *v < sorted[sorted.len() - 1])
+        .collect();
+    if inside.is_empty() {
+        vec![(lo + hi) / 2.0]
+    } else {
+        inside
+    }
 }
 
 /// Blue to red through light grey, for t in [0, 1]
@@ -1324,7 +1662,11 @@ fn chain(segs: Vec<((f64, f64), (f64, f64))>) -> Vec<(f64, f64)> {
         // grow at both ends
         for front in [false, true] {
             loop {
-                let end = if front { *line.front().unwrap() } else { *line.back().unwrap() };
+                let end = if front {
+                    *line.front().unwrap()
+                } else {
+                    *line.back().unwrap()
+                };
                 let next = at
                     .get(&key(end))
                     .and_then(|v| v.iter().copied().find(|&k| !used[k]));

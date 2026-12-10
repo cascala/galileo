@@ -22,7 +22,9 @@ use Expr::*;
 
 fn int_value(e: &Expr) -> Option<i128> {
     let s = simplify(e);
-    s.num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int())
+    s.num()
+        .filter(|n| n.is_exact() && n.is_integer())
+        .and_then(|n| n.as_int())
 }
 
 /// a(n + s) in e: the shifts s
@@ -30,7 +32,10 @@ fn shifts(e: &Expr, a: &str, n: &str, out: &mut Vec<i128>) -> R<()> {
     if let Apply(f, args) = e {
         if f == a {
             if args.len() != 1 {
-                return Err(format!("rsolve: {} takes one argument, as in {}({})", a, a, n));
+                return Err(format!(
+                    "rsolve: {} takes one argument, as in {}({})",
+                    a, a, n
+                ));
             }
             let s = int_value(&sub(args[0].clone(), Expr::sym(n))).ok_or_else(|| {
                 format!("rsolve: write the terms as {a}({n}), {a}({n} + 1), {a}({n} - 1), ...")
@@ -149,7 +154,10 @@ fn basis(roots: &[(Expr, usize)], n: &Expr) -> Option<Vec<Expr>> {
         let bv = numeric::value(&b);
         if bv.abs() < 1e-14 {
             for j in 0..*m {
-                out.push(mul2(pow(n.clone(), Expr::int(j as i128)), pow(r.clone(), n.clone())));
+                out.push(mul2(
+                    pow(n.clone(), Expr::int(j as i128)),
+                    pow(r.clone(), n.clone()),
+                ));
             }
             continue;
         }
@@ -157,18 +165,30 @@ fn basis(roots: &[(Expr, usize)], n: &Expr) -> Option<Vec<Expr>> {
         let j = (0..roots.len()).find(|&j| {
             !used[j]
                 && re_im(&roots[j].0).is_some_and(|(a2, b2)| {
-                    (numeric::value(&a2) - av).abs() < 1e-9 && (numeric::value(&b2) + bv).abs() < 1e-9
+                    (numeric::value(&a2) - av).abs() < 1e-9
+                        && (numeric::value(&b2) + bv).abs() < 1e-9
                 })
         })?;
         used[j] = true;
         let (a, b) = if bv > 0.0 { (a, b) } else { (a, neg(b)) };
-        let rho = simplify(&sqrt(add2(pow(a.clone(), Expr::int(2)), pow(b.clone(), Expr::int(2)))));
+        let rho = simplify(&sqrt(add2(
+            pow(a.clone(), Expr::int(2)),
+            pow(b.clone(), Expr::int(2)),
+        )));
         let th = angle(&a, &b);
         for k in 0..*m {
             let nk = pow(n.clone(), Expr::int(k as i128));
             let rn = pow(rho.clone(), n.clone());
-            out.push(mul(vec![nk.clone(), rn.clone(), func(Func::Cos, mul2(th.clone(), n.clone()))]));
-            out.push(mul(vec![nk, rn, func(Func::Sin, mul2(th.clone(), n.clone()))]));
+            out.push(mul(vec![
+                nk.clone(),
+                rn.clone(),
+                func(Func::Cos, mul2(th.clone(), n.clone())),
+            ]));
+            out.push(mul(vec![
+                nk,
+                rn,
+                func(Func::Sin, mul2(th.clone(), n.clone())),
+            ]));
         }
     }
     Some(out)
@@ -210,7 +230,10 @@ fn exp_poly_terms(g: &Expr, n: &str) -> Option<Vec<(Expr, Expr)>> {
         }
         let base = simplify(&base);
         let poly = mul(poly);
-        match out.iter_mut().find(|(b, _)| cas::is_zero(&sub(b.clone(), base.clone()))) {
+        match out
+            .iter_mut()
+            .find(|(b, _)| cas::is_zero(&sub(b.clone(), base.clone())))
+        {
             Some(e) => e.1 = add2(e.1.clone(), poly),
             None => out.push((base, poly)),
         }
@@ -229,18 +252,27 @@ pub fn rsolve(eq: &Expr, a: &str, n: &str, starts: Option<(i128, Vec<Expr>)>) ->
     let (lo, hi) = (sh[0], *sh.last().unwrap());
     let order = (hi - lo) as usize;
     if order == 0 {
-        return Err("rsolve: the recurrence needs at least two different terms, such as a(n+1) and a(n)".into());
+        return Err(
+            "rsolve: the recurrence needs at least two different terms, such as a(n+1) and a(n)"
+                .into(),
+        );
     }
     let tagged = tag_terms(eq, a, n);
     let _ = Expr::sym(n);
     // linear in the terms?
     let mut coef: Vec<Expr> = vec![];
     for s in lo..=hi {
-        let c = cas::poly_coeffs(&calc::expand(&tagged), &tag(s)).ok_or("rsolve: the recurrence must be linear in the terms")?;
+        let c = cas::poly_coeffs(&calc::expand(&tagged), &tag(s))
+            .ok_or("rsolve: the recurrence must be linear in the terms")?;
         if c.len() > 2 {
             return Err("rsolve: the recurrence must be linear in the terms (no products or powers of them)".into());
         }
-        coef.push(c.get(1).cloned().map(|c| simplify(&c)).unwrap_or(Expr::zero()));
+        coef.push(
+            c.get(1)
+                .cloned()
+                .map(|c| simplify(&c))
+                .unwrap_or(Expr::zero()),
+        );
     }
     let mut rest = tagged.clone();
     for s in lo..=hi {
@@ -275,14 +307,16 @@ pub fn rsolve(eq: &Expr, a: &str, n: &str, starts: Option<(i128, Vec<Expr>)>) ->
                 let mut row = vec![];
                 let mut r0 = at.clone();
                 for c in &cs {
-                    let cc = cas::poly_coeffs(&calc::expand(&at), c).ok_or("rsolve: could not fit the start values")?;
+                    let cc = cas::poly_coeffs(&calc::expand(&at), c)
+                        .ok_or("rsolve: could not fit the start values")?;
                     row.push(simplify(&cc.get(1).cloned().unwrap_or(Expr::zero())));
                     r0 = subst(&r0, c, &Expr::zero());
                 }
                 mat.push(row);
                 rhs.push(vec![simplify(&sub(v.clone(), r0))]);
             }
-            let sol = crate::linalg::solve(&mat, &rhs).map_err(|_| "rsolve: the start values do not fix the constants".to_string())?;
+            let sol = crate::linalg::solve(&mat, &rhs)
+                .map_err(|_| "rsolve: the start values do not fix the constants".to_string())?;
             let mut y = y.clone();
             for (c, v) in cs.iter().zip(sol) {
                 y = subst(&y, c, &simplify(&v[0]));
@@ -324,7 +358,12 @@ fn check(tagged: &Expr, y: &Expr, n: &str, lo: i128, hi: i128) -> bool {
             v.push(0.3 + 0.21 * j as f64);
         }
         let r = numeric::run(&c, &v);
-        let scale = 1.0 + numeric::run(&numeric::compile(&subst(y, n, &Expr::int(nn as i128)), &nm), &v).abs();
+        let scale = 1.0
+            + numeric::run(
+                &numeric::compile(&subst(y, n, &Expr::int(nn as i128)), &nm),
+                &v,
+            )
+            .abs();
         if !r.is_finite() {
             continue;
         }
@@ -341,11 +380,17 @@ fn constant_coeffs(coef: &[Expr], g: &Expr, n: &str, lo: i128) -> R<(Expr, Vec<S
     let nv = Expr::sym(n);
     let lam = "\u{1d706}";
     let cp: Vec<Expr> = coef.to_vec();
-    let roots = roots_mult(&cp).ok_or("rsolve: could not find the roots of the characteristic polynomial")?;
-    let b = basis(&roots, &nv).ok_or("rsolve: could not write the solutions of the characteristic polynomial")?;
+    let roots = roots_mult(&cp)
+        .ok_or("rsolve: could not find the roots of the characteristic polynomial")?;
+    let b = basis(&roots, &nv)
+        .ok_or("rsolve: could not write the solutions of the characteristic polynomial")?;
     let _ = lam;
     let cs: Vec<String> = (1..=b.len()).map(|i| format!("C{}", i)).collect();
-    let hom = add(b.iter().zip(&cs).map(|(f, c)| mul2(Expr::sym(c), f.clone())).collect());
+    let hom = add(b
+        .iter()
+        .zip(&cs)
+        .map(|(f, c)| mul2(Expr::sym(c), f.clone()))
+        .collect());
     // particular solution, one exponential base at a time
     let mut part = vec![];
     if !g.is_zero() {
@@ -358,34 +403,45 @@ fn constant_coeffs(coef: &[Expr], g: &Expr, n: &str, lo: i128) -> R<(Expr, Vec<S
                 .find(|(r, _)| cas::is_zero(&sub(r.clone(), base.clone())))
                 .map(|(_, m)| *m)
                 .unwrap_or(0);
-            let deg = cas::poly_coeffs(&calc::expand(&poly), n).map(|c| c.len() - 1).unwrap_or(0);
+            let deg = cas::poly_coeffs(&calc::expand(&poly), n)
+                .map(|c| c.len() - 1)
+                .unwrap_or(0);
             let names: Vec<String> = (0..=deg).map(|j| format!("\u{1d451}{}", j)).collect();
             let p_ans = mul2(
                 pow(nv.clone(), Expr::int(m as i128)),
-                add((0..=deg).map(|j| mul2(Expr::sym(&names[j]), pow(nv.clone(), Expr::int(j as i128)))).collect()),
+                add((0..=deg)
+                    .map(|j| mul2(Expr::sym(&names[j]), pow(nv.clone(), Expr::int(j as i128))))
+                    .collect()),
             );
             // sum_s c_s p(n+s) b^s = poly
             let mut lhs = vec![];
             for (i, c) in coef.iter().enumerate() {
                 let s = lo + i as i128;
-                lhs.push(mul(vec![c.clone(), subst(&p_ans, n, &add2(nv.clone(), Expr::int(s))), pow(base.clone(), Expr::int(s))]));
+                lhs.push(mul(vec![
+                    c.clone(),
+                    subst(&p_ans, n, &add2(nv.clone(), Expr::int(s))),
+                    pow(base.clone(), Expr::int(s)),
+                ]));
             }
             let eq = calc::expand(&sub(add(lhs), poly.clone()));
-            let rows_c = cas::poly_coeffs(&eq, n).ok_or("rsolve: could not find a particular solution")?;
+            let rows_c =
+                cas::poly_coeffs(&eq, n).ok_or("rsolve: could not find a particular solution")?;
             let mut mat = vec![];
             let mut rhs = vec![];
             for rc in rows_c {
                 let mut row = vec![];
                 let mut r0 = rc.clone();
                 for nm in &names {
-                    let cc = cas::poly_coeffs(&calc::expand(&rc), nm).ok_or("rsolve: no particular solution")?;
+                    let cc = cas::poly_coeffs(&calc::expand(&rc), nm)
+                        .ok_or("rsolve: no particular solution")?;
                     row.push(simplify(&cc.get(1).cloned().unwrap_or(Expr::zero())));
                     r0 = subst(&r0, nm, &Expr::zero());
                 }
                 mat.push(row);
                 rhs.push(simplify(&neg(r0)));
             }
-            let sol = solve_ls(mat, rhs, names.len()).ok_or("rsolve: no particular solution of that form")?;
+            let sol = solve_ls(mat, rhs, names.len())
+                .ok_or("rsolve: no particular solution of that form")?;
             let mut p = p_ans;
             for (nm, v) in names.iter().zip(sol) {
                 p = subst(&p, nm, &v);
@@ -410,7 +466,10 @@ fn solve_ls(mut rows: Vec<Vec<Expr>>, mut rhs: Vec<Expr>, n: usize) -> Option<Ve
             if i != r && !cas::is_zero(&rows[i][col]) {
                 let f = simplify(&div(rows[i][col].clone(), pv.clone()));
                 for j in col..n {
-                    rows[i][j] = simplify(&sub(rows[i][j].clone(), mul2(f.clone(), rows[r][j].clone())));
+                    rows[i][j] = simplify(&sub(
+                        rows[i][j].clone(),
+                        mul2(f.clone(), rows[r][j].clone()),
+                    ));
                 }
                 rhs[i] = simplify(&sub(rhs[i].clone(), mul2(f, rhs[r].clone())));
             }
@@ -431,14 +490,21 @@ fn solve_ls(mut rows: Vec<Vec<Expr>>, mut rhs: Vec<Expr>, n: usize) -> Option<Ve
 }
 
 /// c1(n) a(n+lo+1) + c0(n) a(n+lo) = 0: a(m+1) = r(m) a(m), r with integer roots
-fn first_order(coef: &[Expr], n: &str, lo: i128, starts: Option<&(i128, Vec<Expr>)>) -> R<(Expr, Vec<String>)> {
+fn first_order(
+    coef: &[Expr],
+    n: &str,
+    lo: i128,
+    starts: Option<&(i128, Vec<Expr>)>,
+) -> R<(Expr, Vec<String>)> {
     let nv = Expr::sym(n);
     // in terms of m = n + lo: r(m) = -c0/c1 evaluated at n = m - lo
     let r = simplify(&neg(div(coef[0].clone(), coef[1].clone())));
     let r = simplify(&subst(&r, n, &sub(nv.clone(), Expr::int(lo))));
     let (num, den) = calc::num_den(&calc::together(&r));
-    let pn = cas::poly_coeffs(&calc::expand(&num), n).ok_or("rsolve: r(n) must be a rational function of n")?;
-    let pd = cas::poly_coeffs(&calc::expand(&den), n).ok_or("rsolve: r(n) must be a rational function of n")?;
+    let pn = cas::poly_coeffs(&calc::expand(&num), n)
+        .ok_or("rsolve: r(n) must be a rational function of n")?;
+    let pd = cas::poly_coeffs(&calc::expand(&den), n)
+        .ok_or("rsolve: r(n) must be a rational function of n")?;
     let rn = roots_mult(&pn).ok_or("rsolve: could not factor r(n)")?;
     let rd = roots_mult(&pd).ok_or("rsolve: could not factor r(n)")?;
     let z = simplify(&div(pn.last().unwrap().clone(), pd.last().unwrap().clone()));
@@ -454,19 +520,31 @@ fn first_order(coef: &[Expr], n: &str, lo: i128, starts: Option<&(i128, Vec<Expr
     for (al, m) in &rn {
         let ai = int_value(al).ok_or("rsolve: r(n) must factor into (n - integer) pieces")?;
         if n0 - ai - 1 < 0 {
-            return Err(format!("rsolve: start at n >= {} so that no factor is zero", ai + 1));
+            return Err(format!(
+                "rsolve: start at n >= {} so that no factor is zero",
+                ai + 1
+            ));
         }
         for _ in 0..*m {
-            f.push(div(fact(sub(nv.clone(), Expr::int(ai + 1))), fact(Expr::int(n0 - ai - 1))));
+            f.push(div(
+                fact(sub(nv.clone(), Expr::int(ai + 1))),
+                fact(Expr::int(n0 - ai - 1)),
+            ));
         }
     }
     for (be, m) in &rd {
         let bi = int_value(be).ok_or("rsolve: r(n) must factor into (n - integer) pieces")?;
         if n0 - bi - 1 < 0 {
-            return Err(format!("rsolve: start at n >= {} so that no factor is zero", bi + 1));
+            return Err(format!(
+                "rsolve: start at n >= {} so that no factor is zero",
+                bi + 1
+            ));
         }
         for _ in 0..*m {
-            f.push(div(fact(Expr::int(n0 - bi - 1)), fact(sub(nv.clone(), Expr::int(bi + 1)))));
+            f.push(div(
+                fact(Expr::int(n0 - bi - 1)),
+                fact(sub(nv.clone(), Expr::int(bi + 1))),
+            ));
         }
     }
     let prod = mul(f);
@@ -483,7 +561,9 @@ fn drop_float_noise(e: &Expr) -> Expr {
     let coef = |t: &Expr| -> Option<f64> {
         match t {
             Expr::Num(n) if !n.is_exact() => Some(n.to_f64().abs()),
-            Expr::Mul(f) => f.iter().find_map(|x| x.num().filter(|n| !n.is_exact()).map(|n| n.to_f64().abs())),
+            Expr::Mul(f) => f
+                .iter()
+                .find_map(|x| x.num().filter(|n| !n.is_exact()).map(|n| n.to_f64().abs())),
             _ => None,
         }
     };
@@ -491,7 +571,11 @@ fn drop_float_noise(e: &Expr) -> Expr {
     if big == 0.0 {
         return e.clone();
     }
-    let kept: Vec<Expr> = v.iter().filter(|t| coef(t).is_none_or(|c| c >= 1e-12 * big)).cloned().collect();
+    let kept: Vec<Expr> = v
+        .iter()
+        .filter(|t| coef(t).is_none_or(|c| c >= 1e-12 * big))
+        .cloned()
+        .collect();
     if kept.len() == v.len() {
         return e.clone();
     }

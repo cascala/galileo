@@ -82,7 +82,10 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
     if v.len() == 2 {
         for (p, q) in [(&v[0], &v[1]), (&v[1], &v[0])] {
             let Pow(b, e) = q else { continue };
-            let (Func(Func::Sinh, u), true) = (&**b, e.num().is_some_and(|n| n.is_minus_one())) else { continue };
+            let (Func(Func::Sinh, u), true) = (&**b, e.num().is_some_and(|n| n.is_minus_one()))
+            else {
+                continue;
+            };
             let Some((c, d)) = linear(u, x) else { continue };
             if !is_x(p, x) || !cas::is_zero(&d) {
                 continue;
@@ -91,7 +94,13 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
             let em = exp(neg(u.clone()));
             let li = |z: Expr| crate::special::apply("polylog", vec![int(2), z]);
             let r = add(vec![
-                mul2(u, sub(func(Func::Log, sub(int(1), em.clone())), func(Func::Log, add2(int(1), em.clone())))),
+                mul2(
+                    u,
+                    sub(
+                        func(Func::Log, sub(int(1), em.clone())),
+                        func(Func::Log, add2(int(1), em.clone())),
+                    ),
+                ),
                 li(neg(em.clone())),
                 neg(li(em)),
             ]);
@@ -112,8 +121,12 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
             // sqrt(sin u), sqrt(cos u) and their reciprocals, u = c x + d: elliptic integrals with
             // parameter m = 2. E(phi | 2) has derivative sqrt(1 - 2 sin(phi)^2) = sqrt(cos(2 phi)),
             // so phi = u/2 gives sqrt(cos u) and phi = pi/4 - u/2 gives sqrt(sin u)
-            let half = p.num().is_some_and(|n| n.cmp_value(Number::rat(1, 2).unwrap()).is_eq());
-            let mhalf = p.num().is_some_and(|n| n.cmp_value(Number::rat(-1, 2).unwrap()).is_eq());
+            let half = p
+                .num()
+                .is_some_and(|n| n.cmp_value(Number::rat(1, 2).unwrap()).is_eq());
+            let mhalf = p
+                .num()
+                .is_some_and(|n| n.cmp_value(Number::rat(-1, 2).unwrap()).is_eq());
             if half || mhalf {
                 if let Func(h @ (Func::Sin | Func::Cos), u) = &**b {
                     if let Some((c, _)) = linear(u, x) {
@@ -121,16 +134,28 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
                         let (phi, k) = if *h == Func::Cos {
                             (div((**u).clone(), int(2)), int(2))
                         } else {
-                            (sub(div(Const(Const::Pi), int(4)), div((**u).clone(), int(2))), int(-2))
+                            (
+                                sub(div(Const(Const::Pi), int(4)), div((**u).clone(), int(2))),
+                                int(-2),
+                            )
                         };
-                        return Some(div(mul2(k, crate::special::apply(name, vec![phi, int(2)])), c));
+                        return Some(div(
+                            mul2(k, crate::special::apply(name, vec![phi, int(2)])),
+                            c,
+                        ));
                     }
                 }
             }
             // (1 - x^4)^(-1/2): elliptic F(asin x | -1)
-            if p.num().is_some_and(|n| n.cmp_value(Number::rat(-1, 2).unwrap()).is_eq()) {
+            if p.num()
+                .is_some_and(|n| n.cmp_value(Number::rat(-1, 2).unwrap()).is_eq())
+            {
                 let c = cas::poly_coeffs(&calc::expand(b), x)?;
-                if c.len() == 5 && c[1..4].iter().all(cas::is_zero) && c[0].is_one() && positive(&neg(c[4].clone())) {
+                if c.len() == 5
+                    && c[1..4].iter().all(cas::is_zero)
+                    && c[0].is_one()
+                    && positive(&neg(c[4].clone()))
+                {
                     // 1 - k^4 x^4 with k = (-c4)^(1/4)
                     let k = pow(neg(c[4].clone()), rat(1, 4));
                     let u = mul2(k.clone(), xv.clone());
@@ -148,7 +173,12 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
             if let Func(h @ (Func::Sin | Func::Cos), u) = &**g {
                 let (b, _) = linear(u, x)?;
                 let sg = if *h == Func::Sin { int(1) } else { int(-1) };
-                let e2 = |k: i128| mul2(sg.clone(), exp(mul(vec![int(k), Const(Const::I), (**u).clone()])));
+                let e2 = |k: i128| {
+                    mul2(
+                        sg.clone(),
+                        exp(mul(vec![int(k), Const(Const::I), (**u).clone()])),
+                    )
+                };
                 let li = |z: Expr| crate::special::apply("polylog", vec![int(2), z]);
                 let r = add2(
                     neg(mul2((**u).clone(), func(Func::Log, int(2)))),
@@ -159,7 +189,9 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
         }
         // sqrt(c0 + c1 cos(b x + d)) with c0 = +-c1 (a half angle): 2 c1 sin(u)/(b sqrt(base))
         if let Pow(base, p) = f {
-            if p.num().is_some_and(|n| n.cmp_value(Number::rat(1, 2).unwrap()).is_eq()) {
+            if p.num()
+                .is_some_and(|n| n.cmp_value(Number::rat(1, 2).unwrap()).is_eq())
+            {
                 let parts = match &**base {
                     Add(t) if t.len() == 2 => Some((t[0].clone(), t[1].clone())),
                     _ => None,
@@ -169,12 +201,15 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
                         if c0.contains_sym(x) {
                             continue;
                         }
-                        let (c1, cosu): (Vec<Expr>, Vec<Expr>) = factors(ct).into_iter().partition(|g| !g.contains_sym(x));
+                        let (c1, cosu): (Vec<Expr>, Vec<Expr>) =
+                            factors(ct).into_iter().partition(|g| !g.contains_sym(x));
                         let c1 = mul(c1);
                         if cosu.len() != 1 {
                             continue;
                         }
-                        let Func(Func::Cos, u) = &cosu[0] else { continue };
+                        let Func(Func::Cos, u) = &cosu[0] else {
+                            continue;
+                        };
                         let Some((b, _)) = linear(u, x) else { continue };
                         let s1 = simplify(&sub(c0.clone(), c1.clone()));
                         let s2 = simplify(&add2(c0.clone(), c1.clone()));
@@ -193,10 +228,17 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
         if let Apply(name, a) = f {
             if name == "lambertw" && a.len() == 1 && is_x(&a[0], x) {
                 let w = f.clone();
-                return Some(mul2(xv.clone(), add(vec![w.clone(), int(-1), pow(w, int(-1))])));
+                return Some(mul2(
+                    xv.clone(),
+                    add(vec![w.clone(), int(-1), pow(w, int(-1))]),
+                ));
             }
             // besselj(1, x) = -besselj(0, x)' and besseli(1, x) = besseli(0, x)'
-            if (name == "besselj" || name == "besseli") && a.len() == 2 && a[0].is_one() && is_x(&a[1], x) {
+            if (name == "besselj" || name == "besseli")
+                && a.len() == 2
+                && a[0].is_one()
+                && is_x(&a[1], x)
+            {
                 let b0 = crate::special::apply(name, vec![int(0), xv.clone()]);
                 return Some(if name == "besselj" { neg(b0) } else { b0 });
             }
@@ -207,7 +249,11 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
             if c.len() == 3 && cas::is_zero(&c[0]) && cas::is_zero(&c[1]) && positive(&c[2]) {
                 let a = c[2].clone();
                 let k = cas::rsqrt(&div(mul2(int(2), a.clone()), pi()));
-                let name = if *g == Func::Sin { "fresnels" } else { "fresnelc" };
+                let name = if *g == Func::Sin {
+                    "fresnels"
+                } else {
+                    "fresnelc"
+                };
                 return Some(mul2(
                     div(int(1), k.clone()),
                     crate::special::apply(name, vec![mul2(k, xv)]),
@@ -223,7 +269,11 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
     // (the same for I_n, with + in the second)
     for (f, g) in [(&v[0], &v[1]), (&v[1], &v[0])] {
         let Apply(name, a) = g else { continue };
-        if !(name == "besselj" || name == "besseli") || a.len() != 2 || !is_x(&a[1], x) || a[0].contains_sym(x) {
+        if !(name == "besselj" || name == "besseli")
+            || a.len() != 2
+            || !is_x(&a[1], x)
+            || a[0].contains_sym(x)
+        {
             continue;
         }
         let k = match f {
@@ -233,10 +283,16 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
         };
         let n = a[0].clone();
         if cas::is_zero(&simplify(&sub(k.clone(), add2(n.clone(), int(1))))) {
-            return Some(mul2(f.clone(), crate::special::apply(name, vec![simplify(&add2(n, int(1))), xv.clone()])));
+            return Some(mul2(
+                f.clone(),
+                crate::special::apply(name, vec![simplify(&add2(n, int(1))), xv.clone()]),
+            ));
         }
         if cas::is_zero(&simplify(&sub(k.clone(), sub(int(1), n.clone())))) {
-            let lower = mul2(f.clone(), crate::special::apply(name, vec![simplify(&sub(n, int(1))), xv.clone()]));
+            let lower = mul2(
+                f.clone(),
+                crate::special::apply(name, vec![simplify(&sub(n, int(1))), xv.clone()]),
+            );
             return Some(if name == "besselj" { neg(lower) } else { lower });
         }
     }
@@ -282,7 +338,10 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
                     Func::Sinh => "sinhint",
                     _ => "coshint",
                 };
-                return Some(div(crate::special::apply(name, vec![mul2(cc, xv.clone())]), a));
+                return Some(div(
+                    crate::special::apply(name, vec![mul2(cc, xv.clone())]),
+                    a,
+                ));
             }
             // log(c x + d)/x = log(d) log(x) - polylog(2, -c x/d)
             Func(Func::Log, u) if cas::is_zero(&r) => {
@@ -299,12 +358,20 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
             }
             // log(x)^n/(a x + b), n >= 2: with c = b/a, L = log(x),
             // L^n log(1 + x/c) + sum_k (-1)^(k+1) n!/(n-k)! L^(n-k) polylog(k+1, -x/c), over a
-            Pow(lg, nn) if !cas::is_zero(&b) && matches!(&**lg, Func(Func::Log, u) if is_x(u, x)) => {
-                let n = nn.num().and_then(|n| n.as_int()).filter(|n| (2..=8).contains(n))?;
+            Pow(lg, nn)
+                if !cas::is_zero(&b) && matches!(&**lg, Func(Func::Log, u) if is_x(u, x)) =>
+            {
+                let n = nn
+                    .num()
+                    .and_then(|n| n.as_int())
+                    .filter(|n| (2..=8).contains(n))?;
                 let k = simplify(&div(a.clone(), b.clone()));
                 let kx = mul2(k, xv.clone());
                 let l = (**lg).clone();
-                let mut terms = vec![mul2(pow(l.clone(), int(n)), func(Func::Log, add2(int(1), kx.clone())))];
+                let mut terms = vec![mul2(
+                    pow(l.clone(), int(n)),
+                    func(Func::Log, add2(int(1), kx.clone())),
+                )];
                 let mut coef: i128 = 1;
                 for j in 1..=n {
                     coef *= n - j + 1;
@@ -338,7 +405,10 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
                 let k = simplify(&div(a.clone(), b.clone()));
                 let kx = mul2(k, xv.clone());
                 let r = add2(
-                    mul2(func(Func::Log, xv.clone()), func(Func::Log, add2(int(1), kx.clone()))),
+                    mul2(
+                        func(Func::Log, xv.clone()),
+                        func(Func::Log, add2(int(1), kx.clone())),
+                    ),
                     crate::special::apply("polylog", vec![int(2), neg(kx)]),
                 );
                 return Some(div(r, a));
@@ -351,7 +421,11 @@ fn special_core(v: &[Expr], x: &str) -> Option<Expr> {
 
 /// g x^(-n) with g = e^(c x), sin, cos, sinh or cosh of c x and a whole n >= 2:
 /// by parts down to n = 1, which is a special function
-pub fn special_power(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+pub fn special_power(
+    e: &Expr,
+    x: &str,
+    integ: &dyn Fn(&Expr, &str) -> Option<Expr>,
+) -> Option<Expr> {
     let v = factors(e);
     let (c, v): (Vec<Expr>, Vec<Expr>) = v.into_iter().partition(|f| !f.contains_sym(x));
     if v.len() != 2 {
@@ -362,7 +436,9 @@ pub fn special_power(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Ex
         if !is_x(b, x) {
             continue;
         }
-        let Some(n) = q.num().and_then(|n| n.as_int()).filter(|n| *n <= -2) else { continue };
+        let Some(n) = q.num().and_then(|n| n.as_int()).filter(|n| *n <= -2) else {
+            continue;
+        };
         let ok = match g {
             Pow(base, u) => **base == Const(Const::E) && linear(u, x).is_some(),
             Func(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, u) => linear(u, x).is_some(),
@@ -433,7 +509,9 @@ pub fn rationalize(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr
     let base = if rs.iter().all(|(b, _)| same(b, &base)) {
         base
     } else {
-        rs.iter().map(|(b, _)| b.clone()).find(|b| linear(b, x).is_some())?
+        rs.iter()
+            .map(|(b, _)| b.clone())
+            .find(|b| linear(b, x).is_some())?
     };
     let rs: Vec<(Expr, i128)> = rs.into_iter().filter(|(b, _)| same(b, &base)).collect();
     let l = rs.iter().fold(1, |acc, (_, q)| lcm(acc, *q));
@@ -541,18 +619,33 @@ pub fn sym_quadratic(e: &Expr, x: &str) -> Option<Expr> {
     let bb = nc.get(1).cloned().unwrap_or(Expr::zero());
     let cc = nc[0].clone();
     let xv = Expr::sym(x);
-    let q = add(vec![mul2(a.clone(), pow(xv.clone(), int(2))), mul2(b.clone(), xv.clone()), c.clone()]);
+    let q = add(vec![
+        mul2(a.clone(), pow(xv.clone(), int(2))),
+        mul2(b.clone(), xv.clone()),
+        c.clone(),
+    ]);
     let mut out = vec![];
     if !cas::is_zero(&bb) {
-        out.push(mul2(div(bb.clone(), mul2(int(2), a.clone())), func(Func::Log, q)));
+        out.push(mul2(
+            div(bb.clone(), mul2(int(2), a.clone())),
+            func(Func::Log, q),
+        ));
     }
     let k = simplify(&sub(cc, div(mul2(bb, b.clone()), mul2(int(2), a.clone()))));
     if !cas::is_zero(&k) {
-        let disc = simplify(&sub(pow(b.clone(), int(2)), mul(vec![int(4), a.clone(), c])));
+        let disc = simplify(&sub(
+            pow(b.clone(), int(2)),
+            mul(vec![int(4), a.clone(), c]),
+        ));
         let lin = add2(mul(vec![int(2), a, xv]), b);
         if disc.is_negative_term() {
             let s = simplify(&sqrt(neg(disc)));
-            out.push(mul(vec![k, int(2), pow(s.clone(), int(-1)), func(Func::Atan, div(lin, s))]));
+            out.push(mul(vec![
+                k,
+                int(2),
+                pow(s.clone(), int(-1)),
+                func(Func::Atan, div(lin, s)),
+            ]));
         } else {
             let s = simplify(&sqrt(disc));
             out.push(mul(vec![
@@ -580,7 +673,10 @@ fn kernels(e: &Expr, x: &str, out: &mut Vec<Expr>) {
                     out.push(k);
                 }
             } else {
-                for k in [func(Func::Sin, (**u).clone()), func(Func::Cos, (**u).clone())] {
+                for k in [
+                    func(Func::Sin, (**u).clone()),
+                    func(Func::Cos, (**u).clone()),
+                ] {
                     if !out.contains(&k) {
                         out.push(k);
                     }
@@ -720,7 +816,10 @@ fn lsq_raw(a: &[Vec<f64>], b: &[f64]) -> Option<(Vec<f64>, f64, f64)> {
         keep.push(j);
     }
     // R c = Q^T b on the kept columns
-    let qb: Vec<f64> = q.iter().map(|qi| qi.iter().zip(b).map(|(p, s)| p * s).sum()).collect();
+    let qb: Vec<f64> = q
+        .iter()
+        .map(|qi| qi.iter().zip(b).map(|(p, s)| p * s).sum())
+        .collect();
     let mut c = vec![0.0; n];
     for idx in (0..keep.len()).rev() {
         let j = keep[idx];
@@ -746,7 +845,9 @@ fn lsq_raw(a: &[Vec<f64>], b: &[f64]) -> Option<(Vec<f64>, f64, f64)> {
 /// most aligned with what is left, refit, repeat), stopping at a near-exact fit
 fn sparse_fit(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
     let (m, n) = (a.len(), a[0].len());
-    let norms: Vec<f64> = (0..n).map(|j| (0..m).map(|i| a[i][j] * a[i][j]).sum::<f64>().sqrt()).collect();
+    let norms: Vec<f64> = (0..n)
+        .map(|j| (0..m).map(|i| a[i][j] * a[i][j]).sum::<f64>().sqrt())
+        .collect();
     let scale = b.iter().map(|t| t * t).sum::<f64>().sqrt().max(1e-300);
     let mut chosen: Vec<usize> = vec![];
     let mut r = b.to_vec();
@@ -764,9 +865,22 @@ fn sparse_fit(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
             }
         }
         chosen.push(best?);
-        let sub: Vec<Vec<f64>> = a.iter().map(|row| chosen.iter().map(|&j| row[j]).collect()).collect();
-        let Some(c) = lsq_raw(&sub, b).map(|p| p.0) else { continue };
-        r = (0..m).map(|i| b[i] - chosen.iter().zip(&c).map(|(&j, cj)| a[i][j] * cj).sum::<f64>()).collect();
+        let sub: Vec<Vec<f64>> = a
+            .iter()
+            .map(|row| chosen.iter().map(|&j| row[j]).collect())
+            .collect();
+        let Some(c) = lsq_raw(&sub, b).map(|p| p.0) else {
+            continue;
+        };
+        r = (0..m)
+            .map(|i| {
+                b[i] - chosen
+                    .iter()
+                    .zip(&c)
+                    .map(|(&j, cj)| a[i][j] * cj)
+                    .sum::<f64>()
+            })
+            .collect();
         let res = r.iter().map(|t| t * t).sum::<f64>().sqrt();
         if res <= 1e-11 * scale {
             let mut out = vec![0.0; n];
@@ -784,14 +898,19 @@ fn backward_fit(a: &[Vec<f64>], b: &[f64]) -> Option<Vec<f64>> {
     let (m, n) = (a.len(), a[0].len());
     let mut active: Vec<usize> = (0..n).collect();
     let fit = |act: &[usize]| -> Option<(Vec<f64>, f64, f64)> {
-        let sub: Vec<Vec<f64>> = a.iter().map(|row| act.iter().map(|&j| row[j]).collect()).collect();
+        let sub: Vec<Vec<f64>> = a
+            .iter()
+            .map(|row| act.iter().map(|&j| row[j]).collect())
+            .collect();
         lsq_raw(&sub, b)
     };
     let (mut c, res, scale) = fit(&active)?;
     if res > 1e-10 * scale {
         return None;
     }
-    let norms: Vec<f64> = (0..n).map(|j| (0..m).map(|i| a[i][j] * a[i][j]).sum::<f64>().sqrt()).collect();
+    let norms: Vec<f64> = (0..n)
+        .map(|j| (0..m).map(|i| a[i][j] * a[i][j]).sum::<f64>().sqrt())
+        .collect();
     loop {
         let mut order: Vec<usize> = (0..active.len()).collect();
         order.sort_by(|&p, &q| {
@@ -833,7 +952,11 @@ fn monomials(ks: &[Expr], caps: &[i128], deg: i128) -> Vec<Expr> {
         let mut next = vec![];
         for m in &out {
             for e in 0..=cap.min(deg) {
-                next.push(if e == 0 { m.clone() } else { mul2(m.clone(), pow(k.clone(), int(e))) });
+                next.push(if e == 0 {
+                    m.clone()
+                } else {
+                    mul2(m.clone(), pow(k.clone(), int(e)))
+                });
             }
         }
         out = next;
@@ -882,13 +1005,23 @@ pub fn ansatz(f: &Expr, x: &str) -> Option<Expr> {
         }
         if let Some(c) = cas::poly_coeffs(&qe, x) {
             if c.len() == 3 && c.iter().all(|t| t.symbols().is_empty()) {
-                let (c0, c1, c2) = (numeric::value(&c[0]), numeric::value(&c[1]), numeric::value(&c[2]));
+                let (c0, c1, c2) = (
+                    numeric::value(&c[0]),
+                    numeric::value(&c[1]),
+                    numeric::value(&c[2]),
+                );
                 if c1 * c1 - 4.0 * c0 * c2 < 0.0 {
-                    let disc = simplify(&sub(mul(vec![int(4), c[0].clone(), c[2].clone()]), pow(c[1].clone(), int(2))));
+                    let disc = simplify(&sub(
+                        mul(vec![int(4), c[0].clone(), c[2].clone()]),
+                        pow(c[1].clone(), int(2)),
+                    ));
                     let s = cas::rsqrt(&disc);
                     let at = func(
                         Func::Atan,
-                        simplify(&div(add2(mul(vec![int(2), c[2].clone(), Expr::sym(x)]), c[1].clone()), s)),
+                        simplify(&div(
+                            add2(mul(vec![int(2), c[2].clone(), Expr::sym(x)]), c[1].clone()),
+                            s,
+                        )),
                     );
                     if !logs.contains(&at) && !ks.contains(&at) {
                         logs.push(at);
@@ -907,11 +1040,24 @@ pub fn ansatz(f: &Expr, x: &str) -> Option<Expr> {
                 if c.len() == 3 && c.iter().all(|t| t.symbols().is_empty()) {
                     let c2 = numeric::value(&c[2]);
                     let shift = add2(Expr::sym(x), div(c[1].clone(), mul2(int(2), c[2].clone())));
-                    let (name, a) = if c2 > 0.0 { ("erfi", c[2].clone()) } else { ("erf", neg(c[2].clone())) };
+                    let (name, a) = if c2 > 0.0 {
+                        ("erfi", c[2].clone())
+                    } else {
+                        ("erf", neg(c[2].clone()))
+                    };
                     // scaled so that its derivative is e^q itself
-                    let c0 = sub(c[0].clone(), div(pow(c[1].clone(), int(2)), mul2(int(4), c[2].clone())));
-                    let scale = div(mul2(cas::rsqrt(&Expr::Const(crate::expr::Const::Pi)), exp(c0)), mul2(int(2), cas::rsqrt(&a)));
-                    let t = simplify(&mul2(scale, Expr::Apply(name.into(), vec![simplify(&mul2(cas::rsqrt(&a), shift))])));
+                    let c0 = sub(
+                        c[0].clone(),
+                        div(pow(c[1].clone(), int(2)), mul2(int(4), c[2].clone())),
+                    );
+                    let scale = div(
+                        mul2(cas::rsqrt(&Expr::Const(crate::expr::Const::Pi)), exp(c0)),
+                        mul2(int(2), cas::rsqrt(&a)),
+                    );
+                    let t = simplify(&mul2(
+                        scale,
+                        Expr::Apply(name.into(), vec![simplify(&mul2(cas::rsqrt(&a), shift))]),
+                    ));
                     if !logs.contains(&t) {
                         logs.push(t);
                     }
@@ -926,14 +1072,25 @@ pub fn ansatz(f: &Expr, x: &str) -> Option<Expr> {
     // degree of x in the numerator and of each kernel in f
     let nx = cas::poly_coeffs(&calc::expand(&n), x).map_or(2, |c| c.len() as i128);
     let xdeg = (nx + 1).min(5);
-    let caps: Vec<i128> = ks.iter().map(|k| (degree_in(f, k) + 1).clamp(1, 3)).collect();
+    let caps: Vec<i128> = ks
+        .iter()
+        .map(|k| (degree_in(f, k) + 1).clamp(1, 3))
+        .collect();
     let kdeg = caps.iter().copied().max().unwrap_or(1).min(3);
     let kmons = monomials(&ks, &caps, kdeg);
     let dfs = den_factors(&d, x);
     let dens_try: Vec<Expr> = {
-        let lower = mul(dfs.iter().filter(|(_, m)| *m > 1).map(|(q, m)| pow(q.clone(), int(m - 1))).collect());
+        let lower = mul(dfs
+            .iter()
+            .filter(|(_, m)| *m > 1)
+            .map(|(q, m)| pow(q.clone(), int(m - 1)))
+            .collect());
         let full = mul(dfs.iter().map(|(q, m)| pow(q.clone(), int(*m))).collect());
-        if lower == full { vec![lower] } else { vec![lower, full] }
+        if lower == full {
+            vec![lower]
+        } else {
+            vec![lower, full]
+        }
     };
     for den in dens_try {
         let mut basis: Vec<Expr> = vec![];
@@ -956,7 +1113,10 @@ pub fn ansatz(f: &Expr, x: &str) -> Option<Expr> {
 }
 
 fn solve_ansatz(f: &Expr, x: &str, basis: &[Expr]) -> Option<Expr> {
-    let codes: Vec<numeric::Code> = basis.iter().map(|b| numeric::compile(&deriv(b, x), &[x])).collect();
+    let codes: Vec<numeric::Code> = basis
+        .iter()
+        .map(|b| numeric::compile(&deriv(b, x), &[x]))
+        .collect();
     let cf = numeric::compile(f, &[x]);
     let need = basis.len() + 16;
     let (mut rows, mut rhs) = (vec![], vec![]);
@@ -981,7 +1141,9 @@ fn solve_ansatz(f: &Expr, x: &str, basis: &[Expr]) -> Option<Expr> {
     if rows.len() < need {
         return None;
     }
-    let c = sparse_fit(&rows, &rhs).filter(|c| c.iter().all(|v| to_fraction(*v).is_some())).or_else(|| backward_fit(&rows, &rhs));
+    let c = sparse_fit(&rows, &rhs)
+        .filter(|c| c.iter().all(|v| to_fraction(*v).is_some()))
+        .or_else(|| backward_fit(&rows, &rhs));
     let c = c?;
     let mut terms = vec![];
     for (ci, b) in c.iter().zip(basis) {
@@ -1007,6 +1169,64 @@ pub fn exp_form(e: &Expr, x: &str) -> Expr {
     e
 }
 
+/// (e^w)^k with k a fraction, as e^(k w), for the integrator. The two agree for real w;
+/// for complex w they differ by a constant factor e^(2 pi i k n), so the antiderivative is
+/// put back in terms of (e^w)^k (see exp_power_back), where differentiating it is exact.
+pub fn exp_power_form(e: &Expr, x: &str, seen: &mut Vec<(Expr, Expr)>) -> Expr {
+    let e = e.map_children(&mut |c| exp_power_form(c, x, seen));
+    // (c e^w)^k = c^k (e^w)^k for a positive number c: c moves the argument of nothing
+    if let Pow(b, k) = &e {
+        if let Mul(v) = &**b {
+            let positive = |f: &Expr| match f {
+                Num(n) => n.is_exact() && !n.is_negative() && !n.is_zero(),
+                Const(c) => matches!(c, Const::Pi | Const::E),
+                _ => false,
+            };
+            let is_exp =
+                |f: &Expr| matches!(f, Pow(c, w) if **c == Const(Const::E) && w.contains_sym(x));
+            if v.iter().filter(|f| is_exp(f)).count() == 1
+                && v.iter().all(|f| is_exp(f) || positive(f))
+                && !k.contains_sym(x)
+            {
+                let parts: Vec<Expr> = v.iter().map(|f| pow(f.clone(), (**k).clone())).collect();
+                return exp_power_form(&mul(parts), x, seen);
+            }
+        }
+    }
+    if let Pow(b, k) = &e {
+        if let Pow(c, w) = &**b {
+            if **c == Const(Const::E)
+                && w.contains_sym(x)
+                && !k.contains_sym(x)
+                && !k.num().is_some_and(|n| n.is_integer())
+            {
+                let kw = simplify(&mul2((**k).clone(), (**w).clone()));
+                if !seen.iter().any(|(a, _)| *a == kw) {
+                    seen.push((kw.clone(), e.clone()));
+                }
+                return exp(kw);
+            }
+        }
+    }
+    e
+}
+
+/// e^m back to ((e^w)^k)^r when m = r k w for a rational r (the pairs exp_power_form saw)
+pub fn exp_power_back(e: &Expr, seen: &[(Expr, Expr)]) -> Expr {
+    let e = e.map_children(&mut |c| exp_power_back(c, seen));
+    if let Pow(b, m) = &e {
+        if **b == Const(Const::E) {
+            for (kw, orig) in seen {
+                let r = simplify(&div((**m).clone(), kw.clone()));
+                if let Some(n) = r.num() {
+                    return pow(orig.clone(), Expr::Num(n));
+                }
+            }
+        }
+    }
+    e
+}
+
 /// e^(v log u) back to u^v
 pub fn exp_form_back(e: &Expr) -> Expr {
     let e = e.map_children(&mut |c| exp_form_back(c));
@@ -1025,7 +1245,6 @@ pub fn exp_form_back(e: &Expr) -> Expr {
     }
     e
 }
-
 
 /// a function of tan(x) with roots tan(x)^(p/q): t = tan(x)^(1/q), x = atan(t^q),
 /// dx = q t^(q-1)/(1 + t^(2q)) dt, a rational function of t
@@ -1048,8 +1267,14 @@ pub fn tan_root(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) 
                 None => Expr::zero(),
             }),
             Expr::Sym(v) if v == x => None,
-            Expr::Add(v) => Some(add(v.iter().map(|c| go(c, x, q, acc)).collect::<Option<_>>()?)),
-            Expr::Mul(v) => Some(mul(v.iter().map(|c| go(c, x, q, acc)).collect::<Option<_>>()?)),
+            Expr::Add(v) => Some(add(v
+                .iter()
+                .map(|c| go(c, x, q, acc))
+                .collect::<Option<_>>()?)),
+            Expr::Mul(v) => Some(mul(v
+                .iter()
+                .map(|c| go(c, x, q, acc))
+                .collect::<Option<_>>()?)),
             Expr::Pow(b, k) => Some(pow(go(b, x, q, acc)?, go(k, x, q, acc)?)),
             Expr::Func(f, a) => Some(func(*f, go(a, x, q, acc)?)),
             o if !o.contains_sym(x) => Some(o.clone()),
@@ -1063,29 +1288,42 @@ pub fn tan_root(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) 
     }
     let g = go(e, x, Some(q), &mut 1)?;
     let ts = Expr::sym("s__");
-    let jac = div(mul2(int(q), pow(ts.clone(), int(q - 1))), add2(Expr::one(), pow(ts.clone(), int(2 * q))));
+    let jac = div(
+        mul2(int(q), pow(ts.clone(), int(q - 1))),
+        add2(Expr::one(), pow(ts.clone(), int(2 * q))),
+    );
     let h = simplify(&mul2(g, jac));
     let r = integ(&h, "s__")?;
     let back = pow(func(Func::Tan, Expr::sym(x)), rat(1, q));
     Some(subst(&r, "s__", &back))
 }
 
-
 /// R(x)/sqrt(P(x)) with P a palindromic quartic (p_k = p_(4-k)) or an antipalindromic one
 /// (p_k = (-1)^k p_(4-k)): u = x + 1/x or x - 1/x gives P = x^2 Q(u), and the integral
 /// turns into one of S(u)/sqrt(Q(u)) when R x/(x^2 -+ 1) is a rational function S of u
-pub fn reciprocal_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+pub fn reciprocal_sub(
+    e: &Expr,
+    x: &str,
+    integ: &dyn Fn(&Expr, &str) -> Option<Expr>,
+) -> Option<Expr> {
     let fs = match e {
         Expr::Mul(v) => v.clone(),
         o => vec![o.clone()],
     };
     let i = fs.iter().position(|f| matches!(f, Expr::Pow(b, k) if b.contains_sym(x) && k.num().is_some_and(|n| n == crate::num::Number::int(-1).div(crate::num::Number::int(2)).unwrap())))?;
-    let Expr::Pow(pb, _) = &fs[i] else { return None };
+    let Expr::Pow(pb, _) = &fs[i] else {
+        return None;
+    };
     let pc = cas::poly_coeffs(&calc::expand(pb), x)?;
     if pc.len() != 5 || pc.iter().any(|c| !c.symbols().is_empty()) {
         return None;
     }
-    let r = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, f)| f.clone()).collect());
+    let r = mul(fs
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != i)
+        .map(|(_, f)| f.clone())
+        .collect());
     if matches!(&r, Expr::Pow(_, k) if k.num().is_some_and(|n| !n.is_integer())) {
         return None;
     }
@@ -1105,7 +1343,10 @@ pub fn reciprocal_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<E
             mul2(pc[3].clone(), us.clone()),
             pc[2].clone(),
         ]);
-        let t = simplify(&div(mul2(r.clone(), xs.clone()), sub(pow(xs.clone(), int(2)), int(sigma))));
+        let t = simplify(&div(
+            mul2(r.clone(), xs.clone()),
+            sub(pow(xs.clone(), int(2)), int(sigma)),
+        ));
         // S(u) = A(u)/B(u) from exact values at x = 2, 5/2, 3, ...
         let pts: Vec<(Expr, Expr)> = (0..12)
             .map(|j| {
@@ -1124,16 +1365,37 @@ pub fn reciprocal_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<E
                 if db > 4 {
                     continue;
                 }
-                let names: Vec<String> = (0..=da).map(|k| format!("a__{}", k)).chain((0..db).map(|k| format!("b__{}", k))).collect();
+                let names: Vec<String> = (0..=da)
+                    .map(|k| format!("a__{}", k))
+                    .chain((0..db).map(|k| format!("b__{}", k)))
+                    .collect();
                 let poly = |c: &str, d: usize, u: &Expr, lead: bool| -> Expr {
-                    let mut ts: Vec<Expr> = (0..d + if lead { 0 } else { 1 }).map(|k| mul2(Expr::sym(&format!("{}__{}", c, k)), pow(u.clone(), int(k as i128)))).collect();
+                    let mut ts: Vec<Expr> = (0..d + if lead { 0 } else { 1 })
+                        .map(|k| {
+                            mul2(
+                                Expr::sym(&format!("{}__{}", c, k)),
+                                pow(u.clone(), int(k as i128)),
+                            )
+                        })
+                        .collect();
                     if lead {
                         ts.push(pow(u.clone(), int(d as i128)));
                     }
                     add(ts)
                 };
-                let eqs: Vec<Expr> = pts.iter().take(names.len() + 3).map(|(u, v)| sub(poly("a", da, u, false), mul2(v.clone(), poly("b", db, u, true)))).collect();
-                let Ok(vals) = cas::solve_linear(&eqs, &names) else { continue };
+                let eqs: Vec<Expr> = pts
+                    .iter()
+                    .take(names.len() + 3)
+                    .map(|(u, v)| {
+                        sub(
+                            poly("a", da, u, false),
+                            mul2(v.clone(), poly("b", db, u, true)),
+                        )
+                    })
+                    .collect();
+                let Ok(vals) = cas::solve_linear(&eqs, &names) else {
+                    continue;
+                };
                 if vals.iter().any(|v| !v.symbols().is_empty()) {
                     continue;
                 }
@@ -1142,7 +1404,8 @@ pub fn reciprocal_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<E
                     sfun = calc::subst(&sfun, n, v);
                 }
                 let sfun = simplify(&sfun);
-                let back = calc::subst(&sfun, "u__", &add2(xs.clone(), div(int(sigma), xs.clone())));
+                let back =
+                    calc::subst(&sfun, "u__", &add2(xs.clone(), div(int(sigma), xs.clone())));
                 if crate::ode1::vanishes(&sub(back, t.clone())) {
                     found = Some(sfun);
                     break 'deg;
@@ -1152,20 +1415,31 @@ pub fn reciprocal_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<E
         let Some(sfun) = found else { continue };
         let h = simplify(&div(sfun, sqrt(q.clone())));
         // a fresh start: the u-integral may need substitutions of its own
-        let Some(res) = cas::antiderivative(&h, "u__").or_else(|| integ(&h, "u__")) else { continue };
+        let Some(res) = cas::antiderivative(&h, "u__").or_else(|| integ(&h, "u__")) else {
+            continue;
+        };
         // sqrt(Q(u)) is sqrt(P)/x on both sides of 0 (|x| would only be right for x > 0)
         let qe = calc::expand(&q);
         let w = div(sqrt((**pb).clone()), xs.clone());
         fn put_w(e: &Expr, qe: &Expr, w: &Expr) -> Expr {
             match e {
-                Expr::Pow(b, k) if calc::expand(b) == *qe && k.num().is_some_and(|n| n.denom() == Some(2)) => {
-                    pow(w.clone(), Expr::Num(k.num().unwrap().mul(crate::num::Number::int(2))))
+                Expr::Pow(b, k)
+                    if calc::expand(b) == *qe && k.num().is_some_and(|n| n.denom() == Some(2)) =>
+                {
+                    pow(
+                        w.clone(),
+                        Expr::Num(k.num().unwrap().mul(crate::num::Number::int(2))),
+                    )
                 }
                 o => o.map_children(&mut |c| put_w(c, qe, w)),
             }
         }
         let res = put_w(&res, &qe, &w);
-        return Some(calc::subst(&res, "u__", &add2(xs.clone(), div(int(sigma), xs.clone()))));
+        return Some(calc::subst(
+            &res,
+            "u__",
+            &add2(xs.clone(), div(int(sigma), xs.clone())),
+        ));
     }
     None
 }
@@ -1173,20 +1447,35 @@ pub fn reciprocal_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<E
 /// e^(c x + d) R(x) with R rational: R = polynomial + sum of B/(x - r)^m over the roots r
 /// of its denominator (radicals allowed), and e^(c x)/(x - r)^m lowered to
 /// e^(c r) expint(c (x - r)) by parts
-pub fn exp_rational(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+pub fn exp_rational(
+    e: &Expr,
+    x: &str,
+    integ: &dyn Fn(&Expr, &str) -> Option<Expr>,
+) -> Option<Expr> {
     let v = factors(e);
-    let pos = v.iter().position(|f| matches!(f, Pow(b, _) if **b == Const(Const::E)))?;
+    let pos = v
+        .iter()
+        .position(|f| matches!(f, Pow(b, _) if **b == Const(Const::E)))?;
     let Pow(_, arg) = &v[pos] else { return None };
     let (c, _) = linear(arg, x)?;
     let ex = v[pos].clone();
-    let rest = mul(v.iter().enumerate().filter(|(j, _)| *j != pos).map(|(_, f)| f.clone()).collect());
+    let rest = mul(v
+        .iter()
+        .enumerate()
+        .filter(|(j, _)| *j != pos)
+        .map(|(_, f)| f.clone())
+        .collect());
     let (q, pieces) = crate::laplace::partial_fractions(&rest, x).ok()?;
     if pieces.is_empty() {
         return None;
     }
     let xv = Expr::sym(x);
     let mut out = vec![];
-    let qe = add(q.iter().enumerate().map(|(k, a)| mul2(Num(a.clone()), pow(xv.clone(), int(k as i128)))).collect());
+    let qe = add(q
+        .iter()
+        .enumerate()
+        .map(|(k, a)| mul2(Num(a.clone()), pow(xv.clone(), int(k as i128))))
+        .collect());
     if !cas::is_zero(&qe) {
         out.push(integ(&calc::expand(&mul2(ex.clone(), qe)), x)?);
     }
@@ -1225,7 +1514,11 @@ pub fn exp_rational(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Exp
                 }
                 dc = quo;
             }
-            let qx = add(dc.iter().enumerate().map(|(k, a)| mul2(a.clone(), pow(xv.clone(), int(k as i128)))).collect());
+            let qx = add(dc
+                .iter()
+                .enumerate()
+                .map(|(k, a)| mul2(a.clone(), pow(xv.clone(), int(k as i128))))
+                .collect());
             let mut g = div(n.clone(), qx);
             let mut fact = Number::one();
             for s in 0..m {

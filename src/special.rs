@@ -72,7 +72,11 @@ pub const NAMES: &[(&str, usize)] = &[
 
 /// The numbers of arguments f takes, if it is a special function
 pub fn arities(f: &str) -> Vec<usize> {
-    NAMES.iter().filter(|(g, _)| *g == f).map(|(_, k)| *k).collect()
+    NAMES
+        .iter()
+        .filter(|(g, _)| *g == f)
+        .map(|(_, k)| *k)
+        .collect()
 }
 
 pub fn is_special(f: &str, n: usize) -> bool {
@@ -84,7 +88,9 @@ fn app(f: &str, args: Vec<Expr>) -> Expr {
 }
 
 fn int_of(e: &Expr) -> Option<i128> {
-    e.num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int())
+    e.num()
+        .filter(|n| n.is_exact() && n.is_integer())
+        .and_then(|n| n.as_int())
 }
 
 /// an exact positive rational number
@@ -92,7 +98,11 @@ fn int_of(e: &Expr) -> Option<i128> {
 fn tidy_sum(e: Expr) -> Expr {
     let s = crate::calc::simplify(&e);
     let x = crate::calc::expand(&s);
-    if crate::print::show(&x).len() <= crate::print::show(&s).len() { x } else { s }
+    if crate::print::show(&x).len() <= crate::print::show(&s).len() {
+        x
+    } else {
+        s
+    }
 }
 
 fn exact_pos_rat(e: &Expr) -> Option<Number> {
@@ -125,7 +135,9 @@ pub fn check(f: &str, args: &[Expr]) -> Result<(), String> {
             if f == "polygamma" {
                 match int_of(&args[0]) {
                     Some(n) if (0..=60).contains(&n) => {}
-                    _ => return Err("polygamma(n, x): n must be a whole number from 0 to 60".into()),
+                    _ => {
+                        return Err("polygamma(n, x): n must be a whole number from 0 to 60".into());
+                    }
                 }
             }
             Ok(())
@@ -138,13 +150,17 @@ pub fn check(f: &str, args: &[Expr]) -> Result<(), String> {
                 }
             }
             if args.len() == 2 && !int_of(&args[1]).is_some_and(|r| (1..=60).contains(&r)) {
-                return Err("harmonic(n, r): the power r must be a whole number from 1 to 60".into());
+                return Err(
+                    "harmonic(n, r): the power r must be a whole number from 1 to 60".into(),
+                );
             }
             Ok(())
         }
         "besselj" | "bessely" | "besseli" => {
             // whole orders up to 1000, or a fractional real order (sqrt(x) J(1/4, x^2/2) from an ODE)
-            let fractional = args[0].num().is_some_and(|n| !n.is_integer() && n.to_f64().abs() <= 100.0);
+            let fractional = args[0]
+                .num()
+                .is_some_and(|n| !n.is_integer() && n.to_f64().abs() <= 100.0);
             if !fractional && int_of(&args[0]).is_none_or(|n| n.abs() > 1000) {
                 return Err(format!(
                     "{}(n, x): the order n must be a whole number (up to 1000) or a fraction",
@@ -159,11 +175,17 @@ pub fn check(f: &str, args: &[Expr]) -> Result<(), String> {
         "elliptick" | "elliptice" | "ellipticpi" => {
             let m = args.last().unwrap();
             match m.num().filter(|n| n.is_exact()).map(|n| n.to_f64()) {
-                Some(v) if v == 1.0 && (f == "elliptick" || (f == "ellipticpi" && args.len() == 2)) => pole("m = 1"),
-                Some(v) if v > 1.0 && args.len() == if f == "ellipticpi" { 2 } else { 1 } => Err(format!(
-                    "{}: the parameter m = k^2 must be below 1 for a real value",
-                    f
-                )),
+                Some(v)
+                    if v == 1.0 && (f == "elliptick" || (f == "ellipticpi" && args.len() == 2)) =>
+                {
+                    pole("m = 1")
+                }
+                Some(v) if v > 1.0 && args.len() == if f == "ellipticpi" { 2 } else { 1 } => {
+                    Err(format!(
+                        "{}: the parameter m = k^2 must be below 1 for a real value",
+                        f
+                    ))
+                }
                 _ => match (f, args.len(), exact_f64(&args[0])) {
                     ("ellipticpi", 2, Some(n)) if n == 1.0 => pole("n = 1"),
                     ("ellipticpi", 2, Some(n)) if n > 1.0 => {
@@ -178,7 +200,12 @@ pub fn check(f: &str, args: &[Expr]) -> Result<(), String> {
             let c = exact_f64(&args[k - 2]);
             let tops: Vec<Option<f64>> = args[..k - 2].iter().map(exact_f64).collect();
             // a polynomial when a top parameter is 0, -1, -2, ...: the series stops at -a
-            let stop = tops.iter().flatten().filter(|a| **a <= 0.0 && a.fract() == 0.0).map(|a| -a).fold(f64::INFINITY, f64::min);
+            let stop = tops
+                .iter()
+                .flatten()
+                .filter(|a| **a <= 0.0 && a.fract() == 0.0)
+                .map(|a| -a)
+                .fold(f64::INFINITY, f64::min);
             if let Some(c) = c.filter(|c| *c <= 0.0 && c.fract() == 0.0) {
                 if -c < stop {
                     return Err(format!(
@@ -197,7 +224,11 @@ pub fn check(f: &str, args: &[Expr]) -> Result<(), String> {
             Ok(())
         }
         "lambertw" => {
-            let (k, x) = if args.len() == 2 { (Some(&args[0]), &args[1]) } else { (None, &args[0]) };
+            let (k, x) = if args.len() == 2 {
+                (Some(&args[0]), &args[1])
+            } else {
+                (None, &args[0])
+            };
             let branch = match k {
                 None => 0,
                 Some(k) => match int_of(k) {
@@ -297,7 +328,11 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
     // derivatives of dirac vanish away from 0, like dirac
     if args.len() == 1 && crate::steps::dirac_order(f).is_some_and(|k| k > 0) {
         let s = crate::assume::sign(&args[0]).or_else(|| {
-            let v = if args[0].symbols().is_empty() { crate::numeric::value(&args[0]) } else { f64::NAN };
+            let v = if args[0].symbols().is_empty() {
+                crate::numeric::value(&args[0])
+            } else {
+                f64::NAN
+            };
             (v.is_finite() && v != 0.0).then_some(if v > 0.0 { 1 } else { -1 })
         });
         if matches!(s, Some(k) if k != 0) {
@@ -307,17 +342,26 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
     // a series left as sum(f, k, a, inf) once its letters have values: sum again
     if f == "sum" && args.len() == 4 {
         if let (Expr::Sym(k), true) = (&args[1], args[3] == Expr::sym("inf")) {
-            if args[0].symbols().iter().all(|s| s == k) && args[2].num().is_some_and(|n| n.to_f64().fract() == 0.0) {
+            if args[0].symbols().iter().all(|s| s == k)
+                && args[2].num().is_some_and(|n| n.to_f64().fract() == 0.0)
+            {
                 if crate::calc::has_decimal(&args[0]) {
                     let a0 = args[2].num().map(|n| n.to_f64() as i128);
-                    let v = a0.and_then(|a0| crate::nsum::nsum(&args[0], k, a0, crate::num::FLOAT_DIGITS).ok())
+                    let v = a0
+                        .and_then(|a0| {
+                            crate::nsum::nsum(&args[0], k, a0, crate::num::FLOAT_DIGITS).ok()
+                        })
                         .and_then(|q| num_traits::ToPrimitive::to_f64(&q))
-                        .or_else(|| a0.and_then(|a0| crate::summation::numeric_series(&args[0], k, a0)));
+                        .or_else(|| {
+                            a0.and_then(|a0| crate::summation::numeric_series(&args[0], k, a0))
+                        });
                     if let Some(v) = v {
                         return Expr::float(v);
                     }
                 } else if args[2].num().is_some_and(|n| n.is_integer()) {
-                    if let Ok(r) = crate::extra_cmd::symbolic_sum(&args[0], k, &args[2], &args[3], true) {
+                    if let Ok(r) =
+                        crate::extra_cmd::symbolic_sum(&args[0], k, &args[2], &args[3], true)
+                    {
                         return r;
                     }
                 }
@@ -354,36 +398,48 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
                 for j in 0..k {
                     f.push(sub(args[0].clone(), int(j)));
                 }
-                f.push(Expr::Num(Number::from_bigint(crate::cas::range_product(0, k)).recip().unwrap()));
+                f.push(Expr::Num(
+                    Number::from_bigint(crate::cas::range_product(0, k))
+                        .recip()
+                        .unwrap(),
+                ));
                 mul(f)
             }
             _ => app(f, args),
         },
         "polygamma" if args[0].is_zero() => apply("digamma", vec![args[1].clone()]),
-        "digamma" => match exact_pos_rat(&args[0]).and_then(|x| crate::summation::hurwitz_exact(1, &x, 6)) {
-            // digamma(x) = -eulergamma - Z_1(x)
-            Some(z) => tidy_sum(neg(add2(Expr::Const(Const::EulerGamma), z))),
-            None => app(f, args),
-        },
+        "digamma" => {
+            match exact_pos_rat(&args[0]).and_then(|x| crate::summation::hurwitz_exact(1, &x, 6)) {
+                // digamma(x) = -eulergamma - Z_1(x)
+                Some(z) => tidy_sum(neg(add2(Expr::Const(Const::EulerGamma), z))),
+                None => app(f, args),
+            }
+        }
         "polygamma" => match (int_of(&args[0]), exact_pos_rat(&args[1])) {
             // polygamma(m, x) = (-1)^(m+1) m! Z_(m+1)(x)
-            (Some(m), Some(x)) if (1..=60).contains(&m) => match crate::summation::hurwitz_exact(m as u32 + 1, &x, 6) {
-                Some(z) => {
-                    let mut c = Number::one();
-                    for k in 2..=m {
-                        c = c.mul(Number::int(k));
+            (Some(m), Some(x)) if (1..=60).contains(&m) => {
+                match crate::summation::hurwitz_exact(m as u32 + 1, &x, 6) {
+                    Some(z) => {
+                        let mut c = Number::one();
+                        for k in 2..=m {
+                            c = c.mul(Number::int(k));
+                        }
+                        if m % 2 == 0 {
+                            c = c.neg();
+                        }
+                        crate::calc::simplify(&mul2(Expr::Num(c), z))
                     }
-                    if m % 2 == 0 {
-                        c = c.neg();
-                    }
-                    crate::calc::simplify(&mul2(Expr::Num(c), z))
+                    None => app(f, args),
                 }
-                None => app(f, args),
-            },
+            }
             _ => app(f, args),
         },
         "harmonic" => {
-            let r = if args.len() == 2 { int_of(&args[1]).unwrap_or(1) } else { 1 };
+            let r = if args.len() == 2 {
+                int_of(&args[1]).unwrap_or(1)
+            } else {
+                1
+            };
             match exact_pos_rat(&add2(args[0].clone(), Expr::one())) {
                 // whole n: the finite sum
                 Some(x) if x.is_integer() && x.as_int().is_some_and(|n| n <= 100_000) => {
@@ -395,12 +451,16 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
                     Expr::Num(s)
                 }
                 // harmonic(x, r) = zeta(r) - Z_r(x + 1), Z_1 without its eulergamma
-                Some(x) if !x.is_integer() => match crate::summation::hurwitz_exact(r as u32, &x, 6) {
-                    Some(z) if r == 1 => crate::calc::simplify(&neg(z)),
-                    Some(z) => crate::calc::simplify(&sub(apply("zeta", vec![int(r)]), z)),
-                    None => app(f, args),
-                },
-                _ if args.len() == 2 && args[1].is_one() => apply("harmonic", vec![args[0].clone()]),
+                Some(x) if !x.is_integer() => {
+                    match crate::summation::hurwitz_exact(r as u32, &x, 6) {
+                        Some(z) if r == 1 => crate::calc::simplify(&neg(z)),
+                        Some(z) => crate::calc::simplify(&sub(apply("zeta", vec![int(r)]), z)),
+                        None => app(f, args),
+                    }
+                }
+                _ if args.len() == 2 && args[1].is_one() => {
+                    apply("harmonic", vec![args[0].clone()])
+                }
                 _ => app(f, args),
             }
         }
@@ -417,7 +477,11 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
         "erfc" if args[0].is_zero() => Expr::one(),
         "floor" | "ceil" => {
             let x = &args[0];
-            let v = if x.symbols().is_empty() { crate::numeric::value(x) } else { f64::NAN };
+            let v = if x.symbols().is_empty() {
+                crate::numeric::value(x)
+            } else {
+                f64::NAN
+            };
             if v.is_finite() && v.abs() < 1e15 {
                 Expr::int(if f == "floor" { v.floor() } else { v.ceil() } as i128)
             } else {
@@ -430,7 +494,13 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
                 // numbers like sqrt(2) - 1 and pi - 3
                 if x.symbols().is_empty() {
                     let v = crate::numeric::value(x);
-                    v.is_finite().then_some(if v > 0.0 { 1 } else if v < 0.0 { -1 } else { 0 })
+                    v.is_finite().then_some(if v > 0.0 {
+                        1
+                    } else if v < 0.0 {
+                        -1
+                    } else {
+                        0
+                    })
                 } else {
                     None
                 }
@@ -452,7 +522,11 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
                 if k < 0 {
                     // J_{-n} = (-1)^n J_n, same for Y; I_{-n} = I_n
                     let pos = apply(f, vec![Expr::int(-k), x.clone()]);
-                    return if f == "besseli" || k % 2 == 0 { pos } else { neg(pos) };
+                    return if f == "besseli" || k % 2 == 0 {
+                        pos
+                    } else {
+                        neg(pos)
+                    };
                 }
                 if x.is_zero() && f != "bessely" {
                     return if k == 0 { Expr::one() } else { Expr::zero() };
@@ -475,7 +549,11 @@ pub fn apply(f: &str, args: Vec<Expr>) -> Expr {
             if args.len() == 2 && args[0].is_zero() {
                 return apply("lambertw", vec![args[1].clone()]);
             }
-            let branch = if args.len() == 2 { int_of(&args[0]).unwrap_or(0) } else { 0 };
+            let branch = if args.len() == 2 {
+                int_of(&args[0]).unwrap_or(0)
+            } else {
+                0
+            };
             lambertw_exact(branch, args.last().unwrap()).unwrap_or_else(|| app(f, args))
         }
         _ => app(f, args),
@@ -541,7 +619,14 @@ fn elliptic_exact(f: &str, a: &[Expr]) -> Option<Expr> {
             } else if phi.is_negative_term() {
                 Some(neg(apply(f, vec![neg(phi.clone()), m.clone()])))
             } else if is_half_pi(phi) {
-                Some(apply(if f == "ellipticf" { "elliptick" } else { "elliptice" }, vec![m.clone()]))
+                Some(apply(
+                    if f == "ellipticf" {
+                        "elliptick"
+                    } else {
+                        "elliptice"
+                    },
+                    vec![m.clone()],
+                ))
             } else {
                 None
             }
@@ -615,14 +700,22 @@ fn hyper_exact(f: &str, a: &[Expr]) -> Option<Expr> {
         return Some(Expr::one());
     }
     // terminating series
-    let stop = tops.iter().filter_map(int_of).filter(|n| *n <= 0).map(|n| -n).min();
+    let stop = tops
+        .iter()
+        .filter_map(int_of)
+        .filter(|n| *n <= 0)
+        .map(|n| -n)
+        .min();
     if let Some(n) = stop.filter(|n| *n <= 200) {
         let mut terms = vec![Expr::one()];
         let mut c = Expr::one();
         for j in 0..n {
             let mut num: Vec<Expr> = tops.iter().map(|t| add2(t.clone(), int(j))).collect();
             num.push(z.clone());
-            c = mul2(c, div(mul(num), mul2(add2(bottom.clone(), int(j)), int(j + 1))));
+            c = mul2(
+                c,
+                div(mul(num), mul2(add2(bottom.clone(), int(j)), int(j + 1))),
+            );
             c = crate::calc::simplify(&c);
             terms.push(c.clone());
         }
@@ -646,7 +739,10 @@ fn hyper_exact(f: &str, a: &[Expr]) -> Option<Expr> {
                     let g = |x: Expr| apply("gamma", vec![crate::calc::simplify(&x)]);
                     return Some(crate::calc::simplify(&div(
                         mul2(g(cc.clone()), g(d)),
-                        mul2(g(sub(cc.clone(), aa.clone())), g(sub(cc.clone(), bb.clone()))),
+                        mul2(
+                            g(sub(cc.clone(), aa.clone())),
+                            g(sub(cc.clone(), bb.clone())),
+                        ),
                     )));
                 }
             }
@@ -676,7 +772,12 @@ fn lambertw_exact(branch: i128, x: &Expr) -> Option<Expr> {
             Expr::Const(Const::E) => Expr::one(),
             _ => continue,
         };
-        let rest = mul(fs.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, g)| g.clone()).collect());
+        let rest = mul(fs
+            .iter()
+            .enumerate()
+            .filter(|(j, _)| *j != i)
+            .map(|(_, g)| g.clone())
+            .collect());
         if !crate::calc::simplify(&sub(rest, u.clone())).is_zero() {
             continue;
         }
@@ -756,7 +857,9 @@ fn zeta_exact(s: &Expr) -> Option<Expr> {
         }
         // zeta(-n) = -B_{n+1} / (n + 1)
         let b = bernoulli(n + 1);
-        return Some(Expr::Num(b[n + 1].neg().div(Number::int(n as i128 + 1)).unwrap()));
+        return Some(Expr::Num(
+            b[n + 1].neg().div(Number::int(n as i128 + 1)).unwrap(),
+        ));
     }
     if k % 2 == 0 && k <= 200 {
         // zeta(2m) = (-1)^(m+1) B_{2m} (2 pi)^(2m) / (2 (2m)!)
@@ -771,7 +874,10 @@ fn zeta_exact(s: &Expr) -> Option<Expr> {
         if (k / 2) % 2 == 0 {
             c = c.neg();
         }
-        return Some(mul2(Expr::Num(c), pow(Expr::Const(Const::Pi), Expr::int(k))));
+        return Some(mul2(
+            Expr::Num(c),
+            pow(Expr::Const(Const::Pi), Expr::int(k)),
+        ));
     }
     None
 }
@@ -784,7 +890,10 @@ fn polylog_exact(s: &Expr, z: &Expr) -> Option<Expr> {
     }
     let k = int_of(s)?;
     if k == 1 {
-        return Some(neg(func(crate::expr::Func::Log, sub(Expr::one(), z.clone()))));
+        return Some(neg(func(
+            crate::expr::Func::Log,
+            sub(Expr::one(), z.clone()),
+        )));
     }
     if k <= 0 {
         if k < -40 {
@@ -807,20 +916,35 @@ fn polylog_exact(s: &Expr, z: &Expr) -> Option<Expr> {
     if z.num().is_some_and(|n| n.is_exact() && n.to_f64() == -1.0) && k > 1 {
         // Li_s(-1) = -(1 - 2^(1-s)) zeta(s)
         let c = sub(Expr::one(), pow(int(2), int(1 - k)));
-        return Some(crate::calc::simplify(&neg(mul2(c, apply("zeta", vec![s.clone()])))));
+        return Some(crate::calc::simplify(&neg(mul2(
+            c,
+            apply("zeta", vec![s.clone()]),
+        ))));
     }
     // Li_2(i) = -pi^2/48 + i*catalan, Li_2(-i) its conjugate
     if k == 2 {
         let ii = Expr::Const(Const::I);
-        let sgn = if *z == ii { Some(1) } else if *z == neg(ii.clone()) { Some(-1) } else { None };
+        let sgn = if *z == ii {
+            Some(1)
+        } else if *z == neg(ii.clone()) {
+            Some(-1)
+        } else {
+            None
+        };
         if let Some(sg) = sgn {
             let pi2 = pow(Expr::Const(Const::Pi), int(2));
-            return Some(add2(neg(div(pi2, int(48))), mul(vec![int(sg), ii, Expr::Const(Const::Catalan)])));
+            return Some(add2(
+                neg(div(pi2, int(48))),
+                mul(vec![int(sg), ii, Expr::Const(Const::Catalan)]),
+            ));
         }
     }
     if k == 2 && z.num().is_some_and(|n| n.is_exact() && n.to_f64() == 0.5) {
         let pi2 = pow(Expr::Const(Const::Pi), int(2));
-        return Some(sub(div(pi2, int(12)), div(pow(func(crate::expr::Func::Log, int(2)), int(2)), int(2))));
+        return Some(sub(
+            div(pi2, int(12)),
+            div(pow(func(crate::expr::Func::Log, int(2)), int(2)), int(2)),
+        ));
     }
     None
 }
@@ -983,7 +1107,10 @@ pub fn ratios(e: &Expr) -> Option<Expr> {
                 if g < 1 || k > 1_000_000 || g.checked_add(k).is_none() {
                     continue;
                 }
-                Expr::Num(Number::from_bigint(crate::cas::range_product(g - 1, g - 1 + k)))
+                Expr::Num(Number::from_bigint(crate::cas::range_product(
+                    g - 1,
+                    g - 1 + k,
+                )))
             } else {
                 if k > 64 {
                     continue;
@@ -1028,12 +1155,18 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             d(&args[0], x),
         ),
         "polygamma" => mul2(
-            apply("polygamma", vec![add2(args[0].clone(), Expr::one()), args[1].clone()]),
+            apply(
+                "polygamma",
+                vec![add2(args[0].clone(), Expr::one()), args[1].clone()],
+            ),
             d(&args[1], x),
         ),
         // harmonic(u) = digamma(u + 1) + eulergamma
         "harmonic" if args.len() == 1 => mul2(
-            apply("polygamma", vec![Expr::one(), add2(args[0].clone(), Expr::one())]),
+            apply(
+                "polygamma",
+                vec![Expr::one(), add2(args[0].clone(), Expr::one())],
+            ),
             d(&args[0], x),
         ),
         "harmonic" => return None,
@@ -1045,7 +1178,10 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             if args[0].contains_sym(x) {
                 return None;
             }
-            let lower = apply("polylog", vec![sub(args[0].clone(), Expr::one()), args[1].clone()]);
+            let lower = apply(
+                "polylog",
+                vec![sub(args[0].clone(), Expr::one()), args[1].clone()],
+            );
             mul2(div(lower, args[1].clone()), d(&args[1], x))
         }
         "erf" | "erfc" | "erfi" => {
@@ -1066,10 +1202,20 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             };
             mul2(div(top, u), d(&args[0], x))
         }
-        "logint" => div(d(&args[0], x), func(crate::expr::Func::Log, args[0].clone())),
+        "logint" => div(
+            d(&args[0], x),
+            func(crate::expr::Func::Log, args[0].clone()),
+        ),
         "fresnels" | "fresnelc" => {
             let arg = div(mul2(pi(), pow(args[0].clone(), int(2))), int(2));
-            let g = func(if f == "fresnels" { crate::expr::Func::Sin } else { crate::expr::Func::Cos }, arg);
+            let g = func(
+                if f == "fresnels" {
+                    crate::expr::Func::Sin
+                } else {
+                    crate::expr::Func::Cos
+                },
+                arg,
+            );
             mul2(g, d(&args[0], x))
         }
         "airyaiprime" | "airybiprime" => mul(vec![
@@ -1077,7 +1223,9 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             apply(f.trim_end_matches("prime"), args.to_vec()),
             d(&args[0], x),
         ]),
-        "elliptick" | "elliptice" | "ellipticf" | "ellipticpi" => return elliptic_deriv(f, args, x),
+        "elliptick" | "elliptice" | "ellipticf" | "ellipticpi" => {
+            return elliptic_deriv(f, args, x);
+        }
         "sn" | "cn" | "dn" => {
             let (u, m) = (&args[0], &args[1]);
             if m.contains_sym(x) {
@@ -1097,11 +1245,18 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
                 return None;
             }
             // d/dz pFq(a; b; z) = (prod a)/(prod b) pFq(a + 1; b + 1; z + ...)
-            let up: Vec<Expr> = args[..k - 1].iter().map(|p| add2(p.clone(), Expr::one())).collect();
+            let up: Vec<Expr> = args[..k - 1]
+                .iter()
+                .map(|p| add2(p.clone(), Expr::one()))
+                .collect();
             let mut na = up;
             na.push(args[k - 1].clone());
             let top = mul(args[..k - 2].to_vec());
-            mul(vec![div(top, args[k - 2].clone()), apply(f, na), d(&args[k - 1], x)])
+            mul(vec![
+                div(top, args[k - 2].clone()),
+                apply(f, na),
+                d(&args[k - 1], x),
+            ])
         }
         "lambertw" => {
             if args.len() == 2 && args[0].contains_sym(x) {
@@ -1109,7 +1264,10 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             }
             let u = args.last().unwrap();
             let w = apply(f, args.to_vec());
-            mul2(div(w.clone(), mul2(u.clone(), add2(Expr::one(), w))), d(u, x))
+            mul2(
+                div(w.clone(), mul2(u.clone(), add2(Expr::one(), w))),
+                d(u, x),
+            )
         }
         "besselj" | "bessely" | "besseli" => {
             let (n, u) = (&args[0], &args[1]);
@@ -1118,7 +1276,11 @@ pub fn deriv(f: &str, args: &[Expr], x: &str) -> Option<Expr> {
             }
             let lo = apply(f, vec![sub(n.clone(), Expr::one()), u.clone()]);
             let hi = apply(f, vec![add2(n.clone(), Expr::one()), u.clone()]);
-            let s = if f == "besseli" { add2(lo, hi) } else { sub(lo, hi) };
+            let s = if f == "besseli" {
+                add2(lo, hi)
+            } else {
+                sub(lo, hi)
+            };
             mul2(div(s, int(2)), d(u, x))
         }
         _ => return None,
@@ -1139,7 +1301,13 @@ fn elliptic_deriv(f: &str, a: &[Expr], x: &str) -> Option<Expr> {
     match (f, a.len()) {
         ("elliptick", 1) => {
             // dK/dm = (E - (1 - m) K) / (2 m (1 - m))
-            out.push(mul2(div(sub(e(), mul2(mm1(), k())), mul(vec![int(2), m.clone(), mm1()])), dm));
+            out.push(mul2(
+                div(
+                    sub(e(), mul2(mm1(), k())),
+                    mul(vec![int(2), m.clone(), mm1()]),
+                ),
+                dm,
+            ));
         }
         ("elliptice", 1) => out.push(mul2(div(sub(e(), k()), mul2(int(2), m.clone())), dm)),
         ("ellipticf" | "elliptice", 2) => {
@@ -1149,7 +1317,10 @@ fn elliptic_deriv(f: &str, a: &[Expr], x: &str) -> Option<Expr> {
             // for m = 2, 1 - 2 sin^2 = cos(2 phi): sqrt(sin u) and sqrt(cos u) integrate to E(. | 2),
             // and this form differentiates back to them
             let delta = if m.num().is_some_and(|n| n.as_int() == Some(2)) {
-                sqrt(crate::cas_cmd::reduce_pi_shift(&func(Func::Cos, crate::calc::expand(&mul2(int(2), phi.clone())))))
+                sqrt(crate::cas_cmd::reduce_pi_shift(&func(
+                    Func::Cos,
+                    crate::calc::expand(&mul2(int(2), phi.clone())),
+                )))
             } else {
                 sqrt(sub(one(), mul2(m.clone(), pow(s.clone(), int(2)))))
             };
@@ -1267,16 +1438,42 @@ pub fn value(f: &str, a: &[f64]) -> f64 {
         }
         "floor" => a[0].floor(),
         "ceil" => a[0].ceil(),
-        "heaviside" => if a[0] > 0.0 { 1.0 } else if a[0] < 0.0 { 0.0 } else { 0.5 },
-        "sign" => if a[0] > 0.0 { 1.0 } else if a[0] < 0.0 { -1.0 } else { 0.0 },
-        "dirac" => if a[0] != 0.0 { 0.0 } else { f64::NAN },
+        "heaviside" => {
+            if a[0] > 0.0 {
+                1.0
+            } else if a[0] < 0.0 {
+                0.0
+            } else {
+                0.5
+            }
+        }
+        "sign" => {
+            if a[0] > 0.0 {
+                1.0
+            } else if a[0] < 0.0 {
+                -1.0
+            } else {
+                0.0
+            }
+        }
+        "dirac" => {
+            if a[0] != 0.0 {
+                0.0
+            } else {
+                f64::NAN
+            }
+        }
         "erf" => erf(a[0]),
         "erfc" => erfc(a[0]),
         "erfi" => erfi(a[0]),
         "zeta" => zeta(a[0]),
         "polylog" => {
             let (re, im) = polylog_c(a[0], (a[1], 0.0));
-            if im.abs() <= 1e-14 * re.abs().max(1.0) { re } else { f64::NAN }
+            if im.abs() <= 1e-14 * re.abs().max(1.0) {
+                re
+            } else {
+                f64::NAN
+            }
         }
         "besselj" | "bessely" | "besseli" => {
             if a[0].fract() != 0.0 && a[0].abs() <= 100.0 {
@@ -1313,15 +1510,37 @@ pub fn value(f: &str, a: &[f64]) -> f64 {
         "cosint" => specfun::sici(a[0])[1],
         "sinhint" => {
             let x = a[0];
-            if x == 0.0 { 0.0 } else { (specfun::ei(x) - specfun::ei(-x)) / 2.0 }
+            if x == 0.0 {
+                0.0
+            } else {
+                (specfun::ei(x) - specfun::ei(-x)) / 2.0
+            }
         }
-        "coshint" => if a[0] > 0.0 { (specfun::ei(a[0]) + specfun::ei(-a[0])) / 2.0 } else { f64::NAN },
-        "logint" => if a[0] > 0.0 && a[0] != 1.0 { specfun::ei(a[0].ln()) } else if a[0] == 0.0 { 0.0 } else { f64::NAN },
+        "coshint" => {
+            if a[0] > 0.0 {
+                (specfun::ei(a[0]) + specfun::ei(-a[0])) / 2.0
+            } else {
+                f64::NAN
+            }
+        }
+        "logint" => {
+            if a[0] > 0.0 && a[0] != 1.0 {
+                specfun::ei(a[0].ln())
+            } else if a[0] == 0.0 {
+                0.0
+            } else {
+                f64::NAN
+            }
+        }
         "fresnels" => specfun::fresnel(a[0])[0],
         "fresnelc" => specfun::fresnel(a[0])[1],
         "lambertw" if a.len() == 1 => specfun::lambertw(0, a[0]),
         "lambertw" => {
-            if a[0].fract() == 0.0 { specfun::lambertw(a[0] as i32, a[1]) } else { f64::NAN }
+            if a[0].fract() == 0.0 {
+                specfun::lambertw(a[0] as i32, a[1])
+            } else {
+                f64::NAN
+            }
         }
         _ => f64::NAN,
     }
@@ -1380,7 +1599,8 @@ pub fn digamma(x: f64) -> f64 {
         * (1.0 / 12.0
             - x2 * (1.0 / 120.0
                 - x2 * (1.0 / 252.0
-                    - x2 * (1.0 / 240.0 - x2 * (1.0 / 132.0 - x2 * (691.0 / 32760.0 - x2 / 12.0))))));
+                    - x2 * (1.0 / 240.0
+                        - x2 * (1.0 / 132.0 - x2 * (691.0 / 32760.0 - x2 / 12.0))))));
     r + x.ln() - 0.5 / x - s
 }
 
@@ -1397,7 +1617,15 @@ pub fn polygamma(n: u32, x: f64) -> f64 {
         x += 1.0;
     }
     // (-1)^(n+1) [ (n-1)!/x^n + n!/(2 x^(n+1)) + sum B_2k (2k+n-1)! / ((2k)! x^(2k+n)) ]
-    let b2k = [1.0 / 6.0, -1.0 / 30.0, 1.0 / 42.0, -1.0 / 30.0, 5.0 / 66.0, -691.0 / 2730.0, 7.0 / 6.0];
+    let b2k = [
+        1.0 / 6.0,
+        -1.0 / 30.0,
+        1.0 / 42.0,
+        -1.0 / 30.0,
+        5.0 / 66.0,
+        -691.0 / 2730.0,
+        7.0 / 6.0,
+    ];
     let mut s = fact(n - 1) / x.powi(n as i32) + nf / (2.0 * x.powi(n as i32 + 1));
     for (k, b) in b2k.iter().enumerate() {
         let k = k as u32 + 1;
@@ -1468,7 +1696,11 @@ pub fn zeta(s: f64) -> f64 {
             return 0.0; // trivial zeros
         }
         // functional equation
-        return 2f64.powf(s) * PI.powf(s - 1.0) * (PI * s / 2.0).sin() * gamma(1.0 - s) * zeta(1.0 - s);
+        return 2f64.powf(s)
+            * PI.powf(s - 1.0)
+            * (PI * s / 2.0).sin()
+            * gamma(1.0 - s)
+            * zeta(1.0 - s);
     }
     if s > 60.0 {
         return 1.0 + 2f64.powf(-s) + 3f64.powf(-s);
@@ -1544,12 +1776,21 @@ fn bessel_frac(f: &str, nu: f64, x: f64) -> f64 {
         }
         let chi = x - (nu / 2.0 + 0.25) * std::f64::consts::PI;
         let c = (2.0 / (std::f64::consts::PI * x)).sqrt();
-        (c * (p * chi.cos() - q * chi.sin()), c * (p * chi.sin() + q * chi.cos()))
+        (
+            c * (p * chi.cos() - q * chi.sin()),
+            c * (p * chi.sin() + q * chi.cos()),
+        )
     }
     let big = x > 25.0 + nu.abs() * nu.abs();
     match f {
         "besseli" => series(nu, x, 1.0),
-        "besselj" => if big { hankel(nu, x).0 } else { series(nu, x, -1.0) },
+        "besselj" => {
+            if big {
+                hankel(nu, x).0
+            } else {
+                series(nu, x, -1.0)
+            }
+        }
         _ => {
             if big {
                 hankel(nu, x).1
@@ -1673,11 +1914,17 @@ pub fn orthopoly(kind: &str, n: usize, x: &Expr) -> Option<Expr> {
         let next = match kind {
             // (k+1) P_{k+1} = (2k+1) x P_k - k P_{k-1}
             "legendre" => div(
-                sub(mul(vec![int(2 * kk + 1), xv.clone(), b.clone()]), mul2(int(kk), a.clone())),
+                sub(
+                    mul(vec![int(2 * kk + 1), xv.clone(), b.clone()]),
+                    mul2(int(kk), a.clone()),
+                ),
                 int(kk + 1),
             ),
             // H_{k+1} = 2x H_k - 2k H_{k-1}
-            "hermite" => sub(mul(vec![int(2), xv.clone(), b.clone()]), mul2(int(2 * kk), a.clone())),
+            "hermite" => sub(
+                mul(vec![int(2), xv.clone(), b.clone()]),
+                mul2(int(2 * kk), a.clone()),
+            ),
             // (k+1) L_{k+1} = (2k+1-x) L_k - k L_{k-1}
             "laguerre" => div(
                 sub(
@@ -1757,7 +2004,10 @@ pub fn half_bessel(f: &str, args: &[Expr]) -> Option<Expr> {
         return None;
     }
     use crate::expr::Func;
-    let s = div(sqrt(Expr::int(2)), mul2(sqrt(Expr::Const(Const::Pi)), sqrt(z.clone())));
+    let s = div(
+        sqrt(Expr::int(2)),
+        mul2(sqrt(Expr::Const(Const::Pi)), sqrt(z.clone())),
+    );
     let fz = |g: Func| mul2(s.clone(), func(g, z.clone()));
     // values at -1/2 and 1/2
     let (mut lo, mut hi) = match f {
@@ -1767,12 +2017,22 @@ pub fn half_bessel(f: &str, args: &[Expr]) -> Option<Expr> {
     };
     let sign = if f == "besseli" { -1 } else { 1 };
     // 2v/z * Z(v), with v = k/2
-    let step = |k: i128, zv: &Expr| mul(vec![Expr::int(k), pow(z.clone(), Expr::int(-1)), zv.clone()]);
+    let step = |k: i128, zv: &Expr| {
+        mul(vec![
+            Expr::int(k),
+            pow(z.clone(), Expr::int(-1)),
+            zv.clone(),
+        ])
+    };
     let r = if twice > 0 {
         // up from (lo, hi) = (Z(-1/2), Z(1/2)): Z(v+1) = (2v/z) Z(v) - Z(v-1)
         let mut k = 1; // hi = Z(k/2)
         while k < twice {
-            let next = if sign == 1 { sub(step(k, &hi), lo.clone()) } else { sub(lo.clone(), step(k, &hi)) };
+            let next = if sign == 1 {
+                sub(step(k, &hi), lo.clone())
+            } else {
+                sub(lo.clone(), step(k, &hi))
+            };
             lo = hi;
             hi = next;
             k += 2;
@@ -1782,7 +2042,11 @@ pub fn half_bessel(f: &str, args: &[Expr]) -> Option<Expr> {
         // down: Z(v-1) = (2v/z) Z(v) - Z(v+1), for besseli Z(v-1) = Z(v+1) + (2v/z) Z(v)
         let mut k = -1; // lo = Z(k/2), hi = Z(k/2 + 1)
         while k > twice {
-            let next = if sign == 1 { sub(step(k, &lo), hi.clone()) } else { add2(hi.clone(), step(k, &lo)) };
+            let next = if sign == 1 {
+                sub(step(k, &lo), hi.clone())
+            } else {
+                add2(hi.clone(), step(k, &lo))
+            };
             hi = lo;
             lo = next;
             k -= 2;

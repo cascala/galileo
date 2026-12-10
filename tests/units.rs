@@ -52,8 +52,14 @@ fn conversions_and_constants() {
         ("convert(5 N)", "5 kg*m/s^2"),
         ("const.c", "299792458 m/s"),
         ("dimension(const.G)", "length^3/(mass*time^2)"),
-        ("h = 10 m; convert(sqrt(2*h/const.g))", "1.4280869812290344 s"),
-        ("h = 10 m; eval(convert(sqrt(2*h/const.g)))", "1.4280869812290344 s"),
+        (
+            "h = 10 m; convert(sqrt(2*h/const.g))",
+            "1.4280869812290344 s",
+        ),
+        (
+            "h = 10 m; eval(convert(sqrt(2*h/const.g)))",
+            "1.4280869812290344 s",
+        ),
     ] {
         assert_eq!(one(code), want, "{}", code);
     }
@@ -74,7 +80,10 @@ fn unit_names_stay_variables() {
     assert_eq!(one("m = 2; s = 3; m*s"), "6");
     assert_eq!(one("[0 1 s]"), "[0, 1, s]");
     assert_eq!(one("for k = [1 2] s = k; end; s"), "2");
-    assert_eq!(one("x = 3; x m"), "ERROR parse error: unexpected input near 'm'");
+    assert_eq!(
+        one("x = 3; x m"),
+        "ERROR parse error: unexpected input near 'm'"
+    );
     // printed quantities read back as the same value
     for code in ["7 m/s^2", "(3/2) kg", "(1/2) s^-1", "[1, 2] N", "(2*t+3) m"] {
         let shown = one(code);
@@ -126,8 +135,14 @@ fn eval_digits_on_complex_quantities() {
     for (code, want) in [
         ("eval(3.14159 + 2.71828*i, 3)", "3.14+2.72*i"),
         ("eval(-1.2 - 3.8157568*i, 3)", "-1.20-3.82*i"),
-        ("eval(unit(3.14159 + 2.71828*i, \"ohm\"), 3)", "(3.14+2.72*i) ohm"),
-        ("eval(unit(3.14159 - 2.71828*i, \"ohm\"), 3)", "(3.14-2.72*i) ohm"),
+        (
+            "eval(unit(3.14159 + 2.71828*i, \"ohm\"), 3)",
+            "(3.14+2.72*i) ohm",
+        ),
+        (
+            "eval(unit(3.14159 - 2.71828*i, \"ohm\"), 3)",
+            "(3.14-2.72*i) ohm",
+        ),
         ("eval(unit(1/3 - 2/7*i, \"ohm\"), 3)", "(0.333-0.286*i) ohm"),
         // power systems lesson 1: phasor current and complex power with units
         (

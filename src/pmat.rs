@@ -254,10 +254,15 @@ pub fn arith(op: Op, a: &Expr, b: &Expr, r: &Rc<Ring>) -> R<Expr> {
         }
         (Op::Div | Op::EDiv, Ok(p), Err(c)) => map(&p, |s| s.div(&c))?,
         (Op::Pow, Ok(p), Err(_)) => pow(&p, &rp::exponent(b)?, r)?,
-        (Op::Add | Op::Sub, _, _) => {
-            return Err("a matrix and a single value can't be added; multiply the value by an identity matrix".into())
+        (Op::Add | Op::Sub, _, _) => return Err(
+            "a matrix and a single value can't be added; multiply the value by an identity matrix"
+                .into(),
+        ),
+        _ => {
+            return Err(
+                "this operation is not available for matrices of polynomials over a ring".into(),
+            );
         }
-        _ => return Err("this operation is not available for matrices of polynomials over a ring".into()),
     };
     Ok(expr(&out))
 }

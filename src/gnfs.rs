@@ -813,7 +813,13 @@ pub fn nfs(n: &BigInt, choice: Option<Choice>, params: Option<Params>) -> NfsRun
                 let gv = af::peval(g, &m).gcd(n);
                 if gv > BigInt::one() && &gv < n {
                     run.teach.f_factors = facs.iter().map(|(g, _)| g.clone()).collect();
-                    run.teach.alg_split = Some((g.clone(), af::peval(g, &m), gv.clone(), f.clone(), m.clone()));
+                    run.teach.alg_split = Some((
+                        g.clone(),
+                        af::peval(g, &m),
+                        gv.clone(),
+                        f.clone(),
+                        m.clone(),
+                    ));
                     log.push(format!(
                         "    gcd(g(m), N) = {} for the factor g = {}: done without sieving",
                         gv,
@@ -1372,7 +1378,9 @@ pub fn nfs(n: &BigInt, choice: Option<Choice>, params: Option<Params>) -> NfsRun
             run.teach.dep_size = pairs.len();
             run.teach.product_digits = pairs
                 .iter()
-                .fold(BigInt::one(), |acc, &(a, b)| acc * (BigInt::from(a) - BigInt::from(b) * &m))
+                .fold(BigInt::one(), |acc, &(a, b)| {
+                    acc * (BigInt::from(a) - BigInt::from(b) * &m)
+                })
                 .abs()
                 .to_string()
                 .len();

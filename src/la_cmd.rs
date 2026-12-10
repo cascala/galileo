@@ -4,7 +4,7 @@
 use crate::decomp;
 use crate::eval::{R, Session};
 use crate::expr::Expr;
-use crate::linalg::{dims, Mat};
+use crate::linalg::{Mat, dims};
 use crate::parser::Node;
 use crate::print::show;
 
@@ -187,7 +187,16 @@ impl Session {
                     return Err("usage: expm(A, t) with t a variable name or a number".into());
                 }
                 let mat = self.matrix_arg(a, "expm")?;
-                let scaled: Mat = mat.iter().map(|r| r.iter().map(|x| crate::calc::simplify(&crate::build::mul2(x.clone(), tv.clone()))).collect()).collect();
+                let scaled: Mat = mat
+                    .iter()
+                    .map(|r| {
+                        r.iter()
+                            .map(|x| {
+                                crate::calc::simplify(&crate::build::mul2(x.clone(), tv.clone()))
+                            })
+                            .collect()
+                    })
+                    .collect();
                 let (r, c) = dims(&scaled);
                 if r != c {
                     return Err("expm needs a square matrix".into());
@@ -199,8 +208,19 @@ impl Session {
                     // exact: e^(A t) as a formula in t, then t set to its value
                     let tn = "t_expm";
                     if let Ok(e) = decomp::expm_exact(&mat, Some(tn)) {
-                        let e = if e.iter().flatten().any(|x| x.contains_const_i()) { real_expm(&mat, tn).unwrap_or(e) } else { e };
-                        let e: Mat = e.iter().map(|r| r.iter().map(|x| crate::calc::simplify(&crate::calc::subst(x, tn, &tv))).collect()).collect();
+                        let e = if e.iter().flatten().any(|x| x.contains_const_i()) {
+                            real_expm(&mat, tn).unwrap_or(e)
+                        } else {
+                            e
+                        };
+                        let e: Mat = e
+                            .iter()
+                            .map(|r| {
+                                r.iter()
+                                    .map(|x| crate::calc::simplify(&crate::calc::subst(x, tn, &tv)))
+                                    .collect()
+                            })
+                            .collect();
                         if !e.iter().flatten().any(|x| x.contains_const_i()) {
                             return Ok(m(e));
                         }
@@ -225,7 +245,9 @@ impl Session {
                     // complex exponentials left over (irrational imaginary parts): the
                     // inverse Laplace transform of (s I - A)^-1 gives the real form
                     let e = match &t {
-                        Some(tn) if e.iter().flatten().any(|x| x.contains_const_i()) => real_expm(&mat, tn).unwrap_or(e),
+                        Some(tn) if e.iter().flatten().any(|x| x.contains_const_i()) => {
+                            real_expm(&mat, tn).unwrap_or(e)
+                        }
                         _ => e,
                     };
                     self.note(match &t {
@@ -248,7 +270,9 @@ impl Session {
             }
         }
         if t.is_some() {
-            return Err("expm(A, t) needs exact entries; for numbers use expm(A*t0) at a value t0".into());
+            return Err(
+                "expm(A, t) needs exact entries; for numbers use expm(A*t0) at a value t0".into(),
+            );
         }
         self.note("e^A = I + A + A²/2! + A³/3! + …, computed numerically by scaling and squaring: e^A = (e^(A/2^s))^(2^s), with the series for the small matrix A/2^s.");
         Ok(m(decomp::expm_numeric(&mat)?))
@@ -315,8 +339,6 @@ impl Session {
     }
 }
 
-
-
 /// e^(A t) as the inverse Laplace transform of (s I - A)^-1, entry by entry (real
 /// cosines and sines for complex eigenvalues)
 fn real_expm(a: &Mat, t: &str) -> Option<Mat> {
@@ -324,10 +346,14 @@ fn real_expm(a: &Mat, t: &str) -> Option<Mat> {
     let n = a.len();
     let s = "s_expm";
     let si: Mat = (0..n)
-        .map(|i| (0..n).map(|j| {
-            let d = if i == j { Expr::sym(s) } else { Expr::zero() };
-            simplify(&crate::build::sub(d, a[i][j].clone()))
-        }).collect())
+        .map(|i| {
+            (0..n)
+                .map(|j| {
+                    let d = if i == j { Expr::sym(s) } else { Expr::zero() };
+                    simplify(&crate::build::sub(d, a[i][j].clone()))
+                })
+                .collect()
+        })
         .collect();
     // (s I - A)^-1 = adj(s I - A)/det(s I - A): polynomials over the characteristic polynomial
     let det = expand(&crate::linalg::det(&si).ok()?);
@@ -335,9 +361,25 @@ fn real_expm(a: &Mat, t: &str) -> Option<Mat> {
     for i in 0..n {
         for j in 0..n {
             // cofactor C_ji goes to entry (i, j)
-            let minor: Mat = (0..n).filter(|&r| r != j).map(|r| (0..n).filter(|&c| c != i).map(|c| si[r][c].clone()).collect()).collect();
-            let c = if n == 1 { Expr::one() } else { expand(&crate::linalg::det(&minor).ok()?) };
-            let c = if (i + j) % 2 == 1 { crate::build::neg(c) } else { c };
+            let minor: Mat = (0..n)
+                .filter(|&r| r != j)
+                .map(|r| {
+                    (0..n)
+                        .filter(|&c| c != i)
+                        .map(|c| si[r][c].clone())
+                        .collect()
+                })
+                .collect();
+            let c = if n == 1 {
+                Expr::one()
+            } else {
+                expand(&crate::linalg::det(&minor).ok()?)
+            };
+            let c = if (i + j) % 2 == 1 {
+                crate::build::neg(c)
+            } else {
+                c
+            };
             let v = crate::laplace::ilaplace(&crate::build::div(c, det.clone()), s, t).ok()?;
             if v.contains_const_i() || v.contains_sym(s) {
                 return None;

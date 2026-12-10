@@ -71,7 +71,9 @@ fn taylor_steps(start: [f64; 2], to: f64) -> [f64; 2] {
             let t = next * hp;
             val += t;
             // a few small terms in a row: one alone may be a zero coefficient
-            if t.abs() < 1e-18 * val.abs().max(1e-300) && (next * hp / h).abs() < 1e-18 * der.abs().max(1e-300) {
+            if t.abs() < 1e-18 * val.abs().max(1e-300)
+                && (next * hp / h).abs() < 1e-18 * der.abs().max(1e-300)
+            {
                 small += 1;
                 if small >= 3 {
                     break;
@@ -116,10 +118,15 @@ fn airy_negative(z: f64) -> [f64; 4] {
     for k in 0..60usize {
         if k > 0 {
             let kf = k as f64;
-            u *= (6.0 * kf - 5.0) * (6.0 * kf - 3.0) * (6.0 * kf - 1.0) / ((2.0 * kf - 1.0) * 216.0 * kf);
+            u *= (6.0 * kf - 5.0) * (6.0 * kf - 3.0) * (6.0 * kf - 1.0)
+                / ((2.0 * kf - 1.0) * 216.0 * kf);
             zk /= zeta;
         }
-        let v = if k == 0 { 1.0 } else { -(6.0 * k as f64 + 1.0) / (6.0 * k as f64 - 1.0) * u };
+        let v = if k == 0 {
+            1.0
+        } else {
+            -(6.0 * k as f64 + 1.0) / (6.0 * k as f64 - 1.0) * u
+        };
         let tu = u * zk;
         if tu.abs() > last {
             break; // the series is asymptotic: stop at its smallest term
@@ -201,7 +208,10 @@ pub fn carlson_rd(x: f64, y: f64, z: f64) -> f64 {
             let ed = ea - 6.0 * eb;
             let ee = ed + ec + ec;
             return 3.0 * sum
-                + fac * (1.0 + ed * (-c1 + c5 * ed - c6 * dz * ee) + dz * (c2 * ee + dz * (-c3 * ec + dz * c4 * ea)))
+                + fac
+                    * (1.0
+                        + ed * (-c1 + c5 * ed - c6 * dz * ee)
+                        + dz * (c2 * ee + dz * (-c3 * ec + dz * c4 * ea)))
                     / (ave * ave.sqrt());
         }
     }
@@ -218,7 +228,8 @@ fn carlson_rc(x: f64, y: f64) -> f64 {
         let ave = (x + y + y) / 3.0;
         let s = (y - ave) / ave;
         if s.abs() < 1e-4 {
-            return (1.0 + s * s * (0.3 + s * (1.0 / 7.0 + s * (0.375 + s * 9.0 / 22.0)))) / ave.sqrt();
+            return (1.0 + s * s * (0.3 + s * (1.0 / 7.0 + s * (0.375 + s * 9.0 / 22.0))))
+                / ave.sqrt();
         }
     }
     f64::NAN
@@ -226,7 +237,12 @@ fn carlson_rc(x: f64, y: f64) -> f64 {
 
 /// R_J(x, y, z, p), for x, y, z >= 0 (at most one 0) and p > 0
 pub fn carlson_rj(x: f64, y: f64, z: f64, p: f64) -> f64 {
-    if x < 0.0 || y < 0.0 || z < 0.0 || p <= 0.0 || [x, y, z].iter().filter(|v| **v == 0.0).count() > 1 {
+    if x < 0.0
+        || y < 0.0
+        || z < 0.0
+        || p <= 0.0
+        || [x, y, z].iter().filter(|v| **v == 0.0).count() > 1
+    {
         return f64::NAN;
     }
     let (mut x, mut y, mut z, mut p) = (x, y, z, p);
@@ -243,7 +259,12 @@ pub fn carlson_rj(x: f64, y: f64, z: f64, p: f64) -> f64 {
         z = 0.25 * (z + lam);
         p = 0.25 * (p + lam);
         let ave = 0.2 * (x + y + z + p + p);
-        let (dx, dy, dz, dp) = ((ave - x) / ave, (ave - y) / ave, (ave - z) / ave, (ave - p) / ave);
+        let (dx, dy, dz, dp) = (
+            (ave - x) / ave,
+            (ave - y) / ave,
+            (ave - z) / ave,
+            (ave - p) / ave,
+        );
         if dx.abs().max(dy.abs()).max(dz.abs()).max(dp.abs()) < 1e-4 {
             let (c1, c2, c3, c4) = (3.0 / 14.0, 1.0 / 3.0, 3.0 / 22.0, 3.0 / 26.0);
             let (c5, c6, c7, c8) = (0.75 * c3, 1.5 * c4, 0.5 * c2, c3 + c3);
@@ -254,7 +275,10 @@ pub fn carlson_rj(x: f64, y: f64, z: f64, p: f64) -> f64 {
             let ee = eb + 2.0 * dp * (ea - ec);
             return 3.0 * sum
                 + fac
-                    * (1.0 + ed * (-c1 + c5 * ed - c6 * ee) + eb * (c7 + dp * (-c8 + dp * c4)) + dp * ea * (c2 - dp * c3)
+                    * (1.0
+                        + ed * (-c1 + c5 * ed - c6 * ee)
+                        + eb * (c7 + dp * (-c8 + dp * c4))
+                        + dp * ea * (c2 - dp * c3)
                         - c2 * dp * ec)
                     / (ave * ave.sqrt());
         }
@@ -303,7 +327,11 @@ pub fn ellf(phi: f64, m: f64) -> f64 {
         return f64::NAN;
     }
     let part = s * carlson_rf(c * c, 1.0 - m * s * s, 1.0);
-    if j == 0.0 { part } else { 2.0 * j * ellk(m) + part }
+    if j == 0.0 {
+        part
+    } else {
+        2.0 * j * ellk(m) + part
+    }
 }
 
 /// E(phi, m), the incomplete integral of the second kind
@@ -319,7 +347,11 @@ pub fn elle_inc(phi: f64, m: f64) -> f64 {
     } else {
         s * carlson_rf(c * c, d, 1.0) - m * s * s * s / 3.0 * carlson_rd(c * c, d, 1.0)
     };
-    if j == 0.0 { part } else { 2.0 * j * elle(m) + part }
+    if j == 0.0 {
+        part
+    } else {
+        2.0 * j * elle(m) + part
+    }
 }
 
 /// Pi(n, phi, m) = integral from 0 to phi of 1/((1 - n sin^2 t) sqrt(1 - m sin^2 t)),
@@ -334,12 +366,14 @@ pub fn ellpi_inc(n: f64, phi: f64, m: f64) -> f64 {
     let part = if s == 0.0 {
         0.0
     } else {
-        s * carlson_rf(c * c, d, 1.0) + n * s * s * s / 3.0 * carlson_rj(c * c, d, 1.0, 1.0 - n * s * s)
+        s * carlson_rf(c * c, d, 1.0)
+            + n * s * s * s / 3.0 * carlson_rj(c * c, d, 1.0, 1.0 - n * s * s)
     };
     if j == 0.0 {
         part
     } else {
-        2.0 * j * (carlson_rf(0.0, 1.0 - m, 1.0) + n / 3.0 * carlson_rj(0.0, 1.0 - m, 1.0, 1.0 - n)) + part
+        2.0 * j * (carlson_rf(0.0, 1.0 - m, 1.0) + n / 3.0 * carlson_rj(0.0, 1.0 - m, 1.0, 1.0 - n))
+            + part
     }
 }
 
@@ -400,7 +434,11 @@ pub fn jacobi(u: f64, m: f64) -> [f64; 3] {
 
 /// 1/gamma(x), 0 at the poles of gamma
 fn rgamma(x: f64) -> f64 {
-    if x <= 0.0 && x.fract() == 0.0 { 0.0 } else { 1.0 / gamma(x) }
+    if x <= 0.0 && x.fract() == 0.0 {
+        0.0
+    } else {
+        1.0 / gamma(x)
+    }
 }
 
 fn nonpos_int(x: f64) -> bool {
@@ -426,12 +464,18 @@ fn series(ratio: impl Fn(f64) -> f64, max: usize) -> f64 {
             small = 0;
         }
     }
-    if t.abs() <= 1e-12 * s.abs() { s } else { f64::NAN }
+    if t.abs() <= 1e-12 * s.abs() {
+        s
+    } else {
+        f64::NAN
+    }
 }
 
 /// 2F1(a, b; c; z) for real arguments and z <= 1
 pub fn hyp2f1(a: f64, b: f64, c: f64, z: f64) -> f64 {
-    let term = |a: f64, b: f64, c: f64, z: f64| move |k: f64| (a + k) * (b + k) / ((c + k) * (k + 1.0)) * z;
+    let term = |a: f64, b: f64, c: f64, z: f64| {
+        move |k: f64| (a + k) * (b + k) / ((c + k) * (k + 1.0)) * z
+    };
     if nonpos_int(a) || nonpos_int(b) {
         // a polynomial: (c)_k must not vanish before the series ends
         let n = match (nonpos_int(a), nonpos_int(b)) {
@@ -472,7 +516,12 @@ pub fn hyp2f1(a: f64, b: f64, c: f64, z: f64) -> f64 {
         // the connection formula to 1 - z
         let w = 1.0 - z;
         let t1 = gamma(c) * gamma(d) * rgamma(c - a) * rgamma(c - b) * hyp2f1(a, b, 1.0 - d, w);
-        let t2 = w.powf(d) * gamma(c) * gamma(-d) * rgamma(a) * rgamma(b) * hyp2f1(c - a, c - b, 1.0 + d, w);
+        let t2 = w.powf(d)
+            * gamma(c)
+            * gamma(-d)
+            * rgamma(a)
+            * rgamma(b)
+            * hyp2f1(c - a, c - b, 1.0 + d, w);
         return t1 + t2;
     }
     series(term(a, b, c, z), 5_000_000)
@@ -549,7 +598,11 @@ fn bessel_j_large(nu: f64, x: f64) -> f64 {
         }
         last = a.abs();
         let sign = if (k / 2) % 2 == 0 { 1.0 } else { -1.0 };
-        if k % 2 == 0 { p += sign * a } else { q += sign * a }
+        if k % 2 == 0 {
+            p += sign * a
+        } else {
+            q += sign * a
+        }
         if a.abs() < 1e-18 {
             break;
         }
@@ -599,7 +652,11 @@ impl Dd {
 pub fn lambertw(k: i32, x: f64) -> f64 {
     let e1 = (-1.0f64).exp();
     if x.is_nan() || x < -e1 - 1e-17 || (k == -1 && x >= 0.0) || (k != 0 && k != -1) {
-        return if k == -1 && x == 0.0 { f64::NEG_INFINITY } else { f64::NAN };
+        return if k == -1 && x == 0.0 {
+            f64::NEG_INFINITY
+        } else {
+            f64::NAN
+        };
     }
     if x == 0.0 {
         return 0.0;
@@ -614,7 +671,11 @@ pub fn lambertw(k: i32, x: f64) -> f64 {
     let p = p2.sqrt();
     let mut w = if k == 0 {
         if x < 0.25 {
-            if p < 0.5 { -1.0 + p - p * p / 3.0 + 11.0 / 72.0 * p * p * p } else { x * (1.0 - x) }
+            if p < 0.5 {
+                -1.0 + p - p * p / 3.0 + 11.0 / 72.0 * p * p * p
+            } else {
+                x * (1.0 - x)
+            }
         } else if x < 3.0 {
             x.ln_1p() * 0.8
         } else {
@@ -697,11 +758,27 @@ mod tests {
         }
         // 2F1(1/2, 1/2; 3/2; z^2) = asin(z)/z
         close(hyp2f1(0.5, 0.5, 1.5, 0.81), 0.9f64.asin() / 0.9, 1e-13);
-        close(hyp1f1(1.0, 2.0, -30.0), (1.0 - (-30f64).exp()) / 30.0, 1e-13);
-        close(hyp1f1(0.5, 1.5, 2.0), 1.0 / 2.0 * (PI / 2.0).sqrt() * crate::special::erfi(2f64.sqrt()), 1e-13);
+        close(
+            hyp1f1(1.0, 2.0, -30.0),
+            (1.0 - (-30f64).exp()) / 30.0,
+            1e-13,
+        );
+        close(
+            hyp1f1(0.5, 1.5, 2.0),
+            1.0 / 2.0 * (PI / 2.0).sqrt() * crate::special::erfi(2f64.sqrt()),
+            1e-13,
+        );
         // 0F1(; 1; -x^2/4) = J_0(x)
-        close(hyp0f1(1.0, -100.0 / 4.0), crate::special::bessel_j(0, 10.0), 1e-12);
-        close(hyp0f1(1.0, -900.0 / 4.0), crate::special::bessel_j(0, 30.0), 1e-11);
+        close(
+            hyp0f1(1.0, -100.0 / 4.0),
+            crate::special::bessel_j(0, 10.0),
+            1e-12,
+        );
+        close(
+            hyp0f1(1.0, -900.0 / 4.0),
+            crate::special::bessel_j(0, 30.0),
+            1e-11,
+        );
         // 0F1(; 1/2; -x^2/4) = cos(x), through the cancelling series and the expansion
         close(hyp0f1(0.5, -100.0 / 4.0), 10f64.cos(), 1e-13);
         close(hyp0f1(0.5, -900.0 / 4.0), 30f64.cos(), 1e-12);
@@ -861,7 +938,10 @@ pub fn sici(x: f64) -> [f64; 2] {
         ci = -fr;
         si = std::f64::consts::FRAC_PI_2 + fi;
     }
-    [if x < 0.0 { -si } else { si }, if x < 0.0 { f64::NAN } else { ci }]
+    [
+        if x < 0.0 { -si } else { si },
+        if x < 0.0 { f64::NAN } else { ci },
+    ]
 }
 
 /// [S(x), C(x)], the Fresnel integrals of sin(pi t^2/2) and cos(pi t^2/2) from 0 to x

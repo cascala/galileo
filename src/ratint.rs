@@ -194,7 +194,12 @@ fn hermite(a: &[Number], d: &[Number]) -> Option<(Poly, Poly, Poly, Poly)> {
         return None;
     }
     if deg(&d1) == 0 {
-        return Some((vec![Number::zero()], vec![Number::one()], a.to_vec(), d.to_vec()));
+        return Some((
+            vec![Number::zero()],
+            vec![Number::one()],
+            a.to_vec(),
+            d.to_vec(),
+        ));
     }
     // h = d2 d1' / d1 is a polynomial
     let (h, r) = pdivmod(&pmul(&d2, &pderiv(&d1)), &d1);
@@ -265,9 +270,13 @@ fn irreducible_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
             &Num(f[0].clone()),
             x,
         )),
-        4 => quartic_piece(n, f, x).or_else(|| roots_piece(n, f, x)).or_else(|| atan_piece(n, f, x)),
+        4 => quartic_piece(n, f, x)
+            .or_else(|| roots_piece(n, f, x))
+            .or_else(|| atan_piece(n, f, x)),
         3 => roots_piece(n, f, x).or_else(|| atan_piece(n, f, x)),
-        _ => atan_piece(n, f, x).or_else(|| roots_piece(n, f, x)).or_else(|| rootsum_piece(n, f, x)),
+        _ => atan_piece(n, f, x)
+            .or_else(|| roots_piece(n, f, x))
+            .or_else(|| rootsum_piece(n, f, x)),
     }
 }
 
@@ -277,20 +286,33 @@ fn rootsum_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
     let name = ["t", "u", "w"].into_iter().find(|t| !x.contains_sym(t))?;
     let t = Expr::sym(name);
     let s = pdivmod(&pmul(n, &pinv_mod(&pderiv(f), f)?), f).1;
-    let term = simplify(&mul2(to_expr(&s, &t), func(Func::Log, sub(x.clone(), t.clone()))));
+    let term = simplify(&mul2(
+        to_expr(&s, &t),
+        func(Func::Log, sub(x.clone(), t.clone())),
+    ));
     Some(Expr::Apply("rootsum".into(), vec![to_expr(f, &t), t, term]))
 }
 
 /// integral of (b x + c) / (x^2 + p x + q)
 fn quadratic_piece(b: &Expr, c: &Expr, p: &Expr, q: &Expr, x: &Expr) -> Expr {
-    let quad = add(vec![pow(x.clone(), Expr::int(2)), mul2(p.clone(), x.clone()), q.clone()]);
+    let quad = add(vec![
+        pow(x.clone(), Expr::int(2)),
+        mul2(p.clone(), x.clone()),
+        q.clone(),
+    ]);
     let mut out = vec![];
     if !cas::is_zero(b) {
         out.push(mul2(div(b.clone(), Expr::int(2)), func(Func::Log, quad)));
     }
-    let k = simplify(&sub(c.clone(), div(mul2(b.clone(), p.clone()), Expr::int(2))));
+    let k = simplify(&sub(
+        c.clone(),
+        div(mul2(b.clone(), p.clone()), Expr::int(2)),
+    ));
     if !cas::is_zero(&k) {
-        let disc = simplify(&sub(mul2(Expr::int(4), q.clone()), pow(p.clone(), Expr::int(2))));
+        let disc = simplify(&sub(
+            mul2(Expr::int(4), q.clone()),
+            pow(p.clone(), Expr::int(2)),
+        ));
         let lin = add2(mul2(Expr::int(2), x.clone()), p.clone());
         let dv = crate::numeric::value(&disc);
         if dv > 0.0 {
@@ -344,7 +366,12 @@ fn quartic_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
     }
     // resolvent: u^3 + 2p u^2 + (p^2 - 4r) u - q^2
     let two = Number::int(2);
-    let cubic = vec![qq.mul(&qq).neg(), pp.mul(&pp).sub(Number::int(4).mul(&rr)), two.mul(&pp), Number::one()];
+    let cubic = vec![
+        qq.mul(&qq).neg(),
+        pp.mul(&pp).sub(Number::int(4).mul(&rr)),
+        two.mul(&pp),
+        Number::one(),
+    ];
     let (rr0, _) = cas::rational_roots(&cubic);
     if !rr0.is_empty() {
         return None;
@@ -383,7 +410,12 @@ fn quartic_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
     let cq = pscale(&padd(&pu, &qa), &half);
     let s = pdivmod(&pmul(&ny, &pinv_mod(&pderiv(&fy), &fy)?), &fy).1;
     let aval = uv.sqrt();
-    let kval = |e: &[Number]| e.iter().enumerate().map(|(k, c)| c.to_f64() * aval.powi(k as i32)).sum::<f64>();
+    let kval = |e: &[Number]| {
+        e.iter()
+            .enumerate()
+            .map(|(k, c)| c.to_f64() * aval.powi(k as i32))
+            .sum::<f64>()
+    };
     // an element of Q(a) as f0(u) + a f1(u)
     let (us, as_) = (Expr::sym("\u{1d462}"), Expr::sym("\u{1d44e}"));
     let kexpr = |e: &[Number]| -> Expr {
@@ -394,7 +426,11 @@ fn quartic_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
                 continue;
             }
             let t = mul2(Num(c.clone()), pow(us.clone(), Expr::int((k / 2) as i128)));
-            if k % 2 == 0 { even.push(t) } else { odd.push(t) }
+            if k % 2 == 0 {
+                even.push(t)
+            } else {
+                odd.push(t)
+            }
         }
         add2(add(even), mul2(as_.clone(), add(odd)))
     };
@@ -416,7 +452,11 @@ fn quartic_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
         let mm = pscale(&pq, &Number::rat(-1, 2).unwrap());
         let logc = padd(&beta, &km(&alpha, &mm));
         let g2 = psub(&cq, &pscale(&km(&pq, &pq), &Number::rat(1, 4).unwrap()));
-        let quad = add(vec![pow(y.clone(), Expr::int(2)), mul2(kexpr(&pq), y.clone()), kexpr(&cq)]);
+        let quad = add(vec![
+            pow(y.clone(), Expr::int(2)),
+            mul2(kexpr(&pq), y.clone()),
+            kexpr(&cq),
+        ]);
         if !is_zero_poly(&logc) {
             out.push(mul2(kexpr(&logc), func(Func::Log, quad.clone())));
         }
@@ -427,17 +467,30 @@ fn quartic_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
         let ym = sub(y.clone(), kexpr(&mm));
         if gv > 0.0 {
             let g = sqrt(kexpr(&g2));
-            out.push(mul(vec![Expr::int(-2), kexpr(&alpha), g.clone(), func(Func::Atan, div(ym, g))]));
+            out.push(mul(vec![
+                Expr::int(-2),
+                kexpr(&alpha),
+                g.clone(),
+                func(Func::Atan, div(ym, g)),
+            ]));
         } else if gv < 0.0 {
             let d = sqrt(kexpr(&pscale(&g2, &Number::int(-1))));
-            out.push(mul(vec![kexpr(&alpha), d.clone(), func(Func::Log, div(sub(ym.clone(), d.clone()), add2(ym, d)))]));
+            out.push(mul(vec![
+                kexpr(&alpha),
+                d.clone(),
+                func(Func::Log, div(sub(ym.clone(), d.clone()), add2(ym, d))),
+            ]));
         } else {
             return None;
         }
     }
     // simplify with u and a as names, then put their values in without simplifying again
     let r = simplify(&add(out));
-    let r = if shift.is_zero() { r } else { calc::subst(&r, "\u{1d466}", &add2(x.clone(), Num(shift))) };
+    let r = if shift.is_zero() {
+        r
+    } else {
+        calc::subst(&r, "\u{1d466}", &add2(x.clone(), Num(shift)))
+    };
     let r = put(&r, "\u{1d466}", x);
     let r = put(&r, "\u{1d44e}", &sqrt(uexpr.clone()));
     Some(put(&r, "\u{1d462}", &uexpr))
@@ -548,7 +601,9 @@ pub fn integrate_rational(e: &Expr, x: &str) -> Option<Expr> {
         let c = pscale(&c, &Number::one().div(&lead).unwrap());
         let d2 = monic(&d2);
         let factors = cas::irreducible_factors(&d2);
-        let check = factors.iter().fold(vec![Number::one()], |acc, f| pmul(&acc, f));
+        let check = factors
+            .iter()
+            .fold(vec![Number::one()], |acc, f| pmul(&acc, f));
         if !is_zero_poly(&psub(&check, &d2)) {
             return None;
         }
@@ -564,7 +619,6 @@ pub fn integrate_rational(e: &Expr, x: &str) -> Option<Expr> {
     }
     Some(add(out))
 }
-
 
 // ---------- residues +-i a: sums of arctangents of polynomials ----------
 //
@@ -584,7 +638,10 @@ fn gtrim(mut p: GPoly) -> GPoly {
 }
 
 fn gmul_c(a: &(Number, Number), b: &(Number, Number)) -> (Number, Number) {
-    (a.0.mul(b.0.clone()).sub(a.1.mul(b.1.clone())), a.0.mul(b.1.clone()).add(a.1.mul(b.0.clone())))
+    (
+        a.0.mul(b.0.clone()).sub(a.1.mul(b.1.clone())),
+        a.0.mul(b.1.clone()).add(a.1.mul(b.0.clone())),
+    )
 }
 
 fn ginv_c(a: &(Number, Number)) -> Option<(Number, Number)> {
@@ -649,7 +706,10 @@ fn log_to_atan(a: &[Number], b: &[Number], x: &Expr, depth: usize) -> Option<Exp
         return None;
     }
     let rest = log_to_atan(&d, &c, x, depth + 1)?;
-    Some(add2(mul2(Expr::int(2), func(Func::Atan, to_expr(&q, x))), rest))
+    Some(add2(
+        mul2(Expr::int(2), func(Func::Atan, to_expr(&q, x))),
+        rest,
+    ))
 }
 
 fn atan_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
@@ -659,7 +719,10 @@ fn atan_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
     let ev = |p: &[Number], z: &crate::cnum::C| -> crate::cnum::C {
         let mut acc = crate::cnum::C { re: 0.0, im: 0.0 };
         for c in p.iter().rev() {
-            acc = crate::cnum::C { re: acc.re * z.re - acc.im * z.im + c.to_f64(), im: acc.re * z.im + acc.im * z.re };
+            acc = crate::cnum::C {
+                re: acc.re * z.re - acc.im * z.im + c.to_f64(),
+                im: acc.re * z.im + acc.im * z.re,
+            };
         }
         acc
     };
@@ -669,13 +732,20 @@ fn atan_piece(n: &[Number], f: &[Number], x: &Expr) -> Option<Expr> {
         let z = &crate::cnum::C { re: z.0, im: z.1 };
         let (nv, dv) = (ev(n, z), ev(&fd, z));
         let m = dv.re * dv.re + dv.im * dv.im;
-        let (re, im) = ((nv.re * dv.re + nv.im * dv.im) / m, (nv.im * dv.re - nv.re * dv.im) / m);
+        let (re, im) = (
+            (nv.re * dv.re + nv.im * dv.im) / m,
+            (nv.im * dv.re - nv.re * dv.im) / m,
+        );
         if re.abs() > 1e-9 * (1.0 + im.abs()) {
             return None;
         }
         let q = (1..=60).find_map(|den: i128| {
             let num = (im * den as f64).round();
-            if (im * den as f64 - num).abs() < 1e-8 { Number::int(num as i128).div(Number::int(den)) } else { None }
+            if (im * den as f64 - num).abs() < 1e-8 {
+                Number::int(num as i128).div(Number::int(den))
+            } else {
+                None
+            }
         })?;
         if q.is_zero() {
             return None;
@@ -727,7 +797,10 @@ fn binomial_roots(f: &[Number]) -> Option<Vec<Expr>> {
 /// cos and sin of p pi/q in radicals: known values, else cos t = +-sqrt((1 + cos 2t)/2)
 fn cos_sin(p: i128, q: i128) -> Option<(Expr, Expr)> {
     let t = mul2(rat(p, q), Expr::Const(crate::expr::Const::Pi));
-    let (c, s) = (simplify(&func(Func::Cos, t.clone())), simplify(&func(Func::Sin, t)));
+    let (c, s) = (
+        simplify(&func(Func::Cos, t.clone())),
+        simplify(&func(Func::Sin, t)),
+    );
     let trig = |e: &Expr| e.contains_func(Func::Cos) || e.contains_func(Func::Sin);
     if !trig(&c) && !trig(&s) {
         return Some((c, s));
@@ -737,7 +810,12 @@ fn cos_sin(p: i128, q: i128) -> Option<(Expr, Expr)> {
     }
     let (c2, _) = cos_sin(p, q / 2)?;
     let th = p as f64 * std::f64::consts::PI / q as f64;
-    let half = |sign: i128| simplify(&sqrt(div(add2(Expr::one(), mul2(Expr::int(sign), c2.clone())), Expr::int(2))));
+    let half = |sign: i128| {
+        simplify(&sqrt(div(
+            add2(Expr::one(), mul2(Expr::int(sign), c2.clone())),
+            Expr::int(2),
+        )))
+    };
     let sg = |v: f64| if v < 0.0 { Expr::int(-1) } else { Expr::one() };
     Some((mul2(sg(th.cos()), half(1)), mul2(sg(th.sin()), half(-1))))
 }

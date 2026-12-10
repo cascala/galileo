@@ -24,15 +24,13 @@ const CC: &str = "\u{1d450}";
 /// the common argument of every sin, cos and tan in e, if x only appears there
 fn trig_arg(e: &Expr, x: &str, arg: &mut Option<Expr>) -> bool {
     match e {
-        Func(Func::Sin | Func::Cos | Func::Tan, a) if a.contains_sym(x) => {
-            match arg {
-                Some(b) if b != &**a => false,
-                _ => {
-                    *arg = Some((**a).clone());
-                    true
-                }
+        Func(Func::Sin | Func::Cos | Func::Tan, a) if a.contains_sym(x) => match arg {
+            Some(b) if b != &**a => false,
+            _ => {
+                *arg = Some((**a).clone());
+                true
             }
-        }
+        },
         Sym(s) if s == x => false,
         _ => {
             let mut ok = true;
@@ -71,7 +69,11 @@ fn even_in(f: &Expr, v: &str) -> bool {
 }
 
 /// rational functions of sin and cos of one angle a x + b
-pub fn trig_rational(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+pub fn trig_rational(
+    e: &Expr,
+    x: &str,
+    integ: &dyn Fn(&Expr, &str) -> Option<Expr>,
+) -> Option<Expr> {
     let mut arg = None;
     if !trig_arg(e, x, &mut arg) {
         return None;
@@ -91,15 +93,27 @@ pub fn trig_rational(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Ex
     // (integrand in t, back substitution for t)
     let (g, back) = if odd_in(&f, SS) {
         let h = div(f.clone(), Expr::sym(SS));
-        let h = subst(&subst(&h, CC, &t), SS, &sqrt(sub(one.clone(), pow(t.clone(), Expr::int(2)))));
+        let h = subst(
+            &subst(&h, CC, &t),
+            SS,
+            &sqrt(sub(one.clone(), pow(t.clone(), Expr::int(2)))),
+        );
         (neg(div(h, a.clone())), func(Func::Cos, u.clone()))
     } else if odd_in(&f, CC) {
         let h = div(f.clone(), Expr::sym(CC));
-        let h = subst(&subst(&h, SS, &t), CC, &sqrt(sub(one.clone(), pow(t.clone(), Expr::int(2)))));
+        let h = subst(
+            &subst(&h, SS, &t),
+            CC,
+            &sqrt(sub(one.clone(), pow(t.clone(), Expr::int(2)))),
+        );
         (div(h, a.clone()), func(Func::Sin, u.clone()))
     } else if even_in(&f, SS) && even_in(&f, CC) {
         let r = sqrt(add2(one.clone(), pow(t.clone(), Expr::int(2))));
-        let h = subst(&subst(&f, SS, &div(t.clone(), r.clone())), CC, &div(one.clone(), r));
+        let h = subst(
+            &subst(&f, SS, &div(t.clone(), r.clone())),
+            CC,
+            &div(one.clone(), r),
+        );
         (
             div(h, mul2(a.clone(), add2(one, pow(t.clone(), Expr::int(2))))),
             func(Func::Tan, u.clone()),
@@ -195,7 +209,9 @@ fn hyp_expand(e: &Expr, t: &str) -> Expr {
 /// the quadratic q under every half-integer power in e (all the same one)
 fn root_quadratic(e: &Expr, x: &str, q: &mut Option<Expr>) -> bool {
     match e {
-        Pow(b, p) if b.contains_sym(x) && p.num().is_some_and(|n| n.is_exact() && !n.is_integer()) => {
+        Pow(b, p)
+            if b.contains_sym(x) && p.num().is_some_and(|n| n.is_exact() && !n.is_integer()) =>
+        {
             let n = p.num().unwrap();
             if n.mul(crate::num::Number::int(2)).as_int().is_none() {
                 return false;
@@ -240,7 +256,11 @@ fn replace_root(e: &Expr, q: &Expr, w: &Expr) -> Expr {
 }
 
 /// integrands with sqrt(c2 x^2 + c1 x + c0): trigonometric or hyperbolic substitution
-pub fn root_quadratic_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+pub fn root_quadratic_sub(
+    e: &Expr,
+    x: &str,
+    integ: &dyn Fn(&Expr, &str) -> Option<Expr>,
+) -> Option<Expr> {
     let mut q = None;
     if !root_quadratic(e, x, &mut q) {
         return None;
@@ -251,10 +271,19 @@ pub fn root_quadratic_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Opti
     let v2 = numeric::value(&c2);
     // q = c2 (x + h)^2 + k
     let h = simplify(&div(c1.clone(), mul2(Expr::int(2), c2.clone())));
-    let k = simplify(&sub(c0, div(pow(c1, Expr::int(2)), mul2(Expr::int(4), c2.clone()))));
+    let k = simplify(&sub(
+        c0,
+        div(pow(c1, Expr::int(2)), mul2(Expr::int(4), c2.clone())),
+    ));
     // a symbolic coefficient decides its sign by the assumptions: with assume(a > 0),
     // 1/(u^2 + a^2)^(3/2) is integrated by u = a sinh t
-    let by_sign = |e: &Expr, v: f64| if v.is_finite() { v } else { crate::assume::sign(e).map_or(f64::NAN, |s| s as f64) };
+    let by_sign = |e: &Expr, v: f64| {
+        if v.is_finite() {
+            v
+        } else {
+            crate::assume::sign(e).map_or(f64::NAN, |s| s as f64)
+        }
+    };
     let v2 = by_sign(&c2, v2);
     let kv = by_sign(&k, numeric::value(&k));
     if !v2.is_finite() || !kv.is_finite() || v2 == 0.0 || kv == 0.0 {
@@ -274,8 +303,16 @@ pub fn root_quadratic_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Opti
         return None;
     };
     let ratio = simplify(&div(k.clone(), c2.clone()));
-    let s = cas::rsqrt(&if kv * v2 < 0.0 { simplify(&neg(ratio)) } else { ratio });
-    let r = cas::rsqrt(&simplify(&if kv > 0.0 { k.clone() } else { neg(k.clone()) }));
+    let s = cas::rsqrt(&if kv * v2 < 0.0 {
+        simplify(&neg(ratio))
+    } else {
+        ratio
+    });
+    let r = cas::rsqrt(&simplify(&if kv > 0.0 {
+        k.clone()
+    } else {
+        neg(k.clone())
+    }));
     let r_back = r.clone();
     let ft = func(f, tv.clone());
     let gt = func(g, tv.clone());
@@ -299,7 +336,10 @@ pub fn root_quadratic_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Opti
             // a rational function of sinh t and cosh t: w = e^t, and e^t = f(t) + g(t)
             let tt = "\u{1d461}";
             let r = exp_rational(&subst(&g_int, U, &Expr::sym(tt)), tt, integ)?;
-            let et = add2(div(shifted.clone(), s.clone()), div(sqrt(q.clone()), r_back.clone()));
+            let et = add2(
+                div(shifted.clone(), s.clone()),
+                div(sqrt(q.clone()), r_back.clone()),
+            );
             let r = replace_exp(&r, tt, &et);
             if r.contains_sym(tt) {
                 return None;
@@ -344,13 +384,15 @@ fn replace_fn(e: &Expr, f: Func, t: &Expr, by: &Expr) -> Expr {
 fn exp_coeffs(e: &Expr, x: &str, out: &mut Vec<crate::num::Number>) -> bool {
     let lin = |a: &Expr, out: &mut Vec<crate::num::Number>| -> bool {
         match cas::poly_coeffs(a, x) {
-            Some(c) if c.len() == 2 && !c[0].contains_sym(x) => match c[1].num().filter(|n| n.is_exact()) {
-                Some(n) => {
-                    out.push(n.clone());
-                    true
+            Some(c) if c.len() == 2 && !c[0].contains_sym(x) => {
+                match c[1].num().filter(|n| n.is_exact()) {
+                    Some(n) => {
+                        out.push(n.clone());
+                        true
+                    }
+                    None => false,
                 }
-                None => false,
-            },
+            }
             _ => false,
         }
     };
@@ -375,8 +417,16 @@ fn to_w(e: &Expr, x: &str, a0: &crate::num::Number, w: &Expr) -> Expr {
     let ew = |a: &Expr, sign: i128| -> Expr {
         // e^(sign (c x + d)) = e^(sign d) w^(sign c/a0)
         let c = cas::poly_coeffs(a, x).unwrap();
-        let m = c[1].num().unwrap().div(a0).unwrap().mul(crate::num::Number::int(sign));
-        mul2(exp(mul2(Expr::int(sign), c[0].clone())), pow(w.clone(), Num(m)))
+        let m = c[1]
+            .num()
+            .unwrap()
+            .div(a0)
+            .unwrap()
+            .mul(crate::num::Number::int(sign));
+        mul2(
+            exp(mul2(Expr::int(sign), c[0].clone())),
+            pow(w.clone(), Num(m)),
+        )
     };
     match e {
         Pow(b, p) if **b == Const(crate::expr::Const::E) && p.contains_sym(x) => ew(p, 1),
@@ -393,7 +443,11 @@ fn to_w(e: &Expr, x: &str, a0: &crate::num::Number, w: &Expr) -> Expr {
 }
 
 /// rational functions of e^(a x) (sinh, cosh and tanh included): w = e^(a x)
-pub fn exp_rational(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>) -> Option<Expr> {
+pub fn exp_rational(
+    e: &Expr,
+    x: &str,
+    integ: &dyn Fn(&Expr, &str) -> Option<Expr>,
+) -> Option<Expr> {
     use crate::num::Number;
     let mut cs = vec![];
     if !exp_coeffs(e, x, &mut cs) || cs.is_empty() {
@@ -416,9 +470,15 @@ pub fn exp_rational(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Exp
     if body.contains_sym(x) {
         return None;
     }
-    let g = simplify(&calc::together(&simplify(&div(body, mul2(Num(a0.clone()), w.clone())))));
+    let g = simplify(&calc::together(&simplify(&div(
+        body,
+        mul2(Num(a0.clone()), w.clone()),
+    ))));
     let r = integ(&g, U)?;
-    Some(positive_logs(&subst(&r, U, &exp(mul2(Num(a0), Expr::sym(x)))), x))
+    Some(positive_logs(
+        &subst(&r, U, &exp(mul2(Num(a0), Expr::sym(x)))),
+        x,
+    ))
 }
 
 fn gcd(a: i128, b: i128) -> i128 {
@@ -455,20 +515,30 @@ pub fn explain(e: &Expr, x: &str) -> Option<String> {
             if !f.contains_sym(x) {
                 let u_s = show(&u);
                 return Some(if odd_in(&f, SS) {
-                    format!("a rational function of sin({u_s}) and cos({u_s}) that is odd in sin: substitute t = cos({u_s}), so dt = −sin({u_s}) d{x} and sin^2 = 1 − t^2; what is left is a rational function of t, split into partial fractions, then t = cos({u_s}) is put back.")
+                    format!(
+                        "a rational function of sin({u_s}) and cos({u_s}) that is odd in sin: substitute t = cos({u_s}), so dt = −sin({u_s}) d{x} and sin^2 = 1 − t^2; what is left is a rational function of t, split into partial fractions, then t = cos({u_s}) is put back."
+                    )
                 } else if odd_in(&f, CC) {
-                    format!("a rational function of sin({u_s}) and cos({u_s}) that is odd in cos: substitute t = sin({u_s}), so dt = cos({u_s}) d{x} and cos^2 = 1 − t^2; what is left is a rational function of t, split into partial fractions, then t = sin({u_s}) is put back.")
+                    format!(
+                        "a rational function of sin({u_s}) and cos({u_s}) that is odd in cos: substitute t = sin({u_s}), so dt = cos({u_s}) d{x} and cos^2 = 1 − t^2; what is left is a rational function of t, split into partial fractions, then t = sin({u_s}) is put back."
+                    )
                 } else if even_in(&f, SS) && even_in(&f, CC) {
-                    format!("a rational function of sin({u_s}) and cos({u_s}) that is even in both: substitute t = tan({u_s}), with sin^2 = t^2/(1 + t^2), cos^2 = 1/(1 + t^2) and d{x} = dt/(1 + t^2); integrate the rational function of t and put t = tan({u_s}) back.")
+                    format!(
+                        "a rational function of sin({u_s}) and cos({u_s}) that is even in both: substitute t = tan({u_s}), with sin^2 = t^2/(1 + t^2), cos^2 = 1/(1 + t^2) and d{x} = dt/(1 + t^2); integrate the rational function of t and put t = tan({u_s}) back."
+                    )
                 } else {
-                    format!("a rational function of sin({u_s}) and cos({u_s}): the half-angle substitution t = tan({u_s}/2) gives sin = 2t/(1 + t^2), cos = (1 − t^2)/(1 + t^2) and d{x} = 2 dt/(1 + t^2), a rational function of t; integrate it and put t = tan({u_s}/2) back.")
+                    format!(
+                        "a rational function of sin({u_s}) and cos({u_s}): the half-angle substitution t = tan({u_s}/2) gives sin = 2t/(1 + t^2), cos = (1 − t^2)/(1 + t^2) and d{x} = 2 dt/(1 + t^2), a rational function of t; integrate it and put t = tan({u_s}/2) back."
+                    )
                 });
             }
         }
     }
     let mut cs = vec![];
     if exp_coeffs(e, x, &mut cs) && !cs.is_empty() {
-        return Some(format!("a rational function of e^(k·{x}) (sinh and cosh are sums of exponentials): substitute w = e^(k·{x}), so d{x} = dw/(k·w), integrate the rational function of w by partial fractions, and put w back."));
+        return Some(format!(
+            "a rational function of e^(k·{x}) (sinh and cosh are sums of exponentials): substitute w = e^(k·{x}), so d{x} = dw/(k·w), integrate the rational function of w by partial fractions, and put w back."
+        ));
     }
     let mut q = None;
     if root_quadratic(e, x, &mut q) {
@@ -476,22 +546,48 @@ pub fn explain(e: &Expr, x: &str) -> Option<String> {
         let c = cas::poly_coeffs(&q, x)?;
         let v2 = numeric::value(&c[2]);
         let h = simplify(&div(c[1].clone(), mul2(Expr::int(2), c[2].clone())));
-        let k = simplify(&sub(c[0].clone(), div(pow(c[1].clone(), Expr::int(2)), mul2(Expr::int(4), c[2].clone()))));
+        let k = simplify(&sub(
+            c[0].clone(),
+            div(
+                pow(c[1].clone(), Expr::int(2)),
+                mul2(Expr::int(4), c[2].clone()),
+            ),
+        ));
         let kv = numeric::value(&k);
-        let shift = if cas::is_zero(&h) { x.to_string() } else { show(&add2(Expr::sym(x), h)) };
+        let shift = if cas::is_zero(&h) {
+            x.to_string()
+        } else {
+            show(&add2(Expr::sym(x), h))
+        };
         let square = if cas::is_zero(&c[1]) {
             String::new()
         } else {
-            format!("Complete the square: {} = {}·({shift})^2 + {}. ", show(&q), show(&c[2]), show(&k))
+            format!(
+                "Complete the square: {} = {}·({shift})^2 + {}. ",
+                show(&q),
+                show(&c[2]),
+                show(&k)
+            )
         };
         let (sub_s, id) = if v2 < 0.0 && kv > 0.0 {
-            ("s·sin(t)", "1 − sin^2 = cos^2, so the root becomes a multiple of cos(t)")
+            (
+                "s·sin(t)",
+                "1 − sin^2 = cos^2, so the root becomes a multiple of cos(t)",
+            )
         } else if v2 > 0.0 && kv > 0.0 {
-            ("s·sinh(t)", "1 + sinh^2 = cosh^2, so the root becomes a multiple of cosh(t)")
+            (
+                "s·sinh(t)",
+                "1 + sinh^2 = cosh^2, so the root becomes a multiple of cosh(t)",
+            )
         } else {
-            ("s·cosh(t)", "cosh^2 − 1 = sinh^2, so the root becomes a multiple of sinh(t)")
+            (
+                "s·cosh(t)",
+                "cosh^2 − 1 = sinh^2, so the root becomes a multiple of sinh(t)",
+            )
         };
-        return Some(format!("a square root of a quadratic: trigonometric substitution. {square}Put {shift} = {sub_s} with s chosen so that {id}. The integral in t is a trigonometric (or hyperbolic) one; after it, write sin(2t) = 2 sin(t) cos(t) and the like, and put t back with the inverse function."));
+        return Some(format!(
+            "a square root of a quadratic: trigonometric substitution. {square}Put {shift} = {sub_s} with s chosen so that {id}. The integral in t is a trigonometric (or hyperbolic) one; after it, write sin(2t) = 2 sin(t) cos(t) and the like, and put t back with the inverse function."
+        ));
     }
     None
 }
@@ -524,7 +620,10 @@ pub fn euler_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>)
     let q = q?;
     let c = cas::poly_coeffs(&q, x)?;
     let (c0, c1, c2) = (c[0].clone(), c[1].clone(), c[2].clone());
-    if [&c0, &c1, &c2].iter().any(|v| !v.num().is_some_and(|n| n.is_exact())) {
+    if [&c0, &c1, &c2]
+        .iter()
+        .any(|v| !v.num().is_some_and(|n| n.is_exact()))
+    {
         return None;
     }
     let t = Expr::sym(U);
@@ -538,25 +637,43 @@ pub fn euler_sub(e: &Expr, x: &str, integ: &dyn Fn(&Expr, &str) -> Option<Expr>)
     let v0 = numeric::value(&c0);
     if v2 > 0.0 {
         if let Some(s) = exact_sqrt(&c2) {
-            let xt = div(sub(t2.clone(), c0.clone()), add2(c1.clone(), mul(vec![two.clone(), s.clone(), t.clone()])));
+            let xt = div(
+                sub(t2.clone(), c0.clone()),
+                add2(c1.clone(), mul(vec![two.clone(), s.clone(), t.clone()])),
+            );
             let w = sub(t.clone(), mul2(s.clone(), xt.clone()));
             cands.push((xt, w, add2(root.clone(), mul2(s, xv.clone()))));
         }
     }
     if v0 > 0.0 {
         if let Some(r) = exact_sqrt(&c0) {
-            let xt = div(sub(mul(vec![two.clone(), r.clone(), t.clone()]), c1.clone()), sub(c2.clone(), t2.clone()));
+            let xt = div(
+                sub(mul(vec![two.clone(), r.clone(), t.clone()]), c1.clone()),
+                sub(c2.clone(), t2.clone()),
+            );
             let w = add2(mul2(xt.clone(), t.clone()), r.clone());
             cands.push((xt, w, div(sub(root.clone(), r), xv.clone())));
         }
     }
-    let disc = simplify(&sub(pow(c1.clone(), two.clone()), mul(vec![Expr::int(4), c2.clone(), c0.clone()])));
+    let disc = simplify(&sub(
+        pow(c1.clone(), two.clone()),
+        mul(vec![Expr::int(4), c2.clone(), c0.clone()]),
+    ));
     if numeric::value(&disc) > 0.0 {
         if let Some(sd) = exact_sqrt(&disc) {
             // roots a, b of q
-            let a = simplify(&div(sub(neg(c1.clone()), sd.clone()), mul2(two.clone(), c2.clone())));
-            let b = simplify(&div(add2(neg(c1.clone()), sd), mul2(two.clone(), c2.clone())));
-            let xt = div(sub(mul2(c2.clone(), b), mul2(a.clone(), t2.clone())), sub(c2.clone(), t2.clone()));
+            let a = simplify(&div(
+                sub(neg(c1.clone()), sd.clone()),
+                mul2(two.clone(), c2.clone()),
+            ));
+            let b = simplify(&div(
+                add2(neg(c1.clone()), sd),
+                mul2(two.clone(), c2.clone()),
+            ));
+            let xt = div(
+                sub(mul2(c2.clone(), b), mul2(a.clone(), t2.clone())),
+                sub(c2.clone(), t2.clone()),
+            );
             let w = mul2(t.clone(), sub(xt.clone(), a.clone()));
             cands.push((xt, w, div(root.clone(), sub(xv.clone(), a))));
         }

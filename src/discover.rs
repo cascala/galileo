@@ -290,12 +290,18 @@ fn var_spec(n: &Node) -> R<(String, usize)> {
             };
             let k = match a.get(2) {
                 None => 1,
-                Some(Node::Num(k)) => k.parse::<usize>().ok().filter(|k| (1..=4).contains(k)).ok_or("d(u, t, k): k is 1 to 4")?,
+                Some(Node::Num(k)) => k
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|k| (1..=4).contains(k))
+                    .ok_or("d(u, t, k): k is 1 to 4")?,
                 _ => return Err("d(u, t, k): k is a number".into()),
             };
             Ok((s.clone(), k))
         }
-        Node::Transpose(_) => Err("write a derivative column as d(u, t) or d(u, t, 2); ' is the transpose".into()),
+        Node::Transpose(_) => {
+            Err("write a derivative column as d(u, t) or d(u, t, 2); ' is the transpose".into())
+        }
         _ => Err("the variables must be names such as [a T], one per column of the data".into()),
     }
 }
@@ -995,7 +1001,10 @@ fn dname(u: &str, t: &str, order: usize) -> String {
 fn md_name(t: &str) -> String {
     if let Some(inner) = t.strip_prefix("d(").and_then(|r| r.strip_suffix(')')) {
         let parts: Vec<&str> = inner.split(',').map(|p| p.trim()).collect();
-        let k = parts.get(2).and_then(|k| k.parse::<usize>().ok()).unwrap_or(1);
+        let k = parts
+            .get(2)
+            .and_then(|k| k.parse::<usize>().ok())
+            .unwrap_or(1);
         return format!("{}{}", lname(parts[0]), "'".repeat(k));
     }
     lname(t)
@@ -1663,9 +1672,22 @@ impl Session {
         }
         if args.len() == 2 {
             if let Some((xs, ys)) = self.two_lists(&args[0], &args[1], "scatter")? {
-                self.note(format!("scatter: the {} points (x, y) of the two lists.", xs.len()));
-                let s = Series { label: "data".into(), points: xs.into_iter().zip(ys).collect(), markers: true, ..Default::default() };
-                return Ok(Expr::Obj(std::rc::Rc::new(Obj::Figure(Figure::new(vec![s], "", "", false)))));
+                self.note(format!(
+                    "scatter: the {} points (x, y) of the two lists.",
+                    xs.len()
+                ));
+                let s = Series {
+                    label: "data".into(),
+                    points: xs.into_iter().zip(ys).collect(),
+                    markers: true,
+                    ..Default::default()
+                };
+                return Ok(Expr::Obj(std::rc::Rc::new(Obj::Figure(Figure::new(
+                    vec![s],
+                    "",
+                    "",
+                    false,
+                )))));
             }
         }
         let (names, _, _) = var_specs(&args[1])?;
@@ -1770,7 +1792,8 @@ impl Session {
             e => vec![e],
         };
         let delay = if crate::dde::has_lags(&rhs, &vars) {
-            let (r, lags) = crate::dde::split(&rhs, &vars, &all[vars.len()]).map_err(|e| format!("odedata: {}", e))?;
+            let (r, lags) = crate::dde::split(&rhs, &vars, &all[vars.len()])
+                .map_err(|e| format!("odedata: {}", e))?;
             let hist = self.dde_history(y0, &all[vars.len()], vars.len(), "odedata")?;
             Some((r, lags, hist))
         } else {
@@ -1807,7 +1830,11 @@ impl Session {
         if let Some((_, lags, _)) = &delay {
             nm_all.extend((0..lags.len()).map(crate::dde::lag_name));
             let base: Vec<&str> = all.iter().map(|s| s.as_str()).collect();
-            if let Some(f) = lags.iter().flat_map(|(_, a)| numeric::free(a, &base)).next() {
+            if let Some(f) = lags
+                .iter()
+                .flat_map(|(_, a)| numeric::free(a, &base))
+                .next()
+            {
                 return Err(format!("odedata: give {} a value first", f));
             }
         }
@@ -1830,7 +1857,9 @@ impl Session {
         let traj = match &delay {
             Some((r, lags, hist)) => {
                 let _ = &start;
-                crate::dde::System::new(r, lags, &vars, &all[vars.len()]).solve(&**hist, a, b, k * sub).map_err(|e| format!("odedata: {}", e))?
+                crate::dde::System::new(r, lags, &vars, &all[vars.len()])
+                    .solve(&**hist, a, b, k * sub)
+                    .map_err(|e| format!("odedata: {}", e))?
             }
             None => crate::ode::rk4(&func, &start, a, b, k * sub),
         };

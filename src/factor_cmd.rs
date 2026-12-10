@@ -112,8 +112,15 @@ pub(crate) fn complete_split(
             }
         }
         mine.sort();
-        let text = mine.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(" * ");
-        let whole = mine.iter().filter(|p| !crate::numtheory::is_prime(p)).count();
+        let text = mine
+            .iter()
+            .map(|p| p.to_string())
+            .collect::<Vec<_>>()
+            .join(" * ");
+        let whole = mine
+            .iter()
+            .filter(|p| !crate::numtheory::is_prime(p))
+            .count();
         notes.push(if whole > 0 {
             format!("{} is composite; factored on, it gives {} (a part that did not split keeps its own row).", top, text)
         } else {

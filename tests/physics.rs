@@ -46,7 +46,10 @@ fn tera_and_femto_prefixes() {
 #[test]
 fn logs_and_powers_of_positive_symbols() {
     check(&[
-        ("assume(V1 > 0); integrate(n*R*T/V, V, V1, 2*V1)", "R*T*n*log(2)"),
+        (
+            "assume(V1 > 0); integrate(n*R*T/V, V, V1, 2*V1)",
+            "R*T*n*log(2)",
+        ),
         ("assume(V > 0); log(V^3)", "3*log(V)"),
         ("log(a*b) - log(b)", "log(a*b)-log(b)"),
         ("log(2*pi)", "log(2*pi)"),
@@ -67,15 +70,23 @@ fn logs_and_powers_of_positive_symbols() {
 
 #[test]
 fn spins_as_a_picture() {
-    let out = one("seed(1); r = ising(8, 1.5, 20); xs = 1:8; pdeplot({x: xs, y: xs, u: r.spins}, \"map\")");
+    let out = one(
+        "seed(1); r = ising(8, 1.5, 20); xs = 1:8; pdeplot({x: xs, y: xs, u: r.spins}, \"map\")",
+    );
     assert!(!out.starts_with("ERROR"), "{}", out);
 }
 
 #[test]
 fn integrals_with_positive_symbols() {
     check(&[
-        ("assume(a > 0); integrate(1/(u^2 + a^2)^(3/2), u)", "u/(a^2*sqrt(a^2+u^2))"),
-        ("assume(y > 0); assume(L > 0); integrate(y/(u^2 + y^2)^(3/2), u, -L, L)", "2*L/(y*sqrt(L^2+y^2))"),
+        (
+            "assume(a > 0); integrate(1/(u^2 + a^2)^(3/2), u)",
+            "u/(a^2*sqrt(a^2+u^2))",
+        ),
+        (
+            "assume(y > 0); assume(L > 0); integrate(y/(u^2 + y^2)^(3/2), u, -L, L)",
+            "2*L/(y*sqrt(L^2+y^2))",
+        ),
         ("integrate(1/(u^2 + 4)^(3/2), u)", "u/(4*sqrt(u^2+4))"),
     ]);
 }
@@ -84,18 +95,27 @@ fn integrals_with_positive_symbols() {
 fn abs_of_positive_constants() {
     assert_eq!(one("abs(sqrt(2)/2)^2"), "1/2");
     assert_eq!(one("abs(-sqrt(3))"), "sqrt(3)");
-    assert_eq!(one("abs(braket(normalize(ket(0, 2) + ket(1, 2)), ket(0, 2)))^2"), "1/2");
+    assert_eq!(
+        one("abs(braket(normalize(ket(0, 2) + ket(1, 2)), ket(0, 2)))^2"),
+        "1/2"
+    );
 }
 
 #[test]
 fn solve_drops_a_common_exponential() {
-    assert_eq!(one("solve(8*exp(-2*r)*r - 8*exp(-2*r)*r^2 == 0, r)"), "[0, 1]");
+    assert_eq!(
+        one("solve(8*exp(-2*r)*r - 8*exp(-2*r)*r^2 == 0, r)"),
+        "[0, 1]"
+    );
     assert_eq!(one("R = 2*exp(-r); solve(d(r^2*R^2, r) == 0, r)"), "[0, 1]");
 }
 
 #[test]
 fn positive_factors_leave_a_root() {
-    assert_eq!(one("assume(L > 0); sqrt(4*L^2*(c^2 - v^2))"), "2*L*sqrt(c^2-v^2)");
+    assert_eq!(
+        one("assume(L > 0); sqrt(4*L^2*(c^2 - v^2))"),
+        "2*L*sqrt(c^2-v^2)"
+    );
 }
 
 #[test]
@@ -107,6 +127,14 @@ fn hyperbolic_pythagoras() {
 
 #[test]
 fn hyperbolic_sums() {
-    assert_eq!(one("trigexpand(sinh(a + b))"), "sinh(a)*cosh(b)+cosh(a)*sinh(b)");
-    assert_eq!(one("R(f) := [cosh(f), -sinh(f); -sinh(f), cosh(f)]; simplify(R(a)*R(b) - trigexpand(R(a + b)))"), "[0, 0;\n 0, 0]");
+    assert_eq!(
+        one("trigexpand(sinh(a + b))"),
+        "sinh(a)*cosh(b)+cosh(a)*sinh(b)"
+    );
+    assert_eq!(
+        one(
+            "R(f) := [cosh(f), -sinh(f); -sinh(f), cosh(f)]; simplify(R(a)*R(b) - trigexpand(R(a + b)))"
+        ),
+        "[0, 0;\n 0, 0]"
+    );
 }

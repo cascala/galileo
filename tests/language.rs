@@ -127,7 +127,10 @@ fn print_and_strings() {
         vec!["k = 1", "k = 2"]
     );
     assert_eq!(last("\"x = \" + 3"), "\"x = 3\"");
-    assert_eq!(last("uppercase(\"abc\") + lowercase(\"DEF\")"), "\"ABCdef\"");
+    assert_eq!(
+        last("uppercase(\"abc\") + lowercase(\"DEF\")"),
+        "\"ABCdef\""
+    );
     assert_eq!(last("split(\"a,b,c\", \",\")"), "{\"a\", \"b\", \"c\"}");
     assert_eq!(last("split(\"to be or\")"), "{\"to\", \"be\", \"or\"}");
     assert_eq!(last("join({\"a\", \"b\"}, \"-\")"), "\"a-b\"");
@@ -281,7 +284,10 @@ fn decimals_are_floats() {
     assert_eq!(last("0.5*x + 0.25*x"), "0.75*x");
     assert_eq!(last("solve(4*x == 0.1, x)"), "0.025");
     // functions of decimals inside a user function are floats too
-    assert_eq!(last("function y = f(x)\n y = exp(-(x - 0.3)^2);\nend\nf(0.5)"), "0.9607894391523232");
+    assert_eq!(
+        last("function y = f(x)\n y = exp(-(x - 0.3)^2);\nend\nf(0.5)"),
+        "0.9607894391523232"
+    );
     assert_eq!(last("x^2.0"), "x^2");
     // small coefficients are still kept
     assert_eq!(last("x^3 == x^3 + 1e-12*x^5"), "x^3 == 1e-12*x^5+x^3");
@@ -327,7 +333,11 @@ fn held_input() {
     assert_eq!(h("s = 0; for k = 1:10; s = s + 0.1*k; end; s"), "5.5");
     assert_eq!(h("f(x) := x^2 + 1/3; f(2)"), "13/3");
     assert!(shown("calc = 1").iter().any(|l| l.contains("calc is")));
-    assert!(shown("simplify = true").iter().any(|l| l.contains("the setting is calc")));
+    assert!(
+        shown("simplify = true")
+            .iter()
+            .any(|l| l.contains("the setting is calc"))
+    );
 }
 
 #[test]
@@ -365,15 +375,26 @@ fn calc_modes() {
     let run = |code: &str| {
         let mut s = galileo_rs::eval::Session::new();
         let out = s.run_to_string(&format!("explain = \"off\"\n{}", code));
-        out.split_once('\n').map(|(_, r)| r.to_string()).unwrap_or_default()
+        out.split_once('\n')
+            .map(|(_, r)| r.to_string())
+            .unwrap_or_default()
     };
     // the default works arithmetic out exactly, in simplify's form
     assert_eq!(run("x = 3; x + 7"), "3\n10");
-    assert_eq!(run("1/3 + 2/6\n(y + 1)^2\nfactor(y^2 + 2*y + 1)"), "2/3\ny^2+2*y+1\n(y+1)^2");
+    assert_eq!(
+        run("1/3 + 2/6\n(y + 1)^2\nfactor(y^2 + 2*y + 1)"),
+        "2/3\ny^2+2*y+1\n(y+1)^2"
+    );
     // eval: digits for fractions, roots and constants; whole numbers stay whole
-    assert_eq!(run("calc = \"eval\"; 1/3 + 2/6\nsqrt(2)\n2 + 3"), "\"eval\"\n0.6666666666666666\n1.4142135623730951\n5");
+    assert_eq!(
+        run("calc = \"eval\"; 1/3 + 2/6\nsqrt(2)\n2 + 3"),
+        "\"eval\"\n0.6666666666666666\n1.4142135623730951\n5"
+    );
     // off: kept as typed until simplify or eval, also after clear
-    assert_eq!(run("calc = \"off\"; 1/3 + 2/6\nsimplify(ans)\nclear\n1/2 + 1/2"), "\"off\"\n1/3+2/6\n2/3\n1/2+1/2");
+    assert_eq!(
+        run("calc = \"off\"; 1/3 + 2/6\nsimplify(ans)\nclear\n1/2 + 1/2"),
+        "\"off\"\n1/3+2/6\n2/3\n1/2+1/2"
+    );
 }
 
 #[test]
@@ -386,9 +407,18 @@ fn slicing() {
     assert_eq!(last(&format!("{v}v[1:2]")), "[20, 30]");
     assert_eq!(last(&format!("{v}v(4:2)")), "[]");
     assert_eq!(last(&format!("{v}v(find(v > 25))")), "[30, 40, 50]");
-    assert_eq!(last(&format!("{v}v([true false true false false])")), "[10, 30]");
-    assert_eq!(last(&format!("{v}v(1:9)")), "ERROR v: position 6 is outside 1..5");
-    assert_eq!(last(&format!("{v}v(7)")), "ERROR v: position 7 is outside 1..5");
+    assert_eq!(
+        last(&format!("{v}v([true false true false false])")),
+        "[10, 30]"
+    );
+    assert_eq!(
+        last(&format!("{v}v(1:9)")),
+        "ERROR v: position 6 is outside 1..5"
+    );
+    assert_eq!(
+        last(&format!("{v}v(7)")),
+        "ERROR v: position 7 is outside 1..5"
+    );
     assert_eq!(last("c = [1; 2; 3; 4]; c(2:3)"), "[2;\n 3]");
     let m = "A = [1 2 3; 4 5 6; 7 8 9]; ";
     assert_eq!(last(&format!("{m}A(1:2, 2:3)")), "[2, 3;\n 5, 6]");
@@ -408,7 +438,10 @@ fn slice_assignment() {
     let v = "v = [10 20 30 40 50]; ";
     assert_eq!(last(&format!("{v}v(2:3) = 0; v")), "[10, 0, 0, 40, 50]");
     assert_eq!(last(&format!("{v}v(1:2) = [7 8]; v")), "[7, 8, 30, 40, 50]");
-    assert_eq!(last(&format!("{v}v(6:7) = [1; 2]; v")), "[10, 20, 30, 40, 50, 1, 2]");
+    assert_eq!(
+        last(&format!("{v}v(6:7) = [1; 2]; v")),
+        "[10, 20, 30, 40, 50, 1, 2]"
+    );
     assert_eq!(last("x = []; x(1:3) = 5; x"), "[5, 5, 5]");
     let m = "A = [1 2 3; 4 5 6; 7 8 9]; ";
     assert_eq!(
@@ -427,7 +460,10 @@ fn slice_assignment() {
         last(&format!("{m}A(1:2, 1:3) = [1 2]")),
         "ERROR A(...): the positions form 2x3, the value is 1x2"
     );
-    assert_eq!(last("L = {1, 2, 3}; L(1:2) = {\"a\", \"b\"}; L"), "{\"a\", \"b\", 3}");
+    assert_eq!(
+        last("L = {1, 2, 3}; L(1:2) = {\"a\", \"b\"}; L"),
+        "{\"a\", \"b\", 3}"
+    );
 }
 
 #[test]
@@ -437,17 +473,32 @@ fn masks_and_removal() {
     assert_eq!(last(&format!("{v}v(v > 5)")), "[10, 20, 30, 40, 50]");
     assert_eq!(last(&format!("{v}v(v > 99)")), "[]");
     assert_eq!(last(&format!("{v}v(v > 25) = 0; v")), "[10, 20, 0, 0, 0]");
-    assert_eq!(last(&format!("{v}v(v > 25) = [1 2 3]; v")), "[10, 20, 1, 2, 3]");
+    assert_eq!(
+        last(&format!("{v}v(v > 25) = [1 2 3]; v")),
+        "[10, 20, 1, 2, 3]"
+    );
     assert_eq!(last(&format!("{v}v(2) = []; v")), "[10, 30, 40, 50]");
     assert_eq!(last(&format!("{v}v([1 3]) = []; v")), "[20, 40, 50]");
-    assert_eq!(last(&format!("{v}v(9) = []")), "ERROR v(...): there is no position 9 to remove");
+    assert_eq!(
+        last(&format!("{v}v(9) = []")),
+        "ERROR v(...): there is no position 9 to remove"
+    );
     assert_eq!(last("c = [1; 2; 3]; c(2) = []; c"), "[1;\n 3]");
     assert_eq!(last("L = {1, 2, 3}; L(1) = []; L"), "{2, 3}");
     let m = "A = [1 2 3; 4 5 6; 7 8 9]; ";
     assert_eq!(last(&format!("{m}A(A > 4)")), "[5, 6, 7, 8, 9]");
-    assert_eq!(last(&format!("{m}A(A > 4) = 0; A")), "[1, 2, 3;\n 4, 0, 0;\n 0, 0, 0]");
-    assert_eq!(last(&format!("{m}A([1 0; 0 1])")), "ERROR A: the mask is 2x2, the matrix 3x3");
-    assert_eq!(last(&format!("{m}A(:, 2) = []; A")), "[1, 3;\n 4, 6;\n 7, 9]");
+    assert_eq!(
+        last(&format!("{m}A(A > 4) = 0; A")),
+        "[1, 2, 3;\n 4, 0, 0;\n 0, 0, 0]"
+    );
+    assert_eq!(
+        last(&format!("{m}A([1 0; 0 1])")),
+        "ERROR A: the mask is 2x2, the matrix 3x3"
+    );
+    assert_eq!(
+        last(&format!("{m}A(:, 2) = []; A")),
+        "[1, 3;\n 4, 6;\n 7, 9]"
+    );
     assert_eq!(last(&format!("{m}A(2, :) = []; A")), "[1, 2, 3;\n 7, 8, 9]");
     assert_eq!(last(&format!("{m}A(2) = []; A")), "[1, 2, 3;\n 7, 8, 9]");
     assert!(last(&format!("{m}A(1, 2) = []")).starts_with("ERROR A(...): remove whole rows"));

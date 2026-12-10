@@ -54,7 +54,13 @@ fn close(r: &Expr, q: &dyn Fn() -> Option<f64>) -> bool {
 }
 
 /// The pattern rules: Some(value) when the integrand has one of the shapes
-pub fn patterns(fx: &Expr, x: &str, a: &Expr, b: &Expr, q: &dyn Fn() -> Option<f64>) -> Option<Expr> {
+pub fn patterns(
+    fx: &Expr,
+    x: &str,
+    a: &Expr,
+    b: &Expr,
+    q: &dyn Fn() -> Option<f64>,
+) -> Option<Expr> {
     let r = beta(fx, x, a, b)
         .or_else(|| trig_beta(fx, x, a, b))
         .or_else(|| mellin(fx, x, a, b))
@@ -87,7 +93,10 @@ fn beta(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
             continue;
         }
         let co = cas::poly_coeffs(&calc::expand(&base), x)?;
-        if co.len() != 2 || !cas::is_zero(&add2(co[1].clone(), Expr::one())) || !cas::is_zero(&sub(co[0].clone(), b.clone())) {
+        if co.len() != 2
+            || !cas::is_zero(&add2(co[1].clone(), Expr::one()))
+            || !cas::is_zero(&sub(co[0].clone(), b.clone()))
+        {
             return None;
         }
         s = add2(s, e);
@@ -147,7 +156,13 @@ fn trig_beta(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
         mul(c),
         gamma(h(&p)),
         gamma(h(&s)),
-        pow(mul2(Expr::int(2), gamma(add2(div(add2(p, s), Expr::int(2)), Expr::one()))), Expr::int(-1)),
+        pow(
+            mul2(
+                Expr::int(2),
+                gamma(add2(div(add2(p, s), Expr::int(2)), Expr::one())),
+            ),
+            Expr::int(-1),
+        ),
     ]))
 }
 
@@ -169,7 +184,9 @@ fn mellin(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
         match &f {
             _ if f == logx => m += 1,
             Expr::Pow(base, e) if **base == logx => m += e.num()?.as_int()?,
-            Expr::Pow(base, arg) if **base == Expr::Const(Const::E) && arg.contains_sym(x) && kq.is_none() => {
+            Expr::Pow(base, arg)
+                if **base == Expr::Const(Const::E) && arg.contains_sym(x) && kq.is_none() =>
+            {
                 let q = simplify(&div(mul2(Expr::sym(x), deriv(arg, x)), (**arg).clone()));
                 if q.contains_sym(x) || number(&q)? <= 0.0 {
                     return None;
@@ -238,7 +255,9 @@ fn gauss_cos(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     let mut trig = None;
     for f in factors(fx) {
         match &f {
-            Expr::Pow(base, arg) if **base == Expr::Const(Const::E) && arg.contains_sym(x) && al.is_none() => {
+            Expr::Pow(base, arg)
+                if **base == Expr::Const(Const::E) && arg.contains_sym(x) && al.is_none() =>
+            {
                 let co = cas::poly_coeffs(&calc::expand(arg), x)?;
                 if co.len() != 3 || !cas::is_zero(&co[1]) {
                     return None;
@@ -294,7 +313,8 @@ fn power_over_power(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
                 if t.len() != 2 {
                     return None;
                 }
-                let (cst, var): (Vec<Expr>, Vec<Expr>) = t.into_iter().partition(|u| !u.contains_sym(x));
+                let (cst, var): (Vec<Expr>, Vec<Expr>) =
+                    t.into_iter().partition(|u| !u.contains_sym(x));
                 let (d, xq) = (cst.first()?.clone(), var.first()?.clone());
                 let qq = x_power(&xq, x)?;
                 den = Some((d, qq));
@@ -323,12 +343,17 @@ fn exp_series(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     if !a.is_zero() || is_inf(b) != 1 {
         return None;
     }
-    if !fx.contains_func(Func::Sinh) && !fx.contains_func(Func::Cosh) && !fx.contains_func(Func::Tanh)
+    if !fx.contains_func(Func::Sinh)
+        && !fx.contains_func(Func::Cosh)
+        && !fx.contains_func(Func::Tanh)
         && !matches!(calc::num_den(&calc::together(fx)).1, ref d if d.contains_sym(x))
     {
         return None;
     }
-    let e = simplify(&crate::rewrite::rewrite(fx, crate::rewrite::target(&["exp".to_string()]).ok()?));
+    let e = simplify(&crate::rewrite::rewrite(
+        fx,
+        crate::rewrite::target(&["exp".to_string()]).ok()?,
+    ));
     let (n, d) = calc::num_den(&calc::together(&e));
     // n = C x^p e^(be x)
     let mut p = 0i128;
@@ -355,10 +380,13 @@ fn exp_series(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     // d = c_lo e^(g_lo x) + c_hi e^(g_hi x)
     let mut parts: Vec<(Expr, Expr, f64)> = vec![];
     for t in &terms {
-        let (ex, co): (Vec<Expr>, Vec<Expr>) = factors(t).into_iter().partition(|f| f.contains_sym(x));
+        let (ex, co): (Vec<Expr>, Vec<Expr>) =
+            factors(t).into_iter().partition(|f| f.contains_sym(x));
         let g = match &ex[..] {
             [] => Expr::zero(),
-            [Expr::Pow(base, arg)] if **base == Expr::Const(Const::E) => simplify(&div((**arg).clone(), Expr::sym(x))),
+            [Expr::Pow(base, arg)] if **base == Expr::Const(Const::E) => {
+                simplify(&div((**arg).clone(), Expr::sym(x)))
+            }
             _ => return None,
         };
         if g.contains_sym(x) {
@@ -399,7 +427,14 @@ fn exp_series(fx: &Expr, x: &str, a: &Expr, b: &Expr) -> Option<Expr> {
 }
 
 /// Transformations that turn the integral into one the rules know
-pub fn transforms(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize, q: &dyn Fn() -> Option<f64>) -> Option<Expr> {
+pub fn transforms(
+    fx: &Expr,
+    x: &str,
+    a: &Expr,
+    b: &Expr,
+    depth: usize,
+    q: &dyn Fn() -> Option<f64>,
+) -> Option<Expr> {
     if depth >= 3 {
         return None;
     }
@@ -446,7 +481,10 @@ fn tan_sub(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<Expr>
             }
             Expr::Pow(base, k) if calc::expand(base) == *one_x2 && !k.contains_sym(x) => {
                 *hit = true;
-                pow(func(Func::Cos, ts.clone()), mul2(Expr::int(-2), (**k).clone()))
+                pow(
+                    func(Func::Cos, ts.clone()),
+                    mul2(Expr::int(-2), (**k).clone()),
+                )
             }
             _ if calc::expand(e) == *one_x2 => {
                 *hit = true;
@@ -462,8 +500,17 @@ fn tan_sub(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<Expr>
     let g = subst(&g, x, &func(Func::Tan, ts.clone()));
     let g = mul2(g, pow(func(Func::Cos, ts.clone()), Expr::int(-2)));
     let g = simplify(&subst(&g, t, &Expr::sym(x)));
-    let g = simplify(&crate::rewrite::rewrite(&g, crate::rewrite::target(&["sin".to_string()]).ok()?));
-    exact(definite(&g, x, &Expr::zero(), &div(pi(), Expr::int(2)), depth + 1))
+    let g = simplify(&crate::rewrite::rewrite(
+        &g,
+        crate::rewrite::target(&["sin".to_string()]).ok()?,
+    ));
+    exact(definite(
+        &g,
+        x,
+        &Expr::zero(),
+        &div(pi(), Expr::int(2)),
+        depth + 1,
+    ))
 }
 
 /// a function of tan x over [0, pi/2]: u = tan x over [0, inf)
@@ -482,7 +529,10 @@ fn from_tan(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<Expr
     if g.contains_sym(x) || !g.contains_sym(u) {
         return None;
     }
-    let g = simplify(&div(subst(&g, u, &Expr::sym(x)), add2(Expr::one(), pow(Expr::sym(x), Expr::int(2)))));
+    let g = simplify(&div(
+        subst(&g, u, &Expr::sym(x)),
+        add2(Expr::one(), pow(Expr::sym(x), Expr::int(2))),
+    ));
     exact(definite(&g, x, &Expr::zero(), &Expr::sym("inf"), depth + 1))
 }
 
@@ -498,7 +548,10 @@ fn fold(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<Expr> {
         match &e {
             // x > 0 on the interval
             Expr::Func(Func::Log, u) if inv(u) => neg(func(Func::Log, Expr::sym(x))),
-            Expr::Func(Func::Atan, u) if inv(u) => sub(div(Expr::Const(Const::Pi), Expr::int(2)), func(Func::Atan, Expr::sym(x))),
+            Expr::Func(Func::Atan, u) if inv(u) => sub(
+                div(Expr::Const(Const::Pi), Expr::int(2)),
+                func(Func::Atan, Expr::sym(x)),
+            ),
             _ => e,
         }
     }
@@ -518,7 +571,10 @@ fn by_parts(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<Expr
     let mut n = 0i128;
     let mut rest = vec![];
     for f in factors(fx) {
-        match x_power(&f, x).and_then(|e| e.num()).and_then(|e| e.as_int()) {
+        match x_power(&f, x)
+            .and_then(|e| e.num())
+            .and_then(|e| e.as_int())
+        {
             Some(k) if k > 0 => n += k,
             _ => rest.push(f),
         }
@@ -535,7 +591,11 @@ fn by_parts(fx: &Expr, x: &str, a: &Expr, b: &Expr, depth: usize) -> Option<Expr
     if is_inf(&hi) != 0 || is_inf(&lo) != 0 {
         return None;
     }
-    let inner = simplify(&mul(vec![Expr::int(n), pow(Expr::sym(x), Expr::int(n - 1)), big_g]));
+    let inner = simplify(&mul(vec![
+        Expr::int(n),
+        pow(Expr::sym(x), Expr::int(n - 1)),
+        big_g,
+    ]));
     let rest = exact(definite(&inner, x, a, b, depth + 1))?;
     Some(sub(sub(hi, lo), rest))
 }

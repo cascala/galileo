@@ -83,7 +83,8 @@ fn kind(f: &Expr, k: &str, a: i128) -> R<Kind> {
         return Err(if u2.abs() >= u1.abs() {
             "sum: the series diverges (its terms do not shrink)".into()
         } else {
-            "sum: the series diverges or converges too slowly (its terms shrink like 1/k or slower)".into()
+            "sum: the series diverges or converges too slowly (its terms shrink like 1/k or slower)"
+                .into()
         });
     }
     Ok(Kind::Slow)
@@ -139,7 +140,10 @@ fn cvz(t: &mut Terms, n: usize) -> R<Q> {
         }
         s += &c * tj;
         let jj = j as i64;
-        b = b * Q::new(BigInt::from((jj + nn) * (jj - nn)) * 2, BigInt::from((2 * jj + 1) * (jj + 1)));
+        b = b * Q::new(
+            BigInt::from((jj + nn) * (jj - nn)) * 2,
+            BigInt::from((2 * jj + 1) * (jj + 1)),
+        );
         // keep the rationals small: the precision is fixed anyway
         s = trim(&s, t.bits + 64);
     }
@@ -197,7 +201,10 @@ fn agree(x: &Q, y: &Q, digits: u32) -> bool {
     if scale.is_zero() {
         return true;
     }
-    let tol = Q::new(BigInt::one(), num_traits::pow(BigInt::from(10), digits as usize + 2));
+    let tol = Q::new(
+        BigInt::one(),
+        num_traits::pow(BigInt::from(10), digits as usize + 2),
+    );
     (x - y).abs() <= scale * tol
 }
 
@@ -207,9 +214,21 @@ pub fn nsum(f: &Expr, k: &str, a: i128, digits: u32) -> R<Q> {
     let kind = kind(f, k, a)?;
     match kind {
         Kind::Geometric => {
-            let mut t = Terms { f, k, a, bits: bits_for(digits, 10), cache: vec![] };
+            let mut t = Terms {
+                f,
+                k,
+                a,
+                bits: bits_for(digits, 10),
+                cache: vec![],
+            };
             let s1 = geometric(&mut t, digits)?;
-            let mut t2 = Terms { f, k, a, bits: bits_for(digits, 20), cache: vec![] };
+            let mut t2 = Terms {
+                f,
+                k,
+                a,
+                bits: bits_for(digits, 20),
+                cache: vec![],
+            };
             let s2 = geometric(&mut t2, digits)?;
             if agree(&s1, &s2, digits) {
                 return Ok(s2);
@@ -217,7 +236,13 @@ pub fn nsum(f: &Expr, k: &str, a: i128, digits: u32) -> R<Q> {
             Err("sum: the series does not settle to that many digits".into())
         }
         Kind::Alternating => {
-            let mut t = Terms { f, k, a, bits: bits_for(digits, 10), cache: vec![] };
+            let mut t = Terms {
+                f,
+                k,
+                a,
+                bits: bits_for(digits, 10),
+                cache: vec![],
+            };
             let n = (digits as f64 * 1.31) as usize + 10;
             let s1 = cvz(&mut t, n)?;
             let s2 = cvz(&mut t, n + 12)?;
@@ -236,7 +261,13 @@ pub fn nsum(f: &Expr, k: &str, a: i128, digits: u32) -> R<Q> {
                 // the weights C(m, i) N^m / m! add up to about 2^m N^m / m!
                 let nmax = (m.max(4) + m) as f64 + (a - 1).max(0) as f64;
                 let loss = m as f64 * (2.0 * nmax * std::f64::consts::E / m as f64).log10();
-                let mut t = Terms { f, k, a, bits: bits_for(digits, 10 + loss.max(0.0) as u32), cache: vec![] };
+                let mut t = Terms {
+                    f,
+                    k,
+                    a,
+                    bits: bits_for(digits, 10 + loss.max(0.0) as u32),
+                    cache: vec![],
+                };
                 let s = richardson(&mut t, m)?;
                 if let Some(p) = &prev {
                     if agree(p, &s, digits) {
@@ -265,7 +296,11 @@ pub fn nsum_range(f: &Expr, k: &str, a: i128, b: i128, digits: u32) -> Option<Q>
             return Some(r);
         }
         let ratio = num_traits::ToPrimitive::to_f64(&(big / r.abs())).unwrap_or(f64::INFINITY);
-        let lost = if ratio.is_finite() { ratio.log10().max(0.0).ceil() as u32 } else { 10_000 };
+        let lost = if ratio.is_finite() {
+            ratio.log10().max(0.0).ceil() as u32
+        } else {
+            10_000
+        };
         if lost + 2 <= extra {
             return Some(r);
         }

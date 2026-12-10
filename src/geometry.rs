@@ -109,7 +109,11 @@ impl Metric {
             for b in 0..n {
                 // terms in coordinate order, each written g_ab*da*db (2*g_ab*da*db off the diagonal)
                 if b >= a && !g[a][b].is_zero() {
-                    let c = if a == b { g[a][b].clone() } else { tidy(&mul2(Expr::int(2), g[a][b].clone())) };
+                    let c = if a == b {
+                        g[a][b].clone()
+                    } else {
+                        tidy(&mul2(Expr::int(2), g[a][b].clone()))
+                    };
                     let mut fs = match c {
                         Expr::Mul(v) => v,
                         c if c.is_one() => vec![],
@@ -120,7 +124,11 @@ impl Metric {
                     } else {
                         fs.extend([d(a), d(b)]);
                     }
-                    ts.push(if fs.len() == 1 { fs.remove(0) } else { Expr::Mul(fs) });
+                    ts.push(if fs.len() == 1 {
+                        fs.remove(0)
+                    } else {
+                        Expr::Mul(fs)
+                    });
                 }
             }
         }
@@ -209,7 +217,11 @@ impl Metric {
                 }
             })
             .collect();
-        if ts.is_empty() { "0".into() } else { ts.concat() }
+        if ts.is_empty() {
+            "0".into()
+        } else {
+            ts.concat()
+        }
     }
 
     /// As Galileo prints it, which reads back as the same metric:
@@ -375,7 +387,10 @@ fn template_parts(name: &str) -> Option<Metric> {
             let s2 = sq(sin("theta"));
             let sigma = add2(sq(r()), mul2(sq(a.clone()), sq(cos("theta"))));
             let delta = add(vec![sq(r()), neg(mul2(rs.clone(), r())), sq(a.clone())]);
-            let cross = neg(div(mul(vec![rs.clone(), a.clone(), r(), s2.clone()]), sigma.clone()));
+            let cross = neg(div(
+                mul(vec![rs.clone(), a.clone(), r(), s2.clone()]),
+                sigma.clone(),
+            ));
             let mut g = linalg::filled(4, 4, Expr::zero());
             g[0][0] = neg(sub(Expr::one(), div(mul2(rs.clone(), r()), sigma.clone())));
             g[0][3] = cross.clone();
@@ -383,10 +398,21 @@ fn template_parts(name: &str) -> Option<Metric> {
             g[1][1] = div(sigma.clone(), delta);
             g[2][2] = sigma.clone();
             g[3][3] = mul2(
-                add(vec![sq(r()), sq(a.clone()), div(mul(vec![rs, sq(a), r(), s2.clone()]), sigma)]),
+                add(vec![
+                    sq(r()),
+                    sq(a.clone()),
+                    div(mul(vec![rs, sq(a), r(), s2.clone()]), sigma),
+                ]),
                 s2,
             );
-            Metric::new(["t", "r", "theta", "phi"].iter().map(|c| c.to_string()).collect(), g).ok()?
+            Metric::new(
+                ["t", "r", "theta", "phi"]
+                    .iter()
+                    .map(|c| c.to_string())
+                    .collect(),
+                g,
+            )
+            .ok()?
         }
         "rn" | "desitter" | "ads" => {
             // static and spherically symmetric: -f dt^2 + dr^2/f + r^2 dOmega^2
@@ -450,7 +476,9 @@ pub fn recoord(m: &Metric, new: &[String], old: &[Expr]) -> Result<Metric, Strin
     let g = m.lower()?;
     // all old coordinates are replaced at once: through placeholders, since a new
     // coordinate may reuse an old name
-    let hold: Vec<Expr> = (0..n).map(|i| Expr::sym(&format!("old coordinate {}", i))).collect();
+    let hold: Vec<Expr> = (0..n)
+        .map(|i| Expr::sym(&format!("old coordinate {}", i)))
+        .collect();
     let moved = |e: &Expr| {
         let mut e = e.clone();
         for i in 0..n {
@@ -461,7 +489,10 @@ pub fn recoord(m: &Metric, new: &[String], old: &[Expr]) -> Result<Metric, Strin
         }
         e
     };
-    let jac: Vec<Vec<Expr>> = old.iter().map(|x| new.iter().map(|y| deriv(x, y)).collect()).collect();
+    let jac: Vec<Vec<Expr>> = old
+        .iter()
+        .map(|x| new.iter().map(|y| deriv(x, y)).collect())
+        .collect();
     let gm: Mat = g.iter().map(|r| r.iter().map(moved).collect()).collect();
     let mut out = linalg::filled(n, n, Expr::zero());
     for a in 0..n {
@@ -470,7 +501,11 @@ pub fn recoord(m: &Metric, new: &[String], old: &[Expr]) -> Result<Metric, Strin
             for i in 0..n {
                 for j in 0..n {
                     if !gm[i][j].is_zero() {
-                        ts.push(mul(vec![jac[i][a].clone(), jac[j][b].clone(), gm[i][j].clone()]));
+                        ts.push(mul(vec![
+                            jac[i][a].clone(),
+                            jac[j][b].clone(),
+                            gm[i][j].clone(),
+                        ]));
                     }
                 }
             }
@@ -480,7 +515,10 @@ pub fn recoord(m: &Metric, new: &[String], old: &[Expr]) -> Result<Metric, Strin
         }
     }
     if crate::ratfun::is_zero(&linalg::det(&out).map_err(|e| e.to_string())?) {
-        return Err("the new coordinates do not cover the space (the change of coordinates is singular)".into());
+        return Err(
+            "the new coordinates do not cover the space (the change of coordinates is singular)"
+                .into(),
+        );
     }
     Metric::new(new.to_vec(), out)
 }
@@ -1040,7 +1078,10 @@ impl Components {
 
     /// "udd": one letter per index, u for an upper one and d for a lower one
     pub fn letters(&self) -> String {
-        self.upper.iter().map(|&u| if u { 'u' } else { 'd' }).collect()
+        self.upper
+            .iter()
+            .map(|&u| if u { 'u' } else { 'd' })
+            .collect()
     }
 
     /// As Galileo prints it. A tensor prints as the call that builds it,
@@ -1218,12 +1259,21 @@ pub fn named(kind: &str, m: &Metric) -> Result<Expr, String> {
             for a in 0..n {
                 for b in 0..n {
                     for c in 0..n {
-                        values[(a * n + b) * n + c] =
-                            tidy(&sub(d[(a * n + b) * n + c].clone(), d[(a * n + c) * n + b].clone()));
+                        values[(a * n + b) * n + c] = tidy(&sub(
+                            d[(a * n + b) * n + c].clone(),
+                            d[(a * n + c) * n + b].clone(),
+                        ));
                     }
                 }
             }
-            comps("Cotton tensor", "C", "C", vec![l, l, l], values, Symmetry::AntiLastPair)
+            comps(
+                "Cotton tensor",
+                "C",
+                "C",
+                vec![l, l, l],
+                values,
+                Symmetry::AntiLastPair,
+            )
         }
         "ricciscalar" => cv.ricci_scalar().clone(),
         "einsteinscalar" => tidy(&mul2(rat(2 - n as i128, 2), cv.ricci_scalar().clone())),
@@ -1290,7 +1340,11 @@ pub fn metric_rows(m: &Metric, independent: bool) -> Result<Expr, String> {
     for a in 0..n {
         for b in 0..n {
             if !g[a][b].is_zero() && (!independent || a <= b) {
-                rows.push(vec![Expr::sym(&m.coords[a]), Expr::sym(&m.coords[b]), g[a][b].clone()]);
+                rows.push(vec![
+                    Expr::sym(&m.coords[a]),
+                    Expr::sym(&m.coords[b]),
+                    g[a][b].clone(),
+                ]);
             }
         }
     }

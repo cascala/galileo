@@ -26,14 +26,20 @@ impl C {
         C::new(self.re - o.re, self.im - o.im)
     }
     pub fn mul(self, o: C) -> C {
-        C::new(self.re * o.re - self.im * o.im, self.re * o.im + self.im * o.re)
+        C::new(
+            self.re * o.re - self.im * o.im,
+            self.re * o.im + self.im * o.re,
+        )
     }
     pub fn scale(self, k: f64) -> C {
         C::new(self.re * k, self.im * k)
     }
     pub fn div(self, o: C) -> C {
         let d = o.re * o.re + o.im * o.im;
-        C::new((self.re * o.re + self.im * o.im) / d, (self.im * o.re - self.re * o.im) / d)
+        C::new(
+            (self.re * o.re + self.im * o.im) / d,
+            (self.im * o.re - self.re * o.im) / d,
+        )
     }
     pub fn exp(self) -> C {
         let r = self.re.exp();
@@ -45,13 +51,21 @@ impl C {
     }
     pub fn powc(self, e: C) -> C {
         if self.re == 0.0 && self.im == 0.0 {
-            return if e.re > 0.0 { C::new(0.0, 0.0) } else { C::new(f64::INFINITY, 0.0) };
+            return if e.re > 0.0 {
+                C::new(0.0, 0.0)
+            } else {
+                C::new(f64::INFINITY, 0.0)
+            };
         }
         self.ln().mul(e).exp()
     }
     pub fn powi(self, n: i64) -> C {
         let mut r = C::new(1.0, 0.0);
-        let mut b = if n < 0 { C::new(1.0, 0.0).div(self) } else { self };
+        let mut b = if n < 0 {
+            C::new(1.0, 0.0).div(self)
+        } else {
+            self
+        };
         let mut k = n.unsigned_abs();
         while k > 0 {
             if k & 1 == 1 {
@@ -134,9 +148,15 @@ pub fn ceval(e: &Expr, env: &[(&str, C)]) -> Option<C> {
                 Func::Log => z.ln(),
                 Func::Abs => C::new(z.abs(), 0.0),
                 // asin z = -i log(iz + sqrt(1 - z^2)), and similar
-                Func::Asin => I.scale(-1.0).mul(I.mul(z).add(sqrt(ONE.sub(z.mul(z)))).ln()),
-                Func::Acos => I.scale(-1.0).mul(z.add(I.mul(sqrt(ONE.sub(z.mul(z))))).ln()),
-                Func::Atan => I.scale(0.5).mul(ONE.sub(I.mul(z)).ln().sub(ONE.add(I.mul(z)).ln())),
+                Func::Asin => I
+                    .scale(-1.0)
+                    .mul(I.mul(z).add(sqrt(ONE.sub(z.mul(z)))).ln()),
+                Func::Acos => I
+                    .scale(-1.0)
+                    .mul(z.add(I.mul(sqrt(ONE.sub(z.mul(z))))).ln()),
+                Func::Atan => I
+                    .scale(0.5)
+                    .mul(ONE.sub(I.mul(z)).ln().sub(ONE.add(I.mul(z)).ln())),
                 Func::Asinh => z.add(sqrt(z.mul(z).add(ONE))).ln(),
                 Func::Acosh => z.add(sqrt(z.add(ONE)).mul(sqrt(z.sub(ONE)))).ln(),
                 Func::Atanh => ONE.add(z).ln().sub(ONE.sub(z).ln()).scale(0.5),
@@ -195,7 +215,15 @@ pub fn digamma(mut z: C) -> C {
     }
     let z2 = ONE.div(z.mul(z));
     // B_2k/(2k): 1/12, -1/120, 1/252, -1/240, 1/132, -691/32760, 1/12
-    let b = [1.0 / 12.0, -1.0 / 120.0, 1.0 / 252.0, -1.0 / 240.0, 1.0 / 132.0, -691.0 / 32760.0, 1.0 / 12.0];
+    let b = [
+        1.0 / 12.0,
+        -1.0 / 120.0,
+        1.0 / 252.0,
+        -1.0 / 240.0,
+        1.0 / 132.0,
+        -691.0 / 32760.0,
+        1.0 / 12.0,
+    ];
     let mut s = C::new(0.0, 0.0);
     let mut p = z2;
     for c in b {
@@ -219,5 +247,10 @@ pub fn poly_roots(p: &Expr, t: &str, env: &[(&str, C)]) -> Option<Vec<C>> {
     if re.len() < 2 || *re.last()? == 0.0 {
         return None;
     }
-    Some(crate::cas::numeric_roots(&re).into_iter().map(|(a, b)| C::new(a, b)).collect())
+    Some(
+        crate::cas::numeric_roots(&re)
+            .into_iter()
+            .map(|(a, b)| C::new(a, b))
+            .collect(),
+    )
 }

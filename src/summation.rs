@@ -36,7 +36,9 @@ pub fn binomials_to_factorials(e: &Expr) -> Expr {
 
 fn int_value(e: &Expr) -> Option<i128> {
     let s = simplify(e);
-    s.num().filter(|n| n.is_exact() && n.is_integer()).and_then(|n| n.as_int())
+    s.num()
+        .filter(|n| n.is_exact() && n.is_integer())
+        .and_then(|n| n.as_int())
 }
 
 /// lead * product (k - root) of a polynomial in k, roots with multiplicity
@@ -46,7 +48,8 @@ fn split_poly(p: &Expr, k: &str) -> Option<(Expr, Vec<Expr>)> {
     if c.len() == 1 {
         return Some((lead, vec![]));
     }
-    let exact: Option<Vec<crate::num::Number>> = c.iter().map(|e| e.num().filter(|n| n.is_exact())).collect();
+    let exact: Option<Vec<crate::num::Number>> =
+        c.iter().map(|e| e.num().filter(|n| n.is_exact())).collect();
     let mut out = vec![];
     if let Some(pc) = exact {
         let (roots, rest) = cas::rational_roots(&pc);
@@ -58,7 +61,9 @@ fn split_poly(p: &Expr, k: &str) -> Option<(Expr, Vec<Expr>)> {
         if rest.len() > 1 {
             let rc: Vec<Expr> = rest.iter().cloned().map(Num).collect();
             let more = cas::poly_roots(&rc).ok()?;
-            if more.len() != rest.len() - 1 || more.iter().any(|r| r.num().is_some_and(|n| !n.is_exact())) {
+            if more.len() != rest.len() - 1
+                || more.iter().any(|r| r.num().is_some_and(|n| !n.is_exact()))
+            {
                 return None;
             }
             out.extend(more);
@@ -87,7 +92,11 @@ fn from_roots(lead: &Expr, roots: &[Expr], k: &Expr) -> Expr {
 }
 
 /// Solve the linear equations rows * v = rhs (more equations than unknowns allowed)
-fn solve_overdetermined(mut rows: Vec<Vec<Expr>>, mut rhs: Vec<Expr>, n: usize) -> Option<Vec<Expr>> {
+fn solve_overdetermined(
+    mut rows: Vec<Vec<Expr>>,
+    mut rhs: Vec<Expr>,
+    n: usize,
+) -> Option<Vec<Expr>> {
     let m = rows.len();
     let mut pivots = vec![];
     let mut r = 0;
@@ -102,7 +111,10 @@ fn solve_overdetermined(mut rows: Vec<Vec<Expr>>, mut rhs: Vec<Expr>, n: usize) 
             if i != r && !cas::is_zero(&rows[i][col]) {
                 let f = simplify(&div(rows[i][col].clone(), pv.clone()));
                 for j in col..n {
-                    rows[i][j] = simplify(&sub(rows[i][j].clone(), mul2(f.clone(), rows[r][j].clone())));
+                    rows[i][j] = simplify(&sub(
+                        rows[i][j].clone(),
+                        mul2(f.clone(), rows[r][j].clone()),
+                    ));
                 }
                 rhs[i] = simplify(&sub(rhs[i].clone(), mul2(f, rhs[r].clone())));
             }
@@ -167,7 +179,11 @@ pub fn gosper(t: &Expr, k: &str) -> Option<Expr> {
     let pplus = cas::poly_coeffs(&calc::expand(&add2(a_k.clone(), b_km1.clone())), k)?;
     let pminus = cas::poly_coeffs(&calc::expand(&sub(a_k.clone(), b_km1.clone())), k)?;
     let degree = |c: &[Expr]| -> i64 {
-        (0..c.len()).rev().find(|&i| !cas::is_zero(&c[i])).map(|i| i as i64).unwrap_or(-1)
+        (0..c.len())
+            .rev()
+            .find(|&i| !cas::is_zero(&c[i]))
+            .map(|i| i as i64)
+            .unwrap_or(-1)
     };
     let (lp, lm) = (degree(&pplus), degree(&pminus));
     let dc = (cr.len()) as i64;
@@ -175,7 +191,14 @@ pub fn gosper(t: &Expr, k: &str) -> Option<Expr> {
         dc - lm
     } else {
         let mut d = dc - lp + 1;
-        let coef = if lp >= 1 { pminus.get((lp - 1) as usize).cloned().unwrap_or(Expr::zero()) } else { Expr::zero() };
+        let coef = if lp >= 1 {
+            pminus
+                .get((lp - 1) as usize)
+                .cloned()
+                .unwrap_or(Expr::zero())
+        } else {
+            Expr::zero()
+        };
         if let Some(d0) = int_value(&div(mul2(Expr::int(-2), coef), pplus[lp as usize].clone())) {
             d = d.max(d0 as i64);
         }
@@ -187,7 +210,9 @@ pub fn gosper(t: &Expr, k: &str) -> Option<Expr> {
     let d = d as usize;
     // unknown coefficients: x(k) = sum u_j k^j
     let names: Vec<String> = (0..=d).map(|j| format!("\u{1d462}{}", j)).collect();
-    let xk = add((0..=d).map(|j| mul2(Expr::sym(&names[j]), pow(kv.clone(), Expr::int(j as i128)))).collect());
+    let xk = add((0..=d)
+        .map(|j| mul2(Expr::sym(&names[j]), pow(kv.clone(), Expr::int(j as i128))))
+        .collect());
     let xk1 = subst(&xk, k, &add2(kv.clone(), one.clone()));
     let lhs = calc::expand(&sub(mul2(a_k, xk1), mul2(b_km1.clone(), xk.clone())));
     let eq = calc::expand(&sub(lhs, c_k.clone()));
@@ -220,14 +245,21 @@ fn has_k_outside_poly(e: &Expr, k: &str) -> bool {
     match e {
         Sym(_) | Num(_) | Const(_) => false,
         Add(v) | Mul(v) => v.iter().any(|x| has_k_outside_poly(x, k)),
-        Pow(b, p) => p.contains_sym(k) || (p.num().is_none_or(|n| !n.is_integer()) && b.contains_sym(k)) || has_k_outside_poly(b, k),
+        Pow(b, p) => {
+            p.contains_sym(k)
+                || (p.num().is_none_or(|n| !n.is_integer()) && b.contains_sym(k))
+                || has_k_outside_poly(b, k)
+        }
         _ => e.contains_sym(k),
     }
 }
 
 /// T(k+1) - T(k) = t(k) at sample values, with other symbols set too
 fn check(t: &Expr, big_t: &Expr, k: &str) -> bool {
-    let d = sub(subst(big_t, k, &add2(Expr::sym(k), Expr::one())), big_t.clone());
+    let d = sub(
+        subst(big_t, k, &add2(Expr::sym(k), Expr::one())),
+        big_t.clone(),
+    );
     let mut names = vec![k.to_string()];
     for s in t.symbols().into_iter().chain(big_t.symbols()) {
         if !names.contains(&s) {
@@ -256,7 +288,9 @@ fn check(t: &Expr, big_t: &Expr, k: &str) -> bool {
 
 /// sum of t(k) for k = a .. b (b symbolic) or a .. inf, by Gosper
 pub fn gosper_sum(t: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Option<Expr>> {
-    let Some(r) = gosper(t, k) else { return Ok(None) };
+    let Some(r) = gosper(t, k) else {
+        return Ok(None);
+    };
     let big_t = mul2(r, t.clone());
     if !check(t, &big_t, k) {
         return Ok(None);
@@ -264,7 +298,9 @@ pub fn gosper_sum(t: &Expr, k: &str, a: &Expr, b: &Expr, b_inf: bool) -> R<Optio
     let at_a = simplify(&subst(&big_t, k, a));
     if b_inf {
         // a limit that is not found leaves the sum to the other rules
-        let Ok(tail) = cas::limit(&big_t, k, &cas::Point::PosInf) else { return Ok(None) };
+        let Ok(tail) = cas::limit(&big_t, k, &cas::Point::PosInf) else {
+            return Ok(None);
+        };
         if numeric::value(&tail).is_infinite() || crate::print::show(&tail).contains("inf") {
             return Err("sum: the series diverges (its partial sums grow without bound)".into());
         }
@@ -290,16 +326,33 @@ pub fn binomial_theorem(t: &Expr, k: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     let mut rest = vec![];
     for f in fs {
         match &f {
-            Apply(g, args) if g == "binomial" && args.len() == 2 && args[1] == Expr::sym(k) && !args[0].contains_sym(k) && n.is_none() => {
+            Apply(g, args)
+                if g == "binomial"
+                    && args.len() == 2
+                    && args[1] == Expr::sym(k)
+                    && !args[0].contains_sym(k)
+                    && n.is_none() =>
+            {
                 n = Some(args[0].clone())
             }
-            Pow(bb, p) if p.num().is_some_and(|q| q.is_integer() && q.as_int() == Some(2)) && n.is_none() => match &**bb {
-                Apply(g, args) if g == "binomial" && args.len() == 2 && args[1] == Expr::sym(k) && !args[0].contains_sym(k) => {
-                    n = Some(args[0].clone());
-                    squared = true;
+            Pow(bb, p)
+                if p.num()
+                    .is_some_and(|q| q.is_integer() && q.as_int() == Some(2))
+                    && n.is_none() =>
+            {
+                match &**bb {
+                    Apply(g, args)
+                        if g == "binomial"
+                            && args.len() == 2
+                            && args[1] == Expr::sym(k)
+                            && !args[0].contains_sym(k) =>
+                    {
+                        n = Some(args[0].clone());
+                        squared = true;
+                    }
+                    _ => rest.push(f.clone()),
                 }
-                _ => rest.push(f.clone()),
-            },
+            }
             _ => rest.push(f.clone()),
         }
     }
@@ -309,11 +362,16 @@ pub fn binomial_theorem(t: &Expr, k: &str, a: &Expr, b: &Expr) -> Option<Expr> {
     }
     let rest = mul(rest);
     if squared {
-        return rest.is_one().then(|| Apply("binomial".into(), vec![mul2(Expr::int(2), n.clone()), n]));
+        return rest
+            .is_one()
+            .then(|| Apply("binomial".into(), vec![mul2(Expr::int(2), n.clone()), n]));
     }
     // rest = p(k) z^k: z is the limit of the ratio p(k+1)/p(k) z
     let kv = Expr::sym(k);
-    let ratio = simplify(&div(subst(&rest, k, &add2(kv.clone(), Expr::one())), rest.clone()));
+    let ratio = simplify(&div(
+        subst(&rest, k, &add2(kv.clone(), Expr::one())),
+        rest.clone(),
+    ));
     let z = if ratio.contains_sym(k) {
         cas::limit(&ratio, k, &cas::Point::PosInf).ok()?
     } else {
@@ -341,7 +399,10 @@ pub fn binomial_theorem(t: &Expr, k: &str, a: &Expr, b: &Expr) -> Option<Expr> {
 pub fn exp_series(t: &Expr, k: &str, a: &Expr) -> Option<Expr> {
     let tf = binomials_to_factorials(t);
     let kv = Expr::sym(k);
-    let ratio = simplify(&div(subst(&tf, k, &add2(kv.clone(), Expr::one())), tf.clone()));
+    let ratio = simplify(&div(
+        subst(&tf, k, &add2(kv.clone(), Expr::one())),
+        tf.clone(),
+    ));
     // ratio = z/(k + 1)
     let z = simplify(&mul2(ratio, add2(kv.clone(), Expr::one())));
     if z.contains_sym(k) {
@@ -353,11 +414,17 @@ pub fn exp_series(t: &Expr, k: &str, a: &Expr) -> Option<Expr> {
     }
     // t(k) = t(0) z^k/k!; t(0) found from t(a0)
     let ta = simplify(&subst(&tf, k, a));
-    let c = simplify(&div(mul2(ta, Apply("factorial".into(), vec![Expr::int(a0)])), pow(z.clone(), Expr::int(a0))));
+    let c = simplify(&div(
+        mul2(ta, Apply("factorial".into(), vec![Expr::int(a0)])),
+        pow(z.clone(), Expr::int(a0)),
+    ));
     let c = simplify(&c);
     let mut head = vec![];
     for j in 0..a0 {
-        head.push(div(pow(z.clone(), Expr::int(j)), Expr::Num(crate::num::Number::from_bigint(cas::range_product(0, j)))));
+        head.push(div(
+            pow(z.clone(), Expr::int(j)),
+            Expr::Num(crate::num::Number::from_bigint(cas::range_product(0, j))),
+        ));
     }
     Some(simplify(&mul2(c, sub(exp(z), add(head)))))
 }
@@ -371,10 +438,16 @@ pub fn trig_series(t: &Expr, k: &str, a: &Expr) -> Option<Expr> {
     if !(0..=50).contains(&a0) {
         return None;
     }
-    let ratio = simplify(&div(subst(&tf, k, &add2(kv.clone(), Expr::one())), tf.clone()));
+    let ratio = simplify(&div(
+        subst(&tf, k, &add2(kv.clone(), Expr::one())),
+        tf.clone(),
+    ));
     for odd in [0i128, 1] {
         // ratio = z/((2k + 1 + odd)(2k + 2 + odd))
-        let q = mul2(add2(mul2(Expr::int(2), kv.clone()), Expr::int(1 + odd)), add2(mul2(Expr::int(2), kv.clone()), Expr::int(2 + odd)));
+        let q = mul2(
+            add2(mul2(Expr::int(2), kv.clone()), Expr::int(1 + odd)),
+            add2(mul2(Expr::int(2), kv.clone()), Expr::int(2 + odd)),
+        );
         let z = simplify(&calc::expand(&mul2(ratio.clone(), q)));
         if z.contains_sym(k) || z.is_zero() {
             continue;
@@ -382,14 +455,25 @@ pub fn trig_series(t: &Expr, k: &str, a: &Expr) -> Option<Expr> {
         let fact = |n: i128| Expr::Num(crate::num::Number::from_bigint(cas::range_product(0, n)));
         // t(k) = c z^k/(2k + odd)!
         let ta = simplify(&subst(&tf, k, a));
-        let c = simplify(&div(mul2(ta, fact(2 * a0 + odd)), pow(z.clone(), Expr::int(a0))));
+        let c = simplify(&div(
+            mul2(ta, fact(2 * a0 + odd)),
+            pow(z.clone(), Expr::int(a0)),
+        ));
         let neg_z = simplify(&neg(z.clone()));
-        let negative = neg_z.is_negative_term() == false && (z.is_negative_term() || numeric::value(&z) < 0.0);
-        let (w, circ) = if negative { (neg_z, true) } else { (z.clone(), false) };
+        let negative =
+            neg_z.is_negative_term() == false && (z.is_negative_term() || numeric::value(&z) < 0.0);
+        let (w, circ) = if negative {
+            (neg_z, true)
+        } else {
+            (z.clone(), false)
+        };
         // cos, cosh and sin(r)/r are even in r: either square root will do, so x for x^2
         let half = |f: &Expr| -> Option<Expr> {
             match f {
-                Pow(b, e) => e.num().filter(|n| n.is_integer() && n.as_int().is_some_and(|m| m % 2 == 0)).map(|n| pow((**b).clone(), Expr::int(n.as_int().unwrap() / 2))),
+                Pow(b, e) => e
+                    .num()
+                    .filter(|n| n.is_integer() && n.as_int().is_some_and(|m| m % 2 == 0))
+                    .map(|n| pow((**b).clone(), Expr::int(n.as_int().unwrap() / 2))),
                 Num(n) if n.is_exact() && n.to_f64() > 0.0 => Some(cas::rsqrt(f)),
                 _ => None,
             }
@@ -472,7 +556,11 @@ fn cot_pi(x: &Expr) -> Expr {
     // cot has period 1 in x
     if let Add(v) = x {
         if let Some(n) = v.iter().find_map(|t| exact_rat(t).filter(|n| !n.is_zero())) {
-            let whole = if n.is_integer() { n.as_int() } else { floor_shift(&n) };
+            let whole = if n.is_integer() {
+                n.as_int()
+            } else {
+                floor_shift(&n)
+            };
             if let Some(m) = whole.filter(|m| *m != 0) {
                 return cot_pi(&simplify(&sub(x.clone(), Expr::int(m))));
             }
@@ -486,18 +574,32 @@ fn cot_pi(x: &Expr) -> Expr {
             Add(v) => v.clone(),
             o => vec![o.clone()],
         };
-        let (cs, rest): (Vec<Expr>, Vec<Expr>) = terms.into_iter().partition(|t| exact_rat(t).is_some());
+        let (cs, rest): (Vec<Expr>, Vec<Expr>) =
+            terms.into_iter().partition(|t| exact_rat(t).is_some());
         let c = exact_rat(&simplify(&add(cs))).unwrap_or(crate::num::Number::zero());
         if !rest.is_empty() {
             let w = simplify(&div(add(rest), i.clone()));
-            if !w.contains_const_i() && !w.symbols().is_empty() && c.mul(crate::num::Number::int(2)).is_integer() {
+            if !w.contains_const_i()
+                && !w.symbols().is_empty()
+                && c.mul(crate::num::Number::int(2)).is_integer()
+            {
                 let y = mul2(pi(), w);
-                return if c.is_integer() { neg(div(i, func(Func::Tanh, y))) } else { neg(mul2(i, func(Func::Tanh, y))) };
+                return if c.is_integer() {
+                    neg(div(i, func(Func::Tanh, y)))
+                } else {
+                    neg(mul2(i, func(Func::Tanh, y)))
+                };
             }
         }
     }
-    let re = simplify(&div(add2(x.clone(), crate::extra_cmd::conjugate(x)), Expr::int(2)));
-    let im = simplify(&div(sub(x.clone(), crate::extra_cmd::conjugate(x)), mul2(Expr::int(2), Expr::Const(Const::I))));
+    let re = simplify(&div(
+        add2(x.clone(), crate::extra_cmd::conjugate(x)),
+        Expr::int(2),
+    ));
+    let im = simplify(&div(
+        sub(x.clone(), crate::extra_cmd::conjugate(x)),
+        mul2(Expr::int(2), Expr::Const(Const::I)),
+    ));
     if let Some(r) = exact_rat(&re) {
         if !im.is_zero() && im.symbols().is_empty() {
             let twice = r.mul(crate::num::Number::int(2));
@@ -513,9 +615,15 @@ fn cot_pi(x: &Expr) -> Expr {
     }
     if !im.is_zero() && im.symbols().is_empty() && re.symbols().is_empty() {
         // cot(pi (a + i b)) = (sin(2 pi a) - i sinh(2 pi b))/(cosh(2 pi b) - cos(2 pi a))
-        let (a2, b2) = (mul(vec![Expr::int(2), pi(), re]), mul(vec![Expr::int(2), pi(), im]));
+        let (a2, b2) = (
+            mul(vec![Expr::int(2), pi(), re]),
+            mul(vec![Expr::int(2), pi(), im]),
+        );
         let den = sub(func(Func::Cosh, b2.clone()), func(Func::Cos, a2.clone()));
-        return simplify(&div(sub(func(Func::Sin, a2), mul2(i, func(Func::Sinh, b2))), den));
+        return simplify(&div(
+            sub(func(Func::Sin, a2), mul2(i, func(Func::Sinh, b2))),
+            den,
+        ));
     }
     let t = simplify(&func(Func::Tan, mul2(pi(), x.clone())));
     simplify(&div(Expr::one(), t))
@@ -527,7 +635,11 @@ fn reflection(j: u32, x: &Expr) -> Expr {
     let c = "c__";
     let mut p = Expr::sym(c);
     for _ in 1..j {
-        p = calc::expand(&mul(vec![neg(pi()), add2(Expr::one(), pow(Expr::sym(c), Expr::int(2))), calc::deriv(&p, c)]));
+        p = calc::expand(&mul(vec![
+            neg(pi()),
+            add2(Expr::one(), pow(Expr::sym(c), Expr::int(2))),
+            calc::deriv(&p, c),
+        ]));
     }
     let mut fact = 1i128;
     for m in 1..j as i128 {
@@ -561,7 +673,12 @@ pub fn hurwitz_exact(j: u32, x: &crate::num::Number, max_q: i128) -> Option<Expr
     Some(simplify(&add2(z, shift_sum(j, &Expr::Num(y), m))))
 }
 
-fn zeta_at_rational_with(j: u32, x: &crate::num::Number, max_q: i128, allow_polygamma: bool) -> Option<Expr> {
+fn zeta_at_rational_with(
+    j: u32,
+    x: &crate::num::Number,
+    max_q: i128,
+    allow_polygamma: bool,
+) -> Option<Expr> {
     use crate::expr::Func;
     let jj = Expr::int(j as i128);
     let zeta = |s: Expr| crate::special::apply("zeta", vec![s]);
@@ -573,7 +690,10 @@ fn zeta_at_rational_with(j: u32, x: &crate::num::Number, max_q: i128, allow_poly
         if j == 1 {
             return Some(mul2(Expr::int(2), log_split(&Expr::int(2))));
         }
-        return Some(simplify(&mul2(sub(pow(Expr::int(2), jj.clone()), Expr::one()), zeta(jj))));
+        return Some(simplify(&mul2(
+            sub(pow(Expr::int(2), jj.clone()), Expr::one()),
+            zeta(jj),
+        )));
     }
     if j == 2 && q == 4 {
         // polygamma(1, 1/4) = pi^2 + 8 catalan, polygamma(1, 3/4) = pi^2 - 8 catalan
@@ -583,7 +703,10 @@ fn zeta_at_rational_with(j: u32, x: &crate::num::Number, max_q: i128, allow_poly
     }
     if j == 1 && q <= max_q {
         // Gauss: digamma(p/q) = -eulergamma - log(2 q) - pi/2 cot(pi p/q) + 2 sum_{n=1}^{ceil(q/2)-1} cos(2 pi n p/q) log sin(pi n/q)
-        let mut t = vec![log_split(&Expr::int(2 * q)), mul2(div(pi(), Expr::int(2)), cot_pi(&rat(p, q)))];
+        let mut t = vec![
+            log_split(&Expr::int(2 * q)),
+            mul2(div(pi(), Expr::int(2)), cot_pi(&rat(p, q))),
+        ];
         for n in 1..((q + 1) / 2) {
             let cs = simplify(&func(Func::Cos, mul2(rat(2 * n * p, q), pi())));
             let sn = simplify(&func(Func::Sin, mul2(rat(n, q), pi())));
@@ -598,27 +721,41 @@ fn zeta_at_rational_with(j: u32, x: &crate::num::Number, max_q: i128, allow_poly
             fact *= m;
         }
         let s = if j % 2 == 0 { 1 } else { -1 };
-        return Some(mul2(rat(s, fact), crate::special::apply("polygamma", vec![Expr::int(j as i128 - 1), Expr::Num(x.clone())])));
+        return Some(mul2(
+            rat(s, fact),
+            crate::special::apply(
+                "polygamma",
+                vec![Expr::int(j as i128 - 1), Expr::Num(x.clone())],
+            ),
+        ));
     }
     None
 }
 
-
 /// the integer x + y, when it is one
 fn int_sum(a: &Expr, b: &Expr) -> Option<i128> {
-    exact_rat(&simplify(&add2(a.clone(), b.clone()))).filter(|n| n.is_integer()).and_then(|n| n.as_int())
+    exact_rat(&simplify(&add2(a.clone(), b.clone())))
+        .filter(|n| n.is_integer())
+        .and_then(|n| n.as_int())
 }
 
 /// num/factor^m as a sum of c/(k - r)^j over the roots r of factor: the
 /// Laurent coefficients of num(r + t)/(t G(t))^m with factor(r + t) = t G(t)
-fn principal_parts(num: &[crate::num::Number], factor: &[crate::num::Number], m: u32) -> Option<Vec<(Expr, u32, Expr)>> {
+fn principal_parts(
+    num: &[crate::num::Number],
+    factor: &[crate::num::Number],
+    m: u32,
+) -> Option<Vec<(Expr, u32, Expr)>> {
     let fc: Vec<Expr> = factor.iter().map(|c| Expr::Num(c.clone())).collect();
     let nc: Vec<Expr> = num.iter().map(|c| Expr::Num(c.clone())).collect();
     let d = fc.len() - 1;
     let roots: Vec<Expr> = match d {
         1 => vec![simplify(&neg(div(fc[0].clone(), fc[1].clone())))],
         2 => {
-            let disc = simplify(&sub(pow(fc[1].clone(), Expr::int(2)), mul(vec![Expr::int(4), fc[2].clone(), fc[0].clone()])));
+            let disc = simplify(&sub(
+                pow(fc[1].clone(), Expr::int(2)),
+                mul(vec![Expr::int(4), fc[2].clone(), fc[0].clone()]),
+            ));
             let sd = cas::rsqrt(&disc);
             let two_a = mul2(Expr::int(2), fc[2].clone());
             vec![
@@ -643,7 +780,11 @@ fn principal_parts(num: &[crate::num::Number], factor: &[crate::num::Number], m:
                 let mut t = vec![];
                 for (l, c) in p.iter().enumerate().skip(i) {
                     let b = crate::cas::binomial(l as i128, i as i128);
-                    t.push(mul(vec![b, c.clone(), pow(r.clone(), Expr::int((l - i) as i128))]));
+                    t.push(mul(vec![
+                        b,
+                        c.clone(),
+                        pow(r.clone(), Expr::int((l - i) as i128)),
+                    ]));
                 }
                 simplify(&add(t))
             })
@@ -719,7 +860,9 @@ fn log_split(v: &Expr) -> Expr {
             return func(Func::Log, v.clone());
         };
         for (val, sign) in [(bn.numer(), 1), (bn.denom(), -1)] {
-            let Some(mut n) = val else { return func(Func::Log, v.clone()) };
+            let Some(mut n) = val else {
+                return func(Func::Log, v.clone());
+            };
             if n < 0 || n > 1_000_000 {
                 return func(Func::Log, v.clone());
             }
@@ -733,7 +876,10 @@ fn log_split(v: &Expr) -> Expr {
             }
         }
     }
-    add(parts.into_iter().map(|(p, e)| mul2(Expr::Num(e), func(Func::Log, Expr::int(p)))).collect())
+    add(parts
+        .into_iter()
+        .map(|(p, e)| mul2(Expr::Num(e), func(Func::Log, Expr::int(p))))
+        .collect())
 }
 
 /// (-1)^(...k...) somewhere in e
@@ -786,7 +932,14 @@ pub fn rational_series(f: &Expr, k: &str, a0: i128) -> R<Option<Expr>> {
 
 /// a term with letters besides k: one quadratic (or linear) denominator in k,
 /// its roots by the formula, as in 1/(k^2 + a^2)
-fn parametric_series(g: &Expr, k: &str, a0: i128, alt: bool, f: &Expr, params: &[String]) -> Option<Expr> {
+fn parametric_series(
+    g: &Expr,
+    k: &str,
+    a0: i128,
+    alt: bool,
+    f: &Expr,
+    params: &[String],
+) -> Option<Expr> {
     let (n, d) = calc::num_den(&calc::together(g));
     let dc = cas::poly_coeffs(&calc::expand(&d), k)?;
     let nc = cas::poly_coeffs(&calc::expand(&n), k)?;
@@ -796,7 +949,10 @@ fn parametric_series(g: &Expr, k: &str, a0: i128, alt: bool, f: &Expr, params: &
     let (c0, c1, c2) = (dc[0].clone(), dc[1].clone(), dc[2].clone());
     let (n0, n1) = (nc[0].clone(), nc.get(1).cloned().unwrap_or(Expr::zero()));
     // sqrt of the discriminant: i u for -u^2, u for u^2 (both roots are used, so the branch does not matter)
-    let disc = simplify(&calc::expand(&sub(pow(c1.clone(), Expr::int(2)), mul(vec![Expr::int(4), c2.clone(), c0.clone()]))));
+    let disc = simplify(&calc::expand(&sub(
+        pow(c1.clone(), Expr::int(2)),
+        mul(vec![Expr::int(4), c2.clone(), c0.clone()]),
+    )));
     let half = |e: &Expr| -> Option<Expr> {
         let f = match e {
             Mul(v) => v.clone(),
@@ -805,8 +961,15 @@ fn parametric_series(g: &Expr, k: &str, a0: i128, alt: bool, f: &Expr, params: &
         let mut out = vec![];
         for t in f {
             match &t {
-                Pow(b, x) if x.num().is_some_and(|m| m.is_integer() && m.as_int().is_some_and(|m| m % 2 == 0)) => {
-                    out.push(pow((**b).clone(), Expr::int(x.num().unwrap().as_int().unwrap() / 2)))
+                Pow(b, x)
+                    if x.num().is_some_and(|m| {
+                        m.is_integer() && m.as_int().is_some_and(|m| m % 2 == 0)
+                    }) =>
+                {
+                    out.push(pow(
+                        (**b).clone(),
+                        Expr::int(x.num().unwrap().as_int().unwrap() / 2),
+                    ))
                 }
                 Num(m) if m.is_exact() && !m.is_negative() => out.push(cas::rsqrt(&t)),
                 _ => return None,
@@ -826,17 +989,32 @@ fn parametric_series(g: &Expr, k: &str, a0: i128, alt: bool, f: &Expr, params: &
     }
     let mut raw = vec![];
     for (r, o) in [(&r1, &r2), (&r2, &r1)] {
-        let c = simplify(&div(add2(mul2(n1.clone(), r.clone()), n0.clone()), mul2(c2.clone(), sub(r.clone(), o.clone()))));
+        let c = simplify(&div(
+            add2(mul2(n1.clone(), r.clone()), n0.clone()),
+            mul2(c2.clone(), sub(r.clone(), o.clone())),
+        ));
         raw.push((c, 1, r.clone()));
     }
-    series_from_pieces(raw, k, a0, alt, f, params).ok().flatten()
+    series_from_pieces(raw, k, a0, alt, f, params)
+        .ok()
+        .flatten()
 }
 
 /// the sum from the pieces c/(k - r)^j of the term
-fn series_from_pieces(raw: Vec<(Expr, u32, Expr)>, k: &str, a0: i128, alt: bool, f: &Expr, params: &[String]) -> R<Option<Expr>> {
+fn series_from_pieces(
+    raw: Vec<(Expr, u32, Expr)>,
+    k: &str,
+    a0: i128,
+    alt: bool,
+    f: &Expr,
+    params: &[String],
+) -> R<Option<Expr>> {
     // a pole at a summed integer
     for (_, _, r) in &raw {
-        if let Some(n) = exact_rat(r).filter(|n| n.is_integer()).and_then(|n| n.as_int()) {
+        if let Some(n) = exact_rat(r)
+            .filter(|n| n.is_integer())
+            .and_then(|n| n.as_int())
+        {
             if n >= a0 {
                 return Err(format!("sum: the term is infinite at {} = {}", k, n));
             }
@@ -850,14 +1028,26 @@ fn series_from_pieces(raw: Vec<(Expr, u32, Expr)>, k: &str, a0: i128, alt: bool,
             // (-1)^a0 2^-j (Z_j(x/2) - Z_j((x+1)/2))
             let s = if a0 % 2 == 0 { 1 } else { -1 };
             let w = simplify(&mul2(c, rat(s, 1i128 << j)));
-            terms.push(Piece { c: w.clone(), j, x: simplify(&div(x.clone(), Expr::int(2))) });
-            terms.push(Piece { c: neg(w), j, x: simplify(&div(add2(x, Expr::one()), Expr::int(2))) });
+            terms.push(Piece {
+                c: w.clone(),
+                j,
+                x: simplify(&div(x.clone(), Expr::int(2))),
+            });
+            terms.push(Piece {
+                c: neg(w),
+                j,
+                x: simplify(&div(add2(x, Expr::one()), Expr::int(2))),
+            });
         } else {
             terms.push(Piece { c, j, x });
         }
     }
     if !alt {
-        let ones: Vec<Expr> = terms.iter().filter(|t| t.j == 1).map(|t| t.c.clone()).collect();
+        let ones: Vec<Expr> = terms
+            .iter()
+            .filter(|t| t.j == 1)
+            .map(|t| t.c.clone())
+            .collect();
         if !cas::is_zero(&simplify(&add(ones))) {
             return Err("sum: the series diverges (its terms shrink only like 1/k, as in the harmonic series)".into());
         }
@@ -902,13 +1092,16 @@ fn series_from_pieces(raw: Vec<(Expr, u32, Expr)>, k: &str, a0: i128, alt: bool,
         used[i] = true;
         let (j, x) = (merged[i].j, merged[i].x.clone());
         let mut c1 = merged[i].c.clone();
-        let half = exact_rat(&x).is_some_and(|n| n.mul(crate::num::Number::int(2)).is_one() || n.is_one());
+        let half =
+            exact_rat(&x).is_some_and(|n| n.mul(crate::num::Number::int(2)).is_one() || n.is_one());
         if !half {
             for l in i + 1..merged.len() {
                 if used[l] || merged[l].j != j {
                     continue;
                 }
-                let Some(n) = int_sum(&x, &merged[l].x) else { continue };
+                let Some(n) = int_sum(&x, &merged[l].x) else {
+                    continue;
+                };
                 used[l] = true;
                 let c2 = merged[l].c.clone();
                 // Z(y) with y = (1 - x) + (n - 1)
@@ -926,7 +1119,11 @@ fn series_from_pieces(raw: Vec<(Expr, u32, Expr)>, k: &str, a0: i128, alt: bool,
         }
         let Some(xr) = exact_rat(&x) else {
             if std::env::var("GALILEO_DEBUG_SUM").is_ok() {
-                eprintln!("rational_series: unpaired {} with {}", crate::print::show(&x), crate::print::show(&c1));
+                eprintln!(
+                    "rational_series: unpaired {} with {}",
+                    crate::print::show(&x),
+                    crate::print::show(&c1)
+                );
             }
             return Ok(None);
         };
@@ -953,7 +1150,9 @@ fn series_from_pieces(raw: Vec<(Expr, u32, Expr)>, k: &str, a0: i128, alt: bool,
         fs = subst(&fs, p, &v);
         rs = subst(&rs, p, &v);
     }
-    let v = crate::cnum::ceval(&rs, &[]).filter(|v| v.im.abs() <= 1e-9 * (1.0 + v.re.abs())).map_or(f64::NAN, |v| v.re);
+    let v = crate::cnum::ceval(&rs, &[])
+        .filter(|v| v.im.abs() <= 1e-9 * (1.0 + v.re.abs()))
+        .map_or(f64::NAN, |v| v.re);
     if let Some(s) = numeric_series(&fs, k, a0) {
         if !v.is_finite() || (v - s).abs() > 1e-7 * (1.0 + s.abs()) {
             if std::env::var("GALILEO_DEBUG_SUM").is_ok() {
@@ -969,7 +1168,7 @@ fn series_from_pieces(raw: Vec<(Expr, u32, Expr)>, k: &str, a0: i128, alt: bool,
 /// geometric and power-law tails by Richardson extrapolation, alternating
 /// series by repeated averaging of the partial sums. None when unsure.
 pub fn numeric_series(f: &Expr, k: &str, a0: i128) -> Option<f64> {
-    use crate::cnum::{ceval, C};
+    use crate::cnum::{C, ceval};
     let term = |j: i128| -> Option<f64> {
         let v = ceval(f, &[(k, C::new(j as f64, 0.0))]).or_else(|| {
             // factorials, binomials: exactly, then in digits
@@ -988,7 +1187,11 @@ pub fn numeric_series(f: &Expr, k: &str, a0: i128) -> Option<f64> {
         let t = term(a0 + j)?;
         terms.push(t);
         // a fast (geometric or faster) tail: stop once the terms no longer change the sum
-        tiny = if acc != 0.0 && t.abs() <= 1e-18 * acc.abs() { tiny + 1 } else { 0 };
+        tiny = if acc != 0.0 && t.abs() <= 1e-18 * acc.abs() {
+            tiny + 1
+        } else {
+            0
+        };
         if tiny >= 20 {
             return Some(acc);
         }
@@ -1025,7 +1228,9 @@ pub fn numeric_series(f: &Expr, k: &str, a0: i128) -> Option<f64> {
     for p in 1..ns.len() {
         let last = &tab[p - 1];
         let f2 = 2f64.powi(p as i32);
-        let next: Vec<f64> = (1..last.len()).map(|i| (f2 * last[i] - last[i - 1]) / (f2 - 1.0)).collect();
+        let next: Vec<f64> = (1..last.len())
+            .map(|i| (f2 * last[i] - last[i - 1]) / (f2 - 1.0))
+            .collect();
         tab.push(next);
     }
     // the best two estimates along the diagonal must agree
@@ -1054,7 +1259,11 @@ pub fn rational_finite(f: &Expr, k: &str, a0: i128, b: &Expr) -> Option<Expr> {
     // a polynomial part (k/(k + 1) = 1 - 1/(k + 1)) is summed on its own
     if poly.iter().any(|c| !c.is_zero()) {
         let ks = Expr::sym(k);
-        let p = add(poly.iter().enumerate().map(|(i, c)| mul2(Expr::Num(c.clone()), pow(ks.clone(), Expr::int(i as i128)))).collect());
+        let p = add(poly
+            .iter()
+            .enumerate()
+            .map(|(i, c)| mul2(Expr::Num(c.clone()), pow(ks.clone(), Expr::int(i as i128))))
+            .collect());
         let rest = simplify(&sub(f.clone(), p.clone()));
         let sp = crate::extra_cmd::symbolic_sum(&p, k, &Expr::int(a0), b, false).ok()?;
         let sr = rational_finite(&rest, k, a0, b)?;
@@ -1076,11 +1285,20 @@ pub fn rational_finite(f: &Expr, k: &str, a0: i128, b: &Expr) -> Option<Expr> {
         }
         for (c, j, r) in principal_parts(&p.num, &p.factor, p.power)? {
             exact_rat(&r)?;
-            out.push(neg(mul2(c.clone(), h(sub(Expr::int(a0 - 1), r.clone()), j))));
+            out.push(neg(mul2(
+                c.clone(),
+                h(sub(Expr::int(a0 - 1), r.clone()), j),
+            )));
             let x = simplify(&sub(b.clone(), r));
-            if let Some(t) = tops.iter_mut().find(|t| t.1 == j && exact_rat(&simplify(&sub(x.clone(), t.2.clone()))).is_some_and(|d| d.is_integer())) {
+            if let Some(t) = tops.iter_mut().find(|t| {
+                t.1 == j
+                    && exact_rat(&simplify(&sub(x.clone(), t.2.clone())))
+                        .is_some_and(|d| d.is_integer())
+            }) {
                 // harmonic(y + d) = harmonic(y) + sum_(i=1)^d 1/(y + i)^j
-                let d = exact_rat(&simplify(&sub(x.clone(), t.2.clone()))).unwrap().as_int()?;
+                let d = exact_rat(&simplify(&sub(x.clone(), t.2.clone())))
+                    .unwrap()
+                    .as_int()?;
                 if d.abs() > 50 {
                     return None;
                 }
@@ -1106,7 +1324,11 @@ pub fn rational_finite(f: &Expr, k: &str, a0: i128, b: &Expr) -> Option<Expr> {
     }
     let res = simplify(&add(out));
     let alt = calc::expand(&res);
-    let res = if crate::print::show(&alt).len() < crate::print::show(&res).len() { alt } else { res };
+    let res = if crate::print::show(&alt).len() < crate::print::show(&res).len() {
+        alt
+    } else {
+        res
+    };
     // check at a few whole b against the direct sum
     let bs = b.symbols();
     if bs.len() != 1 {
@@ -1118,7 +1340,9 @@ pub fn rational_finite(f: &Expr, k: &str, a0: i128, b: &Expr) -> Option<Expr> {
         if !top.is_finite() || top.fract() != 0.0 {
             return None;
         }
-        let direct: f64 = (a0..=top as i128).map(|j| numeric::value(&simplify(&subst(f, k, &Expr::int(j))))).sum();
+        let direct: f64 = (a0..=top as i128)
+            .map(|j| numeric::value(&simplify(&subst(f, k, &Expr::int(j)))))
+            .sum();
         let v = numeric::value(&subst(&res, &bs[0], &Expr::int(m)));
         if !v.is_finite() || (v - direct).abs() > 1e-9 * (1.0 + direct.abs()) {
             return None;

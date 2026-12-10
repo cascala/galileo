@@ -131,7 +131,11 @@ pub fn latex(e: &Expr) -> String {
             let r = crate::fmat::all_elems(rows).unwrap();
             let lifts: Vec<Vec<Expr>> = rows
                 .iter()
-                .map(|row| row.iter().map(|x| crate::pmat::lift_entry(x).unwrap()).collect())
+                .map(|row| {
+                    row.iter()
+                        .map(|x| crate::pmat::lift_entry(x).unwrap())
+                        .collect()
+                })
                 .collect();
             let field = if r.gf {
                 format!("\\mathbb{{F}}_{{{}}}", r.size())
@@ -179,8 +183,15 @@ fn fmt(e: &Expr) -> (String, u8) {
         }
     }) {
         let (cs, cp) = fmt(&c);
-        let cs = if matches!(c, Add(_)) { format!("\\left({}\\right)", cs) } else { cs };
-        return (format!("{}\\,{}", cs, crate::units::latex(&u)), cp.min(P_MUL));
+        let cs = if matches!(c, Add(_)) {
+            format!("\\left({}\\right)", cs)
+        } else {
+            cs
+        };
+        return (
+            format!("{}\\,{}", cs, crate::units::latex(&u)),
+            cp.min(P_MUL),
+        );
     }
     match e {
         Num(n) => (
@@ -270,18 +281,31 @@ fn fmt(e: &Expr) -> (String, u8) {
         Held(op, v) => {
             use crate::expr::Hop;
             let bin = |sym: &str, l: u8, r: u8, p: u8| {
-                (format!("{}{}{}", wrap(fmt(&v[0]), l), sym, wrap(fmt(&v[1]), r)), p)
+                (
+                    format!("{}{}{}", wrap(fmt(&v[0]), l), sym, wrap(fmt(&v[1]), r)),
+                    p,
+                )
             };
             match op {
                 Hop::Add => bin(" + ", P_ADD, P_MUL, P_ADD),
                 Hop::Sub => bin(" - ", P_ADD, P_MUL, P_ADD),
                 Hop::Mul | Hop::EMul => bin(" \\cdot ", P_MUL, P_POW, P_MUL),
-                Hop::Div | Hop::EDiv => (format!("\\frac{{{}}}{{{}}}", fmt(&v[0]).0, fmt(&v[1]).0), P_ATOM),
-                Hop::Pow | Hop::EPow => (format!("{}^{{{}}}", wrap(fmt(&v[0]), P_ATOM), fmt(&v[1]).0), P_POW),
+                Hop::Div | Hop::EDiv => (
+                    format!("\\frac{{{}}}{{{}}}", fmt(&v[0]).0, fmt(&v[1]).0),
+                    P_ATOM,
+                ),
+                Hop::Pow | Hop::EPow => (
+                    format!("{}^{{{}}}", wrap(fmt(&v[0]), P_ATOM), fmt(&v[1]).0),
+                    P_POW,
+                ),
                 Hop::Neg => (format!("-{}", wrap(fmt(&v[0]), P_POW)), P_ADD),
                 Hop::Fn(f) if f == "sqrt" => (format!("\\sqrt{{{}}}", fmt(&v[0]).0), P_ATOM),
                 Hop::Fn(f) => (
-                    format!("\\{}\\left({}\\right)", f, v.iter().map(|x| fmt(x).0).collect::<Vec<_>>().join(", ")),
+                    format!(
+                        "\\{}\\left({}\\right)",
+                        f,
+                        v.iter().map(|x| fmt(x).0).collect::<Vec<_>>().join(", ")
+                    ),
                     P_ATOM,
                 ),
             }
@@ -422,10 +446,21 @@ fn special_latex(f: &str, v: &[Expr]) -> Option<String> {
         "ellipticf" => format!("F\\left({} \\middle| {}\\right)", a(0), a(1)),
         "ellipticpi" if v.len() == 2 => format!("\\Pi\\left({} \\middle| {}\\right)", a(0), a(1)),
         "ellipticpi" => format!("\\Pi\\left({}; {} \\middle| {}\\right)", a(0), a(1), a(2)),
-        "sn" | "cn" | "dn" => format!("\\operatorname{{{}}}\\left({} \\middle| {}\\right)", f, a(0), a(1)),
+        "sn" | "cn" | "dn" => format!(
+            "\\operatorname{{{}}}\\left({} \\middle| {}\\right)",
+            f,
+            a(0),
+            a(1)
+        ),
         "hyp0f1" => format!("{{}}_0F_1\\left(; {}; {}\\right)", a(0), a(1)),
         "hyp1f1" => format!("{{}}_1F_1\\left({}; {}; {}\\right)", a(0), a(1), a(2)),
-        "hyp2f1" => format!("{{}}_2F_1\\left({}, {}; {}; {}\\right)", a(0), a(1), a(2), a(3)),
+        "hyp2f1" => format!(
+            "{{}}_2F_1\\left({}, {}; {}; {}\\right)",
+            a(0),
+            a(1),
+            a(2),
+            a(3)
+        ),
         "lambertw" if v.len() == 1 => format!("W\\left({}\\right)", a(0)),
         "lambertw" => format!("W_{{{}}}\\left({}\\right)", a(0), a(1)),
         _ => return None,
@@ -452,7 +487,10 @@ mod tests {
     }
     #[test]
     fn escapes_strings() {
-        assert_eq!(tex("\"iter(x^2 + 1, a_b)\""), "\\text{iter(x\\textasciicircum{}2 + 1, a\\_b)}");
+        assert_eq!(
+            tex("\"iter(x^2 + 1, a_b)\""),
+            "\\text{iter(x\\textasciicircum{}2 + 1, a\\_b)}"
+        );
         assert_eq!(tex("\"50% & {x}\""), "\\text{50\\% \\& \\{x\\}}");
     }
 }

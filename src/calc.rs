@@ -87,7 +87,12 @@ pub fn deriv(e: &Expr, x: &str) -> Expr {
             crate::special::deriv(f, args, x).unwrap()
         }
         // a sum over the roots of a polynomial, term by term
-        Apply(f, args) if f == "rootsum" && args.len() == 3 && args[1] != Expr::sym(x) && !args[0].contains_sym(x) => {
+        Apply(f, args)
+            if f == "rootsum"
+                && args.len() == 3
+                && args[1] != Expr::sym(x)
+                && !args[0].contains_sym(x) =>
+        {
             let g = deriv(&args[2], x);
             match &args[1] {
                 Sym(t) => crate::rootsys::pole_sum(&args[0], t, &g)
@@ -97,9 +102,21 @@ pub fn deriv(e: &Expr, x: &str) -> Expr {
         }
         // a series, term by term
         Apply(f, args)
-            if f == "sum" && args.len() == 4 && args[1] != Expr::sym(x) && !args[2].contains_sym(x) && !args[3].contains_sym(x) =>
+            if f == "sum"
+                && args.len() == 4
+                && args[1] != Expr::sym(x)
+                && !args[2].contains_sym(x)
+                && !args[3].contains_sym(x) =>
         {
-            Apply(f.clone(), vec![deriv(&args[0], x), args[1].clone(), args[2].clone(), args[3].clone()])
+            Apply(
+                f.clone(),
+                vec![
+                    deriv(&args[0], x),
+                    args[1].clone(),
+                    args[2].clone(),
+                    args[3].clone(),
+                ],
+            )
         }
         Apply(f, args) if args.len() == 1 => {
             // chain rule with a new function f'
@@ -369,9 +386,16 @@ fn content(terms: &[Expr]) -> Expr {
 /// -(r^2 - 2*r + 1)/(r^2 + 1), so its numerator and denominator can be read off
 pub fn together_factors(e: &Expr) -> Expr {
     match e {
-        Mul(fs) if fs.iter().any(|f| matches!(f, Add(_))) => {
-            mul(fs.iter().map(|f| if matches!(f, Add(_)) { together(f) } else { f.clone() }).collect())
-        }
+        Mul(fs) if fs.iter().any(|f| matches!(f, Add(_))) => mul(fs
+            .iter()
+            .map(|f| {
+                if matches!(f, Add(_)) {
+                    together(f)
+                } else {
+                    f.clone()
+                }
+            })
+            .collect()),
         _ => together(e),
     }
 }
@@ -475,7 +499,12 @@ pub fn factor(e: &Expr) -> Expr {
 /// sinh(a)^n (n >= 2) as sinh(a)^(n-2) * (cosh(a)^2 - 1), everywhere in e
 pub fn sinh_squares_to_cosh(e: &Expr) -> Expr {
     if let Pow(b, p) = e {
-        if let (Func(Func::Sinh, a), Some(n)) = (&**b, p.num().filter(|n| n.is_integer()).map(|n| n.to_f64() as i128)) {
+        if let (Func(Func::Sinh, a), Some(n)) = (
+            &**b,
+            p.num()
+                .filter(|n| n.is_integer())
+                .map(|n| n.to_f64() as i128),
+        ) {
             if n >= 2 {
                 let a2 = sinh_squares_to_cosh(a);
                 return mul(vec![
@@ -545,7 +574,10 @@ fn simplify_target_once(e: &Expr) -> Expr {
     // tan(x) beside sin(x) or cos(x): also try it as sin(x)/cos(x), and keep the shorter result
     let r = match tan_with_sin_cos(e) {
         Some(t) => {
-            let (a, b) = (simplify_target_as_written(e), simplify_target_as_written(&t));
+            let (a, b) = (
+                simplify_target_as_written(e),
+                simplify_target_as_written(&t),
+            );
             if cost(&b) < cost(&a) { b } else { a }
         }
         None => simplify_target_as_written(e),
@@ -580,18 +612,27 @@ pub fn quotients_to_tan(e: &Expr) -> Expr {
             _ => continue,
         };
         let partner = (0..v.len()).find(|&j| {
-            !used[j] && matches!(&parts[j], Some((g, b, m)) if *g == den && b == a && m.add(k).is_zero())
+            !used[j]
+                && matches!(&parts[j], Some((g, b, m)) if *g == den && b == a && m.add(k).is_zero())
         });
         if let Some(j) = partner {
             used[i] = true;
             used[j] = true;
-            out.push(crate::build::pow(crate::build::func(t, a.clone()), Num(k.clone())));
+            out.push(crate::build::pow(
+                crate::build::func(t, a.clone()),
+                Num(k.clone()),
+            ));
         }
     }
     if out.is_empty() {
         return e;
     }
-    out.extend(v.iter().zip(&used).filter(|(_, u)| !**u).map(|(x, _)| x.clone()));
+    out.extend(
+        v.iter()
+            .zip(&used)
+            .filter(|(_, u)| !**u)
+            .map(|(x, _)| x.clone()),
+    );
     crate::build::mul(out)
 }
 
@@ -622,12 +663,12 @@ fn simplify_target_as_written(e: &Expr) -> Expr {
             r = r2;
         }
     }
-    let r = if steps { crate::steps::macaulay(&crate::steps::sift(&r)) } else { r };
-    if has_decimal(e) {
-        decimals(&r)
+    let r = if steps {
+        crate::steps::macaulay(&crate::steps::sift(&r))
     } else {
         r
-    }
+    };
+    if has_decimal(e) { decimals(&r) } else { r }
 }
 
 /// the simplified form of a part when it is no bigger (sin(t)^2 + cos(t)^2 is 1,
@@ -660,7 +701,11 @@ fn smaller(a: &Expr) -> Expr {
         walk(e, &mut any);
         any
     };
-    if cost(&s) <= cost(a) && (!fraction(&s) || fraction(a)) { s } else { inner_parts(a) }
+    if cost(&s) <= cost(a) && (!fraction(&s) || fraction(a)) {
+        s
+    } else {
+        inner_parts(a)
+    }
 }
 
 /// Simplify inside what the normal form treats as a whole: the argument of a
@@ -673,8 +718,16 @@ fn inner_parts(e: &Expr) -> Expr {
         Func(f, a) => {
             let a = smaller(a);
             if *f == F::Abs && a.symbols().is_empty() && !matches!(a, Num(_)) {
-                if let Some(v) = evalf(&a).num().map(|n| n.to_f64()).filter(|v| v.is_finite() && *v != 0.0) {
-                    return if v > 0.0 { a } else { simplify(&crate::build::neg(a)) };
+                if let Some(v) = evalf(&a)
+                    .num()
+                    .map(|n| n.to_f64())
+                    .filter(|v| v.is_finite() && *v != 0.0)
+                {
+                    return if v > 0.0 {
+                        a
+                    } else {
+                        simplify(&crate::build::neg(a))
+                    };
                 }
             }
             if matches!(f, F::Cos | F::Sin) && a.symbols().is_empty() {
@@ -682,14 +735,21 @@ fn inner_parts(e: &Expr) -> Expr {
                 let (q, half) = match &a {
                     Func(F::Atan, q) => (Some((**q).clone()), false),
                     Mul(v) if v.len() == 2 => match (&v[0], &v[1]) {
-                        (Num(h), Func(F::Atan, q)) if *h == crate::num::Number::rat(1, 2).unwrap() => (Some((**q).clone()), true),
+                        (Num(h), Func(F::Atan, q))
+                            if *h == crate::num::Number::rat(1, 2).unwrap() =>
+                        {
+                            (Some((**q).clone()), true)
+                        }
                         _ => (None, false),
                     },
                     _ => (None, false),
                 };
                 if let Some(q) = q {
                     let one = Expr::one();
-                    let r = crate::build::sqrt(add2(one.clone(), crate::build::pow(q.clone(), Expr::int(2))));
+                    let r = crate::build::sqrt(add2(
+                        one.clone(),
+                        crate::build::pow(q.clone(), Expr::int(2)),
+                    ));
                     let c = div(one.clone(), r.clone()); // cos(atan(q))
                     let out = match (f, half) {
                         (F::Cos, false) => c,
@@ -707,11 +767,18 @@ fn inner_parts(e: &Expr) -> Expr {
             }
             crate::build::func(*f, a)
         }
-        Pow(b, p) if !p.num().is_some_and(|n| n.is_integer()) && matches!(**b, Add(_) | Mul(_) | Pow(..) | Func(..)) => {
+        Pow(b, p)
+            if !p.num().is_some_and(|n| n.is_integer())
+                && matches!(**b, Add(_) | Mul(_) | Pow(..) | Func(..)) =>
+        {
             // a root of a sum stays a root of a sum rather than a root of a fraction
             // (sqrt(sin(s)^2/cos(s)^2 + 1) is not written sqrt(1/cos(s)^2))
             let s = smaller(b);
-            let s = if matches!(**b, Add(_)) && has_negative_power(&s) { inner_parts(b) } else { s };
+            let s = if matches!(**b, Add(_)) && has_negative_power(&s) {
+                inner_parts(b)
+            } else {
+                s
+            };
             crate::build::pow(s, inner_parts(p))
         }
         _ => e.map_children(&mut |c| inner_parts(c)),
@@ -744,7 +811,11 @@ fn no_root_denominators(e: &Expr) -> Expr {
         if let (Num(r), Num(h)) = (&**b, &**x) {
             let half = crate::num::Number::rat(1, 2).unwrap();
             let flipped = *h == half.neg() && r.is_exact() && !r.is_zero();
-            let r = if flipped { r.recip().unwrap() } else { r.clone() };
+            let r = if flipped {
+                r.recip().unwrap()
+            } else {
+                r.clone()
+            };
             // only a square root is moved: (9/4)^(-1/3) is not (4/9)^(1/2)
             let h = if flipped { half.clone() } else { h.clone() };
             // 1/sqrt(1/3) = sqrt(3)
@@ -815,7 +886,11 @@ fn tan_with_sin_cos(e: &Expr) -> Option<Expr> {
     let (mut tans, mut others) = (vec![], vec![]);
     collect(e, &mut tans, &mut others);
     let args: Vec<Expr> = tans.into_iter().filter(|a| others.contains(a)).collect();
-    if args.is_empty() { None } else { Some(rewrite(e, &args)) }
+    if args.is_empty() {
+        None
+    } else {
+        Some(rewrite(e, &args))
+    }
 }
 
 pub fn simplify(e: &Expr) -> Expr {
@@ -877,9 +952,15 @@ fn simplify_as_written(e: &Expr) -> Expr {
         return simplify(&r);
     }
     let inner = e.map_children(&mut |x| simplify(x));
-    let inner = crate::special::ratios(&inner).map(|r| simplify(&r)).unwrap_or(inner);
+    let inner = crate::special::ratios(&inner)
+        .map(|r| simplify(&r))
+        .unwrap_or(inner);
     let steps = crate::steps::has_steps(&inner, None);
-    let inner = if steps { crate::steps::sift(&inner) } else { inner };
+    let inner = if steps {
+        crate::steps::sift(&inner)
+    } else {
+        inner
+    };
     let mut best = inner.clone();
     let mut consider = |c: Expr| {
         if cost(&c) < cost(&best) {
@@ -905,7 +986,6 @@ fn simplify_as_written(e: &Expr) -> Expr {
     best
 }
 
-
 /// Shifted powers and factorials written so that they can meet: c^(k + n) as
 /// c^n * c^k for a positive number c, (1/c)^k as c^(-k), and factorial(k + n) as
 /// (k + n)...(k + 1)*factorial(k). None when there is nothing of the kind.
@@ -913,9 +993,14 @@ fn split_num_shifts(e: &Expr) -> Option<Expr> {
     fn walk(e: &Expr, hit: &mut bool) -> Expr {
         let e = e.map_children(&mut |c| walk(c, hit));
         if let Pow(b, p) = &e {
-            let positive = b.num().is_some_and(|n| n.is_exact() && !n.is_negative() && !n.is_zero());
+            let positive = b
+                .num()
+                .is_some_and(|n| n.is_exact() && !n.is_negative() && !n.is_zero());
             // (1/2)^k and 2^(-k) are the same number: write both the second way
-            if let Some(n) = b.num().filter(|n| n.is_exact() && !n.is_integer() && !p.is_number()) {
+            if let Some(n) = b
+                .num()
+                .filter(|n| n.is_exact() && !n.is_integer() && !p.is_number())
+            {
                 if let Some(inv) = n.recip().filter(|r| r.is_integer()) {
                     *hit = true;
                     return pow(Num(inv), neg((**p).clone()));
@@ -923,13 +1008,22 @@ fn split_num_shifts(e: &Expr) -> Option<Expr> {
             }
             if positive {
                 if let Add(terms) = &**p {
-                    let (nums, rest): (Vec<Expr>, Vec<Expr>) = terms.iter().cloned().partition(|t| t.num().is_some_and(|n| n.is_exact() && n.is_integer()));
+                    let (nums, rest): (Vec<Expr>, Vec<Expr>) = terms
+                        .iter()
+                        .cloned()
+                        .partition(|t| t.num().is_some_and(|n| n.is_exact() && n.is_integer()));
                     // only a shift upwards: splitting 2^(n-1) into 2^n/2 just moves
                     // a factor into the denominator and reads worse
-                    let up = add(nums.clone()).num().and_then(|n| n.as_int()).is_some_and(|j| j > 0);
+                    let up = add(nums.clone())
+                        .num()
+                        .and_then(|n| n.as_int())
+                        .is_some_and(|j| j > 0);
                     if up && !rest.is_empty() {
                         *hit = true;
-                        return mul(vec![pow((**b).clone(), add(nums)), pow((**b).clone(), add(rest))]);
+                        return mul(vec![
+                            pow((**b).clone(), add(nums)),
+                            pow((**b).clone(), add(rest)),
+                        ]);
                     }
                 }
             }
@@ -939,11 +1033,16 @@ fn split_num_shifts(e: &Expr) -> Option<Expr> {
         if let Expr::Apply(f, args) = &e {
             if f == "factorial" && args.len() == 1 {
                 if let Add(terms) = &args[0] {
-                    let (nums, rest): (Vec<Expr>, Vec<Expr>) = terms.iter().cloned().partition(|t| t.num().is_some_and(|n| n.is_exact() && n.is_integer()));
+                    let (nums, rest): (Vec<Expr>, Vec<Expr>) = terms
+                        .iter()
+                        .cloned()
+                        .partition(|t| t.num().is_some_and(|n| n.is_exact() && n.is_integer()));
                     let shift = add(nums).num().and_then(|n| n.as_int()).unwrap_or(0);
                     if (1..=4).contains(&shift) && !rest.is_empty() {
                         let base = add(rest);
-                        let mut fs: Vec<Expr> = (1..=shift).map(|j| add(vec![base.clone(), Expr::int(j)])).collect();
+                        let mut fs: Vec<Expr> = (1..=shift)
+                            .map(|j| add(vec![base.clone(), Expr::int(j)]))
+                            .collect();
                         fs.push(Expr::Apply("factorial".into(), vec![base]));
                         *hit = true;
                         return mul(fs);

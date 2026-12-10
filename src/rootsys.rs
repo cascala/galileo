@@ -170,7 +170,10 @@ fn standard_monomials(g: &[Poly], n: usize) -> Vec<Mono> {
 pub fn pole_sum(p: &Expr, t: &str, f: &Expr) -> Option<Expr> {
     use crate::num::Number;
     let exact = |e: &Expr| -> Option<Vec<Number>> {
-        cas::poly_coeffs(&calc::expand(e), t)?.iter().map(|c| c.num().filter(|n| n.is_exact())).collect()
+        cas::poly_coeffs(&calc::expand(e), t)?
+            .iter()
+            .map(|c| c.num().filter(|n| n.is_exact()))
+            .collect()
     };
     let pc = exact(p)?;
     let (g, d) = calc::num_den(&calc::together(f));
@@ -185,6 +188,12 @@ pub fn pole_sum(p: &Expr, t: &str, f: &Expr) -> Option<Expr> {
         return None;
     }
     let nc = crate::ratint::mul_mod(&gc, &crate::ratint::deriv_poly(&pc), &pc);
-    let at = |c: &[Number]| add(c.iter().enumerate().map(|(k, a)| mul2(Expr::Num(a.clone()), pow(x0.clone(), Expr::int(k as i128)))).collect());
+    let at = |c: &[Number]| {
+        add(c
+            .iter()
+            .enumerate()
+            .map(|(k, a)| mul2(Expr::Num(a.clone()), pow(x0.clone(), Expr::int(k as i128))))
+            .collect())
+    };
     Some(simplify(&neg(div(div(at(&nc), at(&pc)), v))))
 }

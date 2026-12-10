@@ -127,7 +127,13 @@ fn field_name(h: &str, k: usize, taken: &[String]) -> String {
     let mut s: String = h
         .trim()
         .chars()
-        .map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' })
+        .map(|c| {
+            if c.is_alphanumeric() || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
         .collect();
     while s.contains("__") {
         s = s.replace("__", "_");
@@ -161,7 +167,9 @@ pub fn parse_table(text: &str, extension: &str) -> R<Expr> {
         return Ok(Expr::Matrix(vec![]));
     }
     let cell = |c: &str| number(c).unwrap_or_else(|| Expr::Str(c.trim().to_string()));
-    let header = rows[0].iter().any(|c| number(c).is_none() && !c.trim().is_empty())
+    let header = rows[0]
+        .iter()
+        .any(|c| number(c).is_none() && !c.trim().is_empty())
         && rows.len() > 1;
     if !header {
         let width = rows.iter().map(|r| r.len()).max().unwrap_or(0);
@@ -169,7 +177,10 @@ pub fn parse_table(text: &str, extension: &str) -> R<Expr> {
             .iter()
             .map(|r| {
                 (0..width)
-                    .map(|j| r.get(j).map_or(Expr::float(f64::NAN), |c| missing_or(c, &cell)))
+                    .map(|j| {
+                        r.get(j)
+                            .map_or(Expr::float(f64::NAN), |c| missing_or(c, &cell))
+                    })
                     .collect()
             })
             .collect();
@@ -187,11 +198,14 @@ pub fn parse_table(text: &str, extension: &str) -> R<Expr> {
         let numeric = cells.iter().all(|c| is_missing(c) || number(c).is_some())
             && cells.iter().any(|c| number(c).is_some());
         let col = if numeric {
-            Expr::Matrix(vec![
-                cells.iter().map(|c| missing_or(c, &cell)).collect(),
-            ])
+            Expr::Matrix(vec![cells.iter().map(|c| missing_or(c, &cell)).collect()])
         } else {
-            list(cells.iter().map(|c| Expr::Str(c.trim().to_string())).collect())
+            list(
+                cells
+                    .iter()
+                    .map(|c| Expr::Str(c.trim().to_string()))
+                    .collect(),
+            )
         };
         fields.push((name, col));
     }
@@ -200,7 +214,11 @@ pub fn parse_table(text: &str, extension: &str) -> R<Expr> {
 
 /// an empty cell, or one that says it is missing (NA, N/A, NaN, null), is NaN
 fn missing_or(c: &str, cell: &impl Fn(&str) -> Expr) -> Expr {
-    if is_missing(c) { Expr::float(f64::NAN) } else { cell(c) }
+    if is_missing(c) {
+        Expr::float(f64::NAN)
+    } else {
+        cell(c)
+    }
 }
 
 /// how tables write a missing value: an empty cell, NA, N/A, NaN, null
@@ -218,7 +236,12 @@ fn csv_cell(e: &Expr, sep: char) -> String {
         Expr::Num(n) if n.to_f64().is_nan() && !n.is_exact() => "NaN".to_string(),
         _ => show(e),
     };
-    if s.contains(sep) || s.contains('"') || s.contains('\n') || s.starts_with(' ') || s.ends_with(' ') {
+    if s.contains(sep)
+        || s.contains('"')
+        || s.contains('\n')
+        || s.starts_with(' ')
+        || s.ends_with(' ')
+    {
         format!("\"{}\"", s.replace('"', "\"\""))
     } else {
         s
@@ -232,7 +255,9 @@ fn column(e: &Expr) -> Vec<Expr> {
     }
     match e {
         Expr::Matrix(m) if m.len() == 1 => m[0].clone(),
-        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => m.iter().map(|r| r[0].clone()).collect(),
+        Expr::Matrix(m) if m.iter().all(|r| r.len() == 1) => {
+            m.iter().map(|r| r[0].clone()).collect()
+        }
         Expr::Matrix(m) => m.iter().flatten().cloned().collect(),
         _ => vec![e.clone()],
     }
@@ -242,16 +267,22 @@ fn column(e: &Expr) -> Vec<Expr> {
 /// a list of lists or vectors as rows, a list or a single value as one column
 pub fn table_text(e: &Expr, sep: char) -> R<(String, usize)> {
     let line = |cells: &[Expr]| {
-        cells.iter().map(|c| csv_cell(c, sep)).collect::<Vec<_>>().join(&sep.to_string())
+        cells
+            .iter()
+            .map(|c| csv_cell(c, sep))
+            .collect::<Vec<_>>()
+            .join(&sep.to_string())
     };
     let rows: Vec<String> = if let Some(fields) = as_record(e) {
         let cols: Vec<Vec<Expr>> = fields.iter().map(|(_, v)| column(v)).collect();
         let n = cols.iter().map(|c| c.len()).max().unwrap_or(0);
-        let mut rows = vec![fields
-            .iter()
-            .map(|(k, _)| csv_cell(&Expr::Str(k.clone()), sep))
-            .collect::<Vec<_>>()
-            .join(&sep.to_string())];
+        let mut rows = vec![
+            fields
+                .iter()
+                .map(|(k, _)| csv_cell(&Expr::Str(k.clone()), sep))
+                .collect::<Vec<_>>()
+                .join(&sep.to_string()),
+        ];
         for i in 0..n {
             let cells: Vec<Expr> = cols
                 .iter()
@@ -261,10 +292,17 @@ pub fn table_text(e: &Expr, sep: char) -> R<(String, usize)> {
         }
         rows
     } else if let Some(items) = as_list(e) {
-        if items.iter().all(|x| as_list(x).is_some() || matches!(x, Expr::Matrix(_))) && !items.is_empty() {
+        if items
+            .iter()
+            .all(|x| as_list(x).is_some() || matches!(x, Expr::Matrix(_)))
+            && !items.is_empty()
+        {
             items.iter().map(|x| line(&column(x))).collect()
         } else {
-            items.iter().map(|x| line(std::slice::from_ref(x))).collect()
+            items
+                .iter()
+                .map(|x| line(std::slice::from_ref(x)))
+                .collect()
         }
     } else {
         match e {
@@ -358,7 +396,10 @@ impl Session {
                 let name = self.file_arg(n, "read")?;
                 let bytes = vfs::read(&name).map_err(|e| format!("read {}", e))?;
                 let text = String::from_utf8(bytes).map_err(|_| {
-                    format!("read {}: not a text file (read takes .csv, .tsv and text files)", name)
+                    format!(
+                        "read {}: not a text file (read takes .csv, .tsv and text files)",
+                        name
+                    )
                 })?;
                 let e = ext(&name);
                 if matches!(e.as_str(), "csv" | "tsv") {
@@ -438,10 +479,20 @@ impl Session {
                 }
                 (t.into_bytes(), "text".to_string())
             }
-            _ => return Err(format!("save {}: unknown kind of file .{}; {}", name, e, usage)),
+            _ => {
+                return Err(format!(
+                    "save {}: unknown kind of file .{}; {}",
+                    name, e, usage
+                ));
+            }
         };
         vfs::write(&name, &bytes).map_err(|m| format!("save {}", m))?;
-        self.note(format!("Saved {} to {} ({} bytes).", what, name, bytes.len()));
+        self.note(format!(
+            "Saved {} to {} ({} bytes).",
+            what,
+            name,
+            bytes.len()
+        ));
         Ok(Expr::Str(name))
     }
 
@@ -456,7 +507,11 @@ impl Session {
             }
             if let Expr::Obj(o) = v {
                 if matches!(&**o, Obj::Figure(_) | Obj::Figure3D(_) | Obj::Graph(_)) {
-                    lines.push(format!("// {}: a {}, not saved (save it as .png, .svg or .eps)", k, o.kind()));
+                    lines.push(format!(
+                        "// {}: a {}, not saved (save it as .png, .svg or .eps)",
+                        k,
+                        o.kind()
+                    ));
                     continue;
                 }
             }
@@ -464,7 +519,12 @@ impl Session {
         }
         let mut n = lines.iter().filter(|l| !l.starts_with("//")).count();
         for (k, (p, body)) in &self.funcs {
-            lines.push(format!("{}({}) := {};", k, p.join(", "), crate::parser::source(body)));
+            lines.push(format!(
+                "{}({}) := {};",
+                k,
+                p.join(", "),
+                crate::parser::source(body)
+            ));
             n += 1;
         }
         if !self.procs.is_empty() {
@@ -493,7 +553,9 @@ fn latex_of(v: &Expr) -> R<String> {
             if let Some(r) = as_record(v) {
                 let parts: R<Vec<String>> = r
                     .iter()
-                    .map(|(k, x)| latex_of(x).map(|t| format!("\\mathrm{{{}}}: {}", k.replace('_', "\\_"), t)))
+                    .map(|(k, x)| {
+                        latex_of(x).map(|t| format!("\\mathrm{{{}}}: {}", k.replace('_', "\\_"), t))
+                    })
                     .collect();
                 return Ok(format!("\\left\\{{ {} \\right\\}}", parts?.join(", ")));
             }
@@ -565,13 +627,22 @@ mod tests {
     #[test]
     fn tables() {
         let t = parse_table("time,temp\n0,20.5\n1,21\n", "csv").unwrap();
-        assert_eq!(crate::print::show_value(&t), "{time: [0, 1], temp: [20.5, 21]}");
+        assert_eq!(
+            crate::print::show_value(&t),
+            "{time: [0, 1], temp: [20.5, 21]}"
+        );
         let m = parse_table("1;2\n3;4\n", "csv").unwrap();
         assert_eq!(show(&m), "[1, 2;\n 3, 4]");
         let q = parse_table("name,note\n\"Smith, J\",\"said \"\"hi\"\"\"\n", "csv").unwrap();
         let cols = as_record(&q).unwrap();
-        assert_eq!(as_list(&cols[0].1).unwrap()[0], Expr::Str("Smith, J".into()));
-        assert_eq!(as_list(&cols[1].1).unwrap()[0], Expr::Str("said \"hi\"".into()));
+        assert_eq!(
+            as_list(&cols[0].1).unwrap()[0],
+            Expr::Str("Smith, J".into())
+        );
+        assert_eq!(
+            as_list(&cols[1].1).unwrap()[0],
+            Expr::Str("said \"hi\"".into())
+        );
         let (text, n) = table_text(&t, ',').unwrap();
         assert_eq!((text.as_str(), n), ("time,temp\n0,20.5\n1,21\n", 2));
         assert_eq!(field_name("Temp (°C)", 0, &[]), "Temp_C");

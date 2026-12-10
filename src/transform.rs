@@ -36,15 +36,27 @@ pub fn euler(e: &Expr, t: &str) -> Expr {
     let e = e.map_children(&mut |c| euler(c, t));
     match &e {
         Func(Func::Sin, u) if u.contains_sym(t) => div(
-            sub(exp(mul2(i(), (**u).clone())), exp(mul2(neg(i()), (**u).clone()))),
+            sub(
+                exp(mul2(i(), (**u).clone())),
+                exp(mul2(neg(i()), (**u).clone())),
+            ),
             mul2(Expr::int(2), i()),
         ),
         Func(Func::Cos, u) if u.contains_sym(t) => div(
-            add2(exp(mul2(i(), (**u).clone())), exp(mul2(neg(i()), (**u).clone()))),
+            add2(
+                exp(mul2(i(), (**u).clone())),
+                exp(mul2(neg(i()), (**u).clone())),
+            ),
             Expr::int(2),
         ),
-        Func(Func::Sinh, u) if u.contains_sym(t) => div(sub(exp((**u).clone()), exp(neg((**u).clone()))), Expr::int(2)),
-        Func(Func::Cosh, u) if u.contains_sym(t) => div(add2(exp((**u).clone()), exp(neg((**u).clone()))), Expr::int(2)),
+        Func(Func::Sinh, u) if u.contains_sym(t) => div(
+            sub(exp((**u).clone()), exp(neg((**u).clone()))),
+            Expr::int(2),
+        ),
+        Func(Func::Cosh, u) if u.contains_sym(t) => div(
+            add2(exp((**u).clone()), exp(neg((**u).clone()))),
+            Expr::int(2),
+        ),
         _ => e,
     }
 }
@@ -56,8 +68,15 @@ pub fn de_euler(e: &Expr) -> Expr {
         if **b == Const(Const::E) {
             if let Some((re, im)) = re_im(p) {
                 if !cas::is_zero(&im) {
-                    let mag = if cas::is_zero(&re) { Expr::one() } else { exp(re) };
-                    return mul2(mag, add2(func(Func::Cos, im.clone()), mul2(i(), func(Func::Sin, im))));
+                    let mag = if cas::is_zero(&re) {
+                        Expr::one()
+                    } else {
+                        exp(re)
+                    };
+                    return mul2(
+                        mag,
+                        add2(func(Func::Cos, im.clone()), mul2(i(), func(Func::Sin, im))),
+                    );
                 }
             }
         }
@@ -91,7 +110,11 @@ fn best(e: &Expr) -> Expr {
         simplify(&calc::expand(&de_euler(&calc::expand(&nn)))),
         simplify(&calc::expand(&de_euler(&calc::expand(&dd)))),
     ));
-    for b in [simplify(&calc::expand(&de)), simplify(&calc::together(&simplify(&de))), nd] {
+    for b in [
+        simplify(&calc::expand(&de)),
+        simplify(&calc::together(&simplify(&de))),
+        nd,
+    ] {
         if b.size() < pick.size() || (pick.contains_const_i() && !b.contains_const_i()) {
             pick = b;
         }
@@ -122,13 +145,20 @@ pub fn fourier(f: &Expr, t: &str, w: &str) -> R<Expr> {
         }
         // |t| and sign(t): the two half-lines, heaviside(t) g(t) + heaviside(-t) g(-t) form
         let tv = Expr::sym(t);
-        let (ab, sg) = (func(Func::Abs, tv.clone()), crate::special::apply("sign", vec![tv.clone()]));
+        let (ab, sg) = (
+            func(Func::Abs, tv.clone()),
+            crate::special::apply("sign", vec![tv.clone()]),
+        );
         if has(&term, &ab) || has(&term, &sg) {
             let hv = |x: Expr| crate::special::apply("heaviside", vec![x]);
             let right = replace(&replace(&term, &ab, &tv), &sg, &Expr::one());
             let left = replace(&replace(&term, &ab, &neg(tv.clone())), &sg, &Expr::int(-1));
-            let halves = [mul2(hv(tv.clone()), simplify(&right)), mul2(hv(neg(tv.clone())), simplify(&left))];
-            if let (Some(a), Some(b)) = (ft_term(&halves[0], t, w, 0), ft_term(&halves[1], t, w, 0)) {
+            let halves = [
+                mul2(hv(tv.clone()), simplify(&right)),
+                mul2(hv(neg(tv.clone())), simplify(&left)),
+            ];
+            if let (Some(a), Some(b)) = (ft_term(&halves[0], t, w, 0), ft_term(&halves[1], t, w, 0))
+            {
                 out.push(add2(a, b));
                 continue;
             }
@@ -155,11 +185,15 @@ fn absify(e: &Expr, w: &str) -> Expr {
     if !r.contains_sym(tg) || !r.contains_sym(tm) {
         return e.clone();
     }
-    let Some(cp) = cas::poly_coeffs(&calc::expand(&r), tg) else { return e.clone() };
+    let Some(cp) = cas::poly_coeffs(&calc::expand(&r), tg) else {
+        return e.clone();
+    };
     if cp.len() != 2 {
         return e.clone();
     }
-    let Some(cm) = cas::poly_coeffs(&calc::expand(&cp[0]), tm) else { return e.clone() };
+    let Some(cm) = cas::poly_coeffs(&calc::expand(&cp[0]), tm) else {
+        return e.clone();
+    };
     if cm.len() != 2 || cp[1].contains_sym(tm) {
         return e.clone();
     }
@@ -179,20 +213,41 @@ fn absify(e: &Expr, w: &str) -> Expr {
             }
         }
     }
-    let unphase = |x: &Expr| if cas::is_zero(&phase) { x.clone() } else { simplify(&mul2(x.clone(), exp(mul(vec![neg(i()), phase.clone(), wv.clone()])))) };
+    let unphase = |x: &Expr| {
+        if cas::is_zero(&phase) {
+            x.clone()
+        } else {
+            simplify(&mul2(
+                x.clone(),
+                exp(mul(vec![neg(i()), phase.clone(), wv.clone()])),
+            ))
+        }
+    };
     let (a0, b0) = (unphase(&a), unphase(&b));
     // F = E(|w|) + sign(w) O(|w|), E(u) = (a(u) + b(-u))/2, O(u) = (a(u) - b(-u))/2
     let ab = func(Func::Abs, wv.clone());
     let br = subst(&b0, w, &neg(wv.clone()));
-    let even = best(&subst(&simplify(&div(add2(a0.clone(), br.clone()), Expr::int(2))), w, &ab));
+    let even = best(&subst(
+        &simplify(&div(add2(a0.clone(), br.clone()), Expr::int(2))),
+        w,
+        &ab,
+    ));
     let odd = best(&subst(&simplify(&div(sub(a0, br), Expr::int(2))), w, &ab));
     let sg = crate::special::apply("sign", vec![wv.clone()]);
-    let odd_part = if cas::is_zero(&odd) { Expr::zero() } else { sign_abs(&simplify(&mul2(sg, odd)), w) };
+    let odd_part = if cas::is_zero(&odd) {
+        Expr::zero()
+    } else {
+        sign_abs(&simplify(&mul2(sg, odd)), w)
+    };
     let mut body = simplify(&add2(even, odd_part));
     if !cas::is_zero(&phase) {
         body = mul2(exp(mul(vec![i(), phase.clone(), wv.clone()])), body);
     }
-    let out = if cas::is_zero(&free) { body } else { add2(free, body) };
+    let out = if cas::is_zero(&free) {
+        body
+    } else {
+        add2(free, body)
+    };
     simplify(&out)
 }
 
@@ -202,8 +257,18 @@ fn sign_abs(e: &Expr, w: &str) -> Expr {
     let wv = Expr::sym(w);
     let sg = crate::special::apply("sign", vec![wv.clone()]);
     let ab = func(Func::Abs, wv.clone());
-    let (Some(a), Some(b)) = (fs.iter().position(|f| *f == sg), fs.iter().position(|f| *f == ab)) else { return e.clone() };
-    let mut rest: Vec<Expr> = fs.iter().enumerate().filter(|(k, _)| *k != a && *k != b).map(|(_, f)| f.clone()).collect();
+    let (Some(a), Some(b)) = (
+        fs.iter().position(|f| *f == sg),
+        fs.iter().position(|f| *f == ab),
+    ) else {
+        return e.clone();
+    };
+    let mut rest: Vec<Expr> = fs
+        .iter()
+        .enumerate()
+        .filter(|(k, _)| *k != a && *k != b)
+        .map(|(_, f)| f.clone())
+        .collect();
     rest.push(wv);
     simplify(&mul(rest))
 }
@@ -271,7 +336,11 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
     for f in v {
         match &f {
             Pow(b, p) if **b == Const(Const::E) => ex = add2(ex, (**p).clone()),
-            Pow(b, p) if **b == tv && p.num().is_some_and(|n| n.is_integer() && !n.is_negative()) => poly = mul2(poly, f.clone()),
+            Pow(b, p)
+                if **b == tv && p.num().is_some_and(|n| n.is_integer() && !n.is_negative()) =>
+            {
+                poly = mul2(poly, f.clone())
+            }
             Sym(s) if s == t => poly = mul2(poly, f.clone()),
             _ => rest.push(f),
         }
@@ -286,7 +355,12 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
     // t^n g <-> i^n d^n/dw^n G
     if !poly.is_one() {
         let n = cas::poly_coeffs(&poly, t)?.len() - 1;
-        let g = ft_term(&mul(vec![c.clone(), exp(ex.clone()), rest.clone()]), t, w, depth + 1)?;
+        let g = ft_term(
+            &mul(vec![c.clone(), exp(ex.clone()), rest.clone()]),
+            t,
+            w,
+            depth + 1,
+        )?;
         let mut d = g;
         for _ in 0..n {
             d = calc::deriv(&d, w);
@@ -302,9 +376,16 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
                     let shifted = add(vec![
                         ec[0].clone(),
                         mul2(re1.clone(), tv.clone()),
-                        ec.get(2).map(|c2| mul2(c2.clone(), pow(tv.clone(), Expr::int(2)))).unwrap_or(Expr::zero()),
+                        ec.get(2)
+                            .map(|c2| mul2(c2.clone(), pow(tv.clone(), Expr::int(2))))
+                            .unwrap_or(Expr::zero()),
                     ]);
-                    let g = ft_term(&mul(vec![c.clone(), exp(shifted), rest.clone()]), t, w, depth + 1)?;
+                    let g = ft_term(
+                        &mul(vec![c.clone(), exp(shifted), rest.clone()]),
+                        t,
+                        w,
+                        depth + 1,
+                    )?;
                     return Some(subst(&g, w, &sub(wv.clone(), im1)));
                 }
             }
@@ -316,7 +397,10 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
             let r = mul(vec![
                 c.clone(),
                 sqrt(div(pi(), alpha.clone())),
-                exp(add2(ec[0].clone(), div(pow(b, Expr::int(2)), mul2(Expr::int(4), alpha)))),
+                exp(add2(
+                    ec[0].clone(),
+                    div(pow(b, Expr::int(2)), mul2(Expr::int(4), alpha)),
+                )),
             ]);
             return Some(simplify(&r));
         }
@@ -329,7 +413,12 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
     let rfs = factors_of(&rest);
     for (k, f) in rfs.iter().enumerate() {
         if let Some(arg) = is_app(f, "heaviside") {
-            let others: Vec<Expr> = rfs.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, g)| g.clone()).collect();
+            let others: Vec<Expr> = rfs
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != k)
+                .map(|(_, g)| g.clone())
+                .collect();
             let g = mul2(mul(others), exp(ex.clone()));
             let lc = cas::poly_coeffs(&arg, t)?;
             if lc.len() != 2 {
@@ -348,21 +437,45 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
                     subst(&lap, s, &mul2(i(), wv.clone()))
                 } else {
                     // heaviside(t - a): pi dirac(w) + e^(-i w a)/(i w); dirac(w) e^(-i w a) = dirac(w)
-                    let phase = if cas::is_zero(&a) { Expr::one() } else { exp(mul(vec![neg(i()), wv.clone(), a.clone()])) };
-                    return Some(mul2(c, add2(mul2(pi(), dirac(wv.clone())), div(phase, mul2(i(), wv.clone())))));
+                    let phase = if cas::is_zero(&a) {
+                        Expr::one()
+                    } else {
+                        exp(mul(vec![neg(i()), wv.clone(), a.clone()]))
+                    };
+                    return Some(mul2(
+                        c,
+                        add2(
+                            mul2(pi(), dirac(wv.clone())),
+                            div(phase, mul2(i(), wv.clone())),
+                        ),
+                    ));
                 }
             } else {
                 // heaviside(a - t): reflect
                 let gr = simplify(&subst(&ga, t, &neg(tv.clone())));
                 if gr.is_one() {
-                    let phase = if cas::is_zero(&a) { Expr::one() } else { exp(mul(vec![neg(i()), wv.clone(), a.clone()])) };
-                    return Some(mul2(c, add2(mul2(pi(), dirac(wv.clone())), div(phase, mul2(neg(i()), wv.clone())))));
+                    let phase = if cas::is_zero(&a) {
+                        Expr::one()
+                    } else {
+                        exp(mul(vec![neg(i()), wv.clone(), a.clone()]))
+                    };
+                    return Some(mul2(
+                        c,
+                        add2(
+                            mul2(pi(), dirac(wv.clone())),
+                            div(phase, mul2(neg(i()), wv.clone())),
+                        ),
+                    ));
                 } else {
                     let lap = crate::laplace::laplace(&gr, t, s).ok()?;
                     subst(&lap, s, &mul2(neg(i()), wv.clone()))
                 }
             };
-            let phase = if cas::is_zero(&a) { Expr::one() } else { exp(mul(vec![neg(i()), wv.clone(), a])) };
+            let phase = if cas::is_zero(&a) {
+                Expr::one()
+            } else {
+                exp(mul(vec![neg(i()), wv.clone(), a]))
+            };
             return Some(mul(vec![c, phase, r]));
         }
         if let Some(arg) = is_app(f, "dirac") {
@@ -371,10 +484,20 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
                 return None;
             }
             let a = simplify(&neg(div(lc[0].clone(), lc[1].clone())));
-            let others: Vec<Expr> = rfs.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, g)| g.clone()).collect();
+            let others: Vec<Expr> = rfs
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != k)
+                .map(|(_, g)| g.clone())
+                .collect();
             let g = mul2(mul(others), exp(ex.clone()));
             let scale = div(Expr::one(), func(Func::Abs, lc[1].clone()));
-            return Some(mul(vec![c, scale, subst(&g, t, &a), exp(mul(vec![neg(i()), wv.clone(), a]))]));
+            return Some(mul(vec![
+                c,
+                scale,
+                subst(&g, t, &a),
+                exp(mul(vec![neg(i()), wv.clone(), a])),
+            ]));
         }
     }
     // e^(-a |t|)
@@ -382,7 +505,10 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
         let tg = "\u{1d44e}";
         let ab = func(Func::Abs, tv.clone());
         let r = replace(&ex, &ab, &Expr::sym(tg));
-        if rest.is_one() && cas::poly_coeffs(&calc::expand(&r), tg).is_some_and(|ac| ac.len() == 2 && !ac[1].contains_sym(t)) {
+        if rest.is_one()
+            && cas::poly_coeffs(&calc::expand(&r), tg)
+                .is_some_and(|ac| ac.len() == 2 && !ac[1].contains_sym(t))
+        {
             let ac = cas::poly_coeffs(&calc::expand(&r), tg)?;
             if ac.len() == 2 && ac[0].contains_sym(t) {
                 // e^(-a|t| + i b t) <-> G(w - b)
@@ -400,7 +526,10 @@ fn ft_term(term: &Expr, t: &str, w: &str, depth: usize) -> Option<Expr> {
                 return Some(mul(vec![
                     c,
                     exp(ac[0].clone()),
-                    div(mul2(Expr::int(2), a.clone()), add2(pow(a, Expr::int(2)), pow(wv.clone(), Expr::int(2)))),
+                    div(
+                        mul2(Expr::int(2), a.clone()),
+                        add2(pow(a, Expr::int(2)), pow(wv.clone(), Expr::int(2))),
+                    ),
                 ]));
             }
         }
@@ -422,7 +551,10 @@ fn rational_ft(f: &Expr, t: &str, w: &str) -> Option<Expr> {
     if pd.iter().take(pd.len() - 1).all(cas::is_zero) && pn.len() == 1 {
         let m = (pd.len() - 1) as i128;
         let c = div(pn[0].clone(), pd.last().unwrap().clone());
-        let fact = Expr::Num(crate::num::Number::from_bigint(cas::range_product(0, m - 1)));
+        let fact = Expr::Num(crate::num::Number::from_bigint(cas::range_product(
+            0,
+            m - 1,
+        )));
         return Some(mul(vec![
             c,
             neg(mul2(i(), pi())),
@@ -441,23 +573,45 @@ fn rational_ft(f: &Expr, t: &str, w: &str) -> Option<Expr> {
         let a = simplify(&sqrt(a2.clone()));
         let c = div(pn[0].clone(), pd[2].clone());
         if numeric::value(&a2).is_nan() || numeric::value(&a2) > 0.0 {
-            return Some(mul(vec![c, pi(), pow(a.clone(), Expr::int(-1)), exp(neg(mul2(a, func(Func::Abs, wv))))]));
+            return Some(mul(vec![
+                c,
+                pi(),
+                pow(a.clone(), Expr::int(-1)),
+                exp(neg(mul2(a, func(Func::Abs, wv)))),
+            ]));
         }
         return None;
     }
     // residues of f(z) e^(-i w z): w > 0 closes below, w < 0 above
     let roots = roots_with_multiplicity(&pd)?;
     // all poles on one vertical line Re z = alpha: f(t) = g(t - alpha), F = e^(-i w alpha) G
-    let reals: Vec<Expr> = roots.iter().map(|(r, _)| re_im(r).map(|(re, _)| simplify(&re))).collect::<Option<_>>()?;
-    if !cas::is_zero(&reals[0]) && reals.iter().all(|r| cas::is_zero(&sub(r.clone(), reals[0].clone()))) {
+    let reals: Vec<Expr> = roots
+        .iter()
+        .map(|(r, _)| re_im(r).map(|(re, _)| simplify(&re)))
+        .collect::<Option<_>>()?;
+    if !cas::is_zero(&reals[0])
+        && reals
+            .iter()
+            .all(|r| cas::is_zero(&sub(r.clone(), reals[0].clone())))
+    {
         let alpha = reals[0].clone();
-        let g = simplify(&calc::together(&subst(f, t, &add2(Expr::sym(t), alpha.clone()))));
+        let g = simplify(&calc::together(&subst(
+            f,
+            t,
+            &add2(Expr::sym(t), alpha.clone()),
+        )));
         let gw = rational_ft(&g, t, w)?;
         return Some(mul2(exp(mul(vec![neg(i()), wv.clone(), alpha])), gw));
     }
     let z = "\u{1d467}";
     let zv = Expr::sym(z);
-    let poly = |p: &[Expr]| add(p.iter().enumerate().map(|(k, c)| mul2(c.clone(), pow(zv.clone(), Expr::int(k as i128)))).collect());
+    let poly = |p: &[Expr]| {
+        add(p
+            .iter()
+            .enumerate()
+            .map(|(k, c)| mul2(c.clone(), pow(zv.clone(), Expr::int(k as i128))))
+            .collect())
+    };
     let (mut up, mut down) = (vec![], vec![]);
     for (r, m) in &roots {
         let (_, im) = re_im(r)?;
@@ -470,18 +624,31 @@ fn rational_ft(f: &Expr, t: &str, w: &str) -> Option<Expr> {
         for _ in 0..*m {
             q = synthetic(&q, r);
         }
-        let mut h = div(mul2(poly(&pn), exp(mul(vec![neg(i()), wv.clone(), zv.clone()]))), poly(&q));
+        let mut h = div(
+            mul2(poly(&pn), exp(mul(vec![neg(i()), wv.clone(), zv.clone()]))),
+            poly(&q),
+        );
         for _ in 1..*m {
             h = calc::deriv(&h, z);
         }
-        let fact = Expr::Num(crate::num::Number::from_bigint(cas::range_product(1, *m as i128 - 1)));
+        let fact = Expr::Num(crate::num::Number::from_bigint(cas::range_product(
+            1,
+            *m as i128 - 1,
+        )));
         let res = simplify(&div(subst(&h, z, r), fact));
-        if iv > 0.0 { up.push(res) } else { down.push(res) }
+        if iv > 0.0 {
+            up.push(res)
+        } else {
+            down.push(res)
+        }
     }
     let two_pi_i = mul(vec![Expr::int(2), pi(), i()]);
     let pos = simplify(&mul2(neg(two_pi_i.clone()), add(down)));
     let negv = simplify(&mul2(two_pi_i, add(up)));
-    Some(add2(mul2(best(&pos), hv(wv.clone())), mul2(best(&negv), hv(neg(wv)))))
+    Some(add2(
+        mul2(best(&pos), hv(wv.clone())),
+        mul2(best(&negv), hv(neg(wv))),
+    ))
 }
 
 /// divide a polynomial (coefficients from the constant up) by (z - r), dropping the remainder
@@ -499,7 +666,10 @@ fn synthetic(p: &[Expr], r: &Expr) -> Vec<Expr> {
 /// the roots of a polynomial with their multiplicities: exact over the irreducible
 /// factors when the coefficients are rational, else only when the roots are distinct
 fn roots_with_multiplicity(pd: &[Expr]) -> Option<Vec<(Expr, usize)>> {
-    let nums: Option<Vec<crate::num::Number>> = pd.iter().map(|c| c.num().filter(|n| n.is_exact())).collect();
+    let nums: Option<Vec<crate::num::Number>> = pd
+        .iter()
+        .map(|c| c.num().filter(|n| n.is_exact()))
+        .collect();
     if let Some(nums) = nums {
         let mut groups: Vec<(Vec<crate::num::Number>, usize)> = vec![];
         for f in cas::irreducible_factors(&nums) {
@@ -539,7 +709,9 @@ fn shift_of(e: &Expr, n: &str) -> Option<i128> {
     if c.len() != 2 || !c[1].is_one() {
         return None;
     }
-    c[0].num().filter(|k| k.is_exact() && k.is_integer()).and_then(|k| k.as_int())
+    c[0].num()
+        .filter(|k| k.is_exact() && k.is_integer())
+        .and_then(|k| k.as_int())
 }
 
 /// shift rules: an unknown sequence y(n + k) and a delayed step heaviside(n - k),
@@ -557,16 +729,27 @@ fn ztrans_shift(term: &Expr, n: &str, z: &str) -> Option<Expr> {
                 return None; // heaviside(n) and heaviside(n + k) are 1 for n >= 0: the usual rule
             }
             // u(n - m) = z^(-m) z/(z - 1)
-            Some(mul2(c, div(pow(zv.clone(), Expr::int(1 + k)), sub(zv, Expr::one()))))
+            Some(mul2(
+                c,
+                div(pow(zv.clone(), Expr::int(1 + k)), sub(zv, Expr::one())),
+            ))
         }
-        Apply(y, a) if a.len() == 1 && !crate::special::is_special(y, 1) && !crate::special::is_held_logic(y, 1) && y != "factorial" => {
+        Apply(y, a)
+            if a.len() == 1
+                && !crate::special::is_special(y, 1)
+                && !crate::special::is_held_logic(y, 1)
+                && y != "factorial" =>
+        {
             let k = shift_of(&a[0], n)?;
             let big = Expr::Apply(y.to_uppercase(), vec![zv.clone()]);
             if k >= 0 {
                 // y(n + k) -> z^k Y(z) - y(0) z^k - y(1) z^(k-1) - ... - y(k-1) z
                 let mut t = vec![mul2(pow(zv.clone(), Expr::int(k)), big)];
                 for j in 0..k {
-                    t.push(neg(mul2(Expr::Apply(y.clone(), vec![Expr::int(j)]), pow(zv.clone(), Expr::int(k - j)))));
+                    t.push(neg(mul2(
+                        Expr::Apply(y.clone(), vec![Expr::int(j)]),
+                        pow(zv.clone(), Expr::int(k - j)),
+                    )));
                 }
                 Some(mul2(c, add(t)))
             } else {
@@ -586,10 +769,20 @@ pub fn ztrans(f: &Expr, n: &str, z: &str) -> R<Expr> {
             Add(v) => v.clone(),
             o => vec![o.clone()],
         };
-        terms.iter().all(|t| factors_of(t).iter().filter(|f| matches!(f, Func(Func::Sin | Func::Cos, a) if a.contains_sym(n))).count() <= 1)
+        terms.iter().all(|t| {
+            factors_of(t)
+                .iter()
+                .filter(|f| matches!(f, Func(Func::Sin | Func::Cos, a) if a.contains_sym(n)))
+                .count()
+                <= 1
+        })
     };
     let ex = crate::extra_cmd::trig_reduce(&calc::expand(f));
-    let e = if one_trig(&ex) { ex } else { calc::expand(&euler(f, n)) };
+    let e = if one_trig(&ex) {
+        ex
+    } else {
+        calc::expand(&euler(f, n))
+    };
     let terms = match &e {
         Add(v) => v.clone(),
         o => vec![o.clone()],
@@ -618,26 +811,45 @@ pub fn ztrans(f: &Expr, n: &str, z: &str) -> R<Expr> {
                     }
                     _ => bad = true,
                 },
-                Pow(b, p) if is_app(b, "factorial").is_some_and(|a| a == Expr::sym(n)) && p.num().is_some_and(|k| k.is_minus_one()) => fact = true,
+                Pow(b, p)
+                    if is_app(b, "factorial").is_some_and(|a| a == Expr::sym(n))
+                        && p.num().is_some_and(|k| k.is_minus_one()) =>
+                {
+                    fact = true
+                }
                 Apply(h, a) if h == "heaviside" && a.len() == 1 && a[0] == Expr::sym(n) => {}
-                Func(g @ (Func::Sin | Func::Cos), a) if trig.is_none() => match cas::poly_coeffs(a, n) {
-                    Some(c) if c.len() == 2 => {
-                        // cos(th n + ph) = cos(ph) cos(th n) - sin(ph) sin(th n)
-                        trig = Some((*g, c[1].clone()));
-                        if !cas::is_zero(&c[0]) {
-                            let (cp, sp) = (func(Func::Cos, c[0].clone()), func(Func::Sin, c[0].clone()));
-                            let th_n = mul2(c[1].clone(), Expr::sym(n));
-                            let rewritten = if *g == Func::Cos {
-                                sub(mul2(cp, func(Func::Cos, th_n.clone())), mul2(sp, func(Func::Sin, th_n)))
-                            } else {
-                                add2(mul2(sp, func(Func::Cos, th_n.clone())), mul2(cp, func(Func::Sin, th_n)))
-                            };
-                            let others: Vec<Expr> = factors_of(&term).into_iter().filter(|x| x != &f).collect();
-                            return ztrans(&add2(mul2(mul(others.clone()), rewritten), Expr::zero()), n, z);
+                Func(g @ (Func::Sin | Func::Cos), a) if trig.is_none() => {
+                    match cas::poly_coeffs(a, n) {
+                        Some(c) if c.len() == 2 => {
+                            // cos(th n + ph) = cos(ph) cos(th n) - sin(ph) sin(th n)
+                            trig = Some((*g, c[1].clone()));
+                            if !cas::is_zero(&c[0]) {
+                                let (cp, sp) =
+                                    (func(Func::Cos, c[0].clone()), func(Func::Sin, c[0].clone()));
+                                let th_n = mul2(c[1].clone(), Expr::sym(n));
+                                let rewritten = if *g == Func::Cos {
+                                    sub(
+                                        mul2(cp, func(Func::Cos, th_n.clone())),
+                                        mul2(sp, func(Func::Sin, th_n)),
+                                    )
+                                } else {
+                                    add2(
+                                        mul2(sp, func(Func::Cos, th_n.clone())),
+                                        mul2(cp, func(Func::Sin, th_n)),
+                                    )
+                                };
+                                let others: Vec<Expr> =
+                                    factors_of(&term).into_iter().filter(|x| x != &f).collect();
+                                return ztrans(
+                                    &add2(mul2(mul(others.clone()), rewritten), Expr::zero()),
+                                    n,
+                                    z,
+                                );
+                            }
                         }
+                        _ => bad = true,
                     }
-                    _ => bad = true,
-                },
+                }
                 _ if cas::poly_coeffs(&f, n).is_some() => poly = mul2(poly, f.clone()),
                 _ => bad = true,
             }
@@ -663,7 +875,11 @@ pub fn ztrans(f: &Expr, n: &str, z: &str) -> R<Expr> {
         let mut g = match &trig {
             None => div(zv.clone(), sub(zv.clone(), base.clone())),
             Some((g, th)) => {
-                let den = add(vec![pow(zb.clone(), Expr::int(2)), mul(vec![Expr::int(-2), zb.clone(), func(Func::Cos, th.clone())]), Expr::one()]);
+                let den = add(vec![
+                    pow(zb.clone(), Expr::int(2)),
+                    mul(vec![Expr::int(-2), zb.clone(), func(Func::Cos, th.clone())]),
+                    Expr::one(),
+                ]);
                 let top = if *g == Func::Cos {
                     mul2(zb.clone(), sub(zb.clone(), func(Func::Cos, th.clone())))
                 } else {
@@ -688,7 +904,8 @@ pub fn ztrans(f: &Expr, n: &str, z: &str) -> R<Expr> {
 /// formula does not give it
 pub fn iztrans(big: &Expr, z: &str, n: &str) -> R<(Expr, Option<Expr>)> {
     use crate::num::Number;
-    let err = || "iztrans: F must be a rational function of z with numeric coefficients".to_string();
+    let err =
+        || "iztrans: F must be a rational function of z with numeric coefficients".to_string();
     let (num, den) = calc::num_den(&calc::together(big));
     let pn = cas::poly_coeffs(&calc::expand(&num), z).ok_or_else(err)?;
     let pd = cas::poly_coeffs(&calc::expand(&den), z).ok_or_else(err)?;
@@ -697,7 +914,10 @@ pub fn iztrans(big: &Expr, z: &str, n: &str) -> R<(Expr, Option<Expr>)> {
     }
     let nv = Expr::sym(n);
     let zv = Expr::sym(z);
-    let exact: Option<Vec<Number>> = pd.iter().map(|e| e.num().filter(|x| x.is_exact())).collect();
+    let exact: Option<Vec<Number>> = pd
+        .iter()
+        .map(|e| e.num().filter(|x| x.is_exact()))
+        .collect();
     // poles with multiplicity
     let mut poles: Vec<(Expr, usize)> = vec![];
     if let Some(pe) = &exact {
@@ -717,8 +937,19 @@ pub fn iztrans(big: &Expr, z: &str, n: &str) -> R<(Expr, Option<Expr>)> {
         }
     }
     let zn1 = pow(zv.clone(), sub(nv.clone(), Expr::one()));
-    let dpd: Vec<Expr> = pd.iter().enumerate().skip(1).map(|(k, c)| mul2(Expr::int(k as i128), c.clone())).collect();
-    let at = |p: &[Expr], x: &Expr| add(p.iter().enumerate().map(|(k, c)| mul2(c.clone(), pow(x.clone(), Expr::int(k as i128)))).collect());
+    let dpd: Vec<Expr> = pd
+        .iter()
+        .enumerate()
+        .skip(1)
+        .map(|(k, c)| mul2(Expr::int(k as i128), c.clone()))
+        .collect();
+    let at = |p: &[Expr], x: &Expr| {
+        add(p
+            .iter()
+            .enumerate()
+            .map(|(k, c)| mul2(c.clone(), pow(x.clone(), Expr::int(k as i128))))
+            .collect())
+    };
     let mut terms = vec![];
     let mut done = vec![false; poles.len()];
     for idx in 0..poles.len() {
@@ -732,22 +963,31 @@ pub fn iztrans(big: &Expr, z: &str, n: &str) -> R<(Expr, Option<Expr>)> {
             if let Some((pa, pb)) = re_im(p).filter(|(_, b)| numeric::value(b).abs() > 1e-12) {
                 let (av, bv) = (numeric::value(&pa), numeric::value(&pb));
                 let partner = (0..poles.len()).find(|&j| {
-                    !done[j] && poles[j].1 == 1 && re_im(&poles[j].0).is_some_and(|(a2, b2)| {
-                        (numeric::value(&a2) - av).abs() < 1e-9 && (numeric::value(&b2) + bv).abs() < 1e-9
-                    })
+                    !done[j]
+                        && poles[j].1 == 1
+                        && re_im(&poles[j].0).is_some_and(|(a2, b2)| {
+                            (numeric::value(&a2) - av).abs() < 1e-9
+                                && (numeric::value(&b2) + bv).abs() < 1e-9
+                        })
                 });
                 if let Some(j) = partner {
                     done[j] = true;
                     let c = simplify(&calc::expand(&div(at(&pn, p), at(&dpd, p))));
                     if let Some((ca, cb)) = re_im(&c) {
-                        let rho = simplify(&sqrt(add2(pow(pa.clone(), Expr::int(2)), pow(pb.clone(), Expr::int(2)))));
+                        let rho = simplify(&sqrt(add2(
+                            pow(pa.clone(), Expr::int(2)),
+                            pow(pb.clone(), Expr::int(2)),
+                        )));
                         let th = crate::recur::angle(&pa, &pb);
                         let k = sub(nv.clone(), Expr::one());
                         let ang = mul2(th, k.clone());
                         terms.push(simplify(&mul(vec![
                             Expr::int(2),
                             pow(rho, k),
-                            sub(mul2(ca, func(Func::Cos, ang.clone())), mul2(cb, func(Func::Sin, ang))),
+                            sub(
+                                mul2(ca, func(Func::Cos, ang.clone())),
+                                mul2(cb, func(Func::Sin, ang)),
+                            ),
                         ])));
                         continue;
                     }
@@ -758,7 +998,10 @@ pub fn iztrans(big: &Expr, z: &str, n: &str) -> R<(Expr, Option<Expr>)> {
             // N(p) p^(n-1) / Q'(p)
             let c = simplify(&div(at(&pn, p), at(&dpd, p)));
             let a = simplify(&mul2(c.clone(), subst(&zn1, z, p)));
-            let b = simplify(&mul2(simplify(&div(c, p.clone())), pow(p.clone(), nv.clone())));
+            let b = simplify(&mul2(
+                simplify(&div(c, p.clone())),
+                pow(p.clone(), nv.clone()),
+            ));
             terms.push(if b.size() < a.size() { b } else { a });
             continue;
         }
@@ -792,7 +1035,11 @@ pub fn iztrans(big: &Expr, z: &str, n: &str) -> R<(Expr, Option<Expr>)> {
     let raw = simplify(&add(terms));
     // complex poles: p^n = rho^n (cos(n theta) + i sin(n theta))
     let real = simplify(&calc::expand(&polar_powers(&raw, n)));
-    let f = if real.size() < raw.size() || !real.contains_const_i() { real } else { raw };
+    let f = if real.size() < raw.size() || !real.contains_const_i() {
+        real
+    } else {
+        raw
+    };
     let f = best(&f);
     // value at 0
     let f0 = cas::limit(big, z, &cas::Point::PosInf).ok();
@@ -811,10 +1058,16 @@ fn polar_powers(e: &Expr, n: &str) -> Expr {
         if !b.contains_sym(n) && p.contains_sym(n) && b.contains_const_i() {
             if let Some((re, im)) = re_im(b) {
                 if !cas::is_zero(&im) {
-                    let rho = simplify(&sqrt(add2(pow(re.clone(), Expr::int(2)), pow(im.clone(), Expr::int(2)))));
+                    let rho = simplify(&sqrt(add2(
+                        pow(re.clone(), Expr::int(2)),
+                        pow(im.clone(), Expr::int(2)),
+                    )));
                     let th = crate::recur::angle(&re, &im);
                     let a = mul2(th, (**p).clone());
-                    return mul2(pow(rho, (**p).clone()), add2(func(Func::Cos, a.clone()), mul2(i(), func(Func::Sin, a))));
+                    return mul2(
+                        pow(rho, (**p).clone()),
+                        add2(func(Func::Cos, a.clone()), mul2(i(), func(Func::Sin, a))),
+                    );
                 }
             }
         }
@@ -841,7 +1094,10 @@ pub fn conv_fn(f: &Expr, g: &Expr, t: &str) -> R<Expr> {
     let u = "\u{1d70f}";
     let uv = Expr::sym(u);
     let tv = Expr::sym(t);
-    let integrand = simplify(&mul2(subst(f, t, &uv), subst(g, t, &sub(tv.clone(), uv.clone()))));
+    let integrand = simplify(&mul2(
+        subst(f, t, &uv),
+        subst(g, t, &sub(tv.clone(), uv.clone())),
+    ));
     let big = cas::antiderivative(&calc::expand(&integrand), u)
         .or_else(|| cas::antiderivative(&integrand, u))
         .ok_or("conv: no antiderivative found for the convolution integral")?;
@@ -864,7 +1120,9 @@ fn ident(n: &Node, what: &str) -> R<String> {
 fn list_of(e: &Expr) -> Option<Vec<Expr>> {
     match e {
         Matrix(m) if m.len() == 1 => Some(m[0].clone()),
-        Matrix(m) if !m.is_empty() && m.iter().all(|r| r.len() == 1) => Some(m.iter().map(|r| r[0].clone()).collect()),
+        Matrix(m) if !m.is_empty() && m.iter().all(|r| r.len() == 1) => {
+            Some(m.iter().map(|r| r[0].clone()).collect())
+        }
         _ => None,
     }
 }
@@ -886,14 +1144,22 @@ impl Session {
     }
 
     fn fourier_transform(&mut self, args: &[Node], inverse: bool) -> R<Expr> {
-        let (name, a, b) = if inverse { ("ifourier", "w", "t") } else { ("fourier", "t", "w") };
+        let (name, a, b) = if inverse {
+            ("ifourier", "w", "t")
+        } else {
+            ("fourier", "t", "w")
+        };
         let [f, x, y] = args else {
             return Err(format!("usage: {name}(f, {a}, {b})"));
         };
         let x = ident(x, &format!("{name}: {a}"))?;
         let y = ident(y, &format!("{name}: {b}"))?;
         let fx = crate::eval::equation_lhs(&self.eval_hidden(f, std::slice::from_ref(&x))?);
-        let r = if inverse { ifourier(&fx, &x, &y)? } else { fourier(&fx, &x, &y)? };
+        let r = if inverse {
+            ifourier(&fx, &x, &y)?
+        } else {
+            fourier(&fx, &x, &y)?
+        };
         if inverse {
             self.note(format!("{y} side: f({y}) = (1/2π) ∫ F({x}) e^(i{x}{y}) d{x}, found as the forward transform read backwards (fourier of F, with {y} -> -{y}, over 2π)."));
         } else {
@@ -923,7 +1189,10 @@ impl Session {
         let fx = self.eval_hidden(f, std::slice::from_ref(&z))?;
         let (r, at0) = iztrans(&fx, &z, &n)?;
         let extra = match &at0 {
-            Some(v) => format!(" The formula holds for {n} >= 1; at {n} = 0 the value is {} (the limit of F as {z} -> inf).", crate::print::show(v)),
+            Some(v) => format!(
+                " The formula holds for {n} >= 1; at {n} = 0 the value is {} (the limit of F as {z} -> inf).",
+                crate::print::show(v)
+            ),
             None => String::new(),
         };
         self.note(format!("f({n}) is the sum of the residues of F({z}) {z}^({n}−1) at the poles of F: a simple pole p gives c p^{n}, a double pole a multiple of {n} p^({n}−1), and a complex pair gives powers times cos and sin.{extra}"));
@@ -935,7 +1204,9 @@ impl Session {
             [a, b] => {
                 let (va, vb) = (self.eval(a)?, self.eval(b)?);
                 let (Some(la), Some(lb)) = (list_of(&va), list_of(&vb)) else {
-                    return Err("conv(a, b) takes two vectors, or conv(f, g, t) two functions of t".into());
+                    return Err(
+                        "conv(a, b) takes two vectors, or conv(f, g, t) two functions of t".into(),
+                    );
                 };
                 self.note("The convolution c(k) = Σ a(j) b(k − j + 1): the coefficients of the product of the polynomials with coefficients a and b.");
                 Ok(row(conv_lists(&la, &lb)))
@@ -950,7 +1221,9 @@ impl Session {
                         // steps and pulses: through the Laplace transform, F(s) G(s)
                         let s = "s_conv";
                         let via = crate::laplace::laplace(&fx, &t, s)
-                            .and_then(|a| crate::laplace::laplace(&gx, &t, s).map(|b| simplify(&mul2(a, b))))
+                            .and_then(|a| {
+                                crate::laplace::laplace(&gx, &t, s).map(|b| simplify(&mul2(a, b)))
+                            })
                             .and_then(|h| crate::laplace::ilaplace(&h, s, &t));
                         match via {
                             Ok(r) if !r.contains_sym(s) => r,
@@ -979,7 +1252,10 @@ impl Session {
         }
         if c.len() < d.len() {
             let r = row(c.clone());
-            return Ok(Expr::Obj(std::rc::Rc::new(crate::expr::Obj::List(vec![row(vec![Expr::zero()]), r]))));
+            return Ok(Expr::Obj(std::rc::Rc::new(crate::expr::Obj::List(vec![
+                row(vec![Expr::zero()]),
+                r,
+            ]))));
         }
         let mut r: Vec<Expr> = c.clone();
         let mut q = vec![Expr::zero(); c.len() - d.len() + 1];
@@ -991,7 +1267,10 @@ impl Session {
             }
         }
         self.note("Polynomial long division on the coefficient vectors: c = conv(b, q) + r, with r shorter than b once its leading zeros are dropped.");
-        Ok(Expr::Obj(std::rc::Rc::new(crate::expr::Obj::List(vec![row(q), row(r)]))))
+        Ok(Expr::Obj(std::rc::Rc::new(crate::expr::Obj::List(vec![
+            row(q),
+            row(r),
+        ]))))
     }
 }
 

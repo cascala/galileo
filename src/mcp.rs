@@ -656,7 +656,11 @@ fn worker_execute(sess: &mut Session, code: &str, plot_data: bool) -> Json {
 
 fn worker_complete(sess: &Session, prefix: &str) -> Json {
     let mut names: Vec<String> = help::names().iter().map(|n| n.to_string()).collect();
-    names.extend(crate::geometry::TEMPLATES.iter().map(|n| format!("metric.{}", n)));
+    names.extend(
+        crate::geometry::TEMPLATES
+            .iter()
+            .map(|n| format!("metric.{}", n)),
+    );
     names.extend(sess.variable_names());
     names.sort();
     names.dedup();
@@ -963,7 +967,10 @@ fn version() -> Json {
     let v = env!("CARGO_PKG_VERSION");
     tool_result(
         vec![text_block(&format!("Galileo {}", crate::version()))],
-        Some(obj(vec![("version", s(v)), ("build", s(&crate::version()))])),
+        Some(obj(vec![
+            ("version", s(v)),
+            ("build", s(&crate::version())),
+        ])),
         false,
     )
 }

@@ -271,7 +271,12 @@ impl Session {
             ),
         };
         let (text, md) = if self.teaching() {
-            let md = crate::teach::gnfs(&n, &run, &format!("{} work units", fmt_units(w)), &fmt_secs(clock.seconds()));
+            let md = crate::teach::gnfs(
+                &n,
+                &run,
+                &format!("{} work units", fmt_units(w)),
+                &fmt_secs(clock.seconds()),
+            );
             (crate::teach::plain(&md), md)
         } else {
             (
@@ -282,7 +287,10 @@ impl Session {
         let (text, md) = if more.is_empty() {
             (text, md)
         } else {
-            (format!("{}\n{}", text, more), format!("{}\n\n{}", md, more.replace('\n', "\n\n")))
+            (
+                format!("{}\n{}", text, more),
+                format!("{}\n\n{}", md, more.replace('\n', "\n\n")),
+            )
         };
         let formulas: Vec<Expr> = run.factor.iter().map(|f| bnum(f.clone())).collect();
         Ok(with_value(report("NFS", text, md, formulas, vec![]), value))
@@ -1015,7 +1023,8 @@ mod tests {
     #[test]
     fn lab_commands() {
         let mut s = Session::tidy();
-        let out = s.run_to_string("N = semiprime(20, 1); f = semifactors(20, 1); f(1, 1)*f(2, 1) == N");
+        let out =
+            s.run_to_string("N = semiprime(20, 1); f = semifactors(20, 1); f(1, 1)*f(2, 1) == N");
         assert!(out.trim().ends_with("true"), "{}", out);
         let out = s.run_to_string("labrun(\"rho\", semiprime(20, 3))");
         assert!(out.contains("found"), "{}", out);
@@ -1052,7 +1061,13 @@ mod tests {
         s.run_to_string("explain = \"off\"; N = semiprime(15) * semiprime(13); M = semiprime(12, 1) * semiprime(10, 2) * 7^2");
         let want = s.run_to_string("factor(N)");
         assert_eq!(want.matches(", 1").count(), 4, "{}", want);
-        for cmd in ["gnfs(N)", "labrun(\"rho\", N)", "ecm(N)", "squfof(N)", "classfactor(N)"] {
+        for cmd in [
+            "gnfs(N)",
+            "labrun(\"rho\", N)",
+            "ecm(N)",
+            "squfof(N)",
+            "classfactor(N)",
+        ] {
             assert_eq!(s.run_to_string(cmd), want, "{}", cmd);
         }
         let want = s.run_to_string("factor(M)");

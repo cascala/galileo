@@ -24,10 +24,19 @@ fn run(code: &str) -> String {
 #[test]
 fn a_range_decides_the_sign_of_a_whole_expression() {
     // 1 - u^2 and 1 - u*v are positive, so they come out of a square root
-    assert_eq!(run("assume(0 < u, u < 1, 0 < v, v < 1);\nsimplify(sqrt((1 - u^2)^2))"), "1-u^2");
-    assert_eq!(run("assume(0 < u, u < 1, 0 < v, v < 1);\nsimplify(sqrt((1 - u*v)^2))"), "1-u*v");
+    assert_eq!(
+        run("assume(0 < u, u < 1, 0 < v, v < 1);\nsimplify(sqrt((1 - u^2)^2))"),
+        "1-u^2"
+    );
+    assert_eq!(
+        run("assume(0 < u, u < 1, 0 < v, v < 1);\nsimplify(sqrt((1 - u*v)^2))"),
+        "1-u*v"
+    );
     // without the upper end the sign of 1 - u^2 is unknown, so abs stays
-    assert_eq!(run("assume(u > 0);\nsimplify(sqrt((1 - u^2)^2))"), "abs(1-u^2)");
+    assert_eq!(
+        run("assume(u > 0);\nsimplify(sqrt((1 - u^2)^2))"),
+        "abs(1-u^2)"
+    );
 }
 
 #[test]
@@ -59,18 +68,33 @@ fn a_range_is_listed_as_one_line() {
 
 #[test]
 fn a_bound_against_another_symbol_is_kept_as_a_relation() {
-    assert_eq!(run("assume(c > 0, v < c);\nsimplify(sqrt((c - v)^2))"), "c-v");
-    assert_eq!(run("assume(c > 0, v < c);\nassumptions()"), "c > 0, c-v > 0");
+    assert_eq!(
+        run("assume(c > 0, v < c);\nsimplify(sqrt((c - v)^2))"),
+        "c-v"
+    );
+    assert_eq!(
+        run("assume(c > 0, v < c);\nassumptions()"),
+        "c > 0, c-v > 0"
+    );
     // and it goes away with forget
-    assert_eq!(run("assume(c > 0, v < c);\nforget(v);\nsimplify(sqrt((c - v)^2))"), "sqrt((c-v)^2)");
+    assert_eq!(
+        run("assume(c > 0, v < c);\nforget(v);\nsimplify(sqrt((c - v)^2))"),
+        "sqrt((c-v)^2)"
+    );
 }
 
 #[test]
 fn ranges_do_not_make_a_false_claim() {
     // u could be either side of 1/2, so the sign stays open and abs stays
-    assert_eq!(run("assume(0 < u, u < 1);\nsimplify(sqrt((1/2 - u)^2))"), "abs((1-2*u)/2)");
+    assert_eq!(
+        run("assume(0 < u, u < 1);\nsimplify(sqrt((1/2 - u)^2))"),
+        "abs((1-2*u)/2)"
+    );
     // u - 2 is negative, so its square root takes the other sign
-    assert_eq!(run("assume(0 < u, u < 1);\nsimplify(sqrt((u - 2)^2))"), "2-u");
+    assert_eq!(
+        run("assume(0 < u, u < 1);\nsimplify(sqrt((u - 2)^2))"),
+        "2-u"
+    );
 }
 
 // ---------- floor of a many-digit decimal ----------
@@ -91,7 +115,10 @@ fn floor_keeps_every_digit_of_a_long_decimal() {
 #[test]
 fn a_vector_length_squares_through_abs() {
     assert_eq!(run("norm([a b])"), "sqrt(abs(a)^2+abs(b)^2)");
-    assert_eq!(run("assume(a, real);\nassume(b, real);\nnorm([a b])"), "sqrt(a^2+b^2)");
+    assert_eq!(
+        run("assume(a, real);\nassume(b, real);\nnorm([a b])"),
+        "sqrt(a^2+b^2)"
+    );
     // numbers, real and complex, are unchanged
     assert_eq!(run("norm([3 4])"), "5");
     assert_eq!(run("norm([3+4*i, 0])"), "5");
@@ -119,5 +146,9 @@ fn solve_says_how_often_a_root_repeats() {
         .flat_map(|(_, _, notes)| notes.into_iter().map(|n| n.plain))
         .collect::<Vec<_>>()
         .join(" ");
-    assert!(text.contains("twice"), "the note should say a root repeats: {}", text);
+    assert!(
+        text.contains("twice"),
+        "the note should say a root repeats: {}",
+        text
+    );
 }

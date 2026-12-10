@@ -6,7 +6,7 @@
 use crate::build::*;
 use crate::calc::{evalf, simplify, subst};
 use crate::expr::Expr;
-use crate::linalg::{self, dims, matmul, transpose, Mat};
+use crate::linalg::{self, Mat, dims, matmul, transpose};
 use crate::num::Number;
 use std::collections::BTreeMap;
 
@@ -155,7 +155,11 @@ fn is_zero(e: &Expr) -> bool {
 }
 
 fn dot(u: &[Expr], v: &[Expr]) -> Expr {
-    rad(&add(u.iter().zip(v).map(|(a, b)| mul2(a.clone(), b.clone())).collect()))
+    rad(&add(u
+        .iter()
+        .zip(v)
+        .map(|(a, b)| mul2(a.clone(), b.clone()))
+        .collect()))
 }
 
 fn col(m: &Mat, j: usize) -> Vec<Expr> {
@@ -163,7 +167,9 @@ fn col(m: &Mat, j: usize) -> Vec<Expr> {
 }
 
 fn from_cols(c: &[Vec<Expr>], rows: usize) -> Mat {
-    (0..rows).map(|i| c.iter().map(|v| v[i].clone()).collect()).collect()
+    (0..rows)
+        .map(|i| c.iter().map(|v| v[i].clone()).collect())
+        .collect()
 }
 
 fn axpy(v: &[Expr], s: &Expr, w: &[Expr]) -> Vec<Expr> {
@@ -237,7 +243,13 @@ pub fn qr(a: &Mat) -> R<(Mat, Mat)> {
     let rm: Mat = (0..c)
         .map(|i| {
             (0..c)
-                .map(|j| if j < i { Expr::zero() } else { dot(&qs[i], &cols[j]) })
+                .map(|j| {
+                    if j < i {
+                        Expr::zero()
+                    } else {
+                        dot(&qs[i], &cols[j])
+                    }
+                })
                 .collect()
         })
         .collect();
@@ -273,7 +285,9 @@ fn qr_householder(a: &Mat) -> R<(Mat, Mat)> {
         vs.push(v);
     }
     // Q = H_1 ... H_n applied to the first n columns of the identity
-    let mut q: Vec<Vec<f64>> = (0..m).map(|i| (0..n).map(|j| (i == j) as i32 as f64).collect()).collect();
+    let mut q: Vec<Vec<f64>> = (0..m)
+        .map(|i| (0..n).map(|j| (i == j) as i32 as f64).collect())
+        .collect();
     for k in (0..n).rev() {
         let v = &vs[k];
         let vn = v.iter().map(|x| x * x).sum::<f64>();
@@ -298,9 +312,22 @@ fn qr_householder(a: &Mat) -> R<(Mat, Mat)> {
             }
         }
     }
-    let qm: Mat = q.iter().map(|row| row.iter().map(|&x| Expr::float(x + 0.0)).collect()).collect();
+    let qm: Mat = q
+        .iter()
+        .map(|row| row.iter().map(|&x| Expr::float(x + 0.0)).collect())
+        .collect();
     let rm: Mat = (0..n)
-        .map(|i| (0..n).map(|j| if j < i { Expr::int(0) } else { Expr::float(w[i][j] + 0.0) }).collect())
+        .map(|i| {
+            (0..n)
+                .map(|j| {
+                    if j < i {
+                        Expr::int(0)
+                    } else {
+                        Expr::float(w[i][j] + 0.0)
+                    }
+                })
+                .collect()
+        })
         .collect();
     Ok((qm, rm))
 }
@@ -351,7 +378,13 @@ pub fn cholesky(a: &Mat) -> R<(Mat, Vec<Expr>)> {
     let l: Mat = (0..n)
         .map(|i| {
             (0..n)
-                .map(|j| if j > i { Expr::zero() } else { rad(&mul2(l0[i][j].clone(), sqrt(d[j].clone()))) })
+                .map(|j| {
+                    if j > i {
+                        Expr::zero()
+                    } else {
+                        rad(&mul2(l0[i][j].clone(), sqrt(d[j].clone())))
+                    }
+                })
                 .collect()
         })
         .collect();
@@ -366,7 +399,13 @@ fn charpoly_coeffs(a: &Mat) -> R<Vec<Expr>> {
     let s: Mat = (0..n)
         .map(|i| {
             (0..n)
-                .map(|j| if i == j { sub(a[i][j].clone(), x.clone()) } else { a[i][j].clone() })
+                .map(|j| {
+                    if i == j {
+                        sub(a[i][j].clone(), x.clone())
+                    } else {
+                        a[i][j].clone()
+                    }
+                })
                 .collect()
         })
         .collect();
@@ -412,7 +451,13 @@ fn shifted(a: &Mat, l: &Expr) -> Mat {
     (0..a.len())
         .map(|i| {
             (0..a.len())
-                .map(|j| if i == j { simplify(&sub(a[i][j].clone(), l.clone())) } else { a[i][j].clone() })
+                .map(|j| {
+                    if i == j {
+                        simplify(&sub(a[i][j].clone(), l.clone()))
+                    } else {
+                        a[i][j].clone()
+                    }
+                })
                 .collect()
         })
         .collect()
@@ -526,7 +571,10 @@ pub fn expm_exact(a: &Mat, t: Option<&str>) -> R<Mat> {
         None => Expr::one(),
     };
     let (p, _j, blocks) = jordan(a)?;
-    if a.iter().flatten().any(|x| !re_im(x).1.is_zero() || x.contains_const_i()) {
+    if a.iter()
+        .flatten()
+        .any(|x| !re_im(x).1.is_zero() || x.contains_const_i())
+    {
         return expm_complex(&p, &blocks, &tv);
     }
     // real form: complex eigenvalues a ± bi (non-defective) give rotation blocks
@@ -546,7 +594,10 @@ pub fn expm_exact(a: &Mat, t: Option<&str>) -> R<Mat> {
                     let k = jx - i;
                     let f = Expr::int((1..=k as i128).product::<i128>().max(1));
                     e[out + i][out + jx] = simplify(&div(
-                        mul2(pow(tv.clone(), Expr::int(k as i128)), exp(mul2(l.clone(), tv.clone()))),
+                        mul2(
+                            pow(tv.clone(), Expr::int(k as i128)),
+                            exp(mul2(l.clone(), tv.clone())),
+                        ),
                         f,
                     ));
                 }
@@ -558,7 +609,10 @@ pub fn expm_exact(a: &Mat, t: Option<&str>) -> R<Mat> {
             }
             if im.num().is_some_and(|x| x.is_negative()) {
                 // its conjugate supplies the block
-                if !seen_conj.iter().any(|c| is_zero(&sub(c.clone(), l.clone()))) {
+                if !seen_conj
+                    .iter()
+                    .any(|c| is_zero(&sub(c.clone(), l.clone())))
+                {
                     seen_conj.push(l.clone());
                 }
                 at += size;
@@ -613,14 +667,20 @@ fn expm_complex(p: &Mat, blocks: &[(Expr, usize)], tv: &Expr) -> R<Mat> {
             let bt = mul2(im.clone(), tv.clone());
             mul2(
                 exp(mul2(re, tv.clone())),
-                add2(cos(bt.clone()), mul2(Expr::Const(crate::expr::Const::I), sin(bt))),
+                add2(
+                    cos(bt.clone()),
+                    mul2(Expr::Const(crate::expr::Const::I), sin(bt)),
+                ),
             )
         };
         for i in 0..*size {
             for jx in i..*size {
                 let k = jx - i;
                 let f = Expr::int((1..=k as i128).product::<i128>().max(1));
-                e[at + i][at + jx] = simplify(&div(mul2(pow(tv.clone(), Expr::int(k as i128)), el.clone()), f));
+                e[at + i][at + jx] = simplify(&div(
+                    mul2(pow(tv.clone(), Expr::int(k as i128)), el.clone()),
+                    f,
+                ));
             }
         }
         at += size;
@@ -630,7 +690,10 @@ fn expm_complex(p: &Mat, blocks: &[(Expr, usize)], tv: &Expr) -> R<Mat> {
     Ok(linalg::map(&r, |x| {
         let e = crate::calc::expand(&cis(&crate::calc::expand(x)));
         let s = simplify(&e);
-        [s, e].into_iter().min_by_key(|c| crate::print::show(c).len()).unwrap()
+        [s, e]
+            .into_iter()
+            .min_by_key(|c| crate::print::show(c).len())
+            .unwrap()
     }))
 }
 
@@ -653,7 +716,11 @@ fn cis(e: &Expr) -> Expr {
             other => vec![other.clone()],
         };
         let n_i = fs.iter().filter(|f| **f == Expr::Const(Const::I)).count();
-        let rest: Vec<Expr> = fs.iter().filter(|f| **f != Expr::Const(Const::I)).cloned().collect();
+        let rest: Vec<Expr> = fs
+            .iter()
+            .filter(|f| **f != Expr::Const(Const::I))
+            .cloned()
+            .collect();
         if n_i == 1 && !rest.iter().any(|f| f.contains_const_i()) {
             im.push(mul(rest));
         } else if t.contains_const_i() {
@@ -667,7 +734,11 @@ fn cis(e: &Expr) -> Expr {
     }
     let b = add(im);
     let c = add2(cos(b.clone()), mul2(Expr::Const(Const::I), sin(b)));
-    if re.is_empty() { c } else { mul2(exp(add(re)), c) }
+    if re.is_empty() {
+        c
+    } else {
+        mul2(exp(add(re)), c)
+    }
 }
 
 fn cos(x: Expr) -> Expr {
@@ -726,7 +797,11 @@ fn sig12(x: f64) -> f64 {
 fn fmul(a: &[Vec<f64>], b: &[Vec<f64>]) -> Vec<Vec<f64>> {
     let (n, k, m) = (a.len(), b.len(), b.first().map_or(0, |r| r.len()));
     (0..n)
-        .map(|i| (0..m).map(|j| (0..k).map(|t| a[i][t] * b[t][j]).sum()).collect())
+        .map(|i| {
+            (0..m)
+                .map(|j| (0..k).map(|t| a[i][t] * b[t][j]).sum())
+                .collect()
+        })
         .collect()
 }
 
@@ -743,7 +818,14 @@ pub fn expm_numeric(a: &Mat) -> R<Mat> {
 /// [X -Y; Y X], whose exponential is [Re -Im; Im Re] of e^A
 fn expm_complex_numeric(a: &Mat) -> Option<Mat> {
     let n = a.len();
-    let c: Vec<Vec<crate::cnum::C>> = a.iter().map(|r| r.iter().map(|x| crate::cnum::ceval(x, &[])).collect::<Option<_>>()).collect::<Option<_>>()?;
+    let c: Vec<Vec<crate::cnum::C>> = a
+        .iter()
+        .map(|r| {
+            r.iter()
+                .map(|x| crate::cnum::ceval(x, &[]))
+                .collect::<Option<_>>()
+        })
+        .collect::<Option<_>>()?;
     let mut big = vec![vec![0.0; 2 * n]; 2 * n];
     for i in 0..n {
         for j in 0..n {
@@ -759,26 +841,44 @@ fn expm_complex_numeric(a: &Mat) -> Option<Mat> {
         if im == 0.0 {
             Expr::float(re)
         } else {
-            crate::build::add2(Expr::float(re), crate::build::mul2(Expr::float(im), Expr::Const(crate::expr::Const::I)))
+            crate::build::add2(
+                Expr::float(re),
+                crate::build::mul2(Expr::float(im), Expr::Const(crate::expr::Const::I)),
+            )
         }
     };
-    Some((0..n).map(|i| (0..n).map(|j| z(e[i][j], e[i + n][j])).collect()).collect())
+    Some(
+        (0..n)
+            .map(|i| (0..n).map(|j| z(e[i][j], e[i + n][j])).collect())
+            .collect(),
+    )
 }
 
 /// e^A by scaling and squaring
 fn expm_f64(a: &[Vec<f64>]) -> Vec<Vec<f64>> {
     let n = a.len();
-    let nrm = a.iter().map(|r| r.iter().map(|x| x.abs()).sum::<f64>()).fold(0.0, f64::max);
+    let nrm = a
+        .iter()
+        .map(|r| r.iter().map(|x| x.abs()).sum::<f64>())
+        .fold(0.0, f64::max);
     let mut s = 0;
     while nrm / 2f64.powi(s) > 0.5 {
         s += 1;
     }
     let sc = 2f64.powi(s);
-    let b: Vec<Vec<f64>> = a.iter().map(|r| r.iter().map(|x| x / sc).collect()).collect();
-    let mut term: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| (i == j) as i32 as f64).collect()).collect();
+    let b: Vec<Vec<f64>> = a
+        .iter()
+        .map(|r| r.iter().map(|x| x / sc).collect())
+        .collect();
+    let mut term: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| (i == j) as i32 as f64).collect())
+        .collect();
     let mut sum = term.clone();
     for k in 1..30 {
-        term = fmul(&term, &b).into_iter().map(|r| r.into_iter().map(|x| x / k as f64).collect()).collect();
+        term = fmul(&term, &b)
+            .into_iter()
+            .map(|r| r.into_iter().map(|x| x / k as f64).collect())
+            .collect();
         for i in 0..n {
             for j in 0..n {
                 sum[i][j] += term[i][j];
@@ -890,11 +990,20 @@ fn svd_numeric(a: &Mat) -> R<Svd> {
     if m < n {
         let t: Mat = transpose(a);
         let r = svd_numeric(&t)?;
-        return Ok(Svd { u: r.v, s: transpose(&r.s), v: r.u, sigma: r.sigma, exact: false, raw: r.raw });
+        return Ok(Svd {
+            u: r.v,
+            s: transpose(&r.s),
+            v: r.u,
+            sigma: r.sigma,
+            exact: false,
+            raw: r.raw,
+        });
     }
     // one-sided Jacobi on the columns
     let mut u = af.clone();
-    let mut v: Vec<Vec<f64>> = (0..n).map(|i| (0..n).map(|j| (i == j) as i32 as f64).collect()).collect();
+    let mut v: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| (i == j) as i32 as f64).collect())
+        .collect();
     for _ in 0..60 {
         let mut off = 0.0f64;
         for p in 0..n {
@@ -964,7 +1073,10 @@ fn svd_numeric(a: &Mat) -> R<Svd> {
     }
     // sign convention: largest entry of each v column positive
     for (j, vc) in vcols.iter_mut().enumerate() {
-        let big = vc.iter().cloned().fold(0.0f64, |a, b| if b.abs() > a.abs() { b } else { a });
+        let big = vc
+            .iter()
+            .cloned()
+            .fold(0.0f64, |a, b| if b.abs() > a.abs() { b } else { a });
         if big < 0.0 {
             for x in vc.iter_mut() {
                 *x = -*x;
@@ -976,8 +1088,12 @@ fn svd_numeric(a: &Mat) -> R<Svd> {
             }
         }
     }
-    let uf: Vec<Vec<f64>> = (0..m).map(|i| ucols.iter().map(|c| c[i]).collect()).collect();
-    let vf: Vec<Vec<f64>> = (0..n).map(|i| vcols.iter().map(|c| c[i]).collect()).collect();
+    let uf: Vec<Vec<f64>> = (0..m)
+        .map(|i| ucols.iter().map(|c| c[i]).collect())
+        .collect();
+    let vf: Vec<Vec<f64>> = (0..n)
+        .map(|i| vcols.iter().map(|c| c[i]).collect())
+        .collect();
     let mut s = vec![vec![0.0; n]; m];
     for i in 0..n.min(m) {
         s[i][i] = sig[i].0;
@@ -990,7 +1106,13 @@ fn svd_numeric(a: &Mat) -> R<Svd> {
         // svd(1e-14*eye(2)) is [1e-14, 1e-14])
         sigma: sig[..n.min(m)]
             .iter()
-            .map(|x| if x.0 < 1e-13 * big { Expr::int(0) } else { Expr::float(sig12(x.0)) })
+            .map(|x| {
+                if x.0 < 1e-13 * big {
+                    Expr::int(0)
+                } else {
+                    Expr::float(sig12(x.0))
+                }
+            })
             .collect(),
         exact: false,
         raw: sig[..n.min(m)].iter().map(|x| x.0).collect(),
@@ -1024,7 +1146,9 @@ mod tests {
     use super::*;
     use crate::print::show;
     fn m(rows: &[&[i128]]) -> Mat {
-        rows.iter().map(|r| r.iter().map(|&x| Expr::int(x)).collect()).collect()
+        rows.iter()
+            .map(|r| r.iter().map(|&x| Expr::int(x)).collect())
+            .collect()
     }
     fn s(m: &Mat) -> String {
         show(&Expr::Matrix(m.clone()))
@@ -1054,9 +1178,17 @@ mod tests {
     }
     #[test]
     fn jordan_blocks() {
-        let a = m(&[&[5, 4, 2, 1], &[0, 1, -1, -1], &[-1, -1, 3, 0], &[1, 1, -1, 2]]);
+        let a = m(&[
+            &[5, 4, 2, 1],
+            &[0, 1, -1, -1],
+            &[-1, -1, 3, 0],
+            &[1, 1, -1, 2],
+        ]);
         let (p, j, _) = jordan(&a).unwrap();
-        let back = linalg::map(&matmul(&matmul(&p, &j).unwrap(), &linalg::inverse(&p).unwrap()).unwrap(), simplify);
+        let back = linalg::map(
+            &matmul(&matmul(&p, &j).unwrap(), &linalg::inverse(&p).unwrap()).unwrap(),
+            simplify,
+        );
         assert_eq!(back, a);
         assert!(s(&j).matches('1').count() >= 2);
     }
@@ -1071,7 +1203,10 @@ mod tests {
         let a = m(&[&[3, 0], &[4, 5]]);
         let r = svd(&a).unwrap();
         assert!(r.exact);
-        assert_eq!(show(&Expr::Matrix(vec![r.sigma.clone()])), "[3*sqrt(5), sqrt(5)]");
+        assert_eq!(
+            show(&Expr::Matrix(vec![r.sigma.clone()])),
+            "[3*sqrt(5), sqrt(5)]"
+        );
         let back = radm(&matmul(&matmul(&r.u, &r.s).unwrap(), &transpose(&r.v)).unwrap());
         assert_eq!(back, a);
     }

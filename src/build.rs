@@ -161,16 +161,23 @@ pub fn mul(factors: Vec<Expr>) -> Expr {
 /// gamma(a)^e * gamma(1-a)^e = (pi/sin(pi a))^e for a rational number a that is not an integer
 fn gamma_reflection(groups: &mut Vec<(Expr, Expr)>) {
     let arg = |b: &Expr| match b {
-        Apply(f, v) if f == "gamma" && v.len() == 1 => v[0].num().filter(|n| n.is_exact() && !n.is_integer()),
+        Apply(f, v) if f == "gamma" && v.len() == 1 => {
+            v[0].num().filter(|n| n.is_exact() && !n.is_integer())
+        }
         _ => None,
     };
     let mut i = 0;
     while i < groups.len() {
         if let Some(a) = arg(&groups[i].0) {
             let other = Number::one().sub(a.clone());
-            if let Some(j) = (0..groups.len()).find(|&j| j != i && groups[j].1 == groups[i].1 && arg(&groups[j].0) == Some(other.clone())) {
+            if let Some(j) = (0..groups.len()).find(|&j| {
+                j != i && groups[j].1 == groups[i].1 && arg(&groups[j].0) == Some(other.clone())
+            }) {
                 let e = groups[i].1.clone();
-                let s = func(crate::expr::Func::Sin, mul(vec![Num(a), Const(crate::expr::Const::Pi)]));
+                let s = func(
+                    crate::expr::Func::Sin,
+                    mul(vec![Num(a), Const(crate::expr::Const::Pi)]),
+                );
                 let v = mul(vec![Const(crate::expr::Const::Pi), pow(s, Expr::int(-1))]);
                 let (lo, hi) = (i.min(j), i.max(j));
                 groups.remove(hi);
@@ -204,6 +211,7 @@ fn mul_inner(factors: Vec<Expr>) -> Expr {
         return Expr::zero();
     }
     gamma_reflection(&mut groups);
+    exp_into_power(&mut groups);
     combine_sqrts(&mut groups, &mut coeff);
     let mut out = vec![];
     let mut again = false;
@@ -251,6 +259,27 @@ fn mul_inner(factors: Vec<Expr>) -> Expr {
     }
 }
 
+/// e^(n w) * (e^w)^k = (e^w)^(k+n) for an integer n: e^(n w) is (e^w)^n, and powers of
+/// one base add when one exponent is an integer, so exp(-x)/sqrt(exp(-x)) = sqrt(exp(-x))
+fn exp_into_power(groups: &mut Vec<(Expr, Expr)>) {
+    let e = Const(crate::expr::Const::E);
+    let Some(i) = groups.iter().position(|(b, _)| *b == e) else {
+        return;
+    };
+    for j in 0..groups.len() {
+        if let Pow(c, w) = &groups[j].0 {
+            if **c == e && !groups[j].1.num().is_some_and(|n| n.is_integer()) {
+                let n = div(groups[i].1.clone(), (**w).clone());
+                if n.num().is_some_and(|n| n.is_integer() && n.is_exact()) {
+                    groups[j].1 = add(vec![groups[j].1.clone(), n]);
+                    groups.remove(i);
+                    return;
+                }
+            }
+        }
+    }
+}
+
 /// sqrt(2)*sqrt(6) = sqrt(12) = 2*sqrt(3), sqrt(10)/sqrt(2) = sqrt(5): square roots of
 /// positive integers combine when there are two or more of them
 fn combine_sqrts(groups: &mut Vec<(Expr, Expr)>, coeff: &mut Number) {
@@ -265,7 +294,9 @@ fn combine_sqrts(groups: &mut Vec<(Expr, Expr)>, coeff: &mut Number) {
         }
     };
     let is_root = |(b, e): &(Expr, Expr)| {
-        b.num().is_some_and(|n| n.is_integer() && !n.is_negative() && n.as_int().is_some()) && half(e).is_some()
+        b.num()
+            .is_some_and(|n| n.is_integer() && !n.is_negative() && n.as_int().is_some())
+            && half(e).is_some()
     };
     let roots = groups.iter().filter(|g| is_root(g)).count();
     if roots == 1 {
@@ -288,7 +319,11 @@ fn combine_sqrts(groups: &mut Vec<(Expr, Expr)>, coeff: &mut Number) {
     let (mut p, mut q) = (1i128, 1i128);
     for g in groups.iter().filter(|g| is_root(g)) {
         let n = g.0.num().unwrap().as_int().unwrap();
-        let ok = if half(&g.1) == Some(1) { p.checked_mul(n).map(|x| p = x) } else { q.checked_mul(n).map(|x| q = x) };
+        let ok = if half(&g.1) == Some(1) {
+            p.checked_mul(n).map(|x| p = x)
+        } else {
+            q.checked_mul(n).map(|x| q = x)
+        };
         if ok.is_none() || p > 1 << 60 || q > 1 << 60 {
             return;
         }
@@ -310,7 +345,10 @@ fn denest_sqrt(e: &Expr) -> Option<Expr> {
     if let Mul(v) = e {
         if let ([Num(k), Add(ts)], true) = (v.as_slice(), v.len() == 2) {
             if ts.len() == 2 && k.is_exact() {
-                return denest_sqrt(&add(ts.iter().map(|t| mul2(Num(k.clone()), t.clone())).collect()));
+                return denest_sqrt(&add(ts
+                    .iter()
+                    .map(|t| mul2(Num(k.clone()), t.clone()))
+                    .collect()));
             }
         }
         return None;
@@ -342,14 +380,20 @@ fn denest_sqrt(e: &Expr) -> Option<Expr> {
     if d.is_negative() {
         return None;
     }
-    let r = d.pow(&Number::rat(1, 2).unwrap()).filter(|r| r.is_exact())?;
+    let r = d
+        .pow(&Number::rat(1, 2).unwrap())
+        .filter(|r| r.is_exact())?;
     let half = Number::rat(1, 2).unwrap();
     let p = a.add(&r).mul(&half);
     let q = a.sub(&r).mul(&half);
     let sp = pow(Num(p), Num(half.clone()));
     let sq = pow(Num(q), Num(half));
     // the result must be simpler: no nested root left
-    Some(if b.is_negative() { add2(sp, neg(sq)) } else { add2(sp, sq) })
+    Some(if b.is_negative() {
+        add2(sp, neg(sq))
+    } else {
+        add2(sp, sq)
+    })
 }
 
 pub fn pow(b: Expr, e: Expr) -> Expr {
@@ -361,7 +405,8 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
     if crate::assume::any() {
         // |x|^2 = x^2 for a real x
         if let (Func(Func::Abs, a), Some(k)) = (&b, e.num()) {
-            if k.is_integer() && k.as_int().is_some_and(|k| k % 2 == 0) && crate::assume::is_real(a) {
+            if k.is_integer() && k.as_int().is_some_and(|k| k % 2 == 0) && crate::assume::is_real(a)
+            {
                 return pow((**a).clone(), e.clone());
             }
         }
@@ -373,18 +418,35 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
             // (x^2)^(1/2) = abs(x) for a real x: an even power of a real number is |x|^n,
             // and a root of a number >= 0 is taken factor by factor
             if let (Some(n), Some(k)) = (e1.num().and_then(|n| n.as_int()), e.num()) {
-                if n % 2 == 0 && n != 0 && k.is_exact() && !k.is_integer() && crate::assume::is_real(bb) && !bb.symbols().is_empty() {
-                    return pow(func(Func::Abs, (**bb).clone()), mul2((**e1).clone(), e.clone()));
+                if n % 2 == 0
+                    && n != 0
+                    && k.is_exact()
+                    && !k.is_integer()
+                    && crate::assume::is_real(bb)
+                    && !bb.symbols().is_empty()
+                {
+                    return pow(
+                        func(Func::Abs, (**bb).clone()),
+                        mul2((**e1).clone(), e.clone()),
+                    );
                 }
             }
         }
         // (-1)^(2n) = 1 and (-1)^(3n) = (-1)^n for an integer n
         if b == Expr::int(-1) {
             if let Mul(v) = &e {
-                if let Some(c) = v[0].num().filter(|c| c.is_integer()).and_then(|c| c.as_int()) {
+                if let Some(c) = v[0]
+                    .num()
+                    .filter(|c| c.is_integer())
+                    .and_then(|c| c.as_int())
+                {
                     let rest = mul(v[1..].to_vec());
                     if c.abs() > 1 && crate::assume::is_integer(&rest) {
-                        return if c % 2 == 0 { Expr::one() } else { pow(b, rest) };
+                        return if c % 2 == 0 {
+                            Expr::one()
+                        } else {
+                            pow(b, rest)
+                        };
                     }
                 }
             }
@@ -476,7 +538,8 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
             Mul(_) if crate::assume::any() && positive_by_assumption(&b) => {
                 let Mul(fs) = &b else { unreachable!() };
                 // the constant factors stay together: (1/2)^(1/2)*2^(1/2) would not cancel
-                let (cs, rest): (Vec<Expr>, Vec<Expr>) = fs.iter().cloned().partition(positive_constant);
+                let (cs, rest): (Vec<Expr>, Vec<Expr>) =
+                    fs.iter().cloned().partition(positive_constant);
                 let mut out = vec![pow(mul(cs), e.clone())];
                 out.extend(rest.into_iter().map(|f| pow(f, e.clone())));
                 return mul(out);
@@ -484,11 +547,18 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
             // with assume(L > 0): (4*L^2*(c^2 - v^2))^(1/2) = 2*L*(c^2 - v^2)^(1/2): positive
             // factors come out of a real power whatever the sign of the rest
             // with assume(x, real): (4*x^2*y)^(1/2) = 2*abs(x)*y^(1/2): even powers of reals are >= 0 too
-            Mul(fs) if crate::assume::any() && fs.iter().any(|f| assumed_positive_factor(f) || real_even_power(f)) => {
-                let (pos, rest): (Vec<Expr>, Vec<Expr>) =
-                    fs.iter().cloned().partition(|f| positive_constant(f) || assumed_positive_factor(f) || real_even_power(f));
+            Mul(fs)
+                if crate::assume::any()
+                    && fs
+                        .iter()
+                        .any(|f| assumed_positive_factor(f) || real_even_power(f)) =>
+            {
+                let (pos, rest): (Vec<Expr>, Vec<Expr>) = fs.iter().cloned().partition(|f| {
+                    positive_constant(f) || assumed_positive_factor(f) || real_even_power(f)
+                });
                 if !rest.is_empty() || pos.iter().any(real_even_power) {
-                    let (cs, syms): (Vec<Expr>, Vec<Expr>) = pos.into_iter().partition(positive_constant);
+                    let (cs, syms): (Vec<Expr>, Vec<Expr>) =
+                        pos.into_iter().partition(positive_constant);
                     let mut out = vec![pow(mul(cs), e.clone())];
                     out.extend(syms.into_iter().map(|f| pow(f, e.clone())));
                     out.push(pow(mul(rest), e.clone()));
@@ -523,14 +593,20 @@ pub fn pow(b: Expr, e: Expr) -> Expr {
     if let Num(en) = &e {
         // a float exponent of a constant, or a constant power of a float
         if is_float(en) {
-            if let Some(v) = constant_float(&b).map(|x| x.powf(en.to_f64())).filter(|v| v.is_finite()) {
+            if let Some(v) = constant_float(&b)
+                .map(|x| x.powf(en.to_f64()))
+                .filter(|v| v.is_finite())
+            {
                 return Expr::float(v);
             }
         }
     }
     if let Num(bn) = &b {
         if is_float(bn) {
-            if let Some(v) = constant_float(&e).map(|x| bn.to_f64().powf(x)).filter(|v| v.is_finite()) {
+            if let Some(v) = constant_float(&e)
+                .map(|x| bn.to_f64().powf(x))
+                .filter(|v| v.is_finite())
+            {
                 return Expr::float(v);
             }
         }
@@ -556,7 +632,12 @@ fn positive_constant(e: &Expr) -> bool {
     match e {
         Num(n) => !n.is_negative() && !n.is_zero(),
         Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan) => true,
-        Pow(b, x) => matches!(**b, Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan)) && x.is_number(),
+        Pow(b, x) => {
+            matches!(
+                **b,
+                Const(Const::Pi | Const::E | Const::EulerGamma | Const::Catalan)
+            ) && x.is_number()
+        }
         _ => false,
     }
 }
@@ -763,14 +844,17 @@ fn asin_known(x: &Expr) -> Option<Expr> {
 fn assumed_positive_factor(f: &Expr) -> bool {
     let assumed = |f: &Expr| matches!(f, Sym(n) if crate::assume::facts(n).sign == Some(1));
     // also powers of sums known to be positive: (u*v + 1)^-2 with u, v > 0
-    assumed(f) || matches!(f, Pow(b, x) if x.is_number() && (assumed(b) || (!b.symbols().is_empty() && crate::assume::sign(b) == Some(1))))
+    assumed(f)
+        || matches!(f, Pow(b, x) if x.is_number() && (assumed(b) || (!b.symbols().is_empty() && crate::assume::sign(b) == Some(1))))
 }
 
 /// x^n with n even and x real (assume(x, real)): a factor that is >= 0
 fn real_even_power(f: &Expr) -> bool {
     match f {
         Pow(b, n) => {
-            n.num().and_then(|n| n.as_int()).is_some_and(|n| n % 2 == 0 && n != 0)
+            n.num()
+                .and_then(|n| n.as_int())
+                .is_some_and(|n| n % 2 == 0 && n != 0)
                 && !b.symbols().is_empty()
                 && crate::assume::is_real(b)
         }
@@ -829,8 +913,15 @@ fn positive_groups(x: &Expr) -> Option<Vec<Expr>> {
     let mut groups: Vec<(Vec<String>, Vec<Expr>)> = vec![];
     for (f, m) in parts {
         let syms = f.symbols();
-        let piece = if m == 1 { f } else { pow(f, Expr::int(m as i128)) };
-        match groups.iter_mut().find(|(gs, _)| gs.iter().any(|s| syms.contains(s))) {
+        let piece = if m == 1 {
+            f
+        } else {
+            pow(f, Expr::int(m as i128))
+        };
+        match groups
+            .iter_mut()
+            .find(|(gs, _)| gs.iter().any(|s| syms.contains(s)))
+        {
             Some((gs, v)) => {
                 for s in syms {
                     if !gs.contains(&s) {
@@ -859,7 +950,11 @@ fn positive_groups(x: &Expr) -> Option<Vec<Expr>> {
     }
     // each group multiplied out, so that a root of 1 - u^2 reads the same however
     // the expression it came from was written
-    out.extend(groups.into_iter().map(|(_, v)| crate::calc::expand(&mul(v))));
+    out.extend(
+        groups
+            .into_iter()
+            .map(|(_, v)| crate::calc::expand(&mul(v))),
+    );
     Some(out)
 }
 
@@ -867,7 +962,9 @@ fn positive_by_assumption(x: &Expr) -> bool {
     let assumed = |f: &Expr| matches!(f, Sym(n) if crate::assume::facts(n).sign == Some(1));
     let base_assumed = |f: &Expr| assumed(f) || matches!(f, Pow(b, _) if assumed(b));
     match x {
-        Mul(fs) => fs.iter().any(base_assumed) && fs.iter().all(|f| crate::assume::sign(f) == Some(1)),
+        Mul(fs) => {
+            fs.iter().any(base_assumed) && fs.iter().all(|f| crate::assume::sign(f) == Some(1))
+        }
         Pow(b, _) => assumed(b),
         _ => false,
     }
@@ -881,7 +978,9 @@ pub fn func(f: Func, x: Expr) -> Expr {
             let r = f.apply(v);
             // log(-0.5), asin(2.0), acosh(0.5), atanh(2.0): the principal complex value
             if r.is_nan() && v.is_finite() {
-                if let Some(c) = crate::cnum::ceval(&Expr::Func(f, Box::new(x.clone())), &[]).filter(|c| c.is_finite()) {
+                if let Some(c) = crate::cnum::ceval(&Expr::Func(f, Box::new(x.clone())), &[])
+                    .filter(|c| c.is_finite())
+                {
                     return add2(Expr::float(c.re), mul2(Expr::float(c.im), Const(Const::I)));
                 }
             }
@@ -1034,7 +1133,12 @@ pub fn func(f: Func, x: Expr) -> Expr {
             // log(x^2) = 2*log(abs(x)) for a real x
             if let Pow(b, e) = &x {
                 if let Some(n) = e.num().and_then(|n| n.as_int()) {
-                    if n % 2 == 0 && n != 0 && crate::assume::any() && crate::assume::is_real(b) && !b.symbols().is_empty() {
+                    if n % 2 == 0
+                        && n != 0
+                        && crate::assume::any()
+                        && crate::assume::is_real(b)
+                        && !b.symbols().is_empty()
+                    {
                         return mul2((**e).clone(), func(Log, func(Abs, (**b).clone())));
                     }
                 }
@@ -1044,7 +1148,10 @@ pub fn func(f: Func, x: Expr) -> Expr {
             if crate::assume::any() && positive_by_assumption(&x) {
                 match &x {
                     Mul(fs) => return add(fs.iter().map(|f| func(Log, f.clone())).collect()),
-                    Pow(b, e) if e.num().is_some() && crate::build::gauss(e).is_none_or(|g| g.1.is_zero()) => {
+                    Pow(b, e)
+                        if e.num().is_some()
+                            && crate::build::gauss(e).is_none_or(|g| g.1.is_zero()) =>
+                    {
                         return mul2((**e).clone(), func(Log, (**b).clone()));
                     }
                     _ => {}
@@ -1147,5 +1254,3 @@ fn constant_float(e: &Expr) -> Option<f64> {
 fn is_float(n: &Number) -> bool {
     matches!(n, Number::Float(_))
 }
-
-

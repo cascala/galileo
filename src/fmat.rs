@@ -27,7 +27,10 @@ pub type FM = Vec<Vec<Elem>>;
 /// must be in the same ring; the other entries must be exact numbers.
 pub fn ring_of(m: &[Vec<Expr>]) -> R<Option<Rc<Ring>>> {
     // a matrix of polynomials over a ring belongs to src/pmat.rs
-    if m.iter().flatten().any(|e| crate::rpoly::as_poly(e).is_some()) {
+    if m.iter()
+        .flatten()
+        .any(|e| crate::rpoly::as_poly(e).is_some())
+    {
         return Ok(None);
     }
     let mut ring: Option<Rc<Ring>> = None;
@@ -125,9 +128,7 @@ pub fn mul(a: &FM, b: &FM, r: &Rc<Ring>) -> R<FM> {
     Ok((0..n)
         .map(|i| {
             (0..m)
-                .map(|j| {
-                    (0..k).fold(zero(r), |acc, t| acc.add(&a[i][t].mul(&b[t][j])))
-                })
+                .map(|j| (0..k).fold(zero(r), |acc, t| acc.add(&a[i][t].mul(&b[t][j]))))
                 .collect()
         })
         .collect())
@@ -299,7 +300,11 @@ fn solve_square(a: &FM, b: &FM, r: &Rc<Ring>) -> R<FM> {
         format!(
             "the matrix is singular over {} (its determinant is 0{}), so it has no inverse",
             r.name(),
-            if r.is_field() { "" } else { " or a zero divisor" }
+            if r.is_field() {
+                ""
+            } else {
+                " or a zero divisor"
+            }
         )
     };
     if r.is_field() {
@@ -363,11 +368,7 @@ pub fn inverse(a: &FM, r: &Rc<Ring>) -> R<FM> {
 pub fn solve(a: &FM, b: &FM, r: &Rc<Ring>) -> R<FM> {
     let (n, m) = dims(a);
     if dims(b).0 != n {
-        return Err(format!(
-            "A\\b: A has {} rows but b has {}",
-            n,
-            dims(b).0
-        ));
+        return Err(format!("A\\b: A has {} rows but b has {}", n, dims(b).0));
     }
     if n == m {
         if let Ok(x) = solve_square(a, b, r) {
@@ -592,7 +593,12 @@ pub fn system(a: &FM, b: &[Elem], vars: &[String], r: &Rc<Ring>) -> R<Vec<Expr>>
     let aug: FM = a
         .iter()
         .zip(b)
-        .map(|(row, c)| row.iter().cloned().chain(std::iter::once(c.clone())).collect())
+        .map(|(row, c)| {
+            row.iter()
+                .cloned()
+                .chain(std::iter::once(c.clone()))
+                .collect()
+        })
         .collect();
     if a.len() == n && !r.is_field() {
         let bm: FM = b.iter().map(|c| vec![c.clone()]).collect();

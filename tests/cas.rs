@@ -112,16 +112,26 @@ fn factorial_ratios() {
         "1/99955008699055063270306822366827310265723712000000"
     );
     assert_eq!(one("factorial(100000)").len(), 456574);
-    assert!(t.elapsed().as_secs() < 20, "factorials took {:?}", t.elapsed());
+    assert!(
+        t.elapsed().as_secs() < 20,
+        "factorials took {:?}",
+        t.elapsed()
+    );
     // a symbolic argument stays as factorial(n); simplify cancels the ratio
     // (and, like every simplify, multiplies the result out)
     assert_eq!(one("factorial(n)"), "factorial(n)");
     assert_eq!(one("simplify(factorial(n+2)/factorial(n))"), "n^2+3*n+2");
-    assert_eq!(one("simplify(factorial(n)/factorial(n+3))"), "1/(n^3+6*n^2+11*n+6)");
+    assert_eq!(
+        one("simplify(factorial(n)/factorial(n+3))"),
+        "1/(n^3+6*n^2+11*n+6)"
+    );
     assert_eq!(one("simplify(factorial(n+1)/factorial(n-1))"), "n^2+n");
     assert_eq!(one("simplify(gamma(x+2)/gamma(x))"), "x^2+x");
     assert_eq!(one("simplify(factorial(n)/gamma(n))"), "n");
     assert_eq!(one("f = factorial(n+1)/factorial(n-1); n = 7; f"), "56");
     assert_eq!(one("diff(factorial(x), x)"), "digamma(x+1)*factorial(x)");
-    assert_eq!(one("factorial(-1)"), "ERROR factorial needs a non-negative integer");
+    assert_eq!(
+        one("factorial(-1)"),
+        "ERROR factorial needs a non-negative integer"
+    );
 }

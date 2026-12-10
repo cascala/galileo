@@ -25,7 +25,10 @@ pub struct Rule {
 /// the value rule(pattern, replacement, [letters]), as it prints and reads back
 pub fn value(pattern: Expr, replacement: Expr, letters: &[String]) -> Expr {
     let row: Vec<Expr> = letters.iter().map(|l| Expr::sym(l)).collect();
-    Expr::Apply("rule".into(), vec![pattern, replacement, Expr::Matrix(vec![row])])
+    Expr::Apply(
+        "rule".into(),
+        vec![pattern, replacement, Expr::Matrix(vec![row])],
+    )
 }
 
 /// the rule held in a value, if it is one
@@ -37,14 +40,22 @@ pub fn from_value(e: &Expr) -> Option<Rule> {
         return None;
     }
     let letters = match &a[2] {
-        Expr::Matrix(m) => m.iter().flatten().map(|l| match l {
-            Expr::Sym(s) => Some(s.clone()),
-            _ => None,
-        }).collect::<Option<Vec<_>>>()?,
+        Expr::Matrix(m) => m
+            .iter()
+            .flatten()
+            .map(|l| match l {
+                Expr::Sym(s) => Some(s.clone()),
+                _ => None,
+            })
+            .collect::<Option<Vec<_>>>()?,
         Expr::Sym(s) => vec![s.clone()],
         _ => return None,
     };
-    Some(Rule { pattern: a[0].clone(), replacement: a[1].clone(), letters })
+    Some(Rule {
+        pattern: a[0].clone(),
+        replacement: a[1].clone(),
+        letters,
+    })
 }
 
 /// the rules in a value: one rule, or a row of them
@@ -74,7 +85,13 @@ fn allowed(letter: &str, v: &Expr) -> bool {
 
 fn bind(letter: &str, v: &Expr, b: &mut Binds) -> bool {
     match b.get(letter) {
-        Some(old) => old == v || crate::cas::is_zero(&crate::calc::simplify(&crate::build::sub(old.clone(), v.clone()))),
+        Some(old) => {
+            old == v
+                || crate::cas::is_zero(&crate::calc::simplify(&crate::build::sub(
+                    old.clone(),
+                    v.clone(),
+                )))
+        }
         None => {
             if !allowed(letter, v) {
                 return false;
@@ -139,7 +156,14 @@ fn match_ac(ps: &[Expr], es: &[Expr], letters: &[String], b: &mut Binds, sum: bo
     false
 }
 
-fn go(ps: &[&Expr], es: &[Expr], used: &mut Vec<bool>, letters: &[String], b: &mut Binds, sum: bool) -> bool {
+fn go(
+    ps: &[&Expr],
+    es: &[Expr],
+    used: &mut Vec<bool>,
+    letters: &[String],
+    b: &mut Binds,
+    sum: bool,
+) -> bool {
     let left: Vec<usize> = (0..es.len()).filter(|&j| !used[j]).collect();
     let Some((p, rest)) = ps.split_first() else {
         return left.is_empty();

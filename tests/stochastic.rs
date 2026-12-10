@@ -24,7 +24,9 @@ fn num(code: &str) -> f64 {
         None => format!("eval({})", code),
     };
     let code = code.as_str();
-    one(code).parse().unwrap_or_else(|_| panic!("{} gave {}", code, one(code)))
+    one(code)
+        .parse()
+        .unwrap_or_else(|_| panic!("{} gave {}", code, one(code)))
 }
 
 const P: &str = "P = [1/2 1/2 0; 1/4 1/2 1/4; 0 1/3 2/3];";
@@ -39,12 +41,21 @@ fn markov_chains_exact() {
         // a transient state gets 0
         ("stationary([1/2 1/2; 0 1])", "[0, 1]"),
         // gambler's ruin with 4 dollars total
-        ("absorption(G)", "[  1,   0; 3/4, 1/4; 1/2, 1/2; 1/4, 3/4;   0,   1]"),
+        (
+            "absorption(G)",
+            "[  1,   0; 3/4, 1/4; 1/2, 1/2; 1/4, 3/4;   0,   1]",
+        ),
         ("hitting(G, [1 5])", "[0, 3, 4, 3, 0]"),
         ("hitting(G, 1)", "[0, inf, inf, inf, inf]"),
         ("hitting(P, 3)", "[8, 6, 0]"),
-        ("stationary([1/2 1/3; 1/2 1/2])", "ERROR stationary: row 1 adds up to 5/6, not 1"),
-        ("absorption(P)", "ERROR absorption: no state is absorbing (an absorbing state i has P(i, i) = 1)"),
+        (
+            "stationary([1/2 1/3; 1/2 1/2])",
+            "ERROR stationary: row 1 adds up to 5/6, not 1",
+        ),
+        (
+            "absorption(P)",
+            "ERROR absorption: no state is absorbing (an absorbing state i has P(i, i) = 1)",
+        ),
     ] {
         let code = format!("{} {} {}", P, G, code);
         assert_eq!(one(&code), want, "{}", code);
@@ -56,13 +67,19 @@ fn markov_chains_exact() {
 
 #[test]
 fn simulations_have_the_right_shape_and_law() {
-    assert_eq!(one("seed(1); size(randchain([1/2 1/2; 1/2 1/2], 1, 50))"), "[1, 51]");
+    assert_eq!(
+        one("seed(1); size(randchain([1/2 1/2; 1/2 1/2], 1, 50))"),
+        "[1, 51]"
+    );
     assert_eq!(one("seed(1); size(randwalk(100))"), "[1, 101]");
     assert_eq!(one("seed(1); size(randwalk(100, 3))"), "[101, 3]");
     assert_eq!(one("seed(1); size(brownian(1, 100, 5))"), "[5, 101]");
     assert_eq!(one("seed(1); size(sde(-x, 1, 0, 1, 50, 3))"), "[3, 51]");
     // the chain spends about 4/9 of its time in state 2
-    let share = num(&format!("{} seed(3); c = randchain(P, 1, 40000); s = 0; for x in c, if x == 2, s = s + 1; end; end; s / 40001.0", P));
+    let share = num(&format!(
+        "{} seed(3); c = randchain(P, 1, 40000); s = 0; for x in c, if x == 2, s = s + 1; end; end; s / 40001.0",
+        P
+    ));
     assert!((share - 4.0 / 9.0).abs() < 0.02, "{}", share);
     // Poisson arrivals: about rate * T of them
     let k = num("seed(2); length(arrivals(50, 100))");
@@ -82,7 +99,12 @@ fn ising_and_options() {
     assert!(cold > 0.9 && hot < 0.3, "{} {}", cold, hot);
     let c = num("bscall(100, 100, 0.05, 0.2, 1)");
     let p = num("bsput(100, 100, 0.05, 0.2, 1)");
-    assert!((c - 10.4506).abs() < 1e-3 && (p - 5.5735).abs() < 1e-3, "{} {}", c, p);
+    assert!(
+        (c - 10.4506).abs() < 1e-3 && (p - 5.5735).abs() < 1e-3,
+        "{} {}",
+        c,
+        p
+    );
     // put-call parity
     assert!((c - p - (100.0 - 100.0 * (-0.05f64).exp())).abs() < 1e-9);
 }

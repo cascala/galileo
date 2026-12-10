@@ -66,7 +66,11 @@ fn to_expr(p: &[Number], x: &Expr) -> Expr {
 fn exact_coeffs(e: &Expr, x: &str) -> Option<Poly> {
     let c = crate::cas::poly_coeffs(e, x)?;
     c.iter()
-        .map(|v| simplify(v).num().filter(|n| n.is_exact() && n.big().is_some()))
+        .map(|v| {
+            simplify(v)
+                .num()
+                .filter(|n| n.is_exact() && n.big().is_some())
+        })
         .collect::<Option<Vec<_>>>()
         .map(trim)
 }
@@ -81,8 +85,10 @@ pub struct Piece {
 /// F = poly + sum of pieces, over the rationals
 pub fn partial_fractions(f: &Expr, x: &str) -> R<(Poly, Vec<Piece>)> {
     let (n, d) = crate::calc::num_den(&crate::calc::together(f));
-    let pn = exact_coeffs(&n, x).ok_or("partfrac: the numerator must be a polynomial with exact coefficients")?;
-    let pd = exact_coeffs(&d, x).ok_or("partfrac: the denominator must be a polynomial with exact coefficients")?;
+    let pn = exact_coeffs(&n, x)
+        .ok_or("partfrac: the numerator must be a polynomial with exact coefficients")?;
+    let pd = exact_coeffs(&d, x)
+        .ok_or("partfrac: the denominator must be a polynomial with exact coefficients")?;
     if pd.len() <= 1 {
         return Ok((pdivmod(&pn, &pd).0, vec![]));
     }
@@ -94,9 +100,12 @@ pub fn partial_fractions(f: &Expr, x: &str) -> R<(Poly, Vec<Piece>)> {
     });
     let zd: Vec<BigInt> = pd
         .iter()
-        .map(|c| (c.big().unwrap() * num_rational::BigRational::from_integer(lcm.clone())).to_integer())
+        .map(|c| {
+            (c.big().unwrap() * num_rational::BigRational::from_integer(lcm.clone())).to_integer()
+        })
         .collect();
-    let (_, facs) = crate::algfactor::factor_zpoly(&zd).ok_or("partfrac: the denominator is too large to factor")?;
+    let (_, facs) = crate::algfactor::factor_zpoly(&zd)
+        .ok_or("partfrac: the denominator is too large to factor")?;
     let facs: Vec<(Poly, u32)> = facs
         .into_iter()
         .map(|(p, m)| (p.into_iter().map(Number::from_bigint).collect(), m))
@@ -122,10 +131,18 @@ pub fn partial_fractions(f: &Expr, x: &str) -> R<(Poly, Vec<Piece>)> {
         return Err("partfrac: could not split the denominator".into());
     }
     let mat: Vec<Vec<Expr>> = (0..deg)
-        .map(|i| basis.iter().map(|b| Expr::Num(b.get(i).cloned().unwrap_or(Number::zero()))).collect())
+        .map(|i| {
+            basis
+                .iter()
+                .map(|b| Expr::Num(b.get(i).cloned().unwrap_or(Number::zero())))
+                .collect()
+        })
         .collect();
-    let rhs: Vec<Vec<Expr>> = (0..deg).map(|i| vec![Expr::Num(r.get(i).cloned().unwrap_or(Number::zero()))]).collect();
-    let sol = crate::linalg::solve(&mat, &rhs).map_err(|_| "partfrac: no decomposition found".to_string())?;
+    let rhs: Vec<Vec<Expr>> = (0..deg)
+        .map(|i| vec![Expr::Num(r.get(i).cloned().unwrap_or(Number::zero()))])
+        .collect();
+    let sol = crate::linalg::solve(&mat, &rhs)
+        .map_err(|_| "partfrac: no decomposition found".to_string())?;
     let mut pieces: Vec<Piece> = vec![];
     for (fi, (fp, m)) in facs.iter().enumerate() {
         for j in 1..=*m {
@@ -136,7 +153,11 @@ pub fn partial_fractions(f: &Expr, x: &str) -> R<(Poly, Vec<Piece>)> {
                 .map(|(_, v)| v[0].num().unwrap_or(Number::zero()))
                 .collect();
             if num.iter().any(|c| !c.is_zero()) {
-                pieces.push(Piece { num: trim(num), factor: fp.clone(), power: j });
+                pieces.push(Piece {
+                    num: trim(num),
+                    factor: fp.clone(),
+                    power: j,
+                });
             }
         }
     }
@@ -148,7 +169,10 @@ pub fn partfrac_expr(f: &Expr, x: &str) -> R<Expr> {
     let (q, pieces) = partial_fractions(f, x)?;
     let mut terms = vec![to_expr(&q, &xv)];
     for p in &pieces {
-        terms.push(div(to_expr(&p.num, &xv), pow(to_expr(&p.factor, &xv), Expr::int(p.power as i128))));
+        terms.push(div(
+            to_expr(&p.num, &xv),
+            pow(to_expr(&p.factor, &xv), Expr::int(p.power as i128)),
+        ));
     }
     Ok(add(terms))
 }
@@ -218,7 +242,10 @@ pub fn laplace(f: &Expr, t: &str, s: &str) -> R<Expr> {
 fn tidy(e: &Expr) -> Expr {
     let a = simplify(e);
     let b = crate::ratfun::tidy(&a);
-    [b, a, e.clone()].into_iter().min_by_key(|c| crate::print::show(c).len()).unwrap()
+    [b, a, e.clone()]
+        .into_iter()
+        .min_by_key(|c| crate::print::show(c).len())
+        .unwrap()
 }
 
 fn laplace_term(term: &Expr, t: &str, s: &str, depth: usize) -> R<Expr> {
@@ -226,7 +253,8 @@ fn laplace_term(term: &Expr, t: &str, s: &str, depth: usize) -> R<Expr> {
         return Err("laplace: the expression is too complicated".into());
     }
     let sv = Expr::sym(s);
-    let (consts, rest): (Vec<Expr>, Vec<Expr>) = factors(term).into_iter().partition(|f| !f.contains_sym(t));
+    let (consts, rest): (Vec<Expr>, Vec<Expr>) =
+        factors(term).into_iter().partition(|f| !f.contains_sym(t));
     let c = mul(consts);
     let g = mul(rest.clone());
     let again = |h: &Expr, s2: &Expr| -> R<Expr> {
@@ -263,12 +291,20 @@ fn laplace_term(term: &Expr, t: &str, s: &str, depth: usize) -> R<Expr> {
     for (i, f) in rest.iter().enumerate() {
         if let Expr::Apply(n, a) = f {
             if n == "heaviside" || n == "dirac" {
-                let (k, b) = linear_in(&a[0], t).ok_or("laplace: heaviside and dirac need an argument t - a")?;
+                let (k, b) = linear_in(&a[0], t)
+                    .ok_or("laplace: heaviside and dirac need an argument t - a")?;
                 if !k.is_one() {
-                    return Err("laplace: write heaviside(t - a) with t alone (coefficient 1)".into());
+                    return Err(
+                        "laplace: write heaviside(t - a) with t alone (coefficient 1)".into(),
+                    );
                 }
                 let a0 = neg(b);
-                let others: Vec<Expr> = rest.iter().enumerate().filter(|(j, _)| *j != i).map(|p| p.1.clone()).collect();
+                let others: Vec<Expr> = rest
+                    .iter()
+                    .enumerate()
+                    .filter(|(j, _)| *j != i)
+                    .map(|p| p.1.clone())
+                    .collect();
                 let h = mul(others);
                 let shift = exp(neg(mul2(a0.clone(), sv.clone())));
                 if n == "dirac" {
@@ -284,7 +320,12 @@ fn laplace_term(term: &Expr, t: &str, s: &str, depth: usize) -> R<Expr> {
         if let Expr::Pow(b, u) = f {
             if **b == Expr::Const(Const::E) {
                 if let Some((a, b0)) = linear_in(u, t) {
-                    let others: Vec<Expr> = rest.iter().enumerate().filter(|(j, _)| *j != i).map(|p| p.1.clone()).collect();
+                    let others: Vec<Expr> = rest
+                        .iter()
+                        .enumerate()
+                        .filter(|(j, _)| *j != i)
+                        .map(|p| p.1.clone())
+                        .collect();
                     let h = mul(others);
                     return Ok(mul(vec![c, exp(b0), again(&h, &sub(sv.clone(), a))?]));
                 }
@@ -295,21 +336,40 @@ fn laplace_term(term: &Expr, t: &str, s: &str, depth: usize) -> R<Expr> {
     for (i, f) in rest.iter().enumerate() {
         let (b, k) = f.base_exp();
         if b == Expr::sym(t) {
-            let others: Vec<Expr> = rest.iter().enumerate().filter(|(j, _)| *j != i).map(|p| p.1.clone()).collect();
+            let others: Vec<Expr> = rest
+                .iter()
+                .enumerate()
+                .filter(|(j, _)| *j != i)
+                .map(|p| p.1.clone())
+                .collect();
             if others.is_empty() {
                 // t^p = Gamma(p + 1)/s^(p + 1)
                 let p1 = add2(k.clone(), Expr::one());
-                if k.num().is_some_and(|n| n.is_negative() && n.to_f64() <= -1.0) {
+                if k.num()
+                    .is_some_and(|n| n.is_negative() && n.to_f64() <= -1.0)
+                {
                     return Err("laplace: t^p needs p > -1".into());
                 }
-                return Ok(mul(vec![c, crate::special::apply("gamma", vec![p1.clone()]), pow(sv.clone(), neg(p1))]));
+                return Ok(mul(vec![
+                    c,
+                    crate::special::apply("gamma", vec![p1.clone()]),
+                    pow(sv.clone(), neg(p1)),
+                ]));
             }
-            let n = k.num().and_then(|n| n.as_int()).filter(|n| *n > 0).ok_or("laplace: can't transform this power of t")?;
+            let n = k
+                .num()
+                .and_then(|n| n.as_int())
+                .filter(|n| *n > 0)
+                .ok_or("laplace: can't transform this power of t")?;
             let mut r = laplace_term(&mul(others), t, s, depth + 1)?;
             for _ in 0..n {
                 r = deriv(&r, s);
             }
-            let sign = if n % 2 == 0 { Expr::one() } else { Expr::int(-1) };
+            let sign = if n % 2 == 0 {
+                Expr::one()
+            } else {
+                Expr::int(-1)
+            };
             return Ok(mul(vec![c, sign, r]));
         }
     }
@@ -321,8 +381,14 @@ fn laplace_term(term: &Expr, t: &str, s: &str, depth: usize) -> R<Expr> {
                     // sin(bt + c) = sin(bt)cos(c) + cos(bt)sin(c)
                     let bt = mul2(b.clone(), Expr::sym(t));
                     let split = match fun {
-                        Func::Sin => add2(mul2(func(Func::Sin, bt.clone()), func(Func::Cos, ph.clone())), mul2(func(Func::Cos, bt), func(Func::Sin, ph))),
-                        _ => sub(mul2(func(Func::Cos, bt.clone()), func(Func::Cos, ph.clone())), mul2(func(Func::Sin, bt), func(Func::Sin, ph))),
+                        Func::Sin => add2(
+                            mul2(func(Func::Sin, bt.clone()), func(Func::Cos, ph.clone())),
+                            mul2(func(Func::Cos, bt), func(Func::Sin, ph)),
+                        ),
+                        _ => sub(
+                            mul2(func(Func::Cos, bt.clone()), func(Func::Cos, ph.clone())),
+                            mul2(func(Func::Sin, bt), func(Func::Sin, ph)),
+                        ),
                     };
                     return Ok(mul2(c, laplace(&split, t, s)?));
                 }
@@ -396,7 +462,10 @@ pub fn ilaplace(f: &Expr, s: &str, t: &str) -> R<Expr> {
             out.push(h);
         } else {
             let shifted = subst(&h, t, &sub(tv.clone(), a.clone()));
-            out.push(mul2(crate::special::apply("heaviside", vec![sub(tv.clone(), a)]), shifted));
+            out.push(mul2(
+                crate::special::apply("heaviside", vec![sub(tv.clone(), a)]),
+                shifted,
+            ));
         }
     }
     Ok(tidy(&add(out)))
@@ -404,7 +473,8 @@ pub fn ilaplace(f: &Expr, s: &str, t: &str) -> R<Expr> {
 
 fn ilaplace_rational(f: &Expr, s: &str, t: &str) -> R<Expr> {
     // symbolic constants: pull them out when F = c * G(s)
-    let (consts, rest): (Vec<Expr>, Vec<Expr>) = factors(f).into_iter().partition(|x| !x.contains_sym(s));
+    let (consts, rest): (Vec<Expr>, Vec<Expr>) =
+        factors(f).into_iter().partition(|x| !x.contains_sym(s));
     let c = mul(consts);
     let g = mul(rest);
     let (q, pieces) = match partial_fractions(&g, s) {
@@ -423,9 +493,14 @@ fn ilaplace_rational(f: &Expr, s: &str, t: &str) -> R<Expr> {
         if !a.is_zero() {
             // s^k -> the k-th derivative of dirac
             if k == 0 {
-                out.push(mul2(Expr::Num(a.clone()), crate::special::apply("dirac", vec![tv.clone()])));
+                out.push(mul2(
+                    Expr::Num(a.clone()),
+                    crate::special::apply("dirac", vec![tv.clone()]),
+                ));
             } else {
-                return Err("ilaplace: F(s) grows like a power of s; its inverse is not a function".into());
+                return Err(
+                    "ilaplace: F(s) grows like a power of s; its inverse is not a function".into(),
+                );
             }
         }
     }
@@ -435,16 +510,25 @@ fn ilaplace_rational(f: &Expr, s: &str, t: &str) -> R<Expr> {
             return None;
         }
         let r = p.factor[0].neg().div(&p.factor[1])?;
-        let a = p.num.first().cloned().unwrap_or(Number::zero()).div(&p.factor[1])?;
+        let a = p
+            .num
+            .first()
+            .cloned()
+            .unwrap_or(Number::zero())
+            .div(&p.factor[1])?;
         Some((r, a))
     };
     let mut used = vec![false; pieces.len()];
     for i in 0..pieces.len() {
-        let Some((r, a)) = simple(&pieces[i]) else { continue };
+        let Some((r, a)) = simple(&pieces[i]) else {
+            continue;
+        };
         if r.is_zero() || used[i] {
             continue;
         }
-        if let Some(j) = (i + 1..pieces.len()).find(|&j| !used[j] && simple(&pieces[j]).is_some_and(|(r2, _)| r2 == r.neg())) {
+        if let Some(j) = (i + 1..pieces.len())
+            .find(|&j| !used[j] && simple(&pieces[j]).is_some_and(|(r2, _)| r2 == r.neg()))
+        {
             let (_, b) = simple(&pieces[j]).unwrap();
             used[i] = true;
             used[j] = true;
@@ -471,7 +555,11 @@ fn inverse_piece(p: &Piece, t: &Expr) -> R<Expr> {
     let lead = p.factor.last().unwrap().clone();
     let monic: Vec<Number> = p.factor.iter().map(|c| c.div(&lead).unwrap()).collect();
     // num / (lead^power * monic^power)
-    let scale = Expr::Num(Number::one().div(lead.pow(Number::int(p.power as i128)).unwrap()).unwrap());
+    let scale = Expr::Num(
+        Number::one()
+            .div(lead.pow(Number::int(p.power as i128)).unwrap())
+            .unwrap(),
+    );
     let n = p.power;
     match monic.len() {
         2 => {
@@ -501,8 +589,15 @@ fn inverse_piece(p: &Piece, t: &Expr) -> R<Expr> {
             let r = if dd.is_negative() {
                 // real roots: cosh and sinh
                 match n {
-                    1 => add2(mul2(bv, func(Func::Cosh, bt.clone())), mul2(div(cv, beta), func(Func::Sinh, bt))),
-                    _ => return Err("ilaplace: repeated real quadratic factors are not supported".into()),
+                    1 => add2(
+                        mul2(bv, func(Func::Cosh, bt.clone())),
+                        mul2(div(cv, beta), func(Func::Sinh, bt)),
+                    ),
+                    _ => {
+                        return Err(
+                            "ilaplace: repeated real quadratic factors are not supported".into(),
+                        );
+                    }
                 }
             } else {
                 let (sn, cs) = (func(Func::Sin, bt.clone()), func(Func::Cos, bt.clone()));
@@ -512,7 +607,12 @@ fn inverse_piece(p: &Piece, t: &Expr) -> R<Expr> {
                         // (s-al)/((s-al)^2+b^2)^2 -> t sin(bt)/(2b); 1/(...)^2 -> (sin(bt) - bt cos(bt))/(2b^3)
                         let two = Expr::int(2);
                         add2(
-                            mul(vec![bv, t.clone(), sn.clone(), pow(mul2(two.clone(), beta.clone()), Expr::int(-1))]),
+                            mul(vec![
+                                bv,
+                                t.clone(),
+                                sn.clone(),
+                                pow(mul2(two.clone(), beta.clone()), Expr::int(-1)),
+                            ]),
                             mul(vec![
                                 cv,
                                 sub(sn, mul2(bt, cs)),
@@ -520,7 +620,12 @@ fn inverse_piece(p: &Piece, t: &Expr) -> R<Expr> {
                             ]),
                         )
                     }
-                    _ => return Err("ilaplace: factors repeated three or more times are not supported".into()),
+                    _ => {
+                        return Err(
+                            "ilaplace: factors repeated three or more times are not supported"
+                                .into(),
+                        );
+                    }
                 }
             };
             Ok(mul(vec![scale, ea, r]))
@@ -570,4 +675,3 @@ fn numeric_inverse(g: &Expr, s: &str, t: &str) -> Option<Expr> {
 pub fn approx(e: &Expr) -> f64 {
     evalf(e).num().map(|n| n.to_f64()).unwrap_or(f64::NAN)
 }
-

@@ -6,7 +6,7 @@ use crate::build::*;
 use crate::calc::simplify;
 use crate::eval::{R, Session};
 use crate::expr::Expr;
-use crate::linalg::{dims, matmul, Mat};
+use crate::linalg::{Mat, dims, matmul};
 use crate::parser::Node;
 use crate::print::show;
 use crate::quantum as q;
@@ -72,13 +72,19 @@ impl Session {
         } else if r == 1 {
             Ok(crate::linalg::transpose(&v))
         } else {
-            Err(format!("{}: a state is a column vector (a ket); use density(psi) for a density matrix", f))
+            Err(format!(
+                "{}: a state is a column vector (a ket); use density(psi) for a density matrix",
+                f
+            ))
         }
     }
 
     fn ket(&mut self, bra: bool, args: &[Node]) -> R<Expr> {
         let name = if bra { "bra" } else { "ket" };
-        let usage = format!("usage: {0}(k, d) for basis state k (0 to d - 1) of d levels, or {0}(\"01+\") for qubits", name);
+        let usage = format!(
+            "usage: {0}(k, d) for basis state k (0 to d - 1) of d levels, or {0}(\"01+\") for qubits",
+            name
+        );
         let v = match args {
             [s] => match self.text_arg(s)? {
                 Some(t) => q::ket_string(&t)?,
@@ -102,23 +108,30 @@ impl Session {
     }
 
     fn braket(&mut self, args: &[Node]) -> R<Expr> {
-        let (a, b) = match args {
-            [a, b] => (self.vector_arg(a, "braket")?, self.vector_arg(b, "braket")?),
-            [a, op, b] => {
-                let a = self.vector_arg(a, "braket")?;
-                let op = self.matrix_arg(op, "braket")?;
-                let b = self.vector_arg(b, "braket")?;
-                (a, matmul(&op, &b)?)
-            }
-            _ => return Err("usage: braket(phi, psi) = phi' * psi, or braket(phi, A, psi) = phi' * A * psi".into()),
-        };
+        let (a, b) =
+            match args {
+                [a, b] => (self.vector_arg(a, "braket")?, self.vector_arg(b, "braket")?),
+                [a, op, b] => {
+                    let a = self.vector_arg(a, "braket")?;
+                    let op = self.matrix_arg(op, "braket")?;
+                    let b = self.vector_arg(b, "braket")?;
+                    (a, matmul(&op, &b)?)
+                }
+                _ => return Err(
+                    "usage: braket(phi, psi) = phi' * psi, or braket(phi, A, psi) = phi' * A * psi"
+                        .into(),
+                ),
+            };
         self.note("<phi|psi> = phi' * psi: the conjugated entries of phi times those of psi, added up. |<phi|psi>|^2 is the probability of finding the state psi in the (normalized) state phi.");
         Ok(scalar(matmul(&q::dagger(&a), &b)?))
     }
 
     fn expect(&mut self, args: &[Node]) -> R<Expr> {
         let [a, s] = args else {
-            return Err("usage: expect(A, psi) for a ket psi, or expect(A, rho) for a density matrix".into());
+            return Err(
+                "usage: expect(A, psi) for a ket psi, or expect(A, rho) for a density matrix"
+                    .into(),
+            );
         };
         let op = self.matrix_arg(a, "expect")?;
         let st = self.matrix_arg(s, "expect")?;
@@ -136,10 +149,15 @@ impl Session {
     }
 
     fn normalize(&mut self, args: &[Node]) -> R<Expr> {
-        let [v] = args else { return Err("usage: normalize(psi)".into()) };
+        let [v] = args else {
+            return Err("usage: normalize(psi)".into());
+        };
         let v = self.matrix_arg(v, "normalize")?;
         let flat: Vec<Expr> = v.iter().flatten().cloned().collect();
-        let n2 = simplify(&add(flat.iter().map(|x| mul2(crate::eval::conj_expr(x), x.clone())).collect()));
+        let n2 = simplify(&add(flat
+            .iter()
+            .map(|x| mul2(crate::eval::conj_expr(x), x.clone()))
+            .collect()));
         if n2.is_zero() {
             return Err("normalize: the zero vector has no direction".into());
         }
@@ -150,16 +168,27 @@ impl Session {
             None => div(Expr::one(), n.clone()),
         };
         self.note(format!("Divided by the length sqrt(psi' * psi) = {}, so the probabilities |amplitude|^2 add up to 1.", show(&n)));
-        Ok(m(q::mat_simplify(v.into_iter().map(|r| r.into_iter().map(|x| mul2(x, inv.clone())).collect()).collect())))
+        Ok(m(q::mat_simplify(
+            v.into_iter()
+                .map(|r| r.into_iter().map(|x| mul2(x, inv.clone())).collect())
+                .collect(),
+        )))
     }
 
     fn density(&mut self, args: &[Node]) -> R<Expr> {
-        let [v] = args else { return Err("usage: density(psi), the density matrix psi * psi' / (psi' * psi)".into()) };
+        let [v] = args else {
+            return Err("usage: density(psi), the density matrix psi * psi' / (psi' * psi)".into());
+        };
         let psi = self.vector_arg(v, "density")?;
         let den = scalar(matmul(&q::dagger(&psi), &psi)?);
         let outer = matmul(&psi, &q::dagger(&psi))?;
         self.note("The density matrix rho = |psi><psi| of a pure state: trace 1, rho^2 = rho. Mixtures are sums p1*rho1 + p2*rho2 with p1 + p2 = 1.");
-        Ok(m(q::mat_simplify(outer.into_iter().map(|r| r.into_iter().map(|x| div(x, den.clone())).collect()).collect())))
+        Ok(m(q::mat_simplify(
+            outer
+                .into_iter()
+                .map(|r| r.into_iter().map(|x| div(x, den.clone())).collect())
+                .collect(),
+        )))
     }
 
     fn ptrace(&mut self, args: &[Node]) -> R<Expr> {
@@ -197,7 +226,10 @@ impl Session {
             }
             None => {
                 if !n.is_power_of_two() || n < 2 {
-                    return Err(format!("ptrace: a {}x{} matrix is not a register of qubits; give the subsystem sizes as a third argument", n, n));
+                    return Err(format!(
+                        "ptrace: a {}x{} matrix is not a register of qubits; give the subsystem sizes as a third argument",
+                        n, n
+                    ));
                 }
                 vec![2; n.trailing_zeros() as usize]
             }
@@ -208,7 +240,10 @@ impl Session {
         let ke = self.eval(out)?;
         let ks = ints(ke, "the subsystems")?;
         if ks.iter().any(|k| *k == 0 || *k > dims_v.len()) {
-            return Err(format!("ptrace: the subsystems are numbered 1 to {}", dims_v.len()));
+            return Err(format!(
+                "ptrace: the subsystems are numbered 1 to {}",
+                dims_v.len()
+            ));
         }
         let ks0: Vec<usize> = ks.iter().map(|k| k - 1).collect();
         let r = q::ptrace(&rho, &dims_v, &ks0)?;
@@ -223,7 +258,9 @@ impl Session {
     }
 
     fn comm(&mut self, f: &str, args: &[Node]) -> R<Expr> {
-        let [a, b] = args else { return Err(format!("usage: {}(A, B)", f)) };
+        let [a, b] = args else {
+            return Err(format!("usage: {}(A, B)", f));
+        };
         let a = self.matrix_arg(a, f)?;
         let b = self.matrix_arg(b, f)?;
         if f == "comm" {
@@ -255,7 +292,12 @@ impl Session {
     }
 
     fn spin(&mut self, args: &[Node]) -> R<Expr> {
-        let [s] = args else { return Err("usage: S = spin(s) for s = 1/2, 1, 3/2, ...; then S.x, S.y, S.z, S.plus, S.minus".into()) };
+        let [s] = args else {
+            return Err(
+                "usage: S = spin(s) for s = 1/2, 1, 3/2, ...; then S.x, S.y, S.z, S.plus, S.minus"
+                    .into(),
+            );
+        };
         let sv = self.eval(s)?;
         let n2 = q::twice(&sv, "spin(s): s")?;
         if !(1..=200).contains(&n2) {
@@ -281,7 +323,12 @@ impl Session {
     }
 
     fn ladder(&mut self, f: &str, args: &[Node]) -> R<Expr> {
-        let [n] = args else { return Err(format!("usage: {}(n), on the lowest n levels of the oscillator", f)) };
+        let [n] = args else {
+            return Err(format!(
+                "usage: {}(n), on the lowest n levels of the oscillator",
+                f
+            ));
+        };
         let n = self.whole(n, &format!("{}(n): n", f), 1, 1000)? as usize;
         let a = q::destroy(n);
         self.note(format!(
@@ -290,7 +337,11 @@ impl Session {
             n - 1,
             n - 1
         ));
-        Ok(m(if f == "destroy" { a } else { crate::linalg::transpose(&a) }))
+        Ok(m(if f == "destroy" {
+            a
+        } else {
+            crate::linalg::transpose(&a)
+        }))
     }
 
     fn gate(&mut self, args: &[Node]) -> R<Expr> {
@@ -300,13 +351,20 @@ impl Session {
             [n, a] => (n, Some(a)),
             _ => return Err(usage.into()),
         };
-        let name = self.text_arg(name)?.ok_or_else(|| usage.to_string())?.to_lowercase();
+        let name = self
+            .text_arg(name)?
+            .ok_or_else(|| usage.to_string())?
+            .to_lowercase();
         let angle = match angle {
             Some(a) => Some(self.eval(a)?),
             None => None,
         };
         let g = q::gate(&name, angle)?;
-        let qubits = if g.len() == 4 { "two qubits" } else { "one qubit" };
+        let qubits = if g.len() == 4 {
+            "two qubits"
+        } else {
+            "one qubit"
+        };
         self.note(format!("A unitary matrix on {} (U' * U = I). Gates act on kets by multiplication, gate * psi; on one qubit of several, kron it with identities: kron(gate(\"h\"), eye(2)).", qubits));
         Ok(m(g))
     }
@@ -328,7 +386,11 @@ impl Session {
     }
 
     fn cg(&mut self, args: &[Node]) -> R<Expr> {
-        let v = self.doubled(args, "usage: cg(j1, m1, j2, m2, J, M), the Clebsch-Gordan coefficient <j1 m1; j2 m2 | J M>", 6)?;
+        let v = self.doubled(
+            args,
+            "usage: cg(j1, m1, j2, m2, J, M), the Clebsch-Gordan coefficient <j1 m1; j2 m2 | J M>",
+            6,
+        )?;
         if v[0] < 0 || v[2] < 0 || v[4] < 0 {
             return Err("cg: j1, j2 and J can't be negative".into());
         }
@@ -337,7 +399,11 @@ impl Session {
     }
 
     fn threej(&mut self, args: &[Node]) -> R<Expr> {
-        let v = self.doubled(args, "usage: threej(j1, j2, j3, m1, m2, m3), the Wigner 3j symbol", 6)?;
+        let v = self.doubled(
+            args,
+            "usage: threej(j1, j2, j3, m1, m2, m3), the Wigner 3j symbol",
+            6,
+        )?;
         if v[..3].iter().any(|x| *x < 0) {
             return Err("threej: j1, j2 and j3 can't be negative".into());
         }
@@ -346,7 +412,11 @@ impl Session {
     }
 
     fn sixj(&mut self, args: &[Node]) -> R<Expr> {
-        let v = self.doubled(args, "usage: sixj(j1, j2, j3, j4, j5, j6), the Wigner 6j symbol {j1 j2 j3; j4 j5 j6}", 6)?;
+        let v = self.doubled(
+            args,
+            "usage: sixj(j1, j2, j3, j4, j5, j6), the Wigner 6j symbol {j1 j2 j3; j4 j5 j6}",
+            6,
+        )?;
         if v.iter().any(|x| *x < 0) {
             return Err("sixj: the arguments can't be negative".into());
         }
@@ -356,7 +426,9 @@ impl Session {
 
     fn ylm(&mut self, args: &[Node]) -> R<Expr> {
         let usage = "usage: ylm(l, m, theta, phi), the spherical harmonic Y_l^m";
-        let [l, mm, th, ph] = args else { return Err(usage.into()) };
+        let [l, mm, th, ph] = args else {
+            return Err(usage.into());
+        };
         let l = self.whole(l, "ylm: l", 0, 60)?;
         let mv = self.whole(mm, "ylm: m", -l, l)?;
         let th = self.eval(th)?;
@@ -369,7 +441,8 @@ impl Session {
     }
 
     fn hydrogen(&mut self, args: &[Node]) -> R<Expr> {
-        let usage = "usage: hydrogen(n, l, m) in r, theta, phi, or hydrogen(n, l, m, [r theta phi])";
+        let usage =
+            "usage: hydrogen(n, l, m) in r, theta, phi, or hydrogen(n, l, m, [r theta phi])";
         let (n, l, mm, vars) = match args {
             [n, l, mm] => (n, l, mm, None),
             [n, l, mm, v] => (n, l, mm, Some(v)),
