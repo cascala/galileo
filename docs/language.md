@@ -1070,12 +1070,21 @@ default) gives the short ones, `explain = "teach"` makes them longer for learnin
 `explain = "off"` turns them off. Any other value is an error. The environment variable
 `GALILEO_EXPLAIN` sets the starting level, with the same names: `off`, `brief` or `teach`.
 
-With `explain = "teach"`, the calculus commands show the steps a person would take, with the
+With `explain = "teach"`, the commands show the steps a person would take, with the
 numbers of the problem: `d` and `deriv` go through the rules (sum, product, quotient, power,
 chain rule) one at a time, `integrate` names its method (substitution, by parts, partial
 fractions, ...) and checks the answer by differentiating, `limit` says whether it plugs in,
 cancels a common factor or uses l'Hôpital's rule, and `solve` shows the formula or, for an
 inequality, the sign table.
+
+The algebra, series and matrix commands do the same: `simplify` shows the numerator and the
+denominator it cancelled and checks both forms at a sample value, `expand` gives Pascal's row
+for a binomial power, `factor` lists the rational roots and multiplies the factors back,
+`taylor` tabulates the derivatives and the coefficients f⁽ᵏ⁾(a)/k!, `sum` names its method
+(Faulhaber, geometric, Gosper) and checks the closed form against the first few terms,
+`dsolve` explains the characteristic equation and puts the answer back into the equation,
+`det` walks the cofactors, `inv` gives the rule and multiplies A by the answer, `rref` counts
+the pivots and `eig` shows det(A − λI), its roots, and the trace and determinant as a check.
 
 ```galileo
 galileo> explain = true

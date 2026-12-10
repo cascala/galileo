@@ -2539,6 +2539,18 @@ impl Session {
             );
         };
         let _ = xs;
+        if self.teaching() {
+            // put the answer back in: sum of a_k * y^(k) minus the right-hand side
+            let mut terms = vec![];
+            let mut d = sol.clone();
+            for c in a.iter() {
+                terms.push(mul2(c.clone(), d.clone()));
+                d = deriv(&d, &x);
+            }
+            let residual = simplify(&sub(add(terms), g.clone()));
+            let md = crate::teach_algebra::dsolve_note(order, &y, &x, &sol, Some(&residual));
+            self.note2(crate::teach::plain(&md), md);
+        }
         if args.len() == 3 {
             return Ok(sol);
         }

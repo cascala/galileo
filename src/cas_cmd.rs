@@ -674,7 +674,12 @@ impl Session {
         if is_inf(&a) == 1 {
             return crate::asympt::at_inf(&fx, &x, n as usize);
         }
-        cas::taylor(&fx, &x, &a, n as usize)
+        let r = cas::taylor(&fx, &x, &a, n as usize)?;
+        if self.teaching() {
+            let md = crate::teach_algebra::taylor_note(&fx, &x, &a, n as usize, &r);
+            self.note2(crate::teach::plain(&md), md);
+        }
+        Ok(r)
     }
 
     /// rewrite(expr, target): the same expression in other functions
@@ -1259,6 +1264,10 @@ impl Session {
             let mut zeros = vec![];
             let r2 = zero_powers(&r, &mut zeros);
             if zeros.is_empty() {
+                if self.teaching() {
+                    let md = crate::teach_algebra::sum_note(&fk, &k, &a, &b, &r);
+                    self.note2(crate::teach::plain(&md), md);
+                }
                 return Ok(r);
             }
             // each exponent n - j: valid from n = j + 1 on; at n = j the power is 0^0 = 1
@@ -1501,6 +1510,12 @@ impl Session {
                         _ => crate::fmat::expr(&crate::fmat::nullspace(&a, &r)?),
                     });
                 }
+                if self.teaching() && f == "rref" {
+                    let (red, piv) = linalg::rref(&m);
+                    let md = crate::teach_algebra::rref_note(&m, &red, &piv);
+                    self.note2(crate::teach::plain(&md), md);
+                    return Ok(Expr::Matrix(red));
+                }
                 match f {
                     "rref" => Ok(Expr::Matrix(linalg::rref(&m).0)),
                     "rank" => Ok(Expr::int(linalg::rref(&m).1.len() as i128)),
@@ -1579,6 +1594,10 @@ impl Session {
                         let c =
                             cas::poly_coeffs(&p, "λ").ok_or("eig: no characteristic polynomial")?;
                         let roots = cas::poly_roots(&c)?;
+                        if self.teaching() {
+                            let md = crate::teach_algebra::eig_note(&m, &p, "λ", &roots);
+                            self.note2(crate::teach::plain(&md), md);
+                        }
                         // each eigenvalue as often as it repeats (its multiplicity as a root)
                         let n = c.len() - 1;
                         if roots.len() >= n {

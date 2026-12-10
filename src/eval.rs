@@ -1795,6 +1795,16 @@ impl Session {
                     let field = self.eval(&args[1])?;
                     return self.factor_over(&a, &field);
                 }
+                if self.teaching() && matches!(f, "simplify" | "expand") && !matches!(a, Expr::Matrix(_)) {
+                    let r = if f == "simplify" { calc::simplify_target(&a) } else { calc::expand(&a) };
+                    let md = if f == "simplify" {
+                        crate::teach_algebra::simplify_note(&a, &r)
+                    } else {
+                        crate::teach_algebra::expand_note(&a, &r)
+                    };
+                    self.note2(crate::teach::plain(&md), md);
+                    return Ok(r);
+                }
                 Ok(match f {
                     "simplify" => calc::simplify_target(&a),
                     "expand" => calc::expand(&a),
@@ -1811,9 +1821,16 @@ impl Session {
                         _ if crate::extra_cmd::is_huge(&a) => {
                             return Err(crate::extra_cmd::not_whole(&a, "factor"));
                         }
-                        _ => crate::factor_cmd::factor_poly(&a)
-                            .or_else(|| crate::cas::factor_poly(&a))
-                            .unwrap_or_else(|| calc::factor(&a)),
+                        _ => {
+                            let r = crate::factor_cmd::factor_poly(&a)
+                                .or_else(|| crate::cas::factor_poly(&a))
+                                .unwrap_or_else(|| calc::factor(&a));
+                            if self.teaching() && !a.symbols().is_empty() {
+                                let md = crate::teach_algebra::factor_poly_note(&a, &r);
+                                self.note2(crate::teach::plain(&md), md);
+                            }
+                            r
+                        }
                     },
                     "eval" => eval_num(&a),
                     "complexity" => Expr::int(a.size() as i128),
@@ -1910,11 +1927,12 @@ impl Session {
                     }
                     Expr::Matrix(m) => {
                         let inv = linalg::inverse(&m)?;
-                        Ok(Expr::Matrix(
-                            inv.iter()
-                                .map(|r| r.iter().map(crate::ratfun::tidy).collect())
-                                .collect(),
-                        ))
+                        let inv: Vec<Vec<Expr>> = inv.iter().map(|r| r.iter().map(crate::ratfun::tidy).collect()).collect();
+                        if self.teaching() {
+                            let md = crate::teach_algebra::inv_note(&m, &inv);
+                            self.note2(crate::teach::plain(&md), md);
+                        }
+                        Ok(Expr::Matrix(inv))
                     }
                     v if v.is_scalar() => arith(Op::Pow, v, Expr::int(-1)),
                     _ => Err("inv needs a matrix".into()),
@@ -1934,7 +1952,12 @@ impl Session {
                     let a = crate::fmat::lift(&m, &r)?;
                     return Ok(crate::ffield::value(crate::fmat::det(&a, &r)?));
                 }
-                linalg::det(&m)
+                let d = linalg::det(&m)?;
+                if self.teaching() {
+                    let md = crate::teach_algebra::det_note(&m, &calc::simplify(&d));
+                    self.note2(crate::teach::plain(&md), md);
+                }
+                Ok(d)
             }
             "transpose" => {
                 arity(1)?;

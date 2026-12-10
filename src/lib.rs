@@ -132,6 +132,7 @@ pub mod cnum;
 pub mod laurent;
 pub mod la_cmd;
 pub mod teach;
+pub mod teach_algebra;
 #[cfg(target_arch = "wasm32")]
 pub mod wasm;
 

@@ -28,7 +28,7 @@ Example: `help(deriv)`
 
 `explain = "brief", explain = "teach", explain = "off"`
 
-Results are always plain Galileo values; explain sets how much commands add to them, as one of three levels. explain = "brief" (the default) adds a short explanation, shown apart from the result (as // comments in plain text). explain = "teach" gives longer explanations for learning: they walk through the method step by step with the numbers of this run, say why each step is needed and what to notice (gnfs, nfspoly, polyselect and solve so far; other commands give their full help text). explain = "off" turns explanations off for the session. Any other value, true and false included, is an error. The environment variable GALILEO_EXPLAIN sets the starting level: off, brief or teach. A trailing ; hides both.
+Results are always plain Galileo values; explain sets how much commands add to them, as one of three levels. explain = "brief" (the default) adds a short explanation, shown apart from the result (as // comments in plain text). explain = "teach" gives longer explanations for learning: they walk through the method step by step with the numbers of this run, say why each step is needed and what to notice (d, deriv, integrate, limit, solve, converges, riemannsum, simplify, expand, factor, taylor, sum, dsolve, det, inv, rref, eig, gnfs, nfspoly and polyselect so far; other commands give their full help text). explain = "off" turns explanations off for the session. Any other value, true and false included, is an error. The environment variable GALILEO_EXPLAIN sets the starting level: off, brief or teach. A trailing ; hides both.
 
 Example: `explain = "off"`
 
