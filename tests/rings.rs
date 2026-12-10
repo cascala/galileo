@@ -23,7 +23,7 @@ fn one(code: &str) -> String {
 
 fn check(cases: &[(&str, &str)]) {
     for (code, want) in cases {
-        let got = one(code).split_whitespace().collect::<Vec<_>>().join(" ");
+        let got = one(code).split_whitespace().collect::<Vec<_>>().join(" ").replace("[ ", "[").replace("; ", ";").replace(";", "; ");
         if let Some(part) = want.strip_prefix("ERROR") {
             assert!(got.starts_with("ERROR"), "{} gave {}", code, got);
             assert!(got.contains(part.trim()), "{} gave {}, expected it to mention {}", code, got, part.trim());
@@ -169,7 +169,32 @@ fn matrices_composite() {
         ("A = zmod(6)([2 3; 3 2]); A*inv(A)", "zmod(6, [1, 0; 0, 1])"),
         ("inv(zmod(91)([7 0; 0 1]))", "ERROR its determinant 7 shares the factor 7 with 91"),
         ("R = zmod(97); R([1 2; 3 4]/2)", "zmod(97, [49, 1; 50, 2])"),
-        ("R = zmod(97); R([x 1; 0 1])", "ERROR matrix entry"),
+    ]);
+}
+
+#[test]
+fn polynomial_matrices() {
+    check(&[
+        ("R = zmod(7); R([x 1; 2 x^2])", "zmod(7, [x, 1; 2, x^2])"),
+        ("R = zmod(7); [R(x) 1; 2 R(x^2)]", "zmod(7, [x, 1; 2, x^2])"),
+        ("R = zmod(7); A = R([x 1; 2 x^2]); A == zmod(7, [x, 1; 2, x^2])", "true"),
+        ("R = zmod(7); det(R([x 1; 2 x^2]))", "zmod(7, x^3+5)"),
+        ("R = zmod(7); trace(R([x 1; 2 x^2]))", "zmod(7, x^2+x)"),
+        ("R = zmod(7); charpoly(R([x 1; 2 x^2]), t)", "zmod(7, t^2+6*t*x^2+6*t*x+x^3+5)"),
+        ("R = zmod(7); A = R([x 1; 2 x^2]); A*A", "zmod(7, [x^2+2, x^2+x; 2*x^2+2*x, x^4+2])"),
+        ("R = zmod(7); A = R([x 1; 2 x^2]); A^3 - A*A*A", "zmod(7, [0, 0; 0, 0])"),
+        ("R = zmod(7); A = R([x 1; 2 x^2]); subs(A, x, 3)", "zmod(7, [3, 1; 2, 2])"),
+        ("R = zmod(7); A = R([x 1; 2 x^2]); det(subs(A, x, 3)) == subs(det(A), x, 3)", "true"),
+        ("R = zmod(7); A = R([x 1; 2 x^2]); d(A, x)", "zmod(7, [1, 0; 0, 2*x])"),
+        ("R = zmod(7); A = R([x 1; 2 x^2]); A.'", "zmod(7, [x, 2; 1, x^2])"),
+        ("R = zmod(7); A = R([x 1; 2 x^2]); A'", "zmod(7, [x, 2; 1, x^2])"),
+        ("R = zmod(7); U = R([1 x; 0 1]); inv(U)", "zmod(7, [1, 6*x; 0, 1])"),
+        ("R = zmod(7); U = R([1 x; 0 1]); U^-2", "zmod(7, [1, 5*x; 0, 1])"),
+        ("R = zmod(7); inv(R([x 1; 2 x^2]))", "ERROR not a unit"),
+        // Cayley-Hamilton over the ring: a matrix satisfies its characteristic polynomial
+        ("R = zmod(7); A = R([x 1; 2 x^2]); A*A - trace(A)*A + det(A)*R([1 0; 0 1])", "zmod(7, [0, 0; 0, 0])"),
+        ("R = zmod(7); C = R([x y 1; 1 x y; y 1 x]); det(C)", "zmod(7, x^3+4*x*y+y^3+1)"),
+        ("R = zmod(7); [R(x) zmod(5, 1)]", "ERROR can't mix"),
     ]);
 }
 
@@ -200,6 +225,7 @@ fn readback() {
         "crt(zmod(3, 2), zmod(5, 3))",
         "factor(zmod(7)(x^4 + 1))",
         "zmod(97)(5)*x + 1",
+        "zmod(7)([x 1; 2 x^2])",
     ] {
         let mut s = Session::tidy();
         let shown = run(&mut s, code);

@@ -835,6 +835,21 @@ galileo> subs(E, [x y], [3 6])
 zmod(97, 0)
 ```
 
+Matrices hold polynomials over a ring as well; `det`, `trace`, `charpoly`, powers and
+`subs` work on them, and `inv` when the determinant is a unit:
+
+```galileo
+galileo> F = zmod(7);
+galileo> A = F([x 1; 2 x^2])
+zmod(7, [x,   1;
+         2, x^2])
+galileo> det(A)
+zmod(7, x^3+5)
+galileo> inv(F([1 x; 0 1]))
+zmod(7, [1, 6*x;
+         0,   1])
+```
+
 When the modulus is composite, a division by a zero divisor is an error that names the
 shared factor; matrices over `zmod(n)` invert when their determinant is a unit. `crt` joins
 elements of rings with coprime moduli, `zmod(m)(x)` reduces an element of `zmod(n)` when

@@ -1309,6 +1309,7 @@ impl Session {
                             v if v.is_scalar()
                                 || matches!(v, Expr::Bool(_) | Expr::Str(_))
                                 || crate::ffield::as_elem(&v).is_some()
+                                || crate::rpoly::as_poly(&v).is_some()
                                 || crate::qring::as_elem(&v).is_some()
                                 || crate::quat::as_quat(&v).is_some() =>
                             {
@@ -1335,6 +1336,9 @@ impl Session {
                 // [x] is just x
                 if out.len() == 1 && out[0].len() == 1 {
                     out.pop().unwrap().pop().unwrap()
+                } else if let Some(r) = crate::pmat::ring_of(&out)? {
+                    // a polynomial over a ring among the entries: the numbers join that ring
+                    crate::pmat::expr(&crate::pmat::lift(&out, &r)?)
                 } else {
                     Expr::Matrix(out)
                 }
@@ -1903,6 +1907,11 @@ impl Session {
             "inv" => {
                 arity(1)?;
                 match self.eval(&args[0])? {
+                    Expr::Matrix(m) if crate::pmat::ring_of(&m)?.is_some() => {
+                        let r = crate::pmat::ring_of(&m)?.unwrap();
+                        let a = crate::pmat::lift(&m, &r)?;
+                        Ok(crate::pmat::expr(&crate::pmat::inverse(&a, &r)?))
+                    }
                     Expr::Matrix(m) if crate::fmat::ring_of(&m)?.is_some() => {
                         let r = crate::fmat::ring_of(&m)?.unwrap();
                         let a = crate::fmat::lift(&m, &r)?;
@@ -1930,6 +1939,10 @@ impl Session {
                     }
                 }
                 let m = self.matrix_arg(&args[0], "det")?;
+                if let Some(r) = crate::pmat::ring_of(&m)? {
+                    let a = crate::pmat::lift(&m, &r)?;
+                    return Ok(crate::rpoly::value(crate::pmat::det(&a, &r)?));
+                }
                 if let Some(r) = crate::fmat::ring_of(&m)? {
                     let a = crate::fmat::lift(&m, &r)?;
                     return Ok(crate::ffield::value(crate::fmat::det(&a, &r)?));
@@ -2541,6 +2554,18 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
     if matches!(op, Op::Add | Op::Sub | Op::Mul | Op::Div | Op::Solve | Op::Pow)
         && (matches!(a, M(_)) || matches!(b, M(_)))
     {
+        let pr = match crate::pmat::ring_of_expr(&a)? {
+            Some(r) => Some(r),
+            None => crate::pmat::ring_of_expr(&b)?,
+        };
+        // a polynomial over a ring times a matrix over that ring
+        let pr = pr.or_else(|| match (&a, &b) {
+            (M(_), p) | (p, M(_)) => crate::rpoly::as_poly(p).map(|q| q.ring.clone()),
+            _ => None,
+        });
+        if let Some(r) = pr {
+            return crate::pmat::arith(op, &a, &b, &r);
+        }
         let r = match crate::fmat::ring_of_expr(&a)? {
             Some(r) => Some(r),
             None => crate::fmat::ring_of_expr(&b)?,
@@ -3520,6 +3545,10 @@ fn complex_evalf(e: &Expr) -> Expr {
 /// Complex conjugate of a matrix entry (for A', bras, norm): a letter is complex, so its
 /// conjugate stays conj(x) unless it is assumed real; i becomes -i
 pub(crate) fn conj_expr(e: &Expr) -> Expr {
+    // elements of finite rings and polynomials over them have no complex part
+    if crate::rpoly::ring_of(e).is_some() || crate::qring::as_elem(e).is_some() {
+        return e.clone();
+    }
     crate::calc::simplify(&crate::extra_cmd::conjugate(e))
 }
 

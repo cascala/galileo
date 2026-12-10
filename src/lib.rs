@@ -87,6 +87,7 @@ pub mod print;
 pub mod qring;
 pub mod rpoly;
 pub mod rpoly_cmd;
+pub mod pmat;
 pub mod quat;
 pub mod radicals;
 pub mod ratfun;

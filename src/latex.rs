@@ -131,7 +131,7 @@ pub fn latex(e: &Expr) -> String {
             let r = crate::fmat::all_elems(rows).unwrap();
             let lifts: Vec<Vec<Expr>> = rows
                 .iter()
-                .map(|row| row.iter().map(|x| crate::ffield::as_elem(x).unwrap().lift()).collect())
+                .map(|row| row.iter().map(|x| crate::pmat::lift_entry(x).unwrap()).collect())
                 .collect();
             let field = if r.gf {
                 format!("\\mathbb{{F}}_{{{}}}", r.size())

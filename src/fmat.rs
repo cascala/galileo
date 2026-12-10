@@ -26,6 +26,10 @@ pub type FM = Vec<Vec<Elem>>;
 /// The ring of a matrix: Some when an entry is a ring element. Every element
 /// must be in the same ring; the other entries must be exact numbers.
 pub fn ring_of(m: &[Vec<Expr>]) -> R<Option<Rc<Ring>>> {
+    // a matrix of polynomials over a ring belongs to src/pmat.rs
+    if m.iter().flatten().any(|e| crate::rpoly::as_poly(e).is_some()) {
+        return Ok(None);
+    }
     let mut ring: Option<Rc<Ring>> = None;
     for e in m.iter().flatten() {
         if let Some(x) = ff::as_elem(e) {
@@ -66,10 +70,10 @@ pub fn ring_of_expr(e: &Expr) -> R<Option<Rc<Ring>>> {
 
 /// Whether every entry is an element of one ring (for printing)
 pub fn all_elems(m: &[Vec<Expr>]) -> Option<Rc<Ring>> {
-    let first = ff::as_elem(m.first()?.first()?)?.ring.clone();
+    let first = crate::rpoly::ring_of(m.first()?.first()?)?;
     m.iter()
         .flatten()
-        .all(|e| ff::as_elem(e).is_some_and(|x| x.ring == first))
+        .all(|e| crate::rpoly::ring_of(e).is_some_and(|r| r == first))
         .then_some(first)
 }
 

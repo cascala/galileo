@@ -1540,6 +1540,11 @@ impl Session {
                         Expr::int(c as i128),
                     ]])),
                     _ if r != c => Err(format!("{} needs a square matrix", f)),
+                    "trace" if crate::pmat::ring_of(&m)?.is_some() => {
+                        let ring = crate::pmat::ring_of(&m)?.unwrap();
+                        let a = crate::pmat::lift(&m, &ring)?;
+                        Ok(crate::rpoly::value(crate::pmat::trace(&a, &ring)?))
+                    }
                     _ if crate::fmat::ring_of(&m)?.is_some() => {
                         let ring = crate::fmat::ring_of(&m)?.unwrap();
                         let a = crate::fmat::lift(&m, &ring)?;
@@ -1787,6 +1792,11 @@ impl Session {
             let Expr::Matrix(m) = v else {
                 return Err("charpoly needs a matrix".into());
             };
+            if let Some(r) = crate::pmat::ring_of(&m)? {
+                let a = crate::pmat::lift(&m, &r)?;
+                self.note(&format!("det(A - {} I) over {}, computed without division (Berkowitz).", x, r.name()));
+                return Ok(crate::rpoly::value(crate::pmat::charpoly(&a, &r, &x)?));
+            }
             if let Some(r) = crate::fmat::ring_of(&m)? {
                 let a = crate::fmat::lift(&m, &r)?;
                 let c = crate::fmat::charpoly(&a, &r)?;
