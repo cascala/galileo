@@ -92,14 +92,6 @@ impl Session {
             return None;
         }
         let (g, pairs) = pair_up(&f, &lv)?;
-        // even in each difference
-        for k in 0..pairs.len() {
-            let s = diff_name(k);
-            let m = simplify(&subst(&g, &s, &neg(Expr::sym(&s))));
-            if !simplify(&sub(m, g.clone())).is_zero() {
-                return None;
-            }
-        }
         let names: Vec<String> = (0..pairs.len())
             .flat_map(|k| [diff_name(k), upper_name(k)])
             .collect();
@@ -155,10 +147,10 @@ fn pair_up(f: &Expr, lv: &[Level]) -> Option<(Expr, Vec<(usize, usize)>)> {
     Some((g, pairs))
 }
 
-fn corner_sum(g: &Expr, pairs: &[(usize, usize)], lv: &[Level]) -> Option<Expr> {
-    // F: twice the integral from 0 in each difference
+/// F with F'' = g in each difference, as the twice repeated integral from 0
+fn build_f(g: &Expr, m: usize, prefer_log: bool) -> Option<Expr> {
     let mut big = g.clone();
-    for k in 0..pairs.len() {
+    for k in 0..m {
         let (s, t) = (diff_name(k), upper_name(k));
         for _ in 0..2 {
             // term by term: each is small, the whole is slow to search and to take limits of
@@ -167,25 +159,70 @@ fn corner_sum(g: &Expr, pairs: &[(usize, usize)], lv: &[Level]) -> Option<Expr> 
                 o => vec![o.clone()],
             };
             let mut parts = vec![];
-            let mut r: R<Expr> = Ok(Expr::zero());
             for term in &terms {
-                match crate::cas_cmd::definite(term, &s, &Expr::zero(), &Expr::sym(&t), 0) {
-                    Ok(v) => parts.push(v),
-                    Err(e) => {
-                        r = Err(e);
-                        break;
+                let one = |e: &Expr| crate::cas_cmd::definite(e, &s, &Expr::zero(), &Expr::sym(&t), 0).ok();
+                // asinh(u/v) as log(u + sqrt(u^2 + v^2)) - log(v) when the first try fails:
+                // the skewed kernels need the log form for the next integration
+                let log_form = || {
+                    let l = crate::introot::asinh_to_log(term);
+                    if l == *term {
+                        None
+                    } else {
+                        one(&simplify(&crate::calc::expand(&l)))
                     }
-                }
+                };
+                let v = if prefer_log {
+                    log_form().or_else(|| one(term))?
+                } else {
+                    one(term).or_else(log_form)?
+                };
+                parts.push(v);
             }
-            let r = r.map(|_| add(parts));
-            let r = r.ok()?;
-            if r.is_float_free() {
-                big = tidy(&subst(&r, &t, &Expr::sym(&s)));
-            } else {
+            let r = add(parts);
+            if !r.is_float_free() {
                 return None;
             }
+            big = tidy(&subst(&r, &t, &Expr::sym(&s)));
         }
     }
+    Some(big)
+}
+
+fn corner_sum(g: &Expr, pairs: &[(usize, usize)], lv: &[Level]) -> Option<Expr> {
+    let m = pairs.len();
+    // g even in a difference: F is too, and is taken at the absolute value of a corner.
+    // Otherwise F at a negative corner is F of the kernel with that difference negated
+    let even: Vec<bool> = (0..m)
+        .map(|k| {
+            let s = diff_name(k);
+            let h = simplify(&subst(g, &s, &neg(Expr::sym(&s))));
+            simplify(&sub(h, g.clone())).is_zero()
+        })
+        .collect();
+    // keyed by the kernel: g(-s, -t) = g(s, t) for 1/r, so two of four sign patterns repeat
+    let mut cache: std::collections::HashMap<String, Expr> = std::collections::HashMap::new();
+    let mut f_for = |sig: &Vec<i32>| -> Option<Expr> {
+        // g(σ s): rename first so the substitutions do not collide
+        let mut h = g.clone();
+        for k in 0..m {
+            if sig[k] < 0 {
+                h = subst(&h, &diff_name(k), &neg(Expr::sym(&format!("{}'", diff_name(k)))));
+            }
+        }
+        for k in 0..m {
+            if sig[k] < 0 {
+                h = subst(&h, &format!("{}'", diff_name(k)), &Expr::sym(&diff_name(k)));
+            }
+        }
+        let h = simplify(&h);
+        let key = crate::print::show(&h);
+        if let Some(f) = cache.get(&key) {
+            return Some(f.clone());
+        }
+        let f = build_f(&h, m, even.iter().any(|e| !e))?;
+        cache.insert(key, f.clone());
+        Some(f)
+    };
     // the corners of each pair: x in [C, D], u in [A, B]
     let corners: Vec<Vec<(i32, Expr)>> = pairs
         .iter()
@@ -200,13 +237,22 @@ fn corner_sum(g: &Expr, pairs: &[(usize, usize)], lv: &[Level]) -> Option<Expr> 
             ]
         })
         .collect();
+    let side = |v: &Expr| -> Option<i32> {
+        match assume::sign(v) {
+            Some(s) => Some(s),
+            None => {
+                let nv = crate::numeric::value(v);
+                nv.is_finite().then_some(if nv < 0.0 { -1 } else { 1 })
+            }
+        }
+    };
     let mut terms = vec![];
-    let m = pairs.len();
     let total = 4usize.pow(m as u32);
     'corner: for code in 0..total {
         let mut sign = 1;
-        let mut val = big.clone();
         let mut c = code;
+        let mut sig = vec![1; m];
+        let mut vals = vec![];
         for (k, cs) in corners.iter().enumerate() {
             let (sg, v) = &cs[c % 4];
             c /= 4;
@@ -214,25 +260,26 @@ fn corner_sum(g: &Expr, pairs: &[(usize, usize)], lv: &[Level]) -> Option<Expr> 
                 continue 'corner;
             }
             sign *= sg;
-            let v = match assume::sign(v) {
-                Some(1) => v.clone(),
-                Some(-1) => simplify(&neg(v.clone())),
-                _ => {
-                    let nv = crate::numeric::value(v);
-                    if nv.is_finite() && nv < 0.0 {
-                        simplify(&neg(v.clone()))
-                    } else if nv.is_finite() {
-                        v.clone()
-                    } else {
-                        func(Func::Abs, v.clone())
+            let v = match side(v) {
+                Some(-1) => {
+                    if !even[k] {
+                        sig[k] = -1;
                     }
+                    simplify(&neg(v.clone()))
                 }
+                Some(_) => v.clone(),
+                None if even[k] => func(Func::Abs, v.clone()),
+                None => return None,
             };
-            val = subst(&val, &diff_name(k), &v);
+            vals.push(v);
+        }
+        let mut val = f_for(&sig)?;
+        for (k, v) in vals.iter().enumerate() {
+            val = subst(&val, &diff_name(k), v);
         }
         terms.push(if sign > 0 { val } else { neg(val) });
     }
-    let r = simplify(&add(terms));
+    let r = const_tidy(&simplify(&add(terms)));
     if r.symbols()
         .iter()
         .any(|s| s.starts_with('\u{1d460}') || s.starts_with('\u{1d461}'))
@@ -498,5 +545,50 @@ impl Session {
                 .map(Expr::float)
                 .map_err(|e| format!("integrate: {}", e)),
         )
+    }
+}
+
+/// numbers in the result written plainly: sqrt(1/3) as sqrt(3)/3, asinh(1/sqrt(3)) as a
+/// log, log(sqrt(3)) as log(3)/2
+fn const_tidy(e: &Expr) -> Expr {
+    fn roots(e: &Expr) -> Expr {
+        let e = e.map_children(&mut |c| roots(c));
+        if let Expr::Pow(b, k) = &e {
+            if b.num().is_some() && k.num().is_some_and(|n| n.denom() == Some(2) && n.numer() == Some(1)) {
+                return crate::cas::rsqrt(b);
+            }
+        }
+        e
+    }
+    fn asinh_num(e: &Expr) -> Expr {
+        let e = e.map_children(&mut |c| asinh_num(c));
+        if let Expr::Func(Func::Asinh, a) = &e {
+            if a.symbols().is_empty() {
+                let r = simplify(&sqrt(add2(pow((**a).clone(), Expr::int(2)), Expr::one())));
+                return func(Func::Log, simplify(&add2((**a).clone(), roots(&r))));
+            }
+        }
+        e
+    }
+    fn log_pow(e: &Expr) -> Expr {
+        let e = e.map_children(&mut |c| log_pow(c));
+        if let Expr::Func(Func::Log, a) = &e {
+            if let Expr::Pow(b, k) = &**a {
+                if b.num().is_some_and(|n| !n.is_negative()) && k.num().is_some() {
+                    return mul2((**k).clone(), func(Func::Log, (**b).clone()));
+                }
+            }
+        }
+        e
+    }
+    let a = simplify(&roots(e));
+    let b = simplify(&log_pow(&simplify(&roots(&asinh_num(&a)))));
+    // keep the tidy form only when it is no longer and has the same value
+    let (va, vb) = (crate::numeric::value(&a), crate::numeric::value(&b));
+    let same = if va.is_finite() { (va - vb).abs() <= 1e-9 * (1.0 + va.abs()) } else { true };
+    if same && crate::print::show(&b).len() <= crate::print::show(&a).len() {
+        b
+    } else {
+        a
     }
 }

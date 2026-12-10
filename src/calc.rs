@@ -737,7 +737,8 @@ fn no_root_denominators(e: &Expr) -> Expr {
             let half = crate::num::Number::rat(1, 2).unwrap();
             let flipped = *h == half.neg() && r.is_exact() && !r.is_zero();
             let r = if flipped { r.recip().unwrap() } else { r.clone() };
-            let h = if h.is_negative() { half.clone() } else { h.clone() };
+            // only a square root is moved: (9/4)^(-1/3) is not (4/9)^(1/2)
+            let h = if flipped { half.clone() } else { h.clone() };
             // 1/sqrt(1/3) = sqrt(3)
             if flipped && r.is_integer() && !r.is_negative() {
                 return crate::build::pow(Num(r), Num(half));
