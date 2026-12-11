@@ -4,6 +4,8 @@ Galileo is a free computer algebra system, written in Rust.
 
 **▶ [Try Galileo in your browser](https://cascala.github.io/igalileo/)**: nothing to install. Open the [playground](https://cascala.github.io/igalileo/playground/), start the [quick tour](https://cascala.github.io/igalileo/playground/#lesson/galileo-tour), or use [notebooks in JupyterLite](https://cascala.github.io/igalileo/lab/lab/index.html).
 
+**Follow** a math puzzle a day, each with its worked answer in Galileo, on [Bluesky @mathgalileo](https://bsky.app/profile/mathgalileo.bsky.social).
+
 **Questions, ideas or something you made with Galileo?** Join the [Discussions](https://github.com/cascala/galileo/discussions).
 
 ![Galileo in the browser playground: a derivative, an integral, a quadratic solved exactly, a symbolic matrix inverse, a factored Mersenne number and a plot](docs/images/playground.png)
