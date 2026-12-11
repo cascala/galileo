@@ -1,0 +1,30 @@
+# Lists the Galileo MCP server in the official MCP Registry (registry.modelcontextprotocol.io),
+# as io.github.cascala/galileo, from server.json with the version in Cargo.toml.
+# Runs only by hand (Actions > MCP Registry > Run), after the Docker image for that version
+# is on Docker Hub: the registry checks the image's io.modelcontextprotocol.server.name label.
+# Signs in with GitHub OIDC, so it needs no secret.
+name: MCP Registry
+on:
+  workflow_dispatch:
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set the version from Cargo.toml
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          jq --arg v "$v" '.version = $v | .packages[0].identifier = "docker.io/cascala/galileo:" + $v' server.json > s.json
+          mv s.json server.json
+          cat server.json
+      - name: Install mcp-publisher
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar xz mcp-publisher
+      - name: Publish
+        run: |
+          ./mcp-publisher login github-oidc
+          ./mcp-publisher publish
