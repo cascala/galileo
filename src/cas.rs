@@ -187,16 +187,6 @@ fn pdivmod(p: &[Number], d: &[Number]) -> (Poly, Poly) {
     (q, r)
 }
 
-fn pmul(a: &[Number], b: &[Number]) -> Poly {
-    let mut out = vec![Number::zero(); a.len() + b.len() - 1];
-    for (i, x) in a.iter().enumerate() {
-        for (j, y) in b.iter().enumerate() {
-            out[i + j] = out[i + j].add(x.mul(y));
-        }
-    }
-    out
-}
-
 fn divisors(n: i128) -> Vec<i128> {
     let n = n.abs();
     if n == 0 || n > 10_000_000_000 {
@@ -2346,122 +2336,6 @@ fn table(e: &Expr, x: &str) -> Option<Expr> {
     }
 }
 
-/// Rational functions with exact coefficients: polynomial division and
-/// partial fractions over linear factors and at most one quadratic
-fn rational(e: &Expr, x: &str) -> Option<Expr> {
-    let (n, d) = calc::num_den(&calc::together(e));
-    if !d.contains_sym(x) {
-        return None;
-    }
-    let pn = exact_poly(&poly_coeffs(&n, x)?)?;
-    let pd = exact_poly(&poly_coeffs(&d, x)?)?;
-    let xv = Expr::sym(x);
-    let (q, r) = pdivmod(&pn, &pd);
-    let mut out = vec![];
-    for (k, c) in q.iter().enumerate() {
-        if !c.is_zero() {
-            out.push(mul2(
-                Num(c.div(Number::int(k as i128 + 1)).unwrap()),
-                pow(xv.clone(), int(k as i128 + 1)),
-            ));
-        }
-    }
-    if r.iter().all(|c| c.is_zero()) {
-        return Some(add(out));
-    }
-    let (roots, rest) = rational_roots(&pd);
-    if rest.len() > 3 {
-        return None;
-    }
-    // basis numerators: D / (x - r)^j, and x*D/Q, D/Q
-    let deg = pd.len() - 1;
-    let mut basis: Vec<Poly> = vec![];
-    let mut kinds: Vec<(Option<(Number, usize)>, usize)> = vec![]; // (root, power) or quadratic with x^k
-    for (rt, m) in &roots {
-        let mut den = vec![Number::one()];
-        for j in 1..=*m {
-            den = pmul(&den, &[rt.neg(), Number::one()]);
-            basis.push(pdivmod(&pd, &den).0);
-            kinds.push((Some((rt.clone(), j)), 0));
-        }
-    }
-    if rest.len() == 3 {
-        let bq = pdivmod(&pd, &rest).0;
-        basis.push(pmul(&bq, &[Number::zero(), Number::one()]));
-        kinds.push((None, 1));
-        basis.push(bq);
-        kinds.push((None, 0));
-    }
-    if basis.len() != deg {
-        return None;
-    }
-    let mat: Vec<Vec<Expr>> = (0..deg)
-        .map(|i| {
-            basis
-                .iter()
-                .map(|b| Num(b.get(i).cloned().unwrap_or(Number::zero())))
-                .collect()
-        })
-        .collect();
-    let rhs: Vec<Vec<Expr>> = (0..deg)
-        .map(|i| vec![Num(r.get(i).cloned().unwrap_or(Number::zero()))])
-        .collect();
-    let sol = crate::linalg::solve(&mat, &rhs).ok()?;
-    let coef: Vec<Expr> = sol.into_iter().map(|r| r[0].clone()).collect();
-    let (mut bx, mut cx) = (Expr::zero(), Expr::zero());
-    for (k, c) in kinds.iter().zip(coef) {
-        match k {
-            (Some((rt, j)), _) => {
-                let lin = sub(xv.clone(), Num(rt.clone()));
-                if *j == 1 {
-                    out.push(mul2(c, func(Func::Log, lin)));
-                } else {
-                    let p = 1 - *j as i128;
-                    out.push(mul(vec![c, pow(lin, int(p)), pow(int(p), int(-1))]));
-                }
-            }
-            (None, 1) => bx = c,
-            _ => cx = c,
-        }
-    }
-    if rest.len() == 3 {
-        // (B x + C) / (a x^2 + b x + c)
-        let (a, b, c) = (
-            Num(rest[2].clone()),
-            Num(rest[1].clone()),
-            Num(rest[0].clone()),
-        );
-        let qx = from_coeffs(&[c.clone(), b.clone(), a.clone()], &xv);
-        out.push(mul2(
-            div(bx.clone(), mul2(int(2), a.clone())),
-            func(Func::Log, qx),
-        ));
-        let k = sub(cx, div(mul2(bx, b.clone()), mul2(int(2), a.clone())));
-        let disc = rest[0]
-            .mul(&rest[2])
-            .mul(Number::int(4))
-            .sub(rest[1].mul(&rest[1]));
-        let lin = add2(mul2(mul2(int(2), a), xv.clone()), b);
-        if disc.is_negative() {
-            let s = sqrt(Num(disc.neg()));
-            out.push(mul(vec![
-                k,
-                pow(s.clone(), int(-1)),
-                func(Func::Log, div(sub(lin.clone(), s.clone()), add2(lin, s))),
-            ]));
-        } else {
-            let s = sqrt(Num(disc));
-            out.push(mul(vec![
-                k,
-                int(2),
-                pow(s.clone(), int(-1)),
-                func(Func::Atan, div(lin, s)),
-            ]));
-        }
-    }
-    Some(add(out))
-}
-
 /// replace every occurrence of `pat` in e by t
 fn replace(e: &Expr, pat: &Expr, t: &Expr) -> Expr {
     if e == pat {
@@ -2930,9 +2804,6 @@ fn integ(e: &Expr, x: &str, depth: usize) -> Option<Expr> {
     if let Some(r) = crate::ratint::integrate_rational(e, x) {
         return Some(r);
     }
-    if let Some(r) = rational(e, x) {
-        return Some(r);
-    }
     if depth <= 8 {
         if let Some(r) =
             crate::introot::even_root(e, x, &|g: &Expr, v: &str| integ(g, v, depth + 2))
@@ -3194,11 +3065,6 @@ fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
         let r = antiderivative(&g, x)?;
         return Some(crate::intmore::exp_power_back(&r, &seen));
     }
-    let g = crate::intmore::exp_form(f, x);
-    if g != *f {
-        let r = antiderivative(&g, x)?;
-        return Some(crate::intmore::exp_form_back(&r));
-    }
     // heaviside, sign, abs and impulses of linear arguments (Macaulay terms)
     if crate::steps::has_steps(f, Some(x)) {
         if let Some(r) = crate::steps::antiderivative(f, x) {
@@ -3219,7 +3085,7 @@ fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
                 Some(r) => r,
                 None => {
                     // the substitutions that make the integrand rational:
-                    // u = sin, cos or tan, and x = s sin t, s sinh t, s cosh t
+                    // u = sin, cos or tan, and u = e^(a x) (sinh, cosh, tanh)
                     let inner = |g: &Expr, v: &str| {
                         integ(g, v, 1).or_else(|| {
                             let h = crate::extra_cmd::trig_reduce(g);
@@ -3232,8 +3098,6 @@ fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
                     };
                     crate::intsub::trig_rational(f, x, &inner)
                         .or_else(|| crate::intsub::exp_rational(f, x, &inner))
-                        .or_else(|| crate::intsub::root_quadratic_sub(f, x, &inner))
-                        .or_else(|| crate::intsub::euler_sub(f, x, &inner))
                         .or_else(|| distinct_linear(f, x))?
                 }
             }
@@ -3246,12 +3110,32 @@ fn antiderivative_rules(f: &Expr, x: &str) -> Option<Expr> {
     Some(r)
 }
 
+thread_local! {
+    static DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
+    // the rewrites below call back in; a rewrite that keeps changing its own
+    // output must not recurse without end
+    let d = DEPTH.with(|d| d.get());
+    if d > 40 {
+        return None;
+    }
+    DEPTH.with(|c| c.set(d + 1));
+    let r = antiderivative_in(f, x);
+    DEPTH.with(|c| c.set(d));
+    r
+}
+
+fn antiderivative_in(f: &Expr, x: &str) -> Option<Expr> {
     // Macaulay terms stay as the step rules write them
     if crate::steps::has_steps(f, Some(x)) {
         if let Some(r) = crate::steps::antiderivative(f, x) {
             return Some(r);
         }
+    }
+    if let Some(r) = risch_answer(f, x) {
+        return Some(r);
     }
     let r = match antiderivative_rules(f, x) {
         Some(r) => r,
@@ -3264,6 +3148,23 @@ pub fn antiderivative(f: &Expr, x: &str) -> Option<Expr> {
         }
     };
     let t = tidy(&r);
+    Some(if verify(f, &t, x) { t } else { r })
+}
+
+/// the Risch algorithm's antiderivative, checked by differentiation
+fn risch_answer(f: &Expr, x: &str) -> Option<Expr> {
+    let crate::risch::Verdict::Elementary(r) = crate::risch::decide(f, x) else {
+        return None;
+    };
+    let r = log_exp_flat(&r);
+    if !verify(f, &r, x) {
+        return None;
+    }
+    // the tidy form of the expanded sum (the form term-by-term rules give) or of
+    // the answer as it came, whichever is shorter
+    let a = tidy(&calc::expand(&r));
+    let b = tidy(&r);
+    let t = if crate::print::show(&a).len() <= crate::print::show(&b).len() { a } else { b };
     Some(if verify(f, &t, x) { t } else { r })
 }
 

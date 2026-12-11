@@ -1158,17 +1158,6 @@ fn solve_ansatz(f: &Expr, x: &str, basis: &[Expr]) -> Option<Expr> {
     Some(simplify(&add(terms)))
 }
 
-/// x^x and other u^v with x in both: e^(v log u), so the substitution finds them
-pub fn exp_form(e: &Expr, x: &str) -> Expr {
-    let e = e.map_children(&mut |c| exp_form(c, x));
-    if let Pow(b, p) = &e {
-        if **b != Const(Const::E) && b.contains_sym(x) && p.contains_sym(x) {
-            return exp(mul2((**p).clone(), func(Func::Log, (**b).clone())));
-        }
-    }
-    e
-}
-
 /// (e^w)^k with k a fraction, as e^(k w), for the integrator. The two agree for real w;
 /// for complex w they differ by a constant factor e^(2 pi i k n), so the antiderivative is
 /// put back in terms of (e^w)^k (see exp_power_back), where differentiating it is exact.
@@ -1220,25 +1209,6 @@ pub fn exp_power_back(e: &Expr, seen: &[(Expr, Expr)]) -> Expr {
                 let r = simplify(&div((**m).clone(), kw.clone()));
                 if let Some(n) = r.num() {
                     return pow(orig.clone(), Expr::Num(n));
-                }
-            }
-        }
-    }
-    e
-}
-
-/// e^(v log u) back to u^v
-pub fn exp_form_back(e: &Expr) -> Expr {
-    let e = e.map_children(&mut |c| exp_form_back(c));
-    if let Pow(b, p) = &e {
-        if **b == Const(Const::E) {
-            if let Mul(v) = &**p {
-                if v.len() == 2 {
-                    for (a, l) in [(&v[0], &v[1]), (&v[1], &v[0])] {
-                        if let Func(Func::Log, u) = l {
-                            return pow((**u).clone(), a.clone());
-                        }
-                    }
                 }
             }
         }

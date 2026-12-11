@@ -1,4 +1,4 @@
-<!-- syntax stamp: 87bd26911350a341 -->
+<!-- syntax stamp: e2eaccf14ef19da5 -->
 
 # The Galileo language
 

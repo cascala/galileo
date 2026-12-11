@@ -645,11 +645,26 @@ impl Session {
 
     fn integrate_one(&mut self, fx: &Expr, x: &str, args: &[Node]) -> R<Expr> {
         if args.len() == 2 {
-            let r = cas::antiderivative(fx, x)
-                .ok_or_else(|| format!("integrate: can't find an antiderivative of {}; for a number use integrate(f, {}, a, b)", show(fx), x))?;
+            let r = match cas::antiderivative(fx, x) {
+                Some(r) => r,
+                None if crate::risch::proved_nonelementary(fx, x) => {
+                    return Err(format!("integrate: {} has no elementary antiderivative (the Risch algorithm proves it) and none in the special functions Galileo knows; for a number use integrate(f, {}, a, b)", show(fx), x));
+                }
+                None => {
+                    return Err(format!("integrate: can't find an antiderivative of {}; for a number use integrate(f, {}, a, b)", show(fx), x));
+                }
+            };
+            let proved = crate::risch::proved_nonelementary(fx, x);
+            if proved {
+                self.note(format!(
+                    "No elementary antiderivative exists: the Risch algorithm proves it (for exp, log and trigonometric towers it either finds an elementary antiderivative or shows none can exist). So the answer is written with a special function, {}. It differentiates back to the integrand.",
+                    special_names(&r)
+                ));
+            }
             if self.teaching() {
                 let md = crate::calculus::integrate_teach(fx, x, &r, None);
                 self.note2(crate::teach::plain(&md), md);
+            } else if proved {
             } else if let Some(phi) = elliptic2(&r) {
                 self.note(format!(
                     "No elementary antiderivative exists, so the answer is an elliptic integral: E(phi | m) = ∫₀^phi sqrt(1 - m sin(t)^2) dt (F the same with 1/sqrt). With m = 2, 1 - 2 sin(t)^2 = cos(2t), so d/dphi E(phi | 2) = sqrt(cos(2 phi)); here phi = {}, which turns cos(2 phi) into the integrand's sin or cos. The result differentiates back to the integrand, and eval gives its value once {x} is a number.",
@@ -3810,4 +3825,26 @@ fn elliptic2(e: &Expr) -> Option<Expr> {
         c.clone()
     });
     found
+}
+
+/// the special functions an answer uses, for a note
+fn special_names(e: &Expr) -> String {
+    fn go(e: &Expr, out: &mut Vec<String>) {
+        if let Expr::Apply(n, _) = e {
+            if !out.contains(n) {
+                out.push(n.clone());
+            }
+        }
+        e.map_children(&mut |c| {
+            go(c, out);
+            c.clone()
+        });
+    }
+    let mut v = vec![];
+    go(e, &mut v);
+    if v.is_empty() {
+        "a special function".into()
+    } else {
+        v.join(", ")
+    }
 }

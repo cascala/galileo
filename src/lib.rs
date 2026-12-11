@@ -105,6 +105,7 @@ pub mod quat;
 pub mod radicals;
 pub mod ratfun;
 pub mod ratint;
+pub mod risch;
 pub mod recur;
 pub mod rewrite;
 pub mod rootsys;
