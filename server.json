@@ -1,0 +1,22 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.cascala/galileo",
+  "title": "Galileo",
+  "description": "Exact math for assistants: algebra, calculus, matrices, ODEs, number theory, statistics and plots",
+  "repository": {
+    "url": "https://github.com/cascala/galileo",
+    "source": "github"
+  },
+  "websiteUrl": "https://cascala.github.io/igalileo/reference/ai.html",
+  "version": "0.7.6",
+  "packages": [
+    {
+      "registryType": "oci",
+      "identifier": "docker.io/cascala/galileo:0.7.6",
+      "transport": { "type": "stdio" },
+      "packageArguments": [
+        { "type": "positional", "value": "mcp" }
+      ]
+    }
+  ]
+}

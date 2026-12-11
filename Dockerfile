@@ -20,4 +20,6 @@ COPY --from=build --chown=nonroot:nonroot /work /work
 COPY --from=build --chown=nonroot:nonroot /home/galileo /home/galileo
 ENV HOME=/home/galileo
 WORKDIR /work
+# lets the MCP Registry match this image to server.json
+LABEL io.modelcontextprotocol.server.name="io.github.cascala/galileo"
 ENTRYPOINT [ "galileo" ]
