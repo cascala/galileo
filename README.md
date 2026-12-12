@@ -1,6 +1,6 @@
 # Galileo
 
-Galileo is a free computer algebra system, written in Rust.
+The open math engine for AI agents and the people who work with them. Galileo is a free computer algebra system, written in Rust: exact answers you can check, in your browser, in notebooks, or through your AI assistant.
 
 **▶ [Try Galileo in your browser](https://cascala.github.io/igalileo/)**: nothing to install. Open the [playground](https://cascala.github.io/igalileo/playground/), start the [quick tour](https://cascala.github.io/igalileo/playground/#lesson/galileo-tour), or use [notebooks in JupyterLite](https://cascala.github.io/igalileo/lab/lab/index.html).
 
