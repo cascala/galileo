@@ -1071,8 +1071,28 @@ impl Figure {
     /// given as a fraction of the plot area.
     fn legend_corner(&self, b: &Bounds, fw: f64, fh: f64) -> usize {
         let mut count = [0usize; 4];
+        // a drawing made of a few straight strokes has almost no points of its own: sample
+        // along its strokes too, and count the texts and arrows placed on it
+        let mut pts: Vec<(f64, f64)> = vec![];
         for ser in &self.series {
-            for &(x, y) in &ser.points {
+            pts.extend(ser.points.iter().copied());
+            if !ser.markers && ser.points.len() <= 24 {
+                for w in ser.points.windows(2) {
+                    for k in 1..8 {
+                        let t = k as f64 / 8.0;
+                        pts.push((
+                            w[0].0 + t * (w[1].0 - w[0].0),
+                            w[0].1 + t * (w[1].1 - w[0].1),
+                        ));
+                    }
+                }
+            }
+        }
+        for a in &self.notes {
+            pts.extend(a.from.iter().copied().chain([a.at]));
+        }
+        {
+            for &(x, y) in &pts {
                 if !(finite(x) && finite(y)) {
                     continue;
                 }

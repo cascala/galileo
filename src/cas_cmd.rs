@@ -564,6 +564,7 @@ impl Session {
             "polarplot" => self.polarplot(args),
             "title" | "xlabel" | "ylabel" | "zlabel" | "labels" | "legend" => self.labels(f, args),
             "window" => self.window(args),
+            "sketch" => self.sketch(args),
             _ => return None,
         };
         Some(r)
@@ -2365,6 +2366,29 @@ impl Session {
             "y",
             true,
         )))))
+    }
+
+    /// sketch(p): a 2D plot as a drawing, equal scales and no axes, ticks or grid
+    fn sketch(&mut self, args: &[Node]) -> R<Expr> {
+        if args.len() != 1 {
+            return Err("usage: sketch(p): the plot p as a drawing, without axes or grid".into());
+        }
+        let p = self.eval(&args[0])?;
+        let Expr::Obj(o) = &p else {
+            return Err("sketch: the argument must be a plot".into());
+        };
+        let Obj::Figure(fig) = &**o else {
+            return Err("sketch: only 2D plots can be drawn as a sketch".into());
+        };
+        if fig.log_x || fig.log_y {
+            return Err("sketch: a plot with a logarithmic axis has no equal scales".into());
+        }
+        let mut g = fig.clone();
+        g.equal_aspect = true;
+        g.axes = false;
+        g.x_label.clear();
+        g.y_label.clear();
+        Ok(Expr::Obj(Rc::new(Obj::Figure(g))))
     }
 
     /// window(p, x0, x1, y0, y1): show exactly that part of a 2D plot

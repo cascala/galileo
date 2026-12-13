@@ -499,6 +499,7 @@ impl Session {
         };
         let copy = [
             "title", "xlabel", "ylabel", "zlabel", "labels", "legend", "window", "logx", "logy",
+            "sketch",
         ];
         if !copy.contains(&f.as_str())
             || !self.vars.contains_key(p)
@@ -520,6 +521,7 @@ impl Session {
                 "title" => "title",
                 "legend" => "legend names",
                 "window" => "new window",
+                "sketch" => "drawing style",
                 "logx" | "logy" => "log axis",
                 _ => "axis labels",
             }
@@ -1376,7 +1378,9 @@ impl Session {
                 arith(Op::Mul, Expr::int(-1), a)?
             }
             Node::Bin(Op::Tilde, _, _) => {
-                return Err("y ~ x is a model formula; use it inside fit(...) or anova(...)".into());
+                return Err(
+                    "y ~ x is a model formula; use it inside fit(...) or anova(...)".into(),
+                );
             }
             Node::Bin(op, a, b) => {
                 let a = self.eval(a)?;

@@ -974,6 +974,14 @@ A copy of the 2D plot p that shows exactly x0..x1 across and y0..y1 up; curves l
 
 Example: `window(plot(1/(1 - x), x, 0, 2), 0, 2, -10, 10)`
 
+### sketch
+
+`sketch(p)`
+
+A copy of the 2D plot p as a drawing: the same scale across and up, so shapes keep their proportions, and no axes, ticks or grid. For geometry pictures built from polyline, scatter, arrow and text.
+
+Example: `sketch(show(polyline([0 4 0 0], [0 0 3 0]), text([2 -0.3], "4")))`
+
 ### show
 
 `show(p1, p2, ...)`

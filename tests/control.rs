@@ -374,6 +374,24 @@ fn control_plots() {
     assert!(g.log_y && (g.series[0].points[0].1).abs() < 1e-9);
     let w = fig(&mut s, "window(logx(plot(x, x, 1, 100)), 1, 100, 0, 100)");
     assert_eq!(w.window, Some((0.0, 2.0, 0.0, 100.0)));
+    // sketch: a drawing with equal scales and no axes; a log axis is refused
+    let k = fig(
+        &mut s,
+        "sketch(show(polyline([0 4 0 0], [0 0 3 0]), text([2 1], \"a\")))",
+    );
+    assert!(
+        k.equal_aspect
+            && !k.axes
+            && k.notes.len() == 1
+            && !k.svg().contains("<line class=\"grid\"")
+    );
+    assert!(
+        s.run("sketch(logx(plot(x, x, 1, 100)))")
+            .pop()
+            .unwrap()
+            .is_err()
+    );
+    assert!(s.run("sketch(3)").pop().unwrap().is_err());
 }
 
 #[test]
