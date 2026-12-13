@@ -114,6 +114,8 @@ enum Tok {
 struct Token {
     tok: Tok,
     space_before: bool,
+    /// where the token starts in the source, in characters
+    at: usize,
 }
 
 const SYMS: [&str; 36] = [
@@ -125,7 +127,8 @@ const SYMS: [&str; 36] = [
 /// Commands whose argument is taken as raw text
 const RAW: [&str; 4] = ["load", "cd", "help", "rm"];
 
-fn lex(src: &str) -> Result<Vec<Token>, String> {
+/// The tokens of a program; an error comes with the character where it is
+fn lex(src: &str) -> Result<Vec<Token>, (String, usize)> {
     let c: Vec<char> = src.chars().collect();
     let mut i = 0;
     let mut out: Vec<Token> = vec![];
@@ -159,6 +162,7 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
             out.push(Token {
                 tok: Tok::Newline,
                 space_before: space,
+                at: i,
             });
             space = true;
             i += 1;
@@ -209,23 +213,27 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
             if j > i && c.get(j) == Some(&'(') {
                 let k = j - i;
                 let arg: String = c[j + 1..].iter().take_while(|&&x| x != ')').collect();
-                return Err(format!(
-                    "{}{}(...): ' is the transpose; write the derivative as d({}, {}{})",
-                    name,
-                    "'".repeat(k),
-                    name,
-                    arg.trim(),
-                    if k > 1 {
-                        format!(", {}", k)
-                    } else {
-                        String::new()
-                    }
+                return Err((
+                    format!(
+                        "{}{}(...): ' is the transpose; write the derivative as d({}, {}{})",
+                        name,
+                        "'".repeat(k),
+                        name,
+                        arg.trim(),
+                        if k > 1 {
+                            format!(", {}", k)
+                        } else {
+                            String::new()
+                        }
+                    ),
+                    start,
                 ));
             }
             if RAW.contains(&name.as_str()) {
                 out.push(Token {
                     tok: Tok::Ident(name.clone()),
                     space_before: space,
+                    at: start,
                 });
                 space = false;
                 // raw argument: (text) or a space-separated word
@@ -234,11 +242,15 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
                     j += 1;
                 }
                 if j < c.len() && c[j] == '(' {
-                    let close = c[j..].iter().position(|&x| x == ')').ok_or("missing )")?;
+                    let close = c[j..]
+                        .iter()
+                        .position(|&x| x == ')')
+                        .ok_or_else(|| (format!("{}(: missing )", name), j))?;
                     let raw: String = c[j + 1..j + close].iter().collect();
                     out.push(Token {
                         tok: Tok::Raw(raw.trim().to_string()),
                         space_before: false,
+                        at: j,
                     });
                     i = j + close + 1;
                 } else if name == "cd" && j < c.len() && c[j] != ';' && c[j] != '\n' {
@@ -249,6 +261,7 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
                     out.push(Token {
                         tok: Tok::Raw(c[j..end].iter().collect::<String>().trim().to_string()),
                         space_before: true,
+                        at: j,
                     });
                     i = end;
                 }
@@ -261,7 +274,7 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
                 i += 1;
             }
             if i >= c.len() {
-                return Err("unterminated string".into());
+                return Err(("this string has no closing \"".into(), start));
             }
             i += 1;
             Tok::Str(c[start + 1..i - 1].iter().collect())
@@ -270,7 +283,7 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
             let s = SYMS
                 .iter()
                 .find(|s| rest.starts_with(**s))
-                .ok_or_else(|| format!("unexpected character '{}'", ch))?;
+                .ok_or_else(|| (format!("unexpected character '{}'", ch), i))?;
             i += s.len();
             match *s {
                 "(" | "[" | "{" => depth += 1,
@@ -282,6 +295,7 @@ fn lex(src: &str) -> Result<Vec<Token>, String> {
         out.push(Token {
             tok,
             space_before: space,
+            at: start,
         });
         space = false;
     }
@@ -296,6 +310,9 @@ struct P {
     i: usize,
     /// inside [ ]: whitespace separates elements and newlines separate rows
     in_matrix: usize,
+    /// the token an error is about, when it is not the one the parser stopped at
+    /// (the `while` of a block with no `end`)
+    err_at: Option<usize>,
 }
 
 type R<T> = Result<T, String>;
@@ -330,6 +347,10 @@ impl P {
             None => "at end of input".into(),
             Some(t) => format!("near {}", describe(t)),
         }
+    }
+    /// the token the parser is at, as an error names it
+    fn here_tok(&self) -> String {
+        self.peek().map_or("end of input".into(), describe)
     }
     fn skip_newlines(&mut self) {
         while matches!(self.peek(), Some(Tok::Newline)) {
@@ -418,13 +439,13 @@ impl P {
                 if paren {
                     self.expect(")")?;
                 }
-                let (body, _) = self.block(&["end"], "for")?;
+                let (body, _) = self.block(&["end"], "for", start)?;
                 Ok(Some(Stmt::For(var, vals, body)))
             }
             "while" => {
                 self.i += 1;
                 let c = self.expr()?;
-                let (body, _) = self.block(&["end"], "while")?;
+                let (body, _) = self.block(&["end"], "while", start)?;
                 Ok(Some(Stmt::While(c, body)))
             }
             "if" => {
@@ -440,12 +461,12 @@ impl P {
                 let mut branches = vec![];
                 let mut cond = c;
                 loop {
-                    let (body, stop) = self.block(&["end", "else", "elseif"], "if")?;
+                    let (body, stop) = self.block(&["end", "else", "elseif"], "if", start)?;
                     branches.push((cond, body));
                     match stop.as_str() {
                         "elseif" => cond = self.expr()?,
                         "else" => {
-                            let (body, _) = self.block(&["end"], "if")?;
+                            let (body, _) = self.block(&["end"], "if", start)?;
                             return Ok(Some(Stmt::If(branches, Some(body))));
                         }
                         _ => return Ok(Some(Stmt::If(branches, None))),
@@ -491,7 +512,7 @@ impl P {
                         }
                     }
                 }
-                let (body, _) = self.block(&["end"], "function")?;
+                let (body, _) = self.block(&["end"], "function", start)?;
                 Ok(Some(Stmt::Function(name, params, out, body)))
             }
             "break" if ends => {
@@ -527,14 +548,24 @@ impl P {
     }
 
     /// statements up to one of the stop words; returns them and the stop word
-    fn block(&mut self, stops: &[&str], what: &str) -> R<(Block, String)> {
+    fn block(&mut self, stops: &[&str], what: &str, open: usize) -> R<(Block, String)> {
         let mut out = vec![];
         loop {
             while matches!(self.peek(), Some(Tok::Sep) | Some(Tok::Newline)) || self.is(",") {
                 self.i += 1;
             }
             match self.peek() {
-                None => return Err(format!("{}: missing end", what)),
+                None => {
+                    self.err_at = Some(open);
+                    let what = match what {
+                        "for" | "while" => format!("{} loop", what),
+                        w => w.to_string(),
+                    };
+                    return Err(format!(
+                        "this {} has no end; close it with a line that says end",
+                        what
+                    ));
+                }
                 Some(Tok::Ident(w)) if stops.contains(&w.as_str()) => {
                     let w = w.clone();
                     self.i += 1;
@@ -548,7 +579,7 @@ impl P {
             match self.peek() {
                 None | Some(Tok::Sep) | Some(Tok::Newline) | Some(Tok::Sym(",")) => {}
                 Some(Tok::Ident(w)) if stops.contains(&w.as_str()) => {}
-                Some(_) => return Err(format!("unexpected input {}", self.here())),
+                Some(_) => return Err(format!("unexpected {}", self.here_tok())),
             }
         }
     }
@@ -944,7 +975,10 @@ impl P {
             }
             Tok::Sym("[") => self.matrix(),
             Tok::Sym("{") => self.list(),
-            t => Err(format!("unexpected {}", describe(&t))),
+            t => {
+                self.i -= 1;
+                Err(format!("unexpected {}", describe(&t)))
+            }
         }
     }
 
@@ -1182,7 +1216,93 @@ pub fn parse(src: &str) -> Result<Vec<Stmt>, String> {
 /// Parse a program; each statement comes with whether it ends in `;`
 /// (which hides its result in notebooks and scripts)
 pub fn parse_quiet(src: &str) -> Result<Vec<(Stmt, bool)>, String> {
-    let toks = lex(src)?;
+    parse_located(src).map_err(|e| e.to_string())
+}
+
+/// A syntax error: where it is, what is wrong, and for common slips what to
+/// write instead
+#[derive(Clone, Debug)]
+pub struct SyntaxError {
+    /// line and column, from 1
+    pub line: usize,
+    pub col: usize,
+    pub message: String,
+    /// the source line the error is on
+    pub text: String,
+    pub hint: Option<String>,
+    /// whether the source has more than one line (then the message names the line)
+    pub many_lines: bool,
+}
+
+impl SyntaxError {
+    /// The message, the line with a caret under the place, and the hint
+    pub fn body(&self) -> String {
+        let line: String = self.text.trim_end().replace('\t', " ");
+        let chars: Vec<char> = line.chars().collect();
+        let col = self.col.max(1);
+        // a long line is shown around the place
+        let from = if chars.len() > 72 && col > 40 {
+            col - 36
+        } else {
+            0
+        };
+        let to = (from + 72).min(chars.len());
+        let shown: String = chars[from..to].iter().collect();
+        let pre = if from > 0 { "..." } else { "" };
+        let post = if to < chars.len() { "..." } else { "" };
+        let mut out = format!(
+            "{}\n    {}{}{}\n    {}^",
+            self.message,
+            pre,
+            shown,
+            post,
+            " ".repeat(pre.len() + col - 1 - from)
+        );
+        if let Some(h) = &self.hint {
+            out.push('\n');
+            out.push_str(h);
+        }
+        out
+    }
+}
+
+impl std::fmt::Display for SyntaxError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        if self.many_lines {
+            write!(f, "line {}: {}", self.line, self.body())
+        } else {
+            write!(f, "{}", self.body())
+        }
+    }
+}
+
+/// Every syntax error of a program, not only the first: each piece of whole
+/// statements (see `statement_chunks`) is parsed on its own; lines count in the
+/// whole program
+pub fn syntax_errors(src: &str) -> Vec<SyntaxError> {
+    let many = src.trim().contains('\n');
+    statement_chunks(src)
+        .into_iter()
+        .filter_map(|(line, chunk)| {
+            parse_located(&chunk).err().map(|mut e| {
+                e.line += line - 1;
+                e.many_lines = many;
+                e
+            })
+        })
+        .collect()
+}
+
+/// Parse a program; a syntax error says where it is
+pub fn parse_located(src: &str) -> Result<Vec<(Stmt, bool)>, SyntaxError> {
+    let chars: Vec<char> = src.chars().collect();
+    let toks = match lex(src) {
+        Ok(t) => t,
+        Err((msg, at)) => {
+            let hint = lex_hint(&msg);
+            return Err(locate(&chars, at, msg, hint));
+        }
+    };
     let mut semi = vec![];
     // newlines outside brackets separate statements
     let mut t: Vec<Token> = vec![];
@@ -1205,6 +1325,7 @@ pub fn parse_quiet(src: &str) -> Result<Vec<(Stmt, bool)>, String> {
             Token {
                 tok: Tok::Sep,
                 space_before: tok.space_before,
+                at: tok.at,
             }
         } else {
             tok
@@ -1215,26 +1336,253 @@ pub fn parse_quiet(src: &str) -> Result<Vec<(Stmt, bool)>, String> {
         semi: semi.clone(),
         i: 0,
         in_matrix: 0,
+        err_at: None,
     };
     let mut out = vec![];
-    loop {
-        while matches!(p.peek(), Some(Tok::Sep)) {
-            p.i += 1;
+    let res = (|| -> R<()> {
+        loop {
+            while matches!(p.peek(), Some(Tok::Sep)) {
+                p.i += 1;
+            }
+            if p.peek().is_none() {
+                return Ok(());
+            }
+            let st = p.statement()?;
+            let quiet = semi.get(p.i).copied().unwrap_or(false);
+            out.push((st, quiet));
+            p.skip_newlines();
+            match p.peek() {
+                None => return Ok(()),
+                Some(Tok::Sep) => continue,
+                Some(_) => return Err(format!("unexpected {}", p.here_tok())),
+            }
         }
-        if p.peek().is_none() {
-            break;
+    })();
+    match res {
+        Ok(()) => Ok(out),
+        Err(msg) => Err(syntax_error(&p, &chars, msg)),
+    }
+}
+
+/// The error the parser stopped with, placed in the source
+fn syntax_error(p: &P, src: &[char], msg: String) -> SyntaxError {
+    let t = &p.t;
+    let i = p.err_at.unwrap_or(p.i);
+    if i >= t.len() {
+        // at the end with a bracket still open: point at the bracket
+        let mut open: Vec<&Token> = vec![];
+        for tok in t {
+            match tok.tok {
+                Tok::Sym("(" | "[" | "{") => open.push(tok),
+                Tok::Sym(")" | "]" | "}") => {
+                    open.pop();
+                }
+                _ => {}
+            }
         }
-        let st = p.statement()?;
-        let quiet = semi.get(p.i).copied().unwrap_or(false);
-        out.push((st, quiet));
-        p.skip_newlines();
-        match p.peek() {
-            None => break,
-            Some(Tok::Sep) => continue,
-            Some(_) => return Err(format!("unexpected input {}", p.here())),
+        if let Some(b) = open.last() {
+            let Tok::Sym(s) = b.tok else { unreachable!() };
+            let close = match s {
+                "(" => ")",
+                "[" => "]",
+                _ => "}",
+            };
+            let m = format!("this '{}' has no matching '{}'", s, close);
+            return locate(src, b.at, m, None);
+        }
+        // after the last thing typed
+        let mut at = src.len();
+        while at > 0 && src[at - 1].is_whitespace() {
+            at -= 1;
+        }
+        let hint = hint(t, t.len(), src);
+        return locate(
+            src,
+            at,
+            msg.replace("end of input", "end of the line"),
+            hint,
+        );
+    }
+    let at = t[i].at;
+    // a bracket left open on an earlier line: the slip is the bracket
+    if msg.starts_with("expected ')'") || msg.starts_with("expected ']'") {
+        let mut open: Vec<&Token> = vec![];
+        for tok in &t[..i] {
+            match tok.tok {
+                Tok::Sym("(" | "[" | "{") => open.push(tok),
+                Tok::Sym(")" | "]" | "}") => {
+                    open.pop();
+                }
+                _ => {}
+            }
+        }
+        if let Some(b) = open.last() {
+            if src[b.at..at].contains(&'\n') {
+                let Tok::Sym(s) = b.tok else { unreachable!() };
+                let close = if s == "(" { ")" } else { "]" };
+                let m = format!("this '{}' has no matching '{}'", s, close);
+                return locate(src, b.at, m, None);
+            }
         }
     }
-    Ok(out)
+    // a separator is either a ';' or the end of a line
+    let msg = if matches!(t[i].tok, Tok::Sep | Tok::Newline) {
+        let what = if src.get(at) == Some(&';') {
+            "';'"
+        } else {
+            "end of the line"
+        };
+        msg.replace("end of statement", what)
+    } else {
+        msg
+    };
+    let hint = if p.err_at.is_some() {
+        block_hint(t)
+    } else {
+        hint(t, i, src)
+    };
+    locate(src, at, msg, hint)
+}
+
+fn locate(src: &[char], at: usize, message: String, hint: Option<String>) -> SyntaxError {
+    let at = at.min(src.len());
+    let start = src[..at]
+        .iter()
+        .rposition(|&c| c == '\n')
+        .map_or(0, |k| k + 1);
+    let end = src[at..]
+        .iter()
+        .position(|&c| c == '\n')
+        .map_or(src.len(), |k| at + k);
+    let line = src[..at].iter().filter(|&&c| c == '\n').count() + 1;
+    let text: String = src.iter().collect();
+    SyntaxError {
+        line,
+        col: at - start + 1,
+        message,
+        text: src[start..end].iter().collect(),
+        hint,
+        many_lines: text.trim().contains('\n'),
+    }
+}
+
+/// what to write instead, for slips the lexer finds
+fn lex_hint(msg: &str) -> Option<String> {
+    let c = msg.strip_prefix("unexpected character '")?.chars().next()?;
+    Some(
+        match c {
+            '#' | '%' => "A comment starts with //.",
+            '&' => "'and' is written &&.",
+            '|' => "'or' is written ||.",
+            '\'' => "A string is written in double quotes: \"text\".",
+            _ => return None,
+        }
+        .into(),
+    )
+}
+
+/// a block with no `end`: blocks written with another closing word
+fn block_hint(t: &[Token]) -> Option<String> {
+    t.iter().find_map(|tok| match &tok.tok {
+        Tok::Ident(w)
+            if [
+                "endfor",
+                "endwhile",
+                "endif",
+                "endfunction",
+                "fi",
+                "done",
+                "od",
+            ]
+            .contains(&w.as_str()) =>
+        {
+            Some(format!(
+                "Every block closes with end, so write end instead of {}.",
+                w
+            ))
+        }
+        _ => None,
+    })
+}
+
+const BINARY: [&str; 18] = [
+    "+", "-", "*", "/", "^", ".*", "./", ".^", "\\", "==", "~=", "!=", "<", ">", "<=", ">=", "&&",
+    "||",
+];
+
+/// what to write instead, for common slips: `k += 2`, a line that ends in `:`,
+/// `2x`, `sin (x)`, `x**2`, ...
+fn hint(t: &[Token], i: usize, src: &[char]) -> Option<String> {
+    let tok = |k: usize| t.get(k).map(|t| &t.tok);
+    let cur = tok(i);
+    let prev = i.checked_sub(1).and_then(tok);
+    let prev2 = i.checked_sub(2).and_then(tok);
+    let ends = matches!(cur, None | Some(Tok::Sep) | Some(Tok::Newline));
+    let joined = t.get(i).is_some_and(|t| !t.space_before);
+    let text =
+        |a: usize, b: usize| -> String { src[a.min(src.len())..b.min(src.len())].iter().collect() };
+    match (prev2, prev, cur) {
+        // k += 2
+        (_, Some(Tok::Sym(op)), Some(Tok::Sym("=")))
+            if joined && ["+", "-", "*", "/", "^"].contains(op) =>
+        {
+            let after = t[i].at + 1;
+            let stop = src[after.min(src.len())..]
+                .iter()
+                .position(|&c| c == ';' || c == '\n')
+                .map_or(src.len(), |k| after + k);
+            let rhs = text(after, stop).trim().to_string();
+            let name = match prev2 {
+                Some(Tok::Ident(n)) => n.clone(),
+                _ => "k".into(),
+            };
+            let rhs = if rhs.is_empty() { "2".into() } else { rhs };
+            Some(format!(
+                "Galileo has no {}=; write {} = {} {} {}",
+                op, name, name, op, rhs
+            ))
+        }
+        // k++
+        (Some(Tok::Sym(a)), Some(Tok::Sym(b)), _) if ends && a == b && (*a == "+" || *a == "-") => {
+            let name = match i.checked_sub(3).and_then(tok) {
+                Some(Tok::Ident(n)) => n.clone(),
+                _ => "k".into(),
+            };
+            Some(format!("Galileo has no {}{}; write {} = {} {} 1", a, a, name, name, a))
+        }
+        // k = 1:
+        (_, Some(Tok::Sym(":")), _) if ends => Some(
+            "The line ends in ':', which starts a range (first:last, as in 1:10) with no end. \
+             To end a statement, use ';'."
+                .into(),
+        ),
+        // x = 2 +
+        (_, Some(Tok::Sym(op)), _) if ends && (BINARY.contains(op) || *op == "=") => Some(format!(
+            "The line ends in '{}', which needs a value after it. To continue on the next line, end this line with \\.",
+            op
+        )),
+        // x**2
+        (_, Some(Tok::Sym("*")), Some(Tok::Sym("*"))) if joined => {
+            Some("A power is written with ^, as in x^2.".into())
+        }
+        // 'text'
+        (_, _, Some(Tok::Sym("'"))) => Some("A string is written in double quotes: \"text\".".into()),
+        // sin (x)
+        (_, Some(Tok::Ident(f)), Some(Tok::Sym("("))) if !joined => Some(if f.chars().count() == 1 {
+            format!("A product needs *: write {}*(...). A call has no space before its '(': {}(...).", f, f)
+        } else {
+            format!("A call has no space before its '(': write {}(...).", f)
+        }),
+        // 2x
+        (_, Some(Tok::Num(n)), Some(Tok::Ident(x))) if joined => {
+            Some(format!("A product needs *: write {}*{}.", n, x))
+        }
+        // two values side by side
+        (_, Some(Tok::Num(_) | Tok::Ident(_) | Tok::Str(_) | Tok::Sym(")" | "]" | "}")), Some(Tok::Num(_) | Tok::Ident(_) | Tok::Str(_) | Tok::Sym("(" | "[" | "{"))) => {
+            Some("Two values side by side need an operator between them, such as * or +; separate statements with ';' or a new line.".into())
+        }
+        _ => None,
+    }
 }
 
 /// A node written back as source text (for plot labels): (text, precedence)

@@ -78,7 +78,7 @@ fn while_and_if() {
     assert_eq!(last("if(2 > 1, \"yes\", \"no\")"), "\"yes\"");
     assert_eq!(last("f(n) := if(n == 0, 1, n*f(n - 1)); f(5)"), "120");
     assert_eq!(last("x = 1; while x < 10, x = 2*x; end; x"), "16");
-    assert!(last("if x > 0\n 1").contains("missing end"));
+    assert!(last("if x > 0\n 1").contains("this if has no end"));
 }
 
 #[test]

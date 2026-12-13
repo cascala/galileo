@@ -429,7 +429,19 @@ impl Session {
     /// Run source text, stopping at `exit` and (when `stop_on_error`) at the first error
     pub fn run_all(&mut self, src: &str, stop_on_error: bool) -> Vec<(R<Output>, bool, Vec<Note>)> {
         match crate::parser::parse_quiet(src) {
-            Err(e) => vec![(Err(format!("parse error: {}", e)), false, vec![])],
+            Err(e) => {
+                // name every slip in the input at once, so a cell is fixed in one go
+                let all = crate::parser::syntax_errors(src);
+                let e = if all.len() > 1 {
+                    all.iter()
+                        .map(|e| e.to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n\n")
+                } else {
+                    e
+                };
+                vec![(Err(format!("parse error: {}", e)), false, vec![])]
+            }
             Ok(stmts) => {
                 let mut out = vec![];
                 let later: Vec<Option<String>> = stmts
@@ -546,10 +558,13 @@ impl Session {
                     format!("{}:{}: {}", shown, line, e)
                 }
             };
-            let stmts = match crate::parser::parse_quiet(&chunk) {
+            let stmts = match crate::parser::parse_located(&chunk) {
                 Ok(s) => s,
                 Err(e) => {
-                    out.push((Err(at(format!("parse error: {}", e))), false, vec![]));
+                    // the line in the file, not in the piece
+                    let line = line + e.line - 1;
+                    let e = format!("{}:{}: parse error: {}", shown, line, e.body());
+                    out.push((Err(e), false, vec![]));
                     break;
                 }
             };

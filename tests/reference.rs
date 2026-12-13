@@ -52,7 +52,7 @@ fn shown(s: &mut Session, input: &str) -> Vec<String> {
                     out.extend(t.lines().map(str::to_string));
                 }
             }
-            Err(e) => out.push(format!("Error: {}", e)),
+            Err(e) => out.extend(format!("Error: {}", e).lines().map(str::to_string)),
         }
     }
     out

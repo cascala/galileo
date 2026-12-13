@@ -1,4 +1,4 @@
-<!-- syntax stamp: e2eaccf14ef19da5 -->
+<!-- syntax stamp: 859e2423f91c5aa4 -->
 
 # The Galileo language
 
@@ -48,6 +48,30 @@ galileo> 1 + 2 + \
 galileo> max(4,
 ...> 9)
 9
+```
+
+### Syntax errors
+
+A statement Galileo cannot read is a syntax error. The error shows the line with a `^`
+under the place where reading stopped, and for common slips it says what to write
+instead: `k += 2` (write `k = k + 2`), a line that ends in `:` (a range with no end; end a
+statement with `;`), `2x` (write `2*x`), `x**2` (write `x^2`), `'text'` (strings use
+double quotes), `#` or `%` comments (write `//`), a block closed with `endfor` (write
+`end`). A bracket that is never closed is shown where it opens. When a notebook cell or
+several lines are run at once, the error names the line, and every statement that
+cannot be read is listed, not only the first.
+
+```galileo
+galileo> k += 2
+Error: parse error: unexpected '='
+    k += 2
+       ^
+Galileo has no +=; write k = k + 2
+galileo> k = 1:
+Error: parse error: unexpected end of the line
+    k = 1:
+          ^
+The line ends in ':', which starts a range (first:last, as in 1:10) with no end. To end a statement, use ';'.
 ```
 
 ## Numbers

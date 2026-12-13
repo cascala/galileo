@@ -82,7 +82,7 @@ fn unit_names_stay_variables() {
     assert_eq!(one("for k = [1 2] s = k; end; s"), "2");
     assert_eq!(
         one("x = 3; x m"),
-        "ERROR parse error: unexpected input near 'm'"
+        "ERROR parse error: unexpected 'm'\n    x = 3; x m\n             ^\nTwo values side by side need an operator between them, such as * or +; separate statements with ';' or a new line."
     );
     // printed quantities read back as the same value
     for code in ["7 m/s^2", "(3/2) kg", "(1/2) s^-1", "[1, 2] N", "(2*t+3) m"] {

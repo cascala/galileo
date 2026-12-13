@@ -11,9 +11,15 @@ Products need `*`, and a call has no space before `(`.
 galileo> 2*x + 3*x
 5*x
 galileo> 2x
-Error: parse error: unexpected input near 'x'
+Error: parse error: unexpected 'x'
+    2x
+     ^
+A product needs *: write 2*x.
 galileo> sin (x)
-Error: parse error: unexpected input near '('
+Error: parse error: unexpected '('
+    sin (x)
+        ^
+A call has no space before its '(': write sin(...).
 ```
 
 ## Names that already have a value
