@@ -731,7 +731,11 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
 }
 
 /// Newton's method for a square system from a starting point
-pub fn newton(eqs: &[Expr], vars: &[String], x0: &[f64]) -> R<Vec<f64>> {
+/// A numeric solution of a system of equations (any number of equations and unknowns):
+/// Levenberg-Marquardt (damped least squares) from the guess, then from restarts scattered
+/// around it at growing distances when that run stalls. Returns the solution and whether the
+/// guess itself led there (false: a restart found it).
+pub fn newton(eqs: &[Expr], vars: &[String], x0: &[f64]) -> R<(Vec<f64>, bool)> {
     let names: Vec<&str> = vars.iter().map(|s| s.as_str()).collect();
     let f: Vec<numeric::Code> = eqs.iter().map(|e| numeric::compile(e, &names)).collect();
     let jac: Vec<Vec<numeric::Code>> = eqs
@@ -742,50 +746,114 @@ pub fn newton(eqs: &[Expr], vars: &[String], x0: &[f64]) -> R<Vec<f64>> {
                 .collect()
         })
         .collect();
-    let n = vars.len();
-    if eqs.len() != n {
-        return Err("give as many equations as unknowns".into());
+    if eqs.is_empty() || vars.is_empty() {
+        return Err("give at least one equation and one unknown".into());
     }
-    let mut x = x0.to_vec();
-    for _ in 0..200 {
-        let fv: Vec<f64> = f.iter().map(|c| numeric::run(c, &x)).collect();
-        let norm = fv.iter().map(|v| v * v).sum::<f64>().sqrt();
-        if !norm.is_finite() {
-            return Err("the equations have no real value near the guess".into());
+    let mut any_finite = false;
+    match levenberg_marquardt(&f, &jac, x0, &mut any_finite) {
+        Some(x) => return Ok((x, true)),
+        None => {}
+    }
+    // restarts: a fixed pseudo-random sequence, so a run is reproducible
+    let scale = x0.iter().fold(1.0f64, |m, v| m.max(v.abs()));
+    let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+    let mut rnd = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
+    };
+    let started = std::time::Instant::now();
+    for k in 0..400 {
+        let r = scale * [0.3, 1.0, 3.0, 10.0][k % 4];
+        let xs: Vec<f64> = x0.iter().map(|v| v + r * rnd()).collect();
+        if let Some(x) = levenberg_marquardt(&f, &jac, &xs, &mut any_finite) {
+            return Ok((x, false));
         }
-        if norm < 1e-14 {
-            return Ok(x);
-        }
-        let j: Vec<Vec<f64>> = jac
-            .iter()
-            .map(|r| r.iter().map(|c| numeric::run(c, &x)).collect())
-            .collect();
-        let dx = lin_solve(j, fv.iter().map(|v| -v).collect())
-            .ok_or("the Jacobian is singular at the guess; try another one")?;
-        // damped step: halve until the residual goes down
-        let mut t = 1.0;
-        loop {
-            let xn: Vec<f64> = x.iter().zip(&dx).map(|(a, d)| a + t * d).collect();
-            let nn = f
-                .iter()
-                .map(|c| numeric::run(c, &xn).powi(2))
-                .sum::<f64>()
-                .sqrt();
-            if nn.is_finite() && (nn < norm || t < 1e-6) {
-                x = xn;
-                break;
-            }
-            t /= 2.0;
-        }
-        if dx.iter().map(|d| d.abs()).fold(0.0, f64::max) < 1e-15 {
+        if started.elapsed().as_secs_f64() > 5.0 {
             break;
         }
     }
-    let fv: Vec<f64> = f.iter().map(|c| numeric::run(c, &x)).collect();
-    if fv.iter().all(|v| v.abs() < 1e-9) {
-        Ok(x)
+    if !any_finite {
+        return Err("the equations have no real value near the guess".into());
+    }
+    Err("no solution found near the guess, nor from 400 starting points around it; try another guess, or check that the equations can hold together".into())
+}
+
+/// One damped least-squares run; Some(x) when every residual is below 1e-9
+fn levenberg_marquardt(
+    f: &[numeric::Code],
+    jac: &[Vec<numeric::Code>],
+    x0: &[f64],
+    any_finite: &mut bool,
+) -> Option<Vec<f64>> {
+    let n = x0.len();
+    let res = |x: &[f64]| -> Vec<f64> { f.iter().map(|c| numeric::run(c, x)).collect() };
+    let sq = |r: &[f64]| r.iter().map(|v| v * v).sum::<f64>();
+    let mut x = x0.to_vec();
+    let mut r = res(&x);
+    let mut cost = sq(&r);
+    if !cost.is_finite() {
+        return None;
+    }
+    *any_finite = true;
+    let mut lambda = 1e-3;
+    for _ in 0..500 {
+        if cost < 1e-28 {
+            break;
+        }
+        let j: Vec<Vec<f64>> = jac
+            .iter()
+            .map(|row| row.iter().map(|c| numeric::run(c, &x)).collect())
+            .collect();
+        if j.iter().flatten().any(|v| !v.is_finite()) {
+            return None;
+        }
+        // normal equations J^T J dx = -J^T r, damped on the diagonal
+        let mut a = vec![vec![0.0; n]; n];
+        let mut g = vec![0.0; n];
+        for (row, ri) in j.iter().zip(&r) {
+            for p in 0..n {
+                g[p] += row[p] * ri;
+                for q in 0..n {
+                    a[p][q] += row[p] * row[q];
+                }
+            }
+        }
+        let dmax = (0..n).map(|p| a[p][p]).fold(0.0f64, f64::max).max(1e-300);
+        let mut improved = false;
+        while lambda < 1e16 {
+            let mut ad = a.clone();
+            for p in 0..n {
+                ad[p][p] += lambda * a[p][p].max(1e-9 * dmax);
+            }
+            if let Some(dx) = lin_solve(ad, g.iter().map(|v| -v).collect()) {
+                let xn: Vec<f64> = x.iter().zip(&dx).map(|(a, d)| a + d).collect();
+                let rn = res(&xn);
+                let cn = sq(&rn);
+                if cn.is_finite() && cn < cost {
+                    let small = dx
+                        .iter()
+                        .zip(&x)
+                        .all(|(d, v)| d.abs() <= 1e-15 * (1.0 + v.abs()));
+                    x = xn;
+                    r = rn;
+                    cost = cn;
+                    lambda = (lambda / 3.0).max(1e-15);
+                    improved = !small;
+                    break;
+                }
+            }
+            lambda *= 4.0;
+        }
+        if !improved {
+            break;
+        }
+    }
+    if r.iter().all(|v| v.abs() < 1e-9) {
+        Some(x)
     } else {
-        Err("Newton's method did not converge from this guess".into())
+        None
     }
 }
 

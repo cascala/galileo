@@ -145,6 +145,35 @@ fn systems_and_optimization() {
 }
 
 #[test]
+fn fsolve_systems_are_robust() {
+    // singular Jacobian at the guess: damped steps move off it
+    assert_eq!(one("fsolve([x^2 - 1, y - x], [x y], [0 0])"), "[1.0, 1.0]");
+    // more equations than unknowns, all consistent
+    assert_eq!(
+        one("fsolve([x + y - 3, x - y - 1, x*y - 2], [x y], [0 0])"),
+        "[2.0, 1.0]"
+    );
+    // the guess sits at a flat spot of the error: restarts find the root
+    let r = one("fsolve([x^3 - 3*x + 3], [x], [1])");
+    assert!(r.starts_with("-2.10380340"), "{}", r);
+    // equations that cannot hold together
+    assert!(one("fsolve([x - 1, x - 2], [x], [0])").contains("no solution found"));
+    // a ring of six radius-3 circles whose tangency points lie on a circle of radius 5
+    // (HMMT November 2026, General 8): plain Newton did not converge from this guess
+    let r = one(
+        "eqs = [5*cos(t1) - 5 - 3*(cos(f0)+cos(f1)); 5*sin(t1) - 3*(sin(f0)+sin(f1)); \
+         5*cos(t2) - 5*cos(t1) - 3*(cos(f1)+cos(f2)); 5*sin(t2) - 5*sin(t1) - 3*(sin(f1)+sin(f2)); \
+         5*cos(t3) - 5*cos(t2) - 3*(cos(f2)+cos(f3)); 5*sin(t3) - 5*sin(t2) - 3*(sin(f2)+sin(f3)); \
+         5*cos(t4) - 5*cos(t3) - 3*(cos(f3)+cos(f4)); 5*sin(t4) - 5*sin(t3) - 3*(sin(f3)+sin(f4)); \
+         5*cos(t5) - 5*cos(t4) - 3*(cos(f4)+cos(f5)); 5*sin(t5) - 5*sin(t4) - 3*(sin(f4)+sin(f5)); \
+         5 - 5*cos(t5) - 3*(cos(f5)+cos(f0))]; \
+         s = fsolve(eqs, [t1 t2 t3 t4 t5 f0 f1 f2 f3 f4 f5], [1.0 2.2 3.14159 4.1 5.3 0.5 1.5 2.5 3.14159 4.0 5.0]); \
+         t = [0, s(1:5)]; 25/2*sum(sin([t(2:6), 2*pi] - t))",
+    );
+    assert!(r.starts_with("63.65286717"), "{}", r);
+}
+
+#[test]
 fn field_plots() {
     for code in [
         "contour(x^2 - y^2, x, -2, 2, y, -2, 2)",

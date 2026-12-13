@@ -648,10 +648,18 @@ impl Session {
             let r = match cas::antiderivative(fx, x) {
                 Some(r) => r,
                 None if crate::risch::proved_nonelementary(fx, x) => {
-                    return Err(format!("integrate: {} has no elementary antiderivative (the Risch algorithm proves it) and none in the special functions Galileo knows; for a number use integrate(f, {}, a, b)", show(fx), x));
+                    return Err(format!(
+                        "integrate: {} has no elementary antiderivative (the Risch algorithm proves it) and none in the special functions Galileo knows; for a number use integrate(f, {}, a, b)",
+                        show(fx),
+                        x
+                    ));
                 }
                 None => {
-                    return Err(format!("integrate: can't find an antiderivative of {}; for a number use integrate(f, {}, a, b)", show(fx), x));
+                    return Err(format!(
+                        "integrate: can't find an antiderivative of {}; for a number use integrate(f, {}, a, b)",
+                        show(fx),
+                        x
+                    ));
                 }
             };
             let proved = crate::risch::proved_nonelementary(fx, x);
@@ -1338,8 +1346,13 @@ impl Session {
             if !free.is_empty() {
                 return Err(format!("fsolve: give values to {} first", free.join(", ")));
             }
-            let r = crate::vcalc::newton(&fx, &xs, &g).map_err(|e| format!("fsolve: {}", e))?;
-            self.note("Newton's method for a system: at each step it replaces the equations by their linear approximation (the Jacobian) and solves that; it converges fast from a good guess. Another guess can give another solution.");
+            let (r, direct) =
+                crate::vcalc::newton(&fx, &xs, &g).map_err(|e| format!("fsolve: {}", e))?;
+            self.note(if direct {
+                "Damped Newton's method for a system (Levenberg-Marquardt): at each step it replaces the equations by their linear approximation (the Jacobian) and takes a step that never makes the error grow; from a good guess it converges as fast as Newton's method. Another guess can give another solution."
+            } else {
+                "The guess alone did not lead to a solution, so fsolve restarted the damped Newton's method (Levenberg-Marquardt) from points scattered around the guess; this is the first solution one of them reached. Another guess can give another solution."
+            });
             return Ok(row(r.into_iter().map(Expr::float).collect()));
         }
         let x = name(x, "fsolve: x")?;

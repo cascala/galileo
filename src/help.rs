@@ -235,7 +235,7 @@ pub const ENTRIES: &[Entry] = &[
         "fsolve",
         "Algebra",
         "fsolve(f, x, guess) or fsolve([f1 f2], [x y], [x0 y0])",
-        "A numeric solution of f = 0 near the guess (Newton's method); for a system, Newton's method with the Jacobian.",
+        "A numeric solution of f = 0 near the guess (Newton's method). For a system, damped Newton's method (Levenberg-Marquardt) with the Jacobian: it works with more or fewer equations than unknowns and with a singular Jacobian, and when the guess leads nowhere it restarts from points scattered around the guess (the note says so). Another guess can give another solution.",
         "fsolve(cos(x) - x, x, 1)"
     ),
     e!(
