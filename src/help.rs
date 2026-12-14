@@ -1061,7 +1061,7 @@ pub const ENTRIES: &[Entry] = &[
         "primes",
         "Number theory",
         "primes(n), primes(a, b), prime(k), primepi(n)",
-        "The primes up to n (or from a to b) by the sieve of Eratosthenes, the k-th prime, and the number of primes up to n.",
+        "The primes up to n (or from a to b) by the sieve of Eratosthenes, the k-th prime (2 is the first), and the number of primes up to n. primepi counts without listing the primes (Legendre's sieve on the values floor(n/k), about a second at 10^12) and works up to 10^13; prime(k) starts near the x where li(x) = k, counts exactly there and sieves the short gap, for k up to 3*10^11.",
         "primes(30)"
     ),
     e!(

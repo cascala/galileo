@@ -12,6 +12,7 @@ use crate::numeric;
 use crate::numtheory as nt;
 use crate::parser::{Node, Op};
 use crate::plot::{Figure, Series};
+use crate::primecount as pc;
 use crate::print::show;
 use num_bigint::BigInt;
 use num_traits::{One, Signed, ToPrimitive, Zero};
@@ -1417,7 +1418,8 @@ impl Session {
         }
         let r = match f {
             "isprime" | "nextprime" | "prevprime" | "totient" | "eulerphi" | "sigma" | "isqrt"
-            | "primepi" | "prime" | "pollard" => self.int_unary(f, args),
+            | "pollard" => self.int_unary(f, args),
+            "primepi" | "prime" => self.prime_count(f, args),
             "ifactor" | "factors" | "divisors" | "primroot" => self.int_info(f, args),
             "primes" => self.primes(args),
             "powmod" => self.powmod(args),
@@ -1615,30 +1617,44 @@ impl Session {
                 .ok_or_else(|| format!("{}: {} is too large", f, bn))?;
             Ok(match f {
                 "primepi" => {
-                    if n > 50_000_000 {
-                        return Err("primepi: at most 50000000".into());
+                    if n > pc::PI_MAX as u128 {
+                        return Err("primepi: n at most 10^13".to_string());
                     }
-                    uint(nt::primes_upto(n as usize).len() as u128)
+                    uint(pc::pi(n as u64) as u128)
                 }
                 "prime" => {
-                    if n == 0 || n > 3_000_000 {
-                        return Err("prime(k): k from 1 to 3000000".into());
+                    if n == 0 || n > pc::NTH_MAX as u128 {
+                        return Err("prime(k): k from 1 to 3*10^11".to_string());
                     }
-                    let mut limit = 20usize.max(
-                        (n as f64 * ((n as f64).ln() + (n as f64).ln().ln().max(1.0))) as usize
-                            + 10,
-                    );
-                    loop {
-                        let ps = nt::primes_upto(limit);
-                        if ps.len() >= n as usize {
-                            break uint(ps[n as usize - 1] as u128);
-                        }
-                        limit *= 2;
-                    }
+                    uint(pc::nth(n as u64) as u128)
                 }
                 _ => unreachable!(),
             })
         })
+    }
+
+    /// primepi(n) and prime(k): counted without listing the primes
+    fn prime_count(&mut self, f: &str, args: &[Node]) -> R<Expr> {
+        let r = self.int_unary(f, args)?;
+        if !self.teaching() {
+            self.note(if f == "primepi" {
+                "Counted without listing the primes: Legendre's sieve run only on the values floor(n/k)."
+            } else {
+                "Found from the inverse logarithmic integral, an exact prime count there, and a sieve of the short gap."
+            });
+            return Ok(r);
+        }
+        self.note(if f == "primepi" {
+            "Legendre's idea: start with S(v) = v - 1 (the numbers 2..v) and, for each prime p up to sqrt(n), \
+remove the numbers whose smallest prime factor is p: S(v) -= S(floor(v/p)) - S(p - 1) for every v >= p^2. \
+What is left in S(n) are the primes. Only the about 2 sqrt(n) values floor(n/k) ever appear, because \
+floor(floor(n/a)/b) = floor(n/(a b)), so the work grows like n^(3/4) instead of n."
+        } else {
+            "The k-th prime is near the x where li(x) = k (li is the logarithmic integral, the prime number theorem's \
+count), so Newton's method on li gives a start. primepi counts the primes up to that start exactly, and a sieve \
+of the short stretch between there and the k-th prime closes the gap."
+        });
+        Ok(r)
     }
 
     fn int_info(&mut self, f: &str, args: &[Node]) -> R<Expr> {
