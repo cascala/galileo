@@ -474,9 +474,22 @@ fn esc(t: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-const STYLE: &str = "body{font:16px/1.5 system-ui,sans-serif;max-width:24rem;margin:4rem auto;padding:0 1rem;color:#222}\
-h1{font-size:1.4rem}input[type=password]{width:100%;padding:.5rem;font-size:1rem;box-sizing:border-box}\
-button{margin-top:1rem;padding:.5rem 1.2rem;font-size:1rem}.err{color:#b00}.small{color:#666;font-size:.9rem}";
+// Bundled so sign-in works without scripts, remote assets or a second checkout.
+const NAVIGATION: &str = include_str!("navigation.html");
+const STYLE: &str = r#"
+*{box-sizing:border-box}
+body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#eef1f7;color:#121a30}
+main{max-width:26rem;margin:clamp(2rem,8vh,5rem) auto;padding:0 1rem;overflow-wrap:anywhere}
+h1{font:500 2rem Georgia,serif}
+input[type=password]{width:100%;padding:.65rem;font:inherit;border:1px solid #98a2bb;border-radius:8px}
+button{margin-top:1rem;padding:.6rem 1.2rem;font:inherit;border:0;border-radius:8px;background:#14213d;color:white;cursor:pointer}
+.err{color:#ab1629}
+@media(prefers-color-scheme:dark){
+  body{color-scheme:dark;background:#0a1022;color:#e8ebf4}
+  button{background:#f4ab3c;color:#121a30}
+  .err{color:#ff9ba7}
+}
+"#;
 
 fn page(q: &[(String, String)], client: &str, error: Option<&str>) -> String {
     let keep = [
@@ -513,11 +526,10 @@ fn page(q: &[(String, String)], client: &str, error: Option<&str>) -> String {
     };
     format!(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">\
-<title>Sign in to Galileo</title><style>{}</style></head><body><h1>Sign in to Galileo</h1>\
+<title>Sign in to Galileo</title><style>{STYLE}</style>{NAVIGATION}<main><h1>Sign in to Galileo</h1>\
 <p>{} wants to run Galileo for you. You will be sent back to <b>{}</b>.</p>{}\
 <form method=\"post\" action=\"authorize\">{}<label>Password<br><input type=\"password\" name=\"password\" autofocus autocomplete=\"current-password\"></label>\
-<br><button type=\"submit\">Sign in</button></form></body></html>",
-        STYLE,
+<br><button type=\"submit\">Sign in</button></form></main></body></html>",
         who,
         esc(host),
         error.map_or(String::new(), |e| format!(
@@ -530,9 +542,8 @@ fn page(q: &[(String, String)], client: &str, error: Option<&str>) -> String {
 
 fn message_page(m: &str) -> String {
     format!(
-        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><title>Galileo sign-in</title><style>{}</style></head>\
-<body><h1>Galileo sign-in</h1><p class=\"err\">{}</p></body></html>",
-        STYLE,
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><title>Galileo sign-in</title><style>{STYLE}</style>{NAVIGATION}\
+<main><h1>Galileo sign-in</h1><p class=\"err\">{}</p></main></body></html>",
         esc(m)
     )
 }
@@ -775,6 +786,18 @@ mod tests {
         assert!(!a.redirect_ok("https://chatgpt.com/connector/oauth/a/../../x"));
         assert!(!a.redirect_ok("https://chatgpt.com/connector/oauth/a?next=evil"));
         assert!(!a.redirect_ok("https://chatgpt.com.evil.com/connector_platform_oauth_redirect"));
+    }
+
+    #[test]
+    fn sign_in_navigation_is_self_contained() {
+        for html in [page(&[], "Client", None), message_page("Error")] {
+            assert!(html.contains("class=\"site-header\""));
+            assert!(html.contains("<details>"));
+            assert!(html.contains("reference/ai.html"));
+            assert!(!html.contains("<script"));
+            assert!(!html.contains(" src="));
+            assert!(!html.contains("url("));
+        }
     }
 
     #[test]
