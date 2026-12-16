@@ -109,6 +109,11 @@ fn monomial(t: &Expr, x: &str) -> Option<(usize, Expr)> {
 
 /// Coefficients c0, c1, ..., cn of e as a polynomial in x, or None
 pub fn poly_coeffs(e: &Expr, x: &str) -> Option<Vec<Expr>> {
+    poly_coeffs_upto(e, x, 200)
+}
+
+/// The coefficients of `e` in `x`, lowest power first, for degree at most `max_deg`.
+pub fn poly_coeffs_upto(e: &Expr, x: &str, max_deg: usize) -> Option<Vec<Expr>> {
     let ex = calc::expand(e);
     let terms = match &ex {
         Add(t) => t.clone(),
@@ -117,7 +122,7 @@ pub fn poly_coeffs(e: &Expr, x: &str) -> Option<Vec<Expr>> {
     let mut c: Vec<Vec<Expr>> = vec![];
     for t in terms {
         let (k, rest) = monomial(&t, x)?;
-        if k > 200 {
+        if k > max_deg {
             return None;
         }
         if c.len() <= k {

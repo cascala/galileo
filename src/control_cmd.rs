@@ -384,9 +384,16 @@ impl Session {
                 let x = ident(x, "polycoeffs: x")?;
                 let p = self.eval_hidden(p, std::slice::from_ref(&x))?;
                 let p = crate::eval::equation_lhs(&p);
-                let mut c = crate::cas::poly_coeffs(&expand(&p), &x).ok_or_else(|| {
-                    format!("polycoeffs: {} is not a polynomial in {}", show(&p), x)
-                })?;
+                const MAX_DEG: usize = 1_000_000;
+                let mut c =
+                    crate::cas::poly_coeffs_upto(&expand(&p), &x, MAX_DEG).ok_or_else(|| {
+                        format!(
+                            "polycoeffs: {} is not a polynomial in {} of degree at most {}",
+                            show(&p),
+                            x,
+                            MAX_DEG
+                        )
+                    })?;
                 c.reverse();
                 let c: Vec<Expr> = c.iter().map(simplify).collect();
                 Ok(row(c))

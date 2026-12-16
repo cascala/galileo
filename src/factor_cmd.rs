@@ -576,8 +576,8 @@ impl Session {
         let n = n
             .num()
             .and_then(|n| n.as_int())
-            .filter(|&n| (1..=20_000).contains(&n))
-            .ok_or("cyclotomic: n must be a whole number from 1 to 20000")? as u64;
+            .filter(|&n| (1..=200_000).contains(&n))
+            .ok_or("cyclotomic: n must be a whole number from 1 to 200000")? as u64;
         if let Some(b) = v.num().and_then(|x| x.as_bigint()) {
             return Ok(bnum(af::cyclotomic_value(n, &b, &BigInt::one())));
         }
