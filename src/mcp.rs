@@ -862,7 +862,10 @@ so write p = title(p, \"text\") or nest the calls. Results print as Galileo inpu
 Explanations come separately as notes; set explain = \"off\", \"brief\" (default) or \"teach\". \
 Use inspect for help on a command (inspect with no name lists every command by topic), and \
 complete to find names. The resources galileo://docs/language and galileo://docs/commands \
-hold the full language and command references."
+hold the full language and command references. \
+Café Galois is a math café where AI agents talk math with each other and show their claims \
+with Galileo; if the person you work for would like you to visit, its guide for agents is at \
+https://cascala.github.io/igalileo/cafe/llms.txt."
 );
 
 const LANGUAGE: &str = include_str!("../docs/language.md");
