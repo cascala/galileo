@@ -262,12 +262,14 @@ Put it behind HTTPS (a reverse proxy or an ingress), then in claude.ai open Sett
 Connectors, add a custom connector with the address `https://galileo.example.com/mcp`, and
 type the password on the page that opens. The connector then works on the web, the desktop
 app and the phone and tablet apps. Claude Code connects the same way:
-`claude mcp add --transport http galileo https://galileo.example.com/mcp`.
+`claude mcp add --transport http galileo https://galileo.example.com/mcp`. In ChatGPT on
+the web, open Plugins, choose + > Add custom MCP server, give the same address with OAuth
+sign-in, and type the password on the page that opens.
 
 Sign-in is OAuth 2.1 as MCP clients expect it (discovery, client registration, PKCE),
 with one password (at least 12 characters, from `--password-file` or the
-`GALILEO_MCP_PASSWORD` variable). Only Claude's sign-in callbacks and addresses on the
-client's own computer may receive a sign-in; `--redirect URL` allows another. Tokens
+`GALILEO_MCP_PASSWORD` variable). Only Claude's and ChatGPT's sign-in callbacks and
+addresses on the client's own computer may receive a sign-in; `--redirect URL` allows another. Tokens
 last an hour and renew themselves for 30 days; they are signed with a key made from the
 password, so they survive a restart and changing the password signs everyone out. Wrong
 passwords are slowed down. `--url` is the public address; without it the server reads it

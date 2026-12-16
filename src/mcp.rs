@@ -319,11 +319,12 @@ const USAGE: &str = "usage: galileo mcp [--dir FOLDER] [--timeout SECONDS] [--me
 \x20 --idle SECONDS     close a session unused this long (default 1800)\n\
 \x20 --allow-origin URL a browser origin allowed to call (repeatable); requests that\n\
 \x20                    carry any other Origin header are refused\n\
-\n  Sign-in (OAuth 2.1, as claude.ai connectors and Claude Code expect), with one password:\n\
+\n  Sign-in (OAuth 2.1, as Claude and ChatGPT connectors expect), with one password:\n\
 \x20 --password-file F  the password is the first line of F (or set GALILEO_MCP_PASSWORD)\n\
 \x20 --url URL          the public address, e.g. https://galileo.example.com (default:\n\
 \x20                    from the X-Forwarded-Proto and Host headers)\n\
-\x20 --redirect URL     another allowed sign-in redirect (Claude's and loopback ones are)\n\
+\x20 --redirect URL     another allowed sign-in redirect (Claude's, ChatGPT's and\n\
+\x20                    loopback ones are)\n\
 \x20 --no-auth          allow serving a non-local address without a password";
 
 fn options(args: &[String]) -> Result<Options, String> {

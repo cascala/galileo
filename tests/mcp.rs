@@ -132,13 +132,12 @@ fn tools_and_resources() {
     assert!(galileo_rs::version().starts_with(v));
     let r = c.request("initialize", r#"{"protocolVersion":"2025-06-18"}"#);
     let init = r.get("result").unwrap();
-    assert!(
-        init.get("instructions")
-            .unwrap()
-            .as_str()
-            .unwrap()
-            .contains(v)
-    );
+    assert!(init
+        .get("instructions")
+        .unwrap()
+        .as_str()
+        .unwrap()
+        .contains(v));
     let r = c.request("resources/read", r#"{"uri":"galileo://docs/language"}"#);
     assert!(r.dump().contains("Galileo"));
     let r = c.request("nonsense", "{}");
@@ -426,6 +425,7 @@ fn http_sign_in_with_a_password() {
         "https://galileo.example.com/token"
     );
     assert!(meta.contains(r#""code_challenge_methods_supported":["S256"]"#));
+    assert!(meta.contains(r#""authorization_response_iss_parameter_supported":true"#));
 
     // register: Claude's callback is fine, a stranger's is not
     let (st, _, _) = srv.send(
@@ -443,6 +443,14 @@ fn http_sign_in_with_a_password() {
     );
     assert_eq!(st, 201);
     let client = field(&reg, "client_id");
+    // ChatGPT's callback is fine too
+    let (st, _, _) = srv.send(
+        "POST",
+        "/register",
+        &[],
+        r#"{"client_name":"ChatGPT","redirect_uris":["https://chatgpt.com/connector_platform_oauth_redirect"]}"#,
+    );
+    assert_eq!(st, 201);
 
     // the password page, then the password (RFC 7636 appendix B verifier and challenge)
     let query = format!(
@@ -473,7 +481,11 @@ fn http_sign_in_with_a_password() {
         "{}",
         to
     );
-    assert!(to.ends_with("&state=xyz"));
+    assert!(
+        to.ends_with("&state=xyz&iss=https%3A%2F%2Fgalileo.example.com"),
+        "{}",
+        to
+    );
     let code = to.split("code=").nth(1).unwrap().split('&').next().unwrap();
 
     // a wrong verifier is refused; the right one gives tokens
