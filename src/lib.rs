@@ -95,6 +95,7 @@ pub mod pde_cmd;
 pub mod pde_solve;
 pub mod plot;
 pub mod pmat;
+pub mod polysolve;
 pub mod polyselect;
 pub mod prec;
 pub mod primecount;

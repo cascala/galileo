@@ -563,6 +563,52 @@ galileo> solve(x^2 - 4 > 0, x)
     2, inf]
 ```
 
+With a list of equations and a list of unknowns, `solve` solves a system and gives one
+solution per row. Complex solutions are listed too, as for one equation:
+
+```galileo
+galileo> solve([x^2 + y^2 == 1, y == x], [x, y])
+[-sqrt(2)/2, -sqrt(2)/2;
+  sqrt(2)/2,  sqrt(2)/2]
+galileo> solve([x^2 + y^2 == 1, x == 2], [x, y])
+[2, -sqrt(3)*i;
+ 2,  sqrt(3)*i]
+galileo> solve([x + y + z == 0, x*y + y*z + z*x == 0, x*y*z == 1], [x, y, z])
+[-1/2-sqrt(3)*i/2, -1/2+sqrt(3)*i/2,                1;
+ -1/2-sqrt(3)*i/2,                1, -1/2+sqrt(3)*i/2;
+ -1/2+sqrt(3)*i/2, -1/2-sqrt(3)*i/2,                1;
+ -1/2+sqrt(3)*i/2,                1, -1/2-sqrt(3)*i/2;
+                1, -1/2-sqrt(3)*i/2, -1/2+sqrt(3)*i/2;
+                1, -1/2+sqrt(3)*i/2, -1/2-sqrt(3)*i/2]
+```
+
+When every unknown is assumed real, only the real solutions are listed:
+
+```galileo
+galileo> assume(x, real); assume(y, real);
+galileo> solve([x^2 + y^2 == 2, x*y == 1 + x], [x, y])
+[ -1.3864709139683513, 0.27874433576265645;
+ -0.42578666631844453, -1.3485939769943456]
+galileo> forget(x); forget(y);
+```
+
+A system of polynomials with rational coefficients is solved through a Gröbner basis
+(see `groebner`). The basis counts the solutions, with multiplicity, before any is
+computed, so the note can say that the list is complete (here: the system has 4 solutions,
+2 of them real). A basis `[1]` proves that the equations contradict each other, so there is
+no solution at all, real or complex. Coordinates come out exact when they have a short
+radical form; otherwise they are decimals, refined by Newton's method on the equations:
+
+```galileo
+galileo> solve([x*y == 1, x^2 - y^2 == 1, x + y == 3], [x, y])
+Error: solve: no solution: the equations contradict each other (their Gröbner basis is [1]), so they have no common solution, real or complex
+```
+
+Systems with parameters, such as `solve([x^2 + y^2 == r^2, y == 2*x], [x, y])`, and systems
+with infinitely many solutions are solved by elimination instead: substitution, factoring
+and resultants, with every candidate checked in the equations. A row that still contains an
+unknown is then a whole family of solutions.
+
 ## Calling and defining functions
 
 A function call is a name followed directly by `(`, with no space: `sin(x)`. The

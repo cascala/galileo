@@ -201,6 +201,27 @@ fn real_value(e: &Expr) -> Option<f64> {
     v.is_finite().then_some(v)
 }
 
+thread_local! {
+    /// whether solve_system keeps complex solutions (the elimination below then keeps
+    /// complex roots and checks points with complex arithmetic)
+    static COMPLEX: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+fn complex_mode() -> bool {
+    COMPLEX.with(|c| c.get())
+}
+
+/// the complex value of a number expression
+fn cvalue(e: &Expr) -> crate::cnum::C {
+    crate::polysolve::value(e)
+}
+
+/// |e| for a number expression, when finite
+fn cabs(e: &Expr) -> Option<f64> {
+    let v = cvalue(e).abs();
+    v.is_finite().then_some(v)
+}
+
 /// Distinct non-constant factors of a polynomial (or just itself)
 fn factors(e: &Expr) -> Vec<Expr> {
     if e.size() > 300 {
@@ -316,7 +337,9 @@ fn real_roots(p: &Expr, x: &str) -> Option<Vec<Expr>> {
             .into_iter()
             // roots with parameters in them (k/sqrt(m)) are kept when they hold no i
             .filter(|r| {
-                if r.symbols().is_empty() {
+                if complex_mode() {
+                    true
+                } else if r.symbols().is_empty() {
                     real_value(r).is_some()
                 } else {
                     !r.contains_const_i()
@@ -325,7 +348,12 @@ fn real_roots(p: &Expr, x: &str) -> Option<Vec<Expr>> {
             // a long numeric radical as its value; one with parameters in it has no value
             .map(|r| {
                 if r.size() > 80 && r.symbols().is_empty() {
-                    Expr::float(numeric::value(&r))
+                    let z = cvalue(&r);
+                    if z.im == 0.0 {
+                        Expr::float(z.re)
+                    } else {
+                        from_gauss(Number::Float(z.re), Number::Float(z.im))
+                    }
                 } else {
                     r
                 }
@@ -344,8 +372,14 @@ fn real_roots(p: &Expr, x: &str) -> Option<Vec<Expr>> {
     Some(
         cas::numeric_roots(&cf)
             .into_iter()
-            .filter(|(re, im)| im.abs() <= 1e-9 * (1.0 + re.abs()))
-            .map(|(re, _)| Expr::float(re))
+            .filter(|(re, im)| complex_mode() || im.abs() <= 1e-9 * (1.0 + re.abs()))
+            .map(|(re, im)| {
+                if im.abs() <= 1e-12 * (1.0 + re.abs()) {
+                    Expr::float(re)
+                } else {
+                    from_gauss(Number::Float(re), Number::Float(im))
+                }
+            })
             .filter(|_| scale > 0.0)
             .collect(),
     )
@@ -353,20 +387,20 @@ fn real_roots(p: &Expr, x: &str) -> Option<Vec<Expr>> {
 
 /// all eqs vanish (numerically) at the point
 fn satisfies(eqs: &[Expr], vars: &[String], point: &[Expr]) -> bool {
-    let names: Vec<&str> = vars.iter().map(|s| s.as_str()).collect();
-    let vals: Vec<f64> = point.iter().map(numeric::value).collect();
+    let vals: Vec<(&str, crate::cnum::C)> = vars
+        .iter()
+        .map(|v| v.as_str())
+        .zip(point.iter().map(cvalue))
+        .collect();
+    let at = |e: &Expr| crate::cnum::ceval(e, &vals).map(|z| z.abs()).unwrap_or(f64::NAN);
     eqs.iter().all(|e| {
-        let c = numeric::compile(e, &names);
-        let v = numeric::run(&c, &vals);
+        let v = at(e);
         // scale by the size of the terms so big coefficients don't fail the test
         let mag = match e {
-            Expr::Add(ts) => ts
-                .iter()
-                .map(|t| numeric::run(&numeric::compile(t, &names), &vals).abs())
-                .fold(1.0, f64::max),
+            Expr::Add(ts) => ts.iter().map(at).fold(1.0, f64::max),
             _ => 1.0,
         };
-        v.is_finite() && v.abs() <= 1e-7 * mag
+        v.is_finite() && v <= 1e-7 * mag
     })
 }
 
@@ -406,7 +440,7 @@ pub fn has_float(e: &Expr) -> bool {
 
 /// a number that is not real (contains i); symbolic values are not complex
 fn complex(e: &Expr) -> bool {
-    e.symbols().is_empty() && real_value(e).is_none()
+    !complex_mode() && e.symbols().is_empty() && real_value(e).is_none()
 }
 
 /// a solution with free unknowns left in it, checked symbolically
@@ -429,21 +463,41 @@ fn push_unique(out: &mut Vec<Vec<Expr>>, s: Vec<Expr>) {
         }
         return;
     }
-    let key: Vec<f64> = s.iter().map(numeric::value).collect();
+    let key: Vec<crate::cnum::C> = s.iter().map(cvalue).collect();
     let same = out.iter().any(|o| {
         o.iter()
             .zip(&key)
-            .all(|(a, b)| (numeric::value(a) - b).abs() <= 1e-9 * (1.0 + b.abs()))
+            .all(|(a, b)| cvalue(a).sub(*b).abs() <= 1e-9 * (1.0 + b.abs()))
     });
     if !same && out.len() < MAX_SOLUTIONS {
         out.push(s);
     }
 }
 
+/// What solve_system_ext found
+pub enum Sys {
+    /// the solutions; with the count of solutions (with multiplicity) when a Gröbner basis
+    /// showed there are finitely many, so that every one of them is listed
+    Points(Vec<Vec<Expr>>, Option<usize>),
+    /// a Gröbner basis [1] proves there is no solution, real or complex
+    NoSolution,
+}
+
 /// Real solutions of a system of polynomial equations (each = 0); each
 /// solution lists the values of vars in order. None when the system is not
 /// polynomial or too big for elimination.
 pub fn solve_system(eqs: &[Expr], vars: &[String]) -> Option<Vec<Vec<Expr>>> {
+    match solve_system_ext(eqs, vars, false)? {
+        Sys::Points(s, _) => Some(s),
+        Sys::NoSolution => Some(vec![]),
+    }
+}
+
+/// Solutions of a system of polynomial equations (each = 0), complex ones too when
+/// `complex`. Rational coefficients go through a Gröbner basis first (complete, and it
+/// proves when there is no solution); parameters, other coefficients and infinite solution
+/// sets go to elimination.
+pub fn solve_system_ext(eqs: &[Expr], vars: &[String], complex: bool) -> Option<Sys> {
     // decimals become exact fractions (2.1 = 21/10), and the answers floats again
     let floats = eqs.iter().any(has_float);
     let eqs: Vec<Expr> = eqs
@@ -456,6 +510,42 @@ pub fn solve_system(eqs: &[Expr], vars: &[String]) -> Option<Vec<Vec<Expr>>> {
             degree_in(e, v)?;
         }
     }
+    let to_float = |mut sols: Vec<Vec<Expr>>| {
+        if floats {
+            for s in sols.iter_mut() {
+                for x in s.iter_mut() {
+                    *x = crate::calc::evalf(x);
+                }
+            }
+        }
+        sols
+    };
+    match crate::polysolve::solve(&eqs, vars, GROEBNER_SECONDS) {
+        Some(crate::polysolve::Outcome::NoSolution) => return Some(Sys::NoSolution),
+        Some(crate::polysolve::Outcome::Points { count, mut sols }) => {
+            if !complex {
+                sols.retain(|s| {
+                    s.iter().all(|x| {
+                        let z = cvalue(x);
+                        z.im.abs() <= 1e-12 * (1.0 + z.abs())
+                    })
+                });
+            }
+            return Some(Sys::Points(to_float(sols), Some(count)));
+        }
+        _ => {}
+    }
+    let before = COMPLEX.with(|c| c.replace(complex));
+    let sols = elimination(&eqs, vars);
+    COMPLEX.with(|c| c.set(before));
+    Some(Sys::Points(to_float(sols?), None))
+}
+
+/// how long a Gröbner basis may take before solve falls back to elimination
+const GROEBNER_SECONDS: f64 = 4.0;
+
+fn elimination(eqs: &[Expr], vars: &[String]) -> Option<Vec<Vec<Expr>>> {
+    let eqs = eqs.to_vec();
     let mut sols = sys(eqs.clone(), vars.to_vec(), 0)?;
     sols.retain(|s| {
         if s.iter().any(|x| !x.symbols().is_empty()) {
@@ -464,16 +554,10 @@ pub fn solve_system(eqs: &[Expr], vars: &[String]) -> Option<Vec<Vec<Expr>>> {
             satisfies(&eqs, vars, s)
         }
     });
-    if floats {
-        for s in sols.iter_mut() {
-            for x in s.iter_mut() {
-                *x = crate::calc::evalf(x);
-            }
-        }
-    }
     sols.sort_by(|a, b| {
         for (x, y) in a.iter().zip(b) {
-            let o = numeric::value(x).total_cmp(&numeric::value(y));
+            let (cx, cy) = (cvalue(x), cvalue(y));
+            let o = cx.re.total_cmp(&cy.re).then(cx.im.total_cmp(&cy.im));
             if o.is_ne() {
                 return o;
             }
@@ -497,7 +581,7 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
         let all_const_ok = eqs
             .iter()
             .filter(|e| vars.iter().all(|v| !e.contains_sym(v)))
-            .all(|e| e.symbols().is_empty() && real_value(e).is_some_and(|v| v.abs() < 1e-12));
+            .all(|e| e.symbols().is_empty() && cabs(e).is_some_and(|v| v < 1e-12));
         if !all_const_ok {
             return Some(vec![]);
         }
@@ -597,7 +681,7 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
                 x = subst(&x, w, sv);
             }
             // c = 0 belongs to the other branch
-            if cas::is_zero(&c) || real_value(&c).is_some_and(|cv| cv.abs() < 1e-12) || complex(&c)
+            if cas::is_zero(&c) || cabs(&c).is_some_and(|cv| cv < 1e-12) || complex(&c)
             {
                 continue;
             }

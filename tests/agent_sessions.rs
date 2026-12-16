@@ -66,17 +66,20 @@ fn system_solutions_where_an_equation_is_undefined_are_dropped() {
 fn circular_orbit_system_with_a_letter_left() {
     // was "no real solution": long root formulas in r were turned into their numeric
     // value, NaN while r is a letter. Now an elimination too large to finish stops
-    // quickly and points to the numeric solver instead of running for minutes.
+    // quickly and points to the numeric solver instead of running for minutes (r is a
+    // parameter here, so no Gröbner basis over the rationals applies).
     let kerr = "a = 9/10\nDelta = r^2 - 2*r + a^2\nR = (E*(r^2 + a^2) - a*L)^2 - Delta*(r^2 + (L - a*E)^2)\n";
     let circular = one(&format!("{kerr}solve([R == 0, d(R, r) == 0], [E, L])"));
     assert!(
         circular.contains("can't solve this system exactly") && circular.contains("fsolve"),
         "{circular}"
     );
+    // three equations in r, E, L with rational coefficients: a Gröbner basis gives every
+    // solution, the prograde ISCO r = 2.3209 (the one fsolve finds below) among them
     let isco = one(&format!(
         "{kerr}solve([R == 0, d(R, r) == 0, d(R, r, 2) == 0], [r, E, L])"
     ));
-    assert!(isco.contains("fsolve"), "{isco}");
+    assert!(isco.contains("2.32088304176"), "{isco}");
     let numeric = one(&format!(
         "{kerr}fsolve([R == 0, d(R, r) == 0, d(R, r, 2) == 0], [r, E, L], [2.3 0.8 2])"
     ));

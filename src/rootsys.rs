@@ -13,7 +13,7 @@ use crate::build::*;
 use crate::calc::{self, simplify, subst};
 use crate::cas;
 use crate::expr::Expr;
-use crate::groebner::{Mono, Order, Poly, Ring};
+use crate::groebner::{Order, Poly, Ring};
 use num_rational::BigRational;
 use num_traits::{One, Zero};
 
@@ -95,10 +95,9 @@ pub fn trace_sum(fs: &[Expr], vars: &[String], h: &Expr) -> R<Option<(Expr, usiz
     if !crate::groebner::zero_dimensional(&g, n) {
         return Err("rootsum: the equations have infinitely many common solutions".into());
     }
-    let basis = standard_monomials(&g, n);
-    if basis.len() > 200 {
+    let Some(basis) = crate::groebner::standard_monomials(&g, n, 200) else {
         return Ok(None);
-    }
+    };
     // the matrix of multiplication by p in the basis of standard monomials
     let matrix = |p: &Poly| -> Vec<Vec<BigRational>> {
         let mut m = vec![vec![BigRational::zero(); basis.len()]; basis.len()];
@@ -139,30 +138,6 @@ pub fn trace_sum(fs: &[Expr], vars: &[String], h: &Expr) -> R<Option<(Expr, usiz
 }
 
 /// the monomials that no leading term divides: a basis of the quotient ring
-fn standard_monomials(g: &[Poly], n: usize) -> Vec<Mono> {
-    let lead: Vec<&Mono> = g
-        .iter()
-        .filter(|f| !f.is_empty())
-        .map(|f| &f[0].0)
-        .collect();
-    let divides = |a: &Mono, b: &Mono| a.iter().zip(b).all(|(x, y)| x <= y);
-    let mut out = vec![];
-    let mut stack = vec![vec![0u32; n]];
-    while let Some(m) = stack.pop() {
-        if out.contains(&m) || lead.iter().any(|l| divides(l, &m)) || out.len() > 400 {
-            continue;
-        }
-        for i in 0..n {
-            let mut up = m.clone();
-            up[i] += 1;
-            stack.push(up);
-        }
-        out.push(m);
-    }
-    out.sort();
-    out
-}
-
 /// sum of g(t)/(u + v t) over the roots t of p, g a polynomial and v a number: with
 /// x0 = -u/v this is -(1/v) sum g(r)/(x0 - r) = -(1/v) N(x0)/p(x0), N = g p' mod p
 /// (partial fractions read backwards). So d/dx of the logs in an integral gives back

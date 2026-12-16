@@ -1025,24 +1025,60 @@ impl Session {
                 Ok(row(v))
             }
             Err(e) if e.contains("linear") => {
-                // polynomial systems: elimination, real solutions
-                let mut sols = crate::vcalc::solve_system(&eqs, &xs).ok_or_else(|| {
-                    "solve: can't solve this system exactly (the elimination grows too large or the equations are not polynomial); solve it numerically from a guess with fsolve([f1 f2], [x y], [x0 y0])".to_string()
-                })?;
+                // polynomial systems: complex solutions unless every unknown is assumed real
+                let real = xs.iter().all(|x| crate::assume::is_real(&Expr::sym(x)));
+                let (mut sols, count) = match crate::vcalc::solve_system_ext(&eqs, &xs, !real) {
+                    None => return Err("solve: can't solve this system exactly (the elimination grows too large or the equations are not polynomial); solve it numerically from a guess with fsolve([f1 f2], [x y], [x0 y0])".to_string()),
+                    Some(crate::vcalc::Sys::NoSolution) => return Err("solve: no solution: the equations contradict each other (their Gröbner basis is [1]), so they have no common solution, real or complex".to_string()),
+                    Some(crate::vcalc::Sys::Points(s, c)) => (s, c),
+                };
                 let total = sols.len();
                 sols.retain(|s| !barred(s));
+                let kind = if real { "real solution" } else { "solution" };
                 if sols.is_empty() {
                     return Err(if total > 0 {
                         "solve: no solution; every solution of the cleared system makes a denominator zero".into()
+                    } else if real && count.is_some() {
+                        format!("solve: no real solution (the system has {} complex solution{}; without assume(..., real) solve lists them)", count.unwrap(), if count == Some(1) { "" } else { "s" })
                     } else {
-                        "solve: no real solution".into()
+                        format!("solve: no {}", kind)
                     });
                 }
-                self.note(format!(
-                    "Real solutions of the system, one per row ({}). Found by eliminating unknowns one at a time (substitution, factoring and resultants); complex solutions are left out.{}",
-                    xs.join(", "),
-                    crate::vcalc::family_note(&sols, &xs)
-                ));
+                let how = match count {
+                    Some(c) => {
+                        let n = sols.len();
+                        let s = |k: usize| if k == 1 { "" } else { "s" };
+                        let mut t = format!("{} {}{}, one per row ({}). ", n, kind, s(n), xs.join(", "));
+                        if real {
+                            t.push_str(&format!(
+                                "A Gröbner basis of the equations shows the system has {} solution{} in all, counting complex ones and multiplicity, so no real one is missing.",
+                                c,
+                                s(c)
+                            ));
+                        } else if c == n {
+                            t.push_str(&format!(
+                                "A Gröbner basis of the equations shows the system has exactly {}, so the list is complete.",
+                                c
+                            ));
+                        } else {
+                            t.push_str(&format!(
+                                "A Gröbner basis of the equations shows the system has {} counted with multiplicity, so the list is complete and some solutions repeat.",
+                                c
+                            ));
+                        }
+                        if sols.iter().flatten().any(crate::vcalc::has_float) {
+                            t.push_str(" Decimals stand for roots whose exact form is too long to show or has none; they are refined by Newton's method on the equations.");
+                        }
+                        t
+                    }
+                    None => format!(
+                        "{}s of the system, one per row ({}). Found by eliminating unknowns one at a time (substitution, factoring and resultants); every candidate is checked in the original equations.{}",
+                        if real { "Real solution" } else { "Solution" },
+                        xs.join(", "),
+                        crate::vcalc::family_note(&sols, &xs)
+                    ),
+                };
+                self.note(how);
                 if sols.len() == 1 {
                     return Ok(row(sols.into_iter().next().unwrap()));
                 }
