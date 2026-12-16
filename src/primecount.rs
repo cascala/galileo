@@ -103,7 +103,7 @@ fn li(x: f64) -> f64 {
             break;
         }
     }
-    0.577_215_664_901_532_9 + l.ln() + x.sqrt() * sum
+    crate::expr::EULER_GAMMA + l.ln() + x.sqrt() * sum
 }
 
 /// the n-th prime, 2 being the first (n from 1 to NTH_MAX)
