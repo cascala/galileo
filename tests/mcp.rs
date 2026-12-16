@@ -132,12 +132,13 @@ fn tools_and_resources() {
     assert!(galileo_rs::version().starts_with(v));
     let r = c.request("initialize", r#"{"protocolVersion":"2025-06-18"}"#);
     let init = r.get("result").unwrap();
-    assert!(init
-        .get("instructions")
-        .unwrap()
-        .as_str()
-        .unwrap()
-        .contains(v));
+    assert!(
+        init.get("instructions")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .contains(v)
+    );
     let r = c.request("resources/read", r#"{"uri":"galileo://docs/language"}"#);
     assert!(r.dump().contains("Galileo"));
     let r = c.request("nonsense", "{}");
