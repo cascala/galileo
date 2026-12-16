@@ -150,7 +150,7 @@ fn pcompose_pow(p: &[BigInt], k: usize) -> ZPoly {
 }
 
 /// gcd over the integers (primitive remainder sequence), primitive result
-fn pgcd(a: &[BigInt], b: &[BigInt]) -> ZPoly {
+pub(crate) fn pgcd(a: &[BigInt], b: &[BigInt]) -> ZPoly {
     let (mut a, mut b) = (primitive(a), primitive(b));
     if a.len() < b.len() {
         std::mem::swap(&mut a, &mut b);

@@ -668,6 +668,18 @@ impl Ctx {
                     let r = self.rat_of(b)?;
                     self.rat_pow(&r, n.as_int().unwrap())?
                 }
+                // a large power of a single term, such as x^105: one monomial, cheap
+                Some(n)
+                    if n.is_integer() && n.is_exact() && n.to_f64().abs() <= 1_000_000.0 && {
+                        let mut probe = Ctx::new(Trig::None);
+                        probe
+                            .rat_of(b)
+                            .is_ok_and(|r| r.den.is_empty() && r.num.len() == 1)
+                    } =>
+                {
+                    let r = self.rat_of(b)?;
+                    self.rat_pow(&r, n.as_int().unwrap())?
+                }
                 Some(Number::Rat(n, q)) if q > 1 && n.abs() <= 64 => {
                     // b^(n/q) = (b^(1/q))^n
                     let k = pow(inner(b), Expr::Num(Number::rat(1, q).unwrap()));
@@ -739,7 +751,76 @@ impl Ctx {
                 out.push((p, left));
             }
         }
-        Ok(Rat { num, den: out })
+        // factors no candidate shows, such as x^2 - 1 in (x^3 - 1)/(x^2 - 1): for
+        // polynomials in one kernel with exact coefficients, cancel the gcd
+        let mut den = vec![];
+        for (p, k) in out {
+            for _ in 0..k {
+                let mut p = p.clone();
+                if let Some(g) = self.common(&num, &p)? {
+                    if let (Some(n), Some(q)) = (self.divide(&num, &g)?, self.divide(&p, &g)?) {
+                        num = n;
+                        p = q;
+                    }
+                }
+                if let Some(c) = as_constant(&p) {
+                    num = self.mul(&num, &constant(c.recip().ok_or(GiveUp)?))?;
+                } else {
+                    den = merge(&den, &[(p, 1)]);
+                }
+            }
+        }
+        Ok(Rat { num, den })
+    }
+
+    /// the gcd of a and b, when both are polynomials of positive degree in the
+    /// same single kernel with exact coefficients and the gcd is not a number
+    fn common(&mut self, a: &Poly, b: &Poly) -> R<Option<Poly>> {
+        fn dense(p: &Poly) -> Option<(usize, Vec<num_bigint::BigInt>)> {
+            use num_traits::{One, Zero};
+            let mut kernel = None;
+            let mut lcm = num_bigint::BigInt::one();
+            let mut terms = vec![];
+            for (m, c) in p {
+                let e = match m.as_slice() {
+                    [] => 0,
+                    [(k, e)] if kernel.is_none_or(|x| x == *k) => {
+                        kernel = Some(*k);
+                        *e as usize
+                    }
+                    _ => return None,
+                };
+                let r = c.big()?;
+                lcm = num_integer::Integer::lcm(&lcm, r.denom());
+                terms.push((e, r));
+            }
+            let top = terms.iter().map(|t| t.0).max()?;
+            let mut v = vec![num_bigint::BigInt::zero(); top + 1];
+            for (e, r) in terms {
+                v[e] = (r * num_rational::BigRational::from_integer(lcm.clone())).to_integer();
+            }
+            Some((kernel?, v))
+        }
+        let (Some((ka, va)), Some((kb, vb))) = (dense(a), dense(b)) else {
+            return Ok(None);
+        };
+        if ka != kb {
+            return Ok(None);
+        }
+        self.spend(va.len() * vb.len())?;
+        let g = crate::algfactor::pgcd(&va, &vb);
+        if g.len() < 2 {
+            return Ok(None);
+        }
+        Ok(Some(clean(
+            g.into_iter()
+                .enumerate()
+                .map(|(e, c)| {
+                    let m = if e == 0 { vec![] } else { vec![(ka, e as u32)] };
+                    (m, Number::from_bigint(c))
+                })
+                .collect(),
+        )))
     }
 
     fn mono_expr(&self, mo: &Mono) -> Vec<Expr> {
