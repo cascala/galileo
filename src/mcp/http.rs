@@ -371,7 +371,7 @@ fn sign_in(auth: &Auth, base: &str, req: &Request) -> Option<Response> {
         ) => auth.server_metadata(base),
         ("POST", "/register") => auth.register(&body()),
         ("GET", "/authorize") => auth.authorize_page(&req.query),
-        ("POST", "/authorize") => auth.authorize_submit(&body()),
+        ("POST", "/authorize") => auth.authorize_submit(&body(), base),
         ("POST", "/token") => auth.token(&body()),
         _ => return None,
     }))

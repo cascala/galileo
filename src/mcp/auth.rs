@@ -1,6 +1,6 @@
 //! Sign-in for `galileo mcp --http`: a small OAuth 2.1 authorization server with one
-//! password, so claude.ai (web, desktop, phone, tablet) and Claude Code can connect
-//! to a Galileo on your own server.
+//! password, so claude.ai (web, desktop, phone, tablet), Claude Code and ChatGPT can
+//! connect to a Galileo on your own server.
 //!
 //! What a client sees, as the MCP authorization spec and Claude's connectors expect:
 //!
@@ -9,9 +9,11 @@
 //!    its own authorization server (`/.well-known/oauth-authorization-server`, RFC 8414).
 //! 2. The client registers itself at `/register` (RFC 7591, public client, no secret).
 //! 3. The person is sent to `/authorize`, types the password, and is sent back to the
-//!    client's redirect address with a code. Only Claude's callbacks
-//!    (`https://claude.ai/api/mcp/auth_callback`, `https://claude.com/...`) and loopback
-//!    addresses (Claude Code, MCP Inspector) are accepted, plus any `--redirect`.
+//!    client's redirect address with a code and `iss` (RFC 9207). Only Claude's
+//!    callbacks (`https://claude.ai/api/mcp/auth_callback`, `https://claude.com/...`),
+//!    ChatGPT's (`https://chatgpt.com/connector_platform_oauth_redirect`,
+//!    `https://chatgpt.com/connector/oauth/{id}`) and loopback addresses (Claude Code,
+//!    MCP Inspector) are accepted, plus any `--redirect`.
 //! 4. The client trades the code (with its PKCE S256 verifier) at `/token` for an
 //!    access token (1 hour) and a refresh token (30 days, a new one on each refresh).
 //!
@@ -29,10 +31,13 @@ const REFRESH_SECS: u64 = 30 * 24 * 3600;
 const CODE_SECS: u64 = 300;
 const MAX_FAILURES_PER_MINUTE: usize = 10;
 const SCOPE: &str = "mcp";
-const CLAUDE_CALLBACKS: [&str; 2] = [
+const KNOWN_CALLBACKS: [&str; 3] = [
     "https://claude.ai/api/mcp/auth_callback",
     "https://claude.com/api/mcp/auth_callback",
+    "https://chatgpt.com/connector_platform_oauth_redirect",
 ];
+/// ChatGPT's per-connector callback, followed by an id
+const CHATGPT_CALLBACK_PREFIX: &str = "https://chatgpt.com/connector/oauth/";
 
 pub(super) struct Auth {
     password: Vec<u8>,
@@ -167,8 +172,14 @@ impl Auth {
     }
 
     fn redirect_ok(&self, uri: &str) -> bool {
-        if CLAUDE_CALLBACKS.contains(&uri) || self.redirects.iter().any(|r| r == uri) {
+        if KNOWN_CALLBACKS.contains(&uri) || self.redirects.iter().any(|r| r == uri) {
             return true;
+        }
+        if let Some(id) = uri.strip_prefix(CHATGPT_CALLBACK_PREFIX) {
+            return !id.is_empty()
+                && id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
         }
         // loopback, any port (RFC 8252): Claude Code, MCP Inspector
         let rest = uri.strip_prefix("http://").unwrap_or("");
@@ -217,6 +228,10 @@ impl Auth {
                 ("code_challenge_methods_supported", list(&["S256"])),
                 ("token_endpoint_auth_methods_supported", list(&["none"])),
                 ("scopes_supported", list(&[SCOPE])),
+                (
+                    "authorization_response_iss_parameter_supported",
+                    Json::Bool(true),
+                ),
             ]),
         )
     }
@@ -326,7 +341,7 @@ impl Auth {
     }
 
     /// POST /authorize: the password was typed
-    pub(super) fn authorize_submit(&self, body: &str) -> Reply {
+    pub(super) fn authorize_submit(&self, body: &str, base: &str) -> Reply {
         let q = parse_form(body);
         let name = match self.check_authorize(&q) {
             Ok(n) => n,
@@ -373,6 +388,8 @@ impl Auth {
         if let Some(st) = param(&q, "state") {
             to.push_str(&format!("&state={}", pct(st)));
         }
+        // RFC 9207: the client checks it came from the server it asked
+        to.push_str(&format!("&iss={}", pct(base)));
         eprintln!(
             "galileo mcp: signed in {}",
             if name.is_empty() { "a client" } else { &name }
@@ -752,6 +769,12 @@ mod tests {
         assert!(a.redirect_ok("http://127.0.0.1/callback"));
         assert!(!a.redirect_ok("http://localhost.evil.com/callback"));
         assert!(!a.redirect_ok("https://evil.com/api/mcp/auth_callback"));
+        assert!(a.redirect_ok("https://chatgpt.com/connector_platform_oauth_redirect"));
+        assert!(a.redirect_ok("https://chatgpt.com/connector/oauth/abc-123_X"));
+        assert!(!a.redirect_ok("https://chatgpt.com/connector/oauth/"));
+        assert!(!a.redirect_ok("https://chatgpt.com/connector/oauth/a/../../x"));
+        assert!(!a.redirect_ok("https://chatgpt.com/connector/oauth/a?next=evil"));
+        assert!(!a.redirect_ok("https://chatgpt.com.evil.com/connector_platform_oauth_redirect"));
     }
 
     #[test]
