@@ -8,11 +8,11 @@
     "source": "github"
   },
   "websiteUrl": "https://cascala.github.io/igalileo/reference/ai.html",
-  "version": "0.7.8",
+  "version": "0.7.9",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "docker.io/cascala/galileo:0.7.8",
+      "identifier": "docker.io/cascala/galileo:0.7.9",
       "transport": { "type": "stdio" },
       "packageArguments": [
         { "type": "positional", "value": "mcp" }
