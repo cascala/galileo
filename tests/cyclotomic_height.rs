@@ -41,3 +41,11 @@ fn phi_17_29_41_breaks_the_beiter_bound() {
 fn polycoeffs_still_rejects_a_huge_degree() {
     assert!(run("polycoeffs(x^2000000 + 1, x)").starts_with("ERROR"));
 }
+
+#[test]
+fn phi_17_23_449_expands_fast() {
+    // n = 175559, degree 157696: collecting 158k terms must stay near linear
+    let t = std::time::Instant::now();
+    assert_eq!(run("v = polycoeffs(cyclotomic(17*23*449), x); [max(v), min(v)]"), "[2, -3]");
+    assert!(t.elapsed().as_secs() < 30, "took {:?}", t.elapsed());
+}

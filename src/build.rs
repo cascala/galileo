@@ -7,6 +7,9 @@ use Expr::*;
 pub fn add(terms: Vec<Expr>) -> Expr {
     let mut constant = Number::zero();
     let mut groups: Vec<(Expr, Number)> = vec![];
+    // long sums find like terms through a hash index instead of a scan
+    let mut index: Option<std::collections::HashMap<u64, Vec<usize>>> =
+        (terms.len() > 32).then(std::collections::HashMap::new);
     let mut stack: Vec<Expr> = terms;
     stack.reverse();
     while let Some(t) = stack.pop() {
@@ -15,9 +18,21 @@ pub fn add(terms: Vec<Expr>) -> Expr {
             Num(n) => constant = constant.add(n),
             other => {
                 let (c, rest) = other.coeff_and_rest();
-                match groups.iter_mut().find(|(r, _)| *r == rest) {
-                    Some(g) => g.1 = g.1.add(c),
-                    None => groups.push((rest, c)),
+                match &mut index {
+                    Some(ix) => {
+                        let slot = ix.entry(crate::expr::shape_hash(&rest)).or_default();
+                        match slot.iter().find(|&&i| groups[i].0 == rest) {
+                            Some(&i) => groups[i].1 = groups[i].1.add(c),
+                            None => {
+                                slot.push(groups.len());
+                                groups.push((rest, c));
+                            }
+                        }
+                    }
+                    None => match groups.iter_mut().find(|(r, _)| *r == rest) {
+                        Some(g) => g.1 = g.1.add(c),
+                        None => groups.push((rest, c)),
+                    },
                 }
             }
         }

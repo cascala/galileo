@@ -9,7 +9,7 @@ use crate::num::Number;
 use std::cmp::Ordering;
 use std::rc::Rc;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Const {
     Pi,
     E,
@@ -25,7 +25,7 @@ pub enum Const {
 pub const EULER_GAMMA: f64 = 0.577_215_664_901_532_9;
 pub const CATALAN: f64 = 0.915_965_594_177_219;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Func {
     Sin,
     Cos,
@@ -457,4 +457,47 @@ fn monomial(e: &Expr) -> Vec<(Expr, Expr)> {
         Mul(f) => f.iter().map(|x| x.base_exp()).collect(),
         other => vec![other.base_exp()],
     }
+}
+
+/// A cheap hash that agrees with `==` (equal expressions hash the same; it
+/// only looks a few levels deep, so different ones may collide). Used to
+/// group like terms in long sums without comparing every pair.
+pub fn shape_hash(e: &Expr) -> u64 {
+    use std::hash::{Hash, Hasher};
+    fn go(e: &Expr, h: &mut std::collections::hash_map::DefaultHasher, depth: u32) {
+        std::mem::discriminant(e).hash(h);
+        if depth == 0 {
+            return;
+        }
+        match e {
+            Expr::Num(Number::Rat(a, b)) => (a, b).hash(h),
+            Expr::Num(Number::Float(f)) => (if *f == 0.0 { 0 } else { f.to_bits() }).hash(h),
+            Expr::Num(_) => {}
+            Expr::Sym(s) | Expr::Str(s) => s.hash(h),
+            Expr::Const(c) => c.hash(h),
+            Expr::Bool(b) => b.hash(h),
+            Expr::Add(v) | Expr::Mul(v) => {
+                v.len().hash(h);
+                for t in v.iter().take(4) {
+                    go(t, h, depth - 1);
+                }
+            }
+            Expr::Pow(b, x) => {
+                go(b, h, depth - 1);
+                go(x, h, depth - 1);
+            }
+            Expr::Func(f, a) => {
+                f.hash(h);
+                go(a, h, depth - 1);
+            }
+            Expr::Apply(n, a) => {
+                n.hash(h);
+                a.len().hash(h);
+            }
+            _ => {}
+        }
+    }
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    go(e, &mut h, 4);
+    h.finish()
 }
