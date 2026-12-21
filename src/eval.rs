@@ -3126,6 +3126,18 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
     })
 }
 
+/// whether an expression is built only of numbers, names, sums, products and powers, so
+/// that two copies of it are equal whatever the names stand for
+fn same_is_equal(e: &Expr) -> bool {
+    match e {
+        Expr::Num(n) => n.is_exact() || n.to_f64().is_finite(),
+        Expr::Sym(_) => true,
+        Expr::Add(v) | Expr::Mul(v) => v.iter().all(same_is_equal),
+        Expr::Pow(b, p) => same_is_equal(b) && same_is_equal(p),
+        _ => false,
+    }
+}
+
 /// a == b, a < b, ...: true or false when that can be decided; a symbolic
 /// a == b stays an equation (for solve, dsolve and implicitplot)
 pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
@@ -3333,6 +3345,12 @@ pub fn compare(op: Op, a: Expr, b: Expr) -> R<Expr> {
         if let (Some(x), Some(y)) = (num(&a), num(&b)) {
             return Ok(Expr::Bool((x == y) == (op == Op::Eq)));
         }
+    }
+    // the same expression on both sides is equal without working out a - b, which for
+    // two sums of 100,000 terms simplifies each term (floats were compared above, and
+    // infinities take the path below, as they did)
+    if matches!(op, Op::Eq | Op::Ne) && a == b && same_is_equal(&a) {
+        return Ok(Expr::Bool(op == Op::Eq));
     }
     let d = calc::simplify(&sub(a.clone(), b.clone()));
     match op {
@@ -4032,7 +4050,9 @@ pub(crate) fn log_base(x: &Expr, b: &Expr) -> Expr {
 }
 
 /// An error message with long values cut short: a vector or list of thousands of
-/// entries inside a message is shown by its first entries and its length
+/// entries inside a message is shown by its first entries and its length, and whatever
+/// else is very long by its beginning and its end (commands that print an expression in
+/// an error cut it themselves, with `print::brief`; this catches the rest)
 pub fn shorten_error(e: &str) -> String {
     const LONG: usize = 160;
     if e.len() <= 400 {
@@ -4084,7 +4104,31 @@ pub fn shorten_error(e: &str) -> String {
         out.push(c[i]);
         i += 1;
     }
-    out
+    middle_out(out)
+}
+
+/// A message that is still very long (it prints a huge expression that is not a list)
+/// keeps its beginning and its end, where the command and the reason stand, and says how
+/// much was left out between them.
+fn middle_out(e: String) -> String {
+    const MAX: usize = 2000;
+    const HEAD: usize = 800;
+    const TAIL: usize = 600;
+    if e.len() <= MAX {
+        return e;
+    }
+    let c: Vec<char> = e.chars().collect();
+    if c.len() <= MAX {
+        return e;
+    }
+    let head: String = c[..HEAD].iter().collect();
+    let tail: String = c[c.len() - TAIL..].iter().collect();
+    format!(
+        "{} … ({} characters left out) … {}",
+        head,
+        c.len() - HEAD - TAIL,
+        tail
+    )
 }
 
 /// the entries of a row, a column or a list, for [a, b] = ... and [m, k] = max(v)

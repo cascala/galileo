@@ -242,7 +242,7 @@ pub const ENTRIES: &[Entry] = &[
         "coeff",
         "Algebra",
         "coeff(p, x, n), degree(p, x)",
-        "Coefficient of x^n in the polynomial p, and the degree of p in x. x may also be an expression: coeff(3*cos(phi) + 2, cos(phi), 1) is 3, and coeff(law, x^(3/2), 1) takes the constant out of a formula such as best(d) gives.",
+        "Coefficient of x^n in the polynomial p, and the degree of p in x. x may also be an expression: coeff(3*cos(phi) + 2, cos(phi), 1) is 3, and coeff(law, x^(3/2), 1) takes the constant out of a formula such as best(d) gives. Both go through the terms of p, so the degree may be as high as you like: degree(x^200000 + x + 1, x) is 200000, and a polynomial of 100,000 terms takes a moment.",
         "coeff((x+1)^3, x, 2)"
     ),
     e!(

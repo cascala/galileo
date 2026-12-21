@@ -35,6 +35,45 @@ fn ring_matrix(rows: &[Vec<Expr>], one_line: bool) -> Option<String> {
     ))
 }
 
+/// `show` for an error message: a long value (a polynomial of thousands of terms) is cut
+/// to its beginning, with its size after it, so the message and its reason stay readable.
+/// Anything up to `BRIEF_MAX` characters prints in full.
+pub fn brief(e: &Expr) -> String {
+    let s = show(e);
+    let terms = match e {
+        Add(t) => Some(t.len()),
+        _ => None,
+    };
+    brief_text(&s, terms)
+}
+
+/// The longest value an error message prints in full
+pub const BRIEF_MAX: usize = 240;
+const BRIEF_KEEP: usize = 200;
+
+/// `brief` for text already printed; `terms` is the number of terms when it is a sum
+pub fn brief_text(s: &str, terms: Option<usize>) -> String {
+    // bytes first: no need to count the characters of a short value
+    if s.len() <= BRIEF_MAX {
+        return s.to_string();
+    }
+    let total = s.chars().count();
+    if total <= BRIEF_MAX {
+        return s.to_string();
+    }
+    let head: Vec<char> = s.chars().take(BRIEF_KEEP).collect();
+    // end at the last + or - of a sum, or separator of a list, when one is near
+    let cut = (BRIEF_KEEP - 40..BRIEF_KEEP)
+        .rev()
+        .find(|&i| matches!(head[i], '+' | '-' | ',' | ';' | ' '))
+        .unwrap_or(BRIEF_KEEP);
+    let head: String = head[..cut].iter().collect();
+    match terms {
+        Some(n) => format!("{}… ({} terms, {} characters)", head, n, total),
+        None => format!("{}… ({} characters)", head, total),
+    }
+}
+
 pub fn show(e: &Expr) -> String {
     match e {
         Matrix(rows) if crate::fmat::all_elems(rows).is_some() => ring_matrix(rows, false).unwrap(),

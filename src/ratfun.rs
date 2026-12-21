@@ -610,9 +610,29 @@ impl Ctx {
                     num: Poly::new(),
                     den: vec![],
                 };
+                // While no term has a denominator the sum is collected in place, one
+                // map entry per term. Adding term by term through rat_add copies the
+                // running sum for every term, which is quadratic: a polynomial of 20,000
+                // terms took minutes, and a longer one used up the work budget.
+                let mut plain = true;
                 for t in ts {
                     let r = self.rat_of(t)?;
+                    if plain && r.den.is_empty() {
+                        self.spend(r.num.len())?;
+                        for (mo, c) in r.num {
+                            let e = acc.num.entry(mo).or_insert(Number::zero());
+                            *e = cadd(e, &c);
+                        }
+                        continue;
+                    }
+                    if plain {
+                        plain = false;
+                        acc.num = self.reduce_poly(clean(acc.num))?;
+                    }
                     acc = self.rat_add(&acc, &r)?;
+                }
+                if plain {
+                    acc.num = self.reduce_poly(clean(acc.num))?;
                 }
                 self.remember(acc)?
             }
@@ -649,6 +669,25 @@ impl Ctx {
                     acc = self.rat_mul(&acc, &r)?;
                 }
                 acc
+            }
+            // a power of a plain name, x^105: the one monomial that the products below
+            // arrive at, written down directly (a polynomial of 100,000 terms asks
+            // this once per term)
+            Pow(b, p)
+                if matches!(**b, Sym(_))
+                    && p.num().is_some_and(|n| {
+                        n.is_exact()
+                            && n.is_integer()
+                            && !n.is_negative()
+                            && !n.is_zero()
+                            && n.to_f64() <= 1_000_000.0
+                    }) =>
+            {
+                let k = self.kernel((**b).clone());
+                let n = p.num().and_then(|n| n.as_int()).unwrap_or(1) as u32;
+                let mut num = Poly::new();
+                num.insert(vec![(k, n)], Number::one());
+                Rat { num, den: vec![] }
             }
             Pow(b, p) => match p.num() {
                 Some(n) if n.is_integer() && n.to_f64().abs() <= 64.0 && n.is_exact() => {
