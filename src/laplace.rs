@@ -85,10 +85,16 @@ pub struct Piece {
 /// F = poly + sum of pieces, over the rationals
 pub fn partial_fractions(f: &Expr, x: &str) -> R<(Poly, Vec<Piece>)> {
     let (n, d) = crate::calc::num_den(&crate::calc::together(f));
-    let pn = exact_coeffs(&n, x)
-        .ok_or("partfrac: the numerator must be a polynomial with exact coefficients")?;
-    let pd = exact_coeffs(&d, x)
-        .ok_or("partfrac: the denominator must be a polynomial with exact coefficients")?;
+    let pn = exact_coeffs(&n, x).ok_or_else(|| {
+        crate::cas::size_limit("partfrac", &n, x).unwrap_or_else(|| {
+            "partfrac: the numerator must be a polynomial with exact coefficients".into()
+        })
+    })?;
+    let pd = exact_coeffs(&d, x).ok_or_else(|| {
+        crate::cas::size_limit("partfrac", &d, x).unwrap_or_else(|| {
+            "partfrac: the denominator must be a polynomial with exact coefficients".into()
+        })
+    })?;
     if pd.len() <= 1 {
         return Ok((pdivmod(&pn, &pd).0, vec![]));
     }

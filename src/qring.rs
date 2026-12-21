@@ -142,10 +142,12 @@ impl QRing {
                 "{}: expected a polynomial in {} with rational coefficients, got {}",
                 self.name(),
                 self.var,
-                crate::print::show(e)
+                crate::print::brief(e)
             )
         };
-        let cs = crate::cas::poly_coeffs(e, &self.var).ok_or_else(bad)?;
+        let cs = crate::cas::poly_coeffs(e, &self.var).ok_or_else(|| {
+            crate::cas::size_limit(&self.name(), e, &self.var).unwrap_or_else(bad)
+        })?;
         let mut v = vec![];
         for c in &cs {
             let c = crate::calc::simplify(c);
@@ -199,14 +201,7 @@ pub fn poly_expr(v: &[Q], x: &str) -> Expr {
 /// Build K[x]/(f); numfield asks f to be irreducible over Q
 pub fn make(f: &Expr, var: &str, p: Option<BigInt>, numfield: bool) -> R<Rc<QRing>> {
     let what = if numfield { "numfield" } else { "quotientring" };
-    let cs = crate::cas::poly_coeffs(f, var).ok_or_else(|| {
-        format!(
-            "{}: {} is not a polynomial in {}",
-            what,
-            crate::print::show(f),
-            var
-        )
-    })?;
+    let cs = crate::cas::poly_coeffs(f, var).ok_or_else(|| crate::cas::not_poly(what, f, var))?;
     let mut v: P = vec![];
     for c in &cs {
         let c = crate::calc::simplify(c);

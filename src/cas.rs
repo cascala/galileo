@@ -107,9 +107,227 @@ fn monomial(t: &Expr, x: &str) -> Option<(usize, Expr)> {
     Some((k, mul(rest)))
 }
 
-/// Coefficients c0, c1, ..., cn of e as a polynomial in x, or None
+/// The highest degree `poly_coeffs` converts. Its result is a dense list (one entry per
+/// power) and most of its callers do dense arithmetic on it, so it stops here; `degree`
+/// and `coeff` use `poly_terms`, which has no such limit.
+pub const POLY_MAX_DEG: usize = 200;
+
+/// Coefficients c0, c1, ..., cn of e as a polynomial in x, or None (also None above
+/// degree `POLY_MAX_DEG`: `not_poly` words the error for either case)
 pub fn poly_coeffs(e: &Expr, x: &str) -> Option<Vec<Expr>> {
-    poly_coeffs_upto(e, x, 200)
+    poly_coeffs_upto(e, x, POLY_MAX_DEG)
+}
+
+/// Why an expression has no terms by power of x
+#[derive(Debug, Clone, PartialEq)]
+pub enum NoPoly {
+    /// it is not a polynomial in x
+    Not,
+    /// it is one, but multiplying it out takes more terms than the limit
+    TooLong,
+}
+
+/// The most terms a product or power may have while `poly_terms` multiplies it out
+const SPARSE_MAX_TERMS: usize = 1 << 20;
+/// The most coefficient products one multiplication in `poly_terms` may take
+const SPARSE_MAX_WORK: usize = 1 << 24;
+
+type Sparse = std::collections::BTreeMap<usize, Vec<Expr>>;
+
+fn sparse_push(m: &mut Sparse, k: usize, c: Expr) {
+    if !c.is_zero() {
+        m.entry(k).or_default().push(c);
+    }
+}
+
+fn sparse_mul(a: &Sparse, b: &Sparse) -> Result<Sparse, NoPoly> {
+    if a.len().saturating_mul(b.len()) > SPARSE_MAX_WORK {
+        return Err(NoPoly::TooLong);
+    }
+    let flat = |m: &Sparse| -> Vec<(usize, Expr)> {
+        m.iter().map(|(k, c)| (*k, add(c.clone()))).collect()
+    };
+    let (a, b) = (flat(a), flat(b));
+    let mut out = Sparse::new();
+    for (i, p) in &a {
+        for (j, q) in &b {
+            let k = i.checked_add(*j).ok_or(NoPoly::TooLong)?;
+            let c = match (p, q) {
+                (Num(u), Num(v)) => Num(u.mul(v)),
+                _ => expand(&mul2(p.clone(), q.clone())),
+            };
+            sparse_push(&mut out, k, c);
+        }
+        if out.len() > SPARSE_MAX_TERMS {
+            return Err(NoPoly::TooLong);
+        }
+    }
+    // keep one entry per power, so the next product stays small
+    Ok(out
+        .into_iter()
+        .map(|(k, c)| (k, vec![add(c)]))
+        .filter(|(_, c)| !c[0].is_zero())
+        .collect())
+}
+
+/// The terms of one expression that `expand` left as a product or a power, such as
+/// (x + 1)^65, which it multiplies out only up to the 64th power
+fn sparse_terms(e: &Expr, x: &str) -> Result<Sparse, NoPoly> {
+    if let Some((k, c)) = monomial(e, x) {
+        return Ok(Sparse::from([(k, vec![c])]));
+    }
+    match e {
+        Add(t) => {
+            let mut out = Sparse::new();
+            for u in t {
+                for (k, c) in sparse_terms(u, x)? {
+                    out.entry(k).or_default().extend(c);
+                }
+            }
+            Ok(out)
+        }
+        Mul(f) => {
+            let mut acc = Sparse::from([(0, vec![Expr::one()])]);
+            for u in f {
+                acc = sparse_mul(&acc, &sparse_terms(u, x)?)?;
+            }
+            Ok(acc)
+        }
+        Pow(b, p) => {
+            let n = p
+                .num()
+                .filter(|n| n.is_exact() && n.is_integer() && !n.is_negative())
+                .and_then(|n| n.as_int())
+                .and_then(|n| usize::try_from(n).ok())
+                .ok_or(NoPoly::Not)?;
+            let base = sparse_terms(b, x)?;
+            let top = base.keys().next_back().copied().unwrap_or(0);
+            if top.checked_mul(n).is_none_or(|d| d > SPARSE_MAX_TERMS) {
+                return Err(NoPoly::TooLong);
+            }
+            // square and multiply
+            let mut acc = Sparse::from([(0, vec![Expr::one()])]);
+            for bit in (0..usize::BITS - n.leading_zeros()).rev() {
+                acc = sparse_mul(&acc, &acc)?;
+                if n >> bit & 1 == 1 {
+                    acc = sparse_mul(&acc, &base)?;
+                }
+            }
+            Ok(acc)
+        }
+        _ => Err(NoPoly::Not),
+    }
+}
+
+/// The terms of `e` as a polynomial in `x`: (power, coefficient) for each power that
+/// occurs, lowest first, with the powers whose coefficient is zero left out (so the last
+/// entry is the leading term, and the zero polynomial has no entries). Unlike
+/// `poly_coeffs` this takes any degree: the work and the memory grow with the number of
+/// terms, not with the highest power, so x^200000 + x + 1 is three entries.
+pub fn poly_terms(e: &Expr, x: &str) -> Result<Vec<(usize, Expr)>, NoPoly> {
+    let ex = calc::expand(e);
+    let terms = match ex {
+        Add(t) => t,
+        o => vec![o],
+    };
+    let mut m = Sparse::new();
+    for t in terms {
+        match monomial(&t, x) {
+            Some((k, rest)) => m.entry(k).or_default().push(rest),
+            None => {
+                for (k, c) in sparse_terms(&t, x)? {
+                    m.entry(k).or_default().extend(c);
+                }
+            }
+        }
+    }
+    let mut out: Vec<(usize, Expr)> = m.into_iter().map(|(k, c)| (k, add(c))).collect();
+    // the same test of a zero coefficient as poly_coeffs makes, from the top down; an
+    // exact nonzero number (the usual leading coefficient) needs no look at the others
+    let exact_nonzero = |c: &Expr| matches!(c, Num(n) if n.is_exact() && !n.is_zero());
+    if out.iter().any(|(_, c)| !exact_nonzero(c)) {
+        let all: Vec<Expr> = out.iter().map(|(_, c)| c.clone()).collect();
+        let mut keep = vec![];
+        let mut leading = true;
+        for (k, c) in out.into_iter().rev() {
+            let zero = if exact_nonzero(&c) {
+                false
+            } else if leading {
+                coeff_zero(&c, &all)
+            } else {
+                c.is_zero()
+            };
+            if !zero {
+                leading = false;
+                keep.push((k, c));
+            }
+        }
+        keep.reverse();
+        out = keep;
+    }
+    Ok(out)
+}
+
+/// The degree of `e` in `x` (0 for a constant, and for 0), at any size
+pub fn poly_degree(e: &Expr, x: &str) -> Result<usize, NoPoly> {
+    Ok(poly_terms(e, x)?.last().map_or(0, |(k, _)| *k))
+}
+
+/// The coefficient of x^n in `e` (0 when that power does not occur), at any size
+pub fn poly_coeff(e: &Expr, x: &str, n: usize) -> Result<Expr, NoPoly> {
+    let t = poly_terms(e, x)?;
+    Ok(match t.binary_search_by_key(&n, |(k, _)| *k) {
+        Ok(i) => t[i].1.clone(),
+        Err(_) => Expr::zero(),
+    })
+}
+
+/// The error for an expression that a command could not take as a polynomial in `x`
+/// (`poly_coeffs` gave None). It says which of the two it is: not a polynomial at all, or
+/// a polynomial above the size the command works with. `shown` is how the variable reads
+/// in the message when it stands for something else, as in coeff(p, cos(phi), 1).
+pub fn not_poly(cmd: &str, e: &Expr, x: &str) -> String {
+    not_poly_as(cmd, e, e, x, x)
+}
+
+/// `not_poly` for a polynomial in a subexpression: `e` with `x` for it is what is tested,
+/// `orig` and `shown` are what the message prints
+pub fn not_poly_as(cmd: &str, orig: &Expr, e: &Expr, x: &str, shown: &str) -> String {
+    size_limit_as(cmd, orig, e, x, shown).unwrap_or_else(|| {
+        format!(
+            "{}: {} is not a polynomial in {}",
+            cmd,
+            crate::print::brief(orig),
+            shown
+        )
+    })
+}
+
+/// The error when `e` is a polynomial in `x` that `poly_coeffs` refused for its size
+/// (None when it is no polynomial, or one within the limit): for commands that word the
+/// other case themselves
+pub fn size_limit(cmd: &str, e: &Expr, x: &str) -> Option<String> {
+    size_limit_as(cmd, e, e, x, x)
+}
+
+fn size_limit_as(cmd: &str, orig: &Expr, e: &Expr, x: &str, shown: &str) -> Option<String> {
+    match poly_degree(e, x) {
+        Ok(d) if d > POLY_MAX_DEG => Some(format!(
+            "{}: size limit: {} has degree {} in {}, and this command takes polynomials of degree up to {}",
+            cmd,
+            crate::print::brief(orig),
+            d,
+            shown,
+            POLY_MAX_DEG
+        )),
+        Err(NoPoly::TooLong) => Some(format!(
+            "{}: size limit: {} has too many terms in {} to multiply out",
+            cmd,
+            crate::print::brief(orig),
+            shown
+        )),
+        _ => None,
+    }
 }
 
 /// The coefficients of `e` in `x`, lowest power first, for degree at most `max_deg`.
@@ -744,9 +962,8 @@ pub fn solve(f: &Expr, x: &str) -> R<Vec<Expr>> {
     }
     let c = poly_coeffs(&n, x).ok_or_else(|| {
         format!(
-            "solve: {} is not a polynomial in {}; try fsolve(f, {}, guess) for a numeric root",
-            crate::print::show(&n),
-            x,
+            "{}; try fsolve(f, {}, guess) for a numeric root",
+            not_poly("solve", &n, x),
             x
         )
     })?;

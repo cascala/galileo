@@ -940,11 +940,55 @@ fn simplify_once(e: &Expr) -> Expr {
     }
 }
 
+/// A term with nothing left to simplify: a power x^k of a plain name, or a number times
+/// such powers (3*x^2*y), as the constructors build them. Names of units are left out
+/// (they convert), and so is everything once ranges or relations are assumed.
+fn plain_monomial(e: &Expr) -> bool {
+    fn name(e: &Expr) -> bool {
+        matches!(e, Sym(s) if s != "i" && crate::units::unit_name(s).is_none())
+    }
+    fn power(e: &Expr) -> bool {
+        match e {
+            Pow(b, k) => {
+                name(b)
+                    && k.num().is_some_and(|n| {
+                        n.is_exact() && n.is_integer() && !n.is_negative() && !n.is_zero()
+                    })
+            }
+            _ => name(e),
+        }
+    }
+    match e {
+        Mul(f) => {
+            let rest = match f.first() {
+                Some(Num(c)) if c.is_exact() => &f[1..],
+                _ => &f[..],
+            };
+            // each name once: x*x is not how the constructors leave a product
+            !rest.is_empty()
+                && rest.iter().all(power)
+                && rest.iter().enumerate().all(|(i, a)| {
+                    let base = |t: &Expr| match t {
+                        Pow(b, _) => (**b).clone(),
+                        o => o.clone(),
+                    };
+                    rest[..i].iter().all(|b| base(a) != base(b))
+                })
+        }
+        _ => power(e),
+    }
+}
+
 fn simplify_as_written(e: &Expr) -> Expr {
     match e {
         Matrix(_) => return e.map_children(&mut |x| simplify(x)),
         Num(_) | Sym(_) | Const(_) | Bool(_) | Str(_) => return e.clone(),
         _ => {}
+    }
+    // the terms of an expanded polynomial: each would pass through every rewrite below
+    // and come back as it went in, which for a sum of 100,000 terms takes a minute
+    if plain_monomial(e) && !crate::assume::has_bounds() {
+        return e.clone();
     }
     // factorial(n + 2)/factorial(n) = (n + 1)(n + 2): cancel before the
     // factorials are worked out, and again once the factors are simplified

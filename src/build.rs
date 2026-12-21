@@ -7,9 +7,19 @@ use Expr::*;
 pub fn add(terms: Vec<Expr>) -> Expr {
     let mut constant = Number::zero();
     let mut groups: Vec<(Expr, Number)> = vec![];
-    // long sums find like terms through a hash index instead of a scan
+    // long sums find like terms through a hash index instead of a scan. The length
+    // counts the terms of the sums among the arguments: w + 1 is two arguments, and as
+    // many terms as w has (counting only the arguments made that sum a scan per term)
+    let long = terms
+        .iter()
+        .map(|t| match t {
+            Add(inner) => inner.len(),
+            _ => 1,
+        })
+        .sum::<usize>()
+        > 32;
     let mut index: Option<std::collections::HashMap<u64, Vec<usize>>> =
-        (terms.len() > 32).then(std::collections::HashMap::new);
+        long.then(std::collections::HashMap::new);
     let mut stack: Vec<Expr> = terms;
     stack.reverse();
     while let Some(t) = stack.pop() {

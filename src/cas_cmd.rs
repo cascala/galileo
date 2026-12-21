@@ -1316,7 +1316,7 @@ impl Session {
         .ok_or("solve(f, x, N): N must be an integer or a ring such as gf(4)")?;
         let fx = crate::eval::equation_lhs(&self.eval_hidden(f, std::slice::from_ref(&x))?);
         let c = cas::poly_coeffs(&fx, &x)
-            .ok_or_else(|| format!("solve(f, x, N): {} is not a polynomial in {}", show(&fx), x))?;
+            .ok_or_else(|| cas::not_poly("solve(f, x, N)", &fx, &x))?;
         let mut ints = vec![];
         for e in &c {
             let r = e
@@ -2117,7 +2117,11 @@ impl Session {
         let x = vars.pop().unwrap_or_else(|| "x".to_string());
         let coeffs = |e: &Expr| -> R<Vec<BigRational>> {
             let c = cas::poly_coeffs(&calc::expand(e), &x)
-                .ok_or_else(|| format!("gcd: {} is not a polynomial", show(e)))?;
+                .ok_or_else(|| {
+                    cas::size_limit("gcd", e, &x).unwrap_or_else(|| {
+                        format!("gcd: {} is not a polynomial", crate::print::brief(e))
+                    })
+                })?;
             c.iter()
                 .map(|c| {
                     simplify(c)
@@ -2204,9 +2208,9 @@ impl Session {
             let x = name(b, &format!("{}: the second argument", f))?;
             let v = self.eval_hidden(a, std::slice::from_ref(&x))?;
             if f == "degree" {
-                let c = cas::poly_coeffs(&v, &x)
-                    .ok_or_else(|| format!("degree: {} is not a polynomial in {}", show(&v), x))?;
-                return Ok(Expr::int(c.len() as i128 - 1));
+                // by terms, not by a dense list of coefficients: any degree
+                let d = cas::poly_degree(&v, &x).map_err(|_| cas::not_poly("degree", &v, &x))?;
+                return Ok(Expr::int(d as i128));
             }
             let Expr::Matrix(m) = v else {
                 return Err("charpoly needs a matrix".into());
@@ -2337,18 +2341,13 @@ impl Session {
                 .ok_or("coeff: n must be a whole number")? as usize;
             let t = "coeff_term_";
             let w = simplify(&crate::calc::subst_expr(&v, &target, &Expr::Sym(t.into())));
-            let c = cas::poly_coeffs(&w, t).ok_or_else(|| {
-                format!(
-                    "coeff: {} is not a polynomial in {}",
-                    show(&v),
-                    show(&target)
-                )
-            })?;
-            let c = c.get(n).map(simplify).unwrap_or_else(Expr::zero);
+            let c = cas::poly_coeff(&w, t, n)
+                .map_err(|_| cas::not_poly_as("coeff", &v, &w, t, &show(&target)))?;
+            let c = simplify(&c);
             if c.symbols().iter().any(|s| s == t) {
                 return Err(format!(
                     "coeff: {} is not a polynomial in {}",
-                    show(&v),
+                    crate::print::brief(&v),
                     show(&target)
                 ));
             }
@@ -2360,9 +2359,9 @@ impl Session {
         let n = exact_int(&n)
             .filter(|k| *k >= 0)
             .ok_or("coeff: n must be a whole number")? as usize;
-        let c = cas::poly_coeffs(&v, &x)
-            .ok_or_else(|| format!("coeff: {} is not a polynomial in {}", show(&v), x))?;
-        Ok(c.get(n).map(simplify).unwrap_or_else(Expr::zero))
+        // by terms, not by a dense list of coefficients: any degree
+        let c = cas::poly_coeff(&v, &x, n).map_err(|_| cas::not_poly("coeff", &v, &x))?;
+        Ok(simplify(&c))
     }
 
     fn polarplot(&mut self, args: &[Node]) -> R<Expr> {

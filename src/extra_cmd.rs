@@ -2309,9 +2309,14 @@ of the short stretch between there and the k-th prime closes the gap."
         let x = name(x, "polydiv: x")?;
         let pv = self.eval_hidden(p, std::slice::from_ref(&x))?;
         let qv = self.eval_hidden(q, std::slice::from_ref(&x))?;
-        let mut a =
-            cas::poly_coeffs(&expand(&pv), &x).ok_or("polydiv: p must be a polynomial in x")?;
-        let b = cas::poly_coeffs(&expand(&qv), &x).ok_or("polydiv: q must be a polynomial in x")?;
+        let mut a = cas::poly_coeffs(&expand(&pv), &x).ok_or_else(|| {
+            cas::size_limit("polydiv", &pv, &x)
+                .unwrap_or_else(|| "polydiv: p must be a polynomial in x".into())
+        })?;
+        let b = cas::poly_coeffs(&expand(&qv), &x).ok_or_else(|| {
+            cas::size_limit("polydiv", &qv, &x)
+                .unwrap_or_else(|| "polydiv: q must be a polynomial in x".into())
+        })?;
         let b: Vec<Expr> = b.into_iter().map(|c| simplify(&c)).collect();
         let mut bl = b.clone();
         while bl.last().is_some_and(cas::is_zero) {
@@ -2365,10 +2370,12 @@ of the short stretch between there and the k-th prime closes the gap."
         let co = cas::poly_coeffs(&calc::expand(&p), &t)
             .filter(|c| c.len() >= 2 && !cas::is_zero(c.last().unwrap()))
             .ok_or_else(|| {
-                format!(
-                    "rootsum: p must be a polynomial in {} of degree 1 or more",
-                    t
-                )
+                cas::size_limit("rootsum", &p, &t).unwrap_or_else(|| {
+                    format!(
+                        "rootsum: p must be a polynomial in {} of degree 1 or more",
+                        t
+                    )
+                })
             })?;
         // f = a/b rational in t, exact numbers: a/b at the roots equals a polynomial
         // s(t) = a b^(-1) modulo p, so the sum is that of s

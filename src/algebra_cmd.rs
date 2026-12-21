@@ -1057,13 +1057,8 @@ impl Session {
             [p, Expr::Sym(x)] => (p, x.clone()),
             _ => return Err("usage: galois(f) or galois(f, x)".into()),
         };
-        let cs = crate::cas::poly_coeffs(p, &x).ok_or_else(|| {
-            format!(
-                "galois: {} is not a polynomial in {}",
-                crate::print::show(p),
-                x
-            )
-        })?;
+        let cs = crate::cas::poly_coeffs(p, &x)
+            .ok_or_else(|| crate::cas::not_poly("galois", p, &x))?;
         let mut qs = vec![];
         for c in &cs {
             let c = crate::calc::simplify(c);
