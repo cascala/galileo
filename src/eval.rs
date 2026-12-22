@@ -1718,6 +1718,9 @@ impl Session {
         if let Some(r) = self.tensor_cmd(f, args) {
             return r;
         }
+        if f == "piecewise" {
+            return self.eval(&piecewise_node(args)?);
+        }
         if f == "if" {
             if args.len() != 3 {
                 return Err("usage: if(condition, value if true, value if false)".into());
@@ -2518,6 +2521,9 @@ impl Session {
                 }
                 return Ok(Tail::Call(name.clone(), vals));
             }
+            if name == "piecewise" && !self.funcs.contains_key(name) {
+                return self.tail(&piecewise_node(args)?);
+            }
             if name == "if" && args.len() == 3 {
                 let c = self.eval(&args[0])?;
                 let pick = match c {
@@ -2850,6 +2856,31 @@ fn undefined(op: Op, a: &Expr, b: &Expr) -> Option<Expr> {
 }
 
 /// Arithmetic on scalars and matrices
+/// piecewise(c1, a1, c2, a2, ..., otherwise) is if(c1, a1, if(c2, a2, ... otherwise))
+fn piecewise_node(args: &[Node]) -> R<Node> {
+    if args.len() < 3 || args.len() % 2 == 0 {
+        return Err("usage: piecewise(condition1, value1, condition2, value2, ..., otherwise): the value of the first condition that holds, and the last value when none does".into());
+    }
+    let mut node = args[args.len() - 1].clone();
+    for pair in args[..args.len() - 1].chunks(2).rev() {
+        node = Node::Call("if".into(), vec![pair[0].clone(), pair[1].clone(), node]);
+    }
+    Ok(node)
+}
+
+/// true is 1 and false is 0, also inside a matrix
+fn bool_as_number(e: Expr) -> Expr {
+    match e {
+        Expr::Bool(t) => Expr::int(t as i128),
+        Expr::Matrix(ref rows) if rows.iter().flatten().any(|x| matches!(x, Expr::Bool(_))) => e
+            .map_children(&mut |x| match x {
+                Expr::Bool(t) => Expr::int(*t as i128),
+                other => other.clone(),
+            }),
+        other => other,
+    }
+}
+
 pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
     use Expr::Matrix as M;
     // "x = " + 3 joins text
@@ -2860,6 +2891,9 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
             crate::print::show(&b)
         )));
     }
+    // in arithmetic a truth value counts as 1 (true) or 0 (false), as entry-by-entry
+    // comparisons already give: (x > 0)*x, sum of conditions, a count in a loop
+    let (a, b) = (bool_as_number(a), bool_as_number(b));
     if crate::tensor::as_tensor(&a).is_some() || crate::tensor::as_tensor(&b).is_some() {
         return crate::tensor::arith(op, &a, &b);
     }
@@ -2977,7 +3011,7 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
         }
     }
     for v in [&a, &b] {
-        if matches!(v, Expr::Bool(_) | Expr::Str(_)) {
+        if matches!(v, Expr::Str(_)) {
             return Err(format!("can't do arithmetic with {}", show(v)));
         }
     }

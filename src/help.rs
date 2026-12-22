@@ -718,8 +718,15 @@ pub const ENTRIES: &[Entry] = &[
         "if",
         "Basics",
         "if(condition, a, b), or the block if condition ... elseif condition ... else ... end",
-        "As a block, runs the statements of the first branch whose condition is true (a matrix counts as true when all its entries do); elseif and else are optional, and end closes it. Inside a block, statements show their results unless they end in ;. As a function, if(condition, a, b) is a when the condition is true, b otherwise; only the chosen branch is computed, so recursive functions stop. When the recursive call is the whole branch, as in count(n, k) := if(k == n, k, count(n, k + 1)), it is run as a loop and may take millions of steps. Conditions use == ~= < > <= >= and && || !. A condition with a variable that has no value waits, and so does the if: if(x < 1, x, 1) stays as it is until x is a number, so it can be plotted or put in an ODE.",
+        "As a block, runs the statements of the first branch whose condition is true (a matrix counts as true when all its entries do); elseif and else are optional, and end closes it. Inside a block, statements show their results unless they end in ;. As a function, if(condition, a, b) is a when the condition is true, b otherwise; only the chosen branch is computed, so recursive functions stop. When the recursive call is the whole branch, as in count(n, k) := if(k == n, k, count(n, k + 1)), it is run as a loop and may take millions of steps. Conditions use == ~= < > <= >= and && || !; in arithmetic a condition counts 1 when it holds and 0 when it does not, so (x > 0)*x and sum(mod(k, 3) == 0, k, 1, 30) work. For more than two cases, piecewise(c1, a1, c2, a2, ..., otherwise). A condition with a variable that has no value waits, and so does the if: if(x < 1, x, 1) stays as it is until x is a number, so it can be plotted or put in an ODE.",
         "fact(n) := if(n == 0, 1, n*fact(n-1)); fact(10)"
+    ),
+    e!(
+        "piecewise",
+        "Basics",
+        "piecewise(c1, a1, c2, a2, ..., otherwise)",
+        "A function given by cases: the value of the first condition that holds, and the last value when none does. It is the same as if(c1, a1, if(c2, a2, otherwise)) and prints as that. Only the chosen branch is computed. A condition with a variable that has no value waits, so piecewise(x < 0, -x, x) can be plotted, put in an ODE or differentiated (deriv works branch by branch).",
+        "g(x) := piecewise(x < 0, -x, x < 1, x^2, 1); [g(-2), g(1/2), g(3)]"
     ),
     e!(
         "for",

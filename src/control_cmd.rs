@@ -385,8 +385,11 @@ impl Session {
                 let p = self.eval_hidden(p, std::slice::from_ref(&x))?;
                 let p = crate::eval::equation_lhs(&p);
                 const MAX_DEG: usize = 1_000_000;
-                let mut c =
-                    crate::cas::poly_coeffs_upto(&expand(&p), &x, MAX_DEG).ok_or_else(|| {
+                // a quotient that divides exactly, such as (x^n - 1)/cyclotomic(n) after
+                // expand, is a polynomial once the division is done
+                let mut c = crate::cas::poly_coeffs_upto(&expand(&p), &x, MAX_DEG)
+                    .or_else(|| crate::cas::poly_coeffs_upto(&simplify(&p), &x, MAX_DEG))
+                    .ok_or_else(|| {
                         format!(
                             "polycoeffs: {} is not a polynomial in {} of degree at most {}",
                             show(&p),

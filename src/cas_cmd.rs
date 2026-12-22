@@ -1039,7 +1039,11 @@ impl Session {
                     return Err(if total > 0 {
                         "solve: no solution; every solution of the cleared system makes a denominator zero".into()
                     } else if real && count.is_some() {
-                        format!("solve: no real solution (the system has {} complex solution{}; without assume(..., real) solve lists them)", count.unwrap(), if count == Some(1) { "" } else { "s" })
+                        format!(
+                            "solve: no real solution (the system has {} complex solution{}; without assume(..., real) solve lists them)",
+                            count.unwrap(),
+                            if count == Some(1) { "" } else { "s" }
+                        )
                     } else {
                         format!("solve: no {}", kind)
                     });
@@ -1048,7 +1052,8 @@ impl Session {
                     Some(c) => {
                         let n = sols.len();
                         let s = |k: usize| if k == 1 { "" } else { "s" };
-                        let mut t = format!("{} {}{}, one per row ({}). ", n, kind, s(n), xs.join(", "));
+                        let mut t =
+                            format!("{} {}{}, one per row ({}). ", n, kind, s(n), xs.join(", "));
                         if real {
                             t.push_str(&format!(
                                 "A Gröbner basis of the equations shows the system has {} solution{} in all, counting complex ones and multiplicity, so no real one is missing.",
@@ -1315,8 +1320,8 @@ impl Session {
         }
         .ok_or("solve(f, x, N): N must be an integer or a ring such as gf(4)")?;
         let fx = crate::eval::equation_lhs(&self.eval_hidden(f, std::slice::from_ref(&x))?);
-        let c = cas::poly_coeffs(&fx, &x)
-            .ok_or_else(|| cas::not_poly("solve(f, x, N)", &fx, &x))?;
+        let c =
+            cas::poly_coeffs(&fx, &x).ok_or_else(|| cas::not_poly("solve(f, x, N)", &fx, &x))?;
         let mut ints = vec![];
         for e in &c {
             let r = e
@@ -1464,7 +1469,15 @@ impl Session {
             // sum(A): sum of the entries of a matrix
             if let [m] = args {
                 if let Expr::Matrix(rows) = self.eval(m)? {
-                    let all: Vec<Expr> = rows.into_iter().flatten().collect();
+                    // true counts as 1 and false as 0, so sum(v > 0) counts
+                    let all: Vec<Expr> = rows
+                        .into_iter()
+                        .flatten()
+                        .map(|e| match e {
+                            Expr::Bool(t) => Expr::int(t as i128),
+                            other => other,
+                        })
+                        .collect();
                     return Ok(if product { mul(all) } else { add(all) });
                 }
             }
@@ -1618,6 +1631,8 @@ impl Session {
         for i in a..=b {
             self.vars.insert(k.clone(), Expr::int(i));
             match self.eval(f) {
+                // a condition counts 1 when it holds: sum(mod(k, 3) == 0, k, 1, 30)
+                Ok(Expr::Bool(t)) => terms.push(Expr::int(t as i128)),
                 Ok(v) => terms.push(v),
                 Err(e) => {
                     err = Some(e);
@@ -2116,12 +2131,11 @@ impl Session {
         }
         let x = vars.pop().unwrap_or_else(|| "x".to_string());
         let coeffs = |e: &Expr| -> R<Vec<BigRational>> {
-            let c = cas::poly_coeffs(&calc::expand(e), &x)
-                .ok_or_else(|| {
-                    cas::size_limit("gcd", e, &x).unwrap_or_else(|| {
-                        format!("gcd: {} is not a polynomial", crate::print::brief(e))
-                    })
-                })?;
+            let c = cas::poly_coeffs(&calc::expand(e), &x).ok_or_else(|| {
+                cas::size_limit("gcd", e, &x).unwrap_or_else(|| {
+                    format!("gcd: {} is not a polynomial", crate::print::brief(e))
+                })
+            })?;
             c.iter()
                 .map(|c| {
                     simplify(c)

@@ -511,6 +511,32 @@ galileo> subs(f, x, -2)
 0
 ```
 
+With more than two cases, `piecewise(c1, a1, c2, a2, ..., otherwise)` gives the value of the
+first condition that holds, and the last value when none does. It is `if` nested, and prints
+that way; `deriv` works branch by branch:
+
+```galileo
+galileo> h(x) := piecewise(x < 0, -x, x < 1, x^2, 1);
+galileo> [h(-2), h(1/2), h(3)]
+[2, 1/4, 1]
+galileo> deriv(h(x), x)
+if(x < 0, -1, if(x < 1, 2*x, 0))
+```
+
+In arithmetic, `true` counts as 1 and `false` as 0, just as comparisons of vectors give 1 and
+0 entry by entry. So a condition can switch a term on and off, and adding conditions counts
+how often they hold:
+
+```galileo
+galileo> (3 < 4)*(2 < 5)
+1
+galileo> p = 17; t = 21;
+galileo> (t <= p)*min(t, p - t) + (t > p)*min(t - p, 2*p - t)
+4
+galileo> sum(mod(k, 3) == 0, k, 1, 30)
+10
+```
+
 Comparisons between expressions that are not numbers are also how constraints are written
 for `minimize` and `maximize`; a chain such as `0 <= x <= 1` stands for both comparisons:
 

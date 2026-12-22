@@ -80,6 +80,12 @@ pub fn deriv(e: &Expr, x: &str) -> Expr {
                 add2(pow(xx.clone(), Expr::int(2)), pow(y.clone(), Expr::int(2))),
             )
         }
+        // a piecewise function, branch by branch (where the condition switches, the
+        // derivative is that of the branch taken there)
+        Apply(f, args) if f == "if" && args.len() == 3 => Apply(
+            f.clone(),
+            vec![args[0].clone(), deriv(&args[1], x), deriv(&args[2], x)],
+        ),
         Apply(f, args)
             if crate::special::is_special(f, args.len())
                 && crate::special::deriv(f, args, x).is_some() =>
@@ -167,10 +173,21 @@ pub fn expand(e: &Expr) -> Expr {
                     Add(t) => t,
                     other => vec![other],
                 };
-                terms = terms
+                // collect like terms after each factor, so that a product of many
+                // sums grows with the size of the result, not with the product of
+                // the sizes of its factors
+                let product: Vec<Expr> = terms
                     .iter()
                     .flat_map(|a| parts.iter().map(move |b| mul2(a.clone(), b.clone())))
                     .collect();
+                terms = if parts.len() > 1 && terms.len() > 1 {
+                    match add(product) {
+                        Add(t) => t,
+                        other => vec![other],
+                    }
+                } else {
+                    product
+                };
             }
             add(terms)
         }
