@@ -371,6 +371,9 @@ fn remove_positions(cur: Expr, ps: &[Pick], what: &str) -> R<Expr> {
     }
 }
 
+/// built-in functions of numbers that the quick paths for loops may work out in place
+pub(crate) const QUICK_FUNCS: [&str; 5] = ["mod", "abs", "floor", "ceil", "round"];
+
 impl Session {
     /// for, while, if, function, break, continue, return at the top level
     pub(crate) fn exec_block_stmt(&mut self, s: &Stmt) -> R<Output> {
@@ -671,7 +674,153 @@ impl Session {
     /// number, a vector of numbers (a range such as 2:4), a vector of
     /// true/false of the same length, or `:` for all of them.
     fn positions(&mut self, args: &[Node], dims: &[usize], zero: bool, what: &str) -> R<Vec<Pick>> {
+        // plain positions such as v(k + 1): no `end` to bind, which a loop does at every step
+        if !args.iter().any(|a| self.may_use_end(a)) {
+            return self.positions_with(args, dims, zero, what, false);
+        }
         let saved = self.vars.get("end").cloned();
+        let r = self.positions_with(args, dims, zero, what, true);
+        match saved {
+            Some(v) => self.vars.insert("end".into(), v),
+            None => self.vars.remove("end"),
+        };
+        r
+    }
+
+    /// whether the quick paths for loops apply: inside a loop or a function, with no
+    /// names hidden (as plot and fsolve hide their variable)
+    pub(crate) fn quick(&self) -> bool {
+        (self.in_loop > 0 || self.in_proc > 0) && self.hidden.is_empty()
+    }
+
+    /// a node worked out from numbers, variables, arithmetic, entries of matrices and a few
+    /// built-in functions of numbers: evaluating it has no side effects, so the quick paths
+    /// may evaluate it and still fall back to the general path
+    pub(crate) fn pure_number_node(&self, n: &Node) -> bool {
+        match n {
+            Node::Num(_) => true,
+            Node::Ident(x) => x != "end" && x != ":" && !x.contains('.'),
+            Node::Neg(a) => self.pure_number_node(a),
+            Node::Bin(op, a, b) => {
+                !matches!(op, Op::Tilde) && self.pure_number_node(a) && self.pure_number_node(b)
+            }
+            Node::Call(f, args) => {
+                !self.procs.contains_key(f)
+                    && !self.funcs.contains_key(f)
+                    && (matches!(self.vars.get(f), Some(Expr::Matrix(_)))
+                        || (QUICK_FUNCS.contains(&f.as_str()) && !self.vars.contains_key(f)))
+                    && args.iter().all(|a| self.pure_number_node(a))
+            }
+            _ => false,
+        }
+    }
+
+    /// positions that are whole numbers from 1 up, worked out from pure nodes: counted from 0
+    fn quick_positions(&mut self, idx: &[Node]) -> Option<[usize; 2]> {
+        if idx.is_empty() || idx.len() > 2 || !idx.iter().all(|a| self.pure_number_node(a)) {
+            return None;
+        }
+        let mut ks = [0usize; 2];
+        for (slot, a) in ks.iter_mut().zip(idx) {
+            match self.eval(a).ok()? {
+                Expr::Num(crate::num::Number::Rat(k, 1)) if (1..=10_000_000).contains(&k) => {
+                    *slot = k as usize - 1
+                }
+                _ => return None,
+            }
+        }
+        Some(ks)
+    }
+
+    /// v(i) or A(i, j) read inside a loop: the number at a position inside the matrix
+    pub(crate) fn index_quick(&mut self, name: &str, idx: &[Node]) -> Option<Expr> {
+        if !matches!(self.vars.get(name), Some(Expr::Matrix(_)))
+            || self.procs.contains_key(name)
+            || self.funcs.contains_key(name)
+        {
+            return None;
+        }
+        let [i, j] = self.quick_positions(idx)?;
+        let Some(Expr::Matrix(m)) = self.vars.get(name) else {
+            return None;
+        };
+        let (r, c) = (m.len(), m.first().map_or(0, |x| x.len()));
+        let x = match idx.len() {
+            1 if r == 1 => m[0].get(i)?,
+            1 if c == 1 => m.get(i)?.first()?,
+            2 => m.get(i)?.get(j)?,
+            _ => return None,
+        };
+        let x = match x {
+            Expr::Num(n) => n.clone(),
+            _ => return None,
+        };
+        // a fraction picked with positions worked out from decimals reads as a decimal:
+        // the general path does that
+        if !x.is_integer() && idx.iter().any(|a| self.node_has_decimal(a)) {
+            return None;
+        }
+        Some(Expr::Num(x))
+    }
+
+    /// V(i) = number inside a loop, for a position inside V; None when the general path
+    /// has to handle it (a new size, a range, a mask, a matrix of another kind)
+    fn set_quick(&mut self, name: &str, idx: &[Node], v: &Expr) -> Option<Output> {
+        if !matches!(self.vars.get(name), Some(Expr::Matrix(m)) if !m.is_empty()) {
+            return None;
+        }
+        let [i, j] = self.quick_positions(idx)?;
+        let Some(Expr::Matrix(m)) = self.vars.get_mut(name) else {
+            return None;
+        };
+        let (r, c) = (m.len(), m[0].len());
+        // a matrix over a ring or of other entries keeps its own rules
+        let slot = match idx.len() {
+            1 if r == 1 && i < c => &mut m[0][i],
+            1 if c == 1 && i < r => &mut m[i][0],
+            2 if i < r && j < c => &mut m[i][j],
+            _ => return None,
+        };
+        if !matches!(slot, Expr::Num(_)) {
+            return None;
+        }
+        *slot = v.clone();
+        Some(if self.quiet_stmt {
+            Output::Nothing
+        } else {
+            Output::Value(self.vars[name].clone())
+        })
+    }
+
+    /// whether a position can read `end`: it names end, or calls a function of the user's
+    fn may_use_end(&self, n: &Node) -> bool {
+        match n {
+            Node::Num(_) | Node::Str(_) => false,
+            Node::Ident(x) => x == "end",
+            Node::Neg(a) | Node::Transpose(a) => self.may_use_end(a),
+            Node::Bin(_, a, b) => self.may_use_end(a) || self.may_use_end(b),
+            Node::Range(a, s, b) => {
+                self.may_use_end(a)
+                    || s.as_ref().is_some_and(|s| self.may_use_end(s))
+                    || self.may_use_end(b)
+            }
+            Node::Call(f, args) => {
+                self.procs.contains_key(f)
+                    || self.funcs.contains_key(f)
+                    || args.iter().any(|a| self.may_use_end(a))
+            }
+            _ => true,
+        }
+    }
+
+    fn positions_with(
+        &mut self,
+        args: &[Node],
+        dims: &[usize],
+        zero: bool,
+        what: &str,
+        bind_end: bool,
+    ) -> R<Vec<Pick>> {
         let mut out = vec![];
         let mut err = None;
         for (k, a) in args.iter().enumerate() {
@@ -686,10 +835,12 @@ impl Session {
                 });
                 continue;
             }
-            self.vars.insert(
-                "end".into(),
-                Expr::int(if zero { n as i128 - 1 } else { n as i128 }),
-            );
+            if bind_end {
+                self.set(
+                    "end",
+                    Expr::int(if zero { n as i128 - 1 } else { n as i128 }),
+                );
+            }
             let shift = |p: i128| if zero { p } else { p - 1 };
             let r = self.eval(a).and_then(|v| {
                 let items: Option<Vec<Expr>> = match &v {
@@ -781,10 +932,6 @@ impl Session {
                 }
             }
         }
-        match saved {
-            Some(v) => self.vars.insert("end".into(), v),
-            None => self.vars.remove("end"),
-        };
         match err {
             Some(e) => Err(e),
             None => Ok(out),
@@ -1030,6 +1177,12 @@ impl Session {
         value: &Node,
     ) -> R<Output> {
         let v = self.eval(value)?;
+        // inside a loop, V(i) = number for a position inside V: change that entry and go on
+        if !zero && matches!(v, Expr::Num(_)) && self.quick() {
+            if let Some(o) = self.set_quick(name, idx, &v) {
+                return Ok(o);
+            }
+        }
         let has = self
             .vars
             .get(name)

@@ -341,6 +341,9 @@ impl Number {
         if d == 0 {
             return None;
         }
+        if d == 1 {
+            return Some(Rat(n, 1));
+        }
         let g = gcd(n, d);
         let (n, d) = (n / g, d / g);
         if d < 0 {
@@ -509,6 +512,12 @@ impl Number {
 
     pub fn add(&self, o: impl Borrow<Number>) -> Number {
         let o = o.borrow();
+        // two integers: the common case in a loop counter or an index
+        if let (Rat(a, 1), Rat(c, 1)) = (self, o) {
+            if let Some(n) = a.checked_add(*c) {
+                return Rat(n, 1);
+            }
+        }
         if let Some(Some(r)) = self.dec_op(o, |x, y| Some(x + y)) {
             return r;
         }
@@ -540,6 +549,11 @@ impl Number {
     }
     pub fn mul(&self, o: impl Borrow<Number>) -> Number {
         let o = o.borrow();
+        if let (Rat(a, 1), Rat(c, 1)) = (self, o) {
+            if let Some(n) = a.checked_mul(*c) {
+                return Rat(n, 1);
+            }
+        }
         if let Some(Some(r)) = self.dec_op(o, |x, y| Some(x * y)) {
             return r;
         }
@@ -617,6 +631,12 @@ impl Number {
     /// caller keeps it symbolic.
     pub fn pow(&self, e: impl Borrow<Number>) -> Option<Number> {
         let e = e.borrow();
+        // a fraction to a small whole power, without big numbers
+        if let (Rat(n, d), Rat(k @ 1..=127, 1)) = (self, e) {
+            if let (Some(a), Some(b)) = (n.checked_pow(*k as u32), d.checked_pow(*k as u32)) {
+                return Some(Rat(a, b));
+            }
+        }
         if let (Dec(r, d), true) = (
             self,
             e.is_exact() && e.is_integer() && self.digits() >= Some(FLOAT_DIGITS),

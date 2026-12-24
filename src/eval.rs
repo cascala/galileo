@@ -332,7 +332,13 @@ impl Session {
         self.vars.get(name)
     }
     pub fn set(&mut self, name: &str, v: Expr) {
-        self.vars.insert(name.to_string(), v);
+        // an existing variable is overwritten in place (no new key each round of a loop)
+        match self.vars.get_mut(name) {
+            Some(slot) => *slot = v,
+            None => {
+                self.vars.insert(name.to_string(), v);
+            }
+        }
     }
 
     /// The level of the `explain` setting: "off", "brief" or "teach"
@@ -1265,8 +1271,47 @@ impl Session {
         }
     }
 
+    /// mod(a, b), abs(a), floor(a), ceil(a) and round(a) of exact fractions inside a loop,
+    /// worked out straight away; None when the general path has to handle the call
+    fn number_func_quick(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
+        if !crate::lang::QUICK_FUNCS.contains(&f)
+            || self.vars.contains_key(f)
+            || self.funcs.contains_key(f)
+            || self.procs.contains_key(f)
+            || args.len() != if f == "mod" { 2 } else { 1 }
+            || !args.iter().all(|a| self.pure_number_node(a))
+        {
+            return None;
+        }
+        let mut xs = [(0i128, 1i128); 2];
+        for (slot, a) in xs.iter_mut().zip(args) {
+            match self.eval(a).ok()? {
+                Expr::Num(Number::Rat(n, d)) => *slot = (n, d),
+                _ => return None,
+            }
+        }
+        let [(n, d), (m, e)] = xs;
+        let r = match f {
+            "mod" if d == 1 && e == 1 => {
+                if m == 0 {
+                    return Some(Err("mod: division by zero".into()));
+                }
+                Number::Rat(n.rem_euclid(m), 1)
+            }
+            // abs of a fraction worked out from decimals reads as a decimal: the general path
+            "abs" if d == 1 || !args.iter().any(|a| self.node_has_decimal(a)) => {
+                Number::Rat(n.checked_abs()?, d)
+            }
+            "floor" => Number::Rat(n.div_euclid(d), 1),
+            "ceil" => Number::Rat(-(n.checked_neg()?.div_euclid(d)), 1),
+            "round" if d == 1 => Number::Rat(n, 1),
+            _ => return None,
+        };
+        Some(Ok(Expr::Num(r)))
+    }
+
     /// whether an argument holds a decimal (typed, or in a variable's value)
-    fn node_has_decimal(&self, n: &Node) -> bool {
+    pub(crate) fn node_has_decimal(&self, n: &Node) -> bool {
         match n {
             Node::Num(s) => s.contains(['.', 'e', 'E']),
             Node::Ident(k) => self.vars.get(k).is_some_and(calc::has_decimal),
@@ -1301,6 +1346,14 @@ impl Session {
             return Err("out of time (factoring lab budget)".into());
         }
         let v = match n {
+            // a variable that holds a number (a loop counter, an index): its value
+            Node::Ident(name)
+                if self.hidden.is_empty()
+                    && !name.contains('.')
+                    && matches!(self.vars.get(name), Some(Expr::Num(_))) =>
+            {
+                return Ok(self.vars[name].clone());
+            }
             Node::Num(s) => Expr::Num(Number::parse(s).ok_or_else(|| format!("bad number {}", s))?),
             Node::Str(s) => Expr::Str(s.clone()),
             Node::Ident(name)
@@ -1558,6 +1611,15 @@ impl Session {
                 }
             }
             Node::Call(f, args) => {
+                // inside a loop: an entry v(i), or mod/abs/floor/ceil/round of exact numbers
+                if self.quick() {
+                    if let Some(x) = self.index_quick(f, args) {
+                        return Ok(x);
+                    }
+                    if let Some(x) = self.number_func_quick(f, args) {
+                        return x;
+                    }
+                }
                 self.calls += 1;
                 let r = self.call(f, args);
                 self.calls -= 1;
@@ -2630,7 +2692,7 @@ impl Session {
         }
         match self.vars.get(name) {
             None => Expr::Sym(name.to_string()),
-            Some(v @ (Expr::Obj(_) | Expr::Bool(_) | Expr::Str(_))) => v.clone(),
+            Some(v @ (Expr::Obj(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Num(_))) => v.clone(),
             Some(v) => self.resolve(v, &mut vec![name.to_string()]),
         }
     }
@@ -2883,6 +2945,20 @@ fn bool_as_number(e: Expr) -> Expr {
 
 pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
     use Expr::Matrix as M;
+    // two exact fractions: straight to the number rules (a loop over indices and counts)
+    if let (Expr::Num(x @ Number::Rat(..)), Expr::Num(y @ Number::Rat(..))) = (&a, &b) {
+        match op {
+            Op::Add => return Ok(Expr::Num(x.add(y))),
+            Op::Sub => return Ok(Expr::Num(x.sub(y))),
+            Op::Mul => return Ok(Expr::Num(x.mul(y))),
+            Op::Pow | Op::EPow if matches!(y, Number::Rat(1..=64, 1)) => {
+                if let Some(p) = x.pow(y) {
+                    return Ok(Expr::Num(p));
+                }
+            }
+            _ => {}
+        }
+    }
     // "x = " + 3 joins text
     if op == Op::Add && (matches!(a, Expr::Str(_)) || matches!(b, Expr::Str(_))) {
         return Ok(Expr::Str(format!(
@@ -2934,6 +3010,15 @@ pub fn arith(op: Op, a: Expr, b: Expr) -> R<Expr> {
         let one = |p: Expr, q: Expr| -> R<Expr> {
             match (scalar, &p, &q) {
                 (Op::Mul, Expr::Num(_), Expr::Num(_)) => Ok(mul2(p, q)),
+                // an exact number to a small whole power: V.^4 over a long vector
+                (
+                    Op::Pow,
+                    Expr::Num(x @ Number::Rat(..)),
+                    Expr::Num(y @ Number::Rat(1..=64, 1)),
+                ) => match x.pow(y) {
+                    Some(r) => Ok(Expr::Num(r)),
+                    None => arith(scalar, p, q),
+                },
                 (Op::Div, Expr::Num(_), Expr::Num(y)) if !y.is_zero() => Ok(div(p, q)),
                 _ => arith(scalar, p, q),
             }
