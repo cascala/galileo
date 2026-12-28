@@ -416,7 +416,7 @@ impl Session {
     }
 
     fn save(&mut self, args: &[Node]) -> R<Expr> {
-        let usage = "usage: save(x, \"file\") with .csv, .tsv, .png, .svg, .eps, .tex, .gg or .txt; save(\"file.gg\") saves all your variables";
+        let usage = "usage: save(x, \"file\") with .csv, .tsv, .png, .svg, .eps, .wav, .tex, .gg or .txt; save(\"file.gg\") saves all your variables";
         let (value, name) = match args {
             [file] => (None, self.file_arg(file, "save")?),
             [x, file] => {
@@ -449,6 +449,22 @@ impl Session {
                 picture(v, &e).map_err(|m| format!("save {}: {}", name, m))?,
                 "a picture".to_string(),
             ),
+            ("wav", Some((_, v))) => {
+                let sound = match v {
+                    Expr::Obj(o) => match &**o {
+                        Obj::Sound(s) => Some(s),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let s = sound.ok_or_else(|| {
+                    format!(
+                        "save {}: only a sound can be saved as .wav; make one with sound or tones",
+                        name
+                    )
+                })?;
+                (s.wav(), "a sound".to_string())
+            }
             ("tex", Some((_, v))) => (
                 format!("\\[\n{}\n\\]\n", latex_of(v)?).into_bytes(),
                 "LaTeX".to_string(),

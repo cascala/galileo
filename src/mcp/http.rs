@@ -266,6 +266,7 @@ impl State {
             server: Mutex::new(Server {
                 o: self.o.clone(),
                 worker: None,
+                audio: false,
                 history: vec![],
             }),
             last_used: Mutex::new(Instant::now()),

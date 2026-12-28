@@ -214,6 +214,7 @@ fn fmt(e: &Expr) -> (String, u8) {
                     | crate::expr::Obj::RPoly(_)
                     | crate::expr::Obj::Quat(_)
                     | crate::expr::Obj::Graph(_)
+                    | crate::expr::Obj::Sound(_)
             ) =>
         {
             (o.text(), P_ATOM)

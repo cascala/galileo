@@ -204,6 +204,7 @@ impl Session {
             return r;
         }
         match f {
+            "sound" | "tones" => self.sound_call(f, args),
             "plot" => self.plot(args),
             "parametric" => self.parametric(args),
             "animate" => self.animate(args),

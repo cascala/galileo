@@ -42,6 +42,8 @@ const PROTOCOLS: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11
 
 /// The most text one `execute` hands back, in characters
 const MAX_TEXT: usize = 100_000;
+/// The most sound sent with a result, in base64 characters (about 6 seconds)
+const MAX_AUDIO: usize = 750_000;
 
 // ---------------------------------------------------------------- JSON
 
@@ -626,6 +628,9 @@ fn worker_execute(sess: &mut Session, code: &str, plot_data: bool) -> Json {
                                 f.push(("png", Json::Str(base64(&png))));
                             }
                         }
+                        if let Some(wav) = get("audio/wav") {
+                            f.push(("wav", Json::Str(wav)));
+                        }
                         if plot_data {
                             if let Some(svg) = get("image/svg+xml") {
                                 f.push(("svg", Json::Str(svg)));
@@ -842,6 +847,8 @@ struct Server {
     worker: Option<Worker>,
     /// cells that ran to the end, run again after a restart
     history: Vec<String>,
+    /// the client's protocol version knows audio results
+    audio: bool,
 }
 
 const INSTRUCTIONS: &str = concat!(
@@ -1126,6 +1133,7 @@ impl Server {
         // the answer as the terminal shows it: results as Galileo, notes as // comments
         let mut text = String::new();
         let mut images = vec![];
+        let mut sounds = vec![];
         let mut outs = vec![];
         if let Some(Json::Arr(items)) = r.get("outputs") {
             for it in items {
@@ -1156,6 +1164,18 @@ impl Server {
                     f.retain(|(k, _)| k != "png");
                     f.push(("image".into(), Json::Num((images.len() - 1) as f64)));
                 }
+                if let Some(wav) = it.get("wav").and_then(Json::as_str) {
+                    f.retain(|(k, _)| k != "wav");
+                    if self.audio && wav.len() <= MAX_AUDIO {
+                        sounds.push(obj(vec![
+                            ("type", s("audio")),
+                            ("data", s(wav)),
+                            ("mimeType", s("audio/wav")),
+                        ]));
+                    } else {
+                        text += "(the sound itself is not sent here; save(s, \"tone.wav\") writes it to a file)\n";
+                    }
+                }
                 outs.push(Json::Obj(f));
             }
         }
@@ -1180,6 +1200,7 @@ impl Server {
             &text
         })];
         content.extend(images);
+        content.extend(sounds);
         let st = obj(vec![
             ("status", s(if failed { "error" } else { "ok" })),
             ("outputs", Json::Arr(outs)),
@@ -1279,6 +1300,7 @@ impl Server {
                 } else {
                     PROTOCOLS[1]
                 };
+                self.audio = version != "2024-11-05";
                 Ok(obj(vec![
                     ("protocolVersion", s(version)),
                     (
@@ -1372,6 +1394,7 @@ fn serve(o: Options) {
         o,
         worker: None,
         history: vec![],
+        audio: false,
     };
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();

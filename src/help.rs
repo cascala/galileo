@@ -95,7 +95,7 @@ pub const ENTRIES: &[Entry] = &[
         "save",
         "Files",
         "save(x, \"file\"), save(\"file.gg\")",
-        "Writes x to a file, in the format its extension names, replacing a file of that name: .csv or .tsv for tables (a matrix row by row, a record as named columns, a list as one column), .png, .svg or .eps for a plot, 3D plot or graph (PNG at twice the size on screen; EPS keeps lines and text sharp at any size, with see-through colors mixed with white), .tex for LaTeX (as display math \\[ ... \\]), .gg for Galileo that load reads back (x = value), and .txt for text. save(\"file.gg\") writes all your variables and f(x) := ... functions. Returns the file name. In the browser the file shows up in the playground's file panel, or in JupyterLite's file browser, where it can be downloaded.",
+        "Writes x to a file, in the format its extension names, replacing a file of that name: .csv or .tsv for tables (a matrix row by row, a record as named columns, a list as one column), .png, .svg or .eps for a plot, 3D plot or graph (PNG at twice the size on screen; EPS keeps lines and text sharp at any size, with see-through colors mixed with white), .wav for a sound, .tex for LaTeX (as display math \\[ ... \\]), .gg for Galileo that load reads back (x = value), and .txt for text. save(\"file.gg\") writes all your variables and f(x) := ... functions. Returns the file name. In the browser the file shows up in the playground's file panel, or in JupyterLite's file browser, where it can be downloaded.",
         "save(plot(sin(x), x, 0, 2*pi), \"sine.png\")"
     ),
     e!(
@@ -2092,6 +2092,20 @@ pub const ENTRIES: &[Entry] = &[
         "fft(x), ifft(X)",
         "The discrete Fourier transform of a row or column of numbers: X_k = sum of x_n e^(-2 pi i k n/N), for k = 0, ..., N - 1 (fast for N a power of 2). ifft inverts it. For samples dt apart, entry k is the frequency k/(N dt) (freqs gives them all); abs(fft(x)) is the spectrum.",
         "fft([1 0 -1 0])"
+    ),
+    e!(
+        "sound",
+        "Signals",
+        "sound(f, t, from, to)",
+        "The wave f(t) as sound, with t in seconds: sin(2*pi*440*t) is a pure tone of 440 hertz. A value of 1 is full volume; a wave that goes beyond -1 to 1 is scaled to fit, and the note says so. A sound is a value, like a plot: in the browser and in a notebook it shows a play button, and save(s, \"tone.wav\") writes it to a file. It has 44100 samples per second, one channel, at most 60 seconds, and fades in and out over 5 thousandths of a second so that it does not click. Frequencies above 22050 hertz cannot be heard rightly: they come out as lower ones.",
+        "sound(sin(2*pi*440*t), t, 0, 2)"
+    ),
+    e!(
+        "tones",
+        "Signals",
+        "tones(frequencies, lengths)",
+        "Plays pure tones one after another: the frequencies in hertz and the length of each in seconds, or one length for all. A frequency of 0 is a rest. The result is a sound, as sound gives.",
+        "tones([440 550 660], [1/2 1/2 1])"
     ),
     e!(
         "dfilter",

@@ -1215,8 +1215,8 @@ names the file and line: `file.gg:12: ...`.
 ## Files
 
 `read` and `save` move data in and out. `save(x, "file")` picks the format from the
-extension: `.csv` or `.tsv` for tables, `.png`, `.svg` or `.eps` for plots, `.tex` for
-LaTeX, `.gg` for Galileo that `load` reads back, and `.txt` for text. It replaces a file
+extension: `.csv` or `.tsv` for tables, `.png`, `.svg` or `.eps` for plots, `.wav` for a sound,
+`.tex` for LaTeX, `.gg` for Galileo that `load` reads back, and `.txt` for text. It replaces a file
 of the same name and returns the name. `read("file.csv")` gives a record of columns when
 the first row holds names, and a matrix when it does not.
 

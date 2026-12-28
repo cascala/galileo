@@ -117,6 +117,7 @@ pub mod rsa_data;
 pub mod rules;
 pub mod schrod_cmd;
 pub mod signal;
+pub mod sound;
 pub mod spacetime;
 pub mod specfun;
 pub mod special;

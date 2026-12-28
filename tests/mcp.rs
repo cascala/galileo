@@ -536,3 +536,37 @@ fn http_sign_in_with_a_password() {
     );
     assert_eq!(st, 400);
 }
+
+/// How many blocks of a type the reply to some code has
+fn blocks(c: &mut Client, code: &str, kind: &str) -> usize {
+    let args = Json::Obj(vec![("code".into(), Json::Str(code.into()))]).dump();
+    let r = c.request(
+        "tools/call",
+        &format!(r#"{{"name":"execute","arguments":{}}}"#, args),
+    );
+    let Some(Json::Arr(content)) = r.get("result").unwrap().get("content") else {
+        panic!("no content")
+    };
+    content
+        .iter()
+        .filter(|b| b.get("type").and_then(Json::as_str) == Some(kind))
+        .count()
+}
+
+#[test]
+fn a_sound_is_sent_when_the_client_can_take_it() {
+    let short = "tones([440 550], [1/2 1/2])";
+    let long = "tones([440 550], [10 10])";
+    let mut c = Client::start(&[]);
+    assert_eq!(blocks(&mut c, short, "audio"), 1);
+    let (text, st, failed, _) = c.exec(short);
+    assert!(text.starts_with("tones([440, 550]") && !failed, "{}", text);
+    // the samples are in the audio block only, not again in the structured result
+    assert!(st.dump().len() < 1000);
+    // too long to send: the text says how to get it
+    assert_eq!(blocks(&mut c, long, "audio"), 0);
+    assert!(c.exec(long).0.contains("save(s"));
+    // the first version of the protocol has no audio
+    c.request("initialize", r#"{"protocolVersion":"2024-11-05"}"#);
+    assert_eq!(blocks(&mut c, short, "audio"), 0);
+}

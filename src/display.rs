@@ -46,6 +46,11 @@ pub fn bundle(e: &Expr) -> Option<Bundle> {
             Obj::Components(c) => vec![("text/plain", c.text())],
             Obj::Group(g) => vec![("text/plain", g.name.clone())],
             Obj::Graph(g) => vec![("text/plain", g.name.clone()), ("image/svg+xml", g.svg())],
+            // the code that makes the sound, and the sound itself for a play button
+            Obj::Sound(s) => vec![
+                ("text/plain", s.code.clone()),
+                ("audio/wav", crate::plot::base64(&s.wav())),
+            ],
             Obj::List(_) | Obj::Record(_) => vec![("text/plain", o.text())],
             Obj::Ring(_)
             | Obj::Elem(_)

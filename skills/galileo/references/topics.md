@@ -219,7 +219,8 @@ galileo> latex(x^2/3)
 ## Special functions and signals
 
 `gamma`, `erf`, `zeta`, `polylog`, `besselj`, `legendre`; `fft`, `freqs`, `fourier`,
-`heaviside`.
+`heaviside`. `sound(f, t, from, to)` turns a wave into sound and `tones(freqs, lengths)` plays
+notes; `save(s, "tone.wav")` writes the file.
 
 ```galileo
 galileo> gamma(1/2)

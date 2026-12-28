@@ -160,6 +160,7 @@ pub enum Obj {
     RPoly(crate::rpoly::RPoly),
     Quat(crate::quat::Quat),
     Graph(crate::graph::Graph),
+    Sound(crate::sound::Sound),
 }
 
 impl Obj {
@@ -180,6 +181,7 @@ impl Obj {
             Obj::RPoly(_) => "RingPolynomial",
             Obj::Quat(_) => "Quaternion",
             Obj::Graph(_) => "Graph",
+            Obj::Sound(_) => "Sound",
         }
     }
     /// Plain text rendering
@@ -199,6 +201,7 @@ impl Obj {
             Obj::RPoly(p) => p.text(),
             Obj::Quat(q) => q.text(),
             Obj::Graph(g) => g.name.clone(),
+            Obj::Sound(s) => s.code.clone(),
             Obj::Report(r) => r
                 .shown_value()
                 .map(|v| crate::print::show(&v))
