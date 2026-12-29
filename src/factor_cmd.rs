@@ -498,6 +498,7 @@ impl Session {
     pub(crate) fn factor_call(&mut self, f: &str, args: &[Node]) -> Option<R<Expr>> {
         Some(match f {
             "cyclotomic" => self.cyclotomic_cmd(args),
+            "cyclomean" => self.cyclomean_cmd(args),
             "addfamily" => (|| {
                 let [f] = args else {
                     return Err("addfamily(f) adds a polynomial family like x^5 + x + 1 to the list algfactor tries".into());
@@ -585,6 +586,40 @@ impl Session {
         let x = Expr::sym("x");
         let e = upoly_expr(&p, &x);
         Ok(if v == x { e } else { calc::subst(&e, "x", &v) })
+    }
+
+    /// cyclomean(k): the mean of the coefficient of x^k over all cyclotomic polynomials
+    fn cyclomean_cmd(&mut self, args: &[Node]) -> R<Expr> {
+        use crate::cyclomean as cm;
+        let [k] = args else {
+            return Err("usage: cyclomean(k) is the mean of the coefficient of x^k over all cyclotomic polynomials".into());
+        };
+        let k = self
+            .eval(k)?
+            .num()
+            .and_then(|n| n.as_int())
+            .filter(|&k| (1..=cm::MAX_K as i128).contains(&k))
+            .ok_or_else(|| format!("cyclomean: k must be a whole number from 1 to {}", cm::MAX_K))? as u64;
+        let numeric = self.calc_mode() == "eval" || self.in_eval > 0;
+        self.note(if self.teaching() {
+            "The mean over all m of the coefficient a_m(k) of x^k in Phi_m(x) is e_k / zeta(2), with e_k = b(k) / D_k \
+rational (Gallot, Moree and Hommersom; b(k) is OEIS A086811 and D_k = k times the product of p + 1 over the primes p up to k). \
+Here e_k comes from its divisor sum over squarefree supports S: the prime 2 is a factor 2 + (-1)^L, \
+primes above sqrt(L/2) are averaged in closed form (each alone, and in pairs p q <= L), and only the subsets of the odd \
+primes below that are walked, about 1000 of them at k = 3076. The exact value is glued from about 170 word-size \
+residues by the Chinese remainder theorem; in eval mode the same walk runs once in floating point."
+        } else if numeric {
+            "Mean over all cyclotomic polynomials of the coefficient of x^k, in floating point (about 12 digits)."
+        } else {
+            "Mean over all cyclotomic polynomials of the coefficient of x^k; times zeta(2) = pi^2/6 it is the rational b(k)/D_k of OEIS A086811. eval(cyclomean(k)) is much faster."
+        });
+        let six_over_pi2 = mul(vec![Expr::Num(Number::int(6)), pow(pi(), Expr::Num(Number::int(-2)))]);
+        if numeric {
+            let e = cm::mean_float(k) * 6.0 / (std::f64::consts::PI * std::f64::consts::PI);
+            return Ok(Expr::float(e));
+        }
+        let e = BigRational::new(cm::b_exact(k), cm::d_of(k));
+        Ok(mul(vec![Expr::Num(Number::from_big(e)), six_over_pi2]))
     }
 
     fn algfactor_cmd(&mut self, args: &[Node]) -> R<Expr> {

@@ -1262,6 +1262,14 @@ The cyclotomic polynomial Phi_n(x): the product of x - z over the primitive n-th
 
 Example: `cyclotomic(12)`
 
+### cyclomean
+
+`cyclomean(k)`
+
+The mean of the coefficient of x^k over all cyclotomic polynomials Phi_1, Phi_2, Phi_3, ... (it exists for every k). Times zeta(2) = pi^2/6 it is a rational number b(k)/D_k, with b(k) the integers of OEIS A086811 and D_k = k times the product of p + 1 over the primes p up to k, so the exact result has the form r*6/pi^2. The mean is positive for 2 <= k < 3076 and first negative at k = 3076. The exact value takes about 80 seconds at k = 3076 on four cores (b(3076) has 1307 digits); eval(cyclomean(k)) or calc = "eval" runs the same computation once in floating point, about a second at k = 3076. k goes up to 20000.
+
+Example: `eval(cyclomean(3076))`
+
 ### algfactor
 
 `algfactor(n), algfactor(n, effort), algfactor(n, f), algfactor(n, f, effort)`
