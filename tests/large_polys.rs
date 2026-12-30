@@ -159,7 +159,7 @@ fn commands_with_a_degree_limit_name_the_limit() {
     // these work on a dense list of coefficients, up to degree 200
     for code in [
         "gcd(x^300 - 1, x^200 - 1)",
-        "polydiv(x^300 - 1, x - 1, x)",
+        "polydiv(x^300 - a, x - 1, x)",
         "solve(x^300 - 1, x, 7)",
         "solve(x^202 - x^201 == 0, x)",
         "galois(x^201 + x + 1, x)",
@@ -176,6 +176,8 @@ fn commands_with_a_degree_limit_name_the_limit() {
     }
     // and below the limit they work as before
     assert_eq!(run("gcd(x^200 - 1, x^150 - 1)"), "x^50-1");
+    // polydiv with number coefficients goes much higher
+    assert_eq!(run("[q, r] = polydiv(x^300 - 1, x - 1, x); r"), "0");
     // what is no polynomial keeps its message
     assert_eq!(
         run("galois(sin(x), x)"),

@@ -816,14 +816,14 @@ pub const ENTRIES: &[Entry] = &[
         "polycoeffs",
         "Algebra",
         "polycoeffs(p, x)",
-        "The coefficients of the polynomial p in x, from the highest power down to the constant, as a row: polycoeffs(3*x^2 - 1, x) is [3, 0, -1]. polyroots takes the same list.",
+        "The coefficients of the polynomial p in x, from the highest power down to the constant, as a row: polycoeffs(3*x^2 - 1, x) is [3, 0, -1]. polyroots takes the same list. Degree up to 1000000. A quotient of two polynomials with number coefficients that divides exactly, such as (x^n - 1)/cyclotomic(n), counts as the polynomial it equals.",
         "polycoeffs(2*x^3 - x + 5, x)"
     ),
     e!(
         "polydiv",
         "Algebra",
         "polydiv(p, q, x)",
-        "Long division of polynomials in x: [quotient, remainder] with p = quotient*q + remainder and the remainder of lower degree than q.",
+        "Long division of polynomials in x: [quotient, remainder] with p = quotient*q + remainder and the remainder of lower degree than q. Polynomials with number coefficients may have degree up to 100000; with letters among the coefficients, up to 200.",
         "polydiv(x^3 - 1, x - 1, x)"
     ),
     e!(
@@ -993,6 +993,48 @@ pub const ENTRIES: &[Entry] = &[
         "cyclomean(k)",
         "The mean of the coefficient of x^k over all cyclotomic polynomials Phi_1, Phi_2, Phi_3, ... (it exists for every k). Times zeta(2) = pi^2/6 it is a rational number b(k)/D_k, with b(k) the integers of OEIS A086811 and D_k = k times the product of p + 1 over the primes p up to k, so the exact result has the form r*6/pi^2. The mean is positive for 2 <= k < 3076 and first negative at k = 3076. The exact value takes about 80 seconds at k = 3076 on four cores (b(3076) has 1307 digits); eval(cyclomean(k)) or calc = \"eval\" runs the same computation once in floating point, about a second at k = 3076. k goes up to 20000.",
         "eval(cyclomean(3076))"
+    ),
+    e!(
+        "cyclocoeff",
+        "Number theory",
+        "cyclocoeff(n, k)",
+        "The coefficient of x^k in the cyclotomic polynomial Phi_n(x), without building Phi_n: the product of (1 - x^d)^mu(n/d) over the divisors d of n is cut off after x^k, so the work is about k times the number of divisors, and n may be any whole number below 2^63. Phi_n is palindromic, so a position near the top end is as quick as one near the bottom; the limit is 50000000 positions from the nearer end. k may be a row of positions, such as 0:20, for a row of coefficients. A coefficient that does not fit in 64 bits is an error.",
+        "cyclocoeff(105, 7)"
+    ),
+    e!(
+        "cyclowitness",
+        "Number theory",
+        "cyclowitness(n)",
+        "The first coefficient of Phi_n(x) that is not -1, 0 or 1, as [k, a] with a the coefficient of x^k, or [] when Phi_n is flat (all its coefficients are -1, 0 or 1). It builds longer and longer stretches from the bottom and stops at the first such coefficient, so a polynomial that is not flat usually answers at once; a flat one is scanned up to the middle. Phi_n may have degree up to 100000000.",
+        "cyclowitness(3*5*7)"
+    ),
+    e!(
+        "cycloheight",
+        "Number theory",
+        "cycloheight(n)",
+        "The height of Phi_n(x), its largest coefficient in absolute value, read from the low half of the coefficients (Phi_n is palindromic for n > 1) without building Phi_n as an expression. Phi_n may have degree up to 100000000. Phi_n has the height of Phi_m with m the product of the primes of n.",
+        "cycloheight(3*5*7*11*13)"
+    ),
+    e!(
+        "cyclovalues",
+        "Number theory",
+        "cyclovalues(n)",
+        "How often each value occurs among the coefficients of Phi_n(x), zeros included, as rows [value, count] by value; the counts add up to totient(n) + 1. Sums of powers follow: with v = cyclovalues(n), sum(v(:, 2) .* v(:, 1).^2) is the sum of the squares of the coefficients, the fourth powers give sum a^4, and v(abs(v(:, 1)) == 2, 2) counts the coefficients +-2. Phi_n may have degree up to 100000000.",
+        "cyclovalues(3*5*7)"
+    ),
+    e!(
+        "cycloinv",
+        "Number theory",
+        "cycloinv(n)",
+        "The inverse cyclotomic polynomial psi_n(x) = (x^n - 1)/Phi_n(x), the product of Phi_d(x) over the divisors d < n of n, of degree n - totient(n), built directly from the product of (1 - x^d)^(-mu(n/d)). Degree up to 1000000.",
+        "cycloinv(105)"
+    ),
+    e!(
+        "cycloclass",
+        "Number theory",
+        "cycloclass(M, u), cycloclass(M)",
+        "The height of Phi_{M t}(x) for every prime t > M with t = u mod M (u a unit mod M). For such t the coefficients of Phi_{M t} are a_{M t}(t k + c) = sum over j <= k of a_M(k - j) psi((u j + c) mod M), with psi = (1 - x^M)/Phi_M; they depend only on u, so one scan of running sums over Phi_M gives the height for all those t at once, however large. cycloclass(M) does every unit u and gives rows [u, height]; the rows with height 1 are the classes where Phi_{M t} is flat. The work is about M times the number of nonzero coefficients of Phi_M (times the number of classes for cycloclass(M)), up to 150000000000 steps: one class of M = 3*5*29*1741 takes a few seconds.",
+        "cycloclass(3*5*7, 2)"
     ),
     e!(
         "algfactor",

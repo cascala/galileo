@@ -499,6 +499,8 @@ impl Session {
         Some(match f {
             "cyclotomic" => self.cyclotomic_cmd(args),
             "cyclomean" => self.cyclomean_cmd(args),
+            "cyclocoeff" | "cyclowitness" | "cycloheight" | "cyclovalues" | "cycloinv"
+            | "cycloclass" => self.cyclo_cmd(f, args),
             "addfamily" => (|| {
                 let [f] = args else {
                     return Err("addfamily(f) adds a polynomial family like x^5 + x + 1 to the list algfactor tries".into());
@@ -586,6 +588,149 @@ impl Session {
         let x = Expr::sym("x");
         let e = upoly_expr(&p, &x);
         Ok(if v == x { e } else { calc::subst(&e, "x", &v) })
+    }
+
+    /// cyclocoeff, cyclowitness, cycloheight, cyclovalues, cycloinv, cycloclass: integer
+    /// series of Phi_n, without an expression for Phi_n (src/cyclo.rs)
+    fn cyclo_cmd(&mut self, f: &str, args: &[Node]) -> R<Expr> {
+        use crate::cyclo::{self as cy, Cyc};
+        let usage = match f {
+            "cyclocoeff" => "usage: cyclocoeff(n, k) is the coefficient of x^k in Phi_n(x); k may be a row of positions such as 0:10",
+            "cycloclass" => "usage: cycloclass(M, u) is the height of Phi_{M t} for every prime t > M with t = u mod M; cycloclass(M) lists [u, height] for every unit u mod M",
+            _ => "usage: cyclowitness(n), cycloheight(n), cyclovalues(n) and cycloinv(n) take one whole number n >= 1",
+        };
+        let whole = |s: &mut Self, a: &Node, what: &str| -> R<u64> {
+            s.eval(a)?
+                .num()
+                .and_then(|n| n.as_bigint())
+                .and_then(|n| n.to_u64())
+                .filter(|&n| n >= 1 && n < (1u64 << 63))
+                .ok_or_else(|| format!("{}: {} must be a whole number from 1 to 2^63", f, what))
+        };
+        let int_u = |v: u128| Expr::Num(Number::from_bigint(BigInt::from(v)));
+        match (f, args) {
+            ("cyclocoeff", [n, k]) => {
+                let c = Cyc::new(whole(self, n, "n")?);
+                let kv = self.eval(k)?;
+                let pos = |e: &Expr| -> R<u128> {
+                    e.num()
+                        .and_then(|n| n.as_bigint())
+                        .and_then(|n| n.to_u128())
+                        .ok_or_else(|| "cyclocoeff: a position k must be a whole number >= 0".to_string())
+                };
+                self.note("The coefficient of x^k in Phi_n, from the product of (1 - x^d)^mu(n/d) over the divisors d, cut off after x^k, so the polynomial itself is never built.");
+                match &kv {
+                    Expr::Matrix(rows) => {
+                        // one series for all positions: the farthest one from the ends
+                        let ks: Vec<Vec<u128>> = rows
+                            .iter()
+                            .map(|r| r.iter().map(&pos).collect::<R<Vec<_>>>())
+                            .collect::<R<_>>()?;
+                        let mut out = vec![];
+                        let deg = c.degree();
+                        let reach = ks
+                            .iter()
+                            .flatten()
+                            .filter(|&&k| k <= deg)
+                            .map(|&k| if c.m == 1 { k } else { k.min(deg - k) / c.e as u128 })
+                            .max()
+                            .unwrap_or(0);
+                        let a = if reach + 1 > cy::MAX_LEN as u128 {
+                            return Err(format!("cyclocoeff: a position is too far from both ends of Phi_n (the limit is {} from the nearer end)", cy::MAX_LEN));
+                        } else {
+                            c.series(reach as usize + 1).ok_or("cyclocoeff: a coefficient does not fit in 64 bits")?
+                        };
+                        for r in &ks {
+                            out.push(
+                                r.iter()
+                                    .map(|&k| {
+                                        if k > deg || k % c.e as u128 != 0 {
+                                            return int(0);
+                                        }
+                                        let j = k / c.e as u128;
+                                        let j = if c.m == 1 { j } else { j.min(c.phi_m as u128 - j) };
+                                        int(a[j as usize] as i128)
+                                    })
+                                    .collect(),
+                            );
+                        }
+                        Ok(Expr::Matrix(out))
+                    }
+                    e => Ok(int(c.coeff(pos(e)?).map_err(|m| format!("cyclocoeff: {}", m))? as i128)),
+                }
+            }
+            ("cyclowitness", [n]) => {
+                let c = Cyc::new(whole(self, n, "n")?);
+                let w = c.witness().map_err(|m| format!("cyclowitness: {}", m))?;
+                self.note(match w {
+                    Some(_) => "The first coefficient of Phi_n that is not -1, 0 or 1, as [position, value]: Phi_n is not flat.".to_string(),
+                    None => "Every coefficient of Phi_n is -1, 0 or 1: Phi_n is flat, and the result is [].".to_string(),
+                });
+                Ok(match w {
+                    Some((k, v)) => Expr::Matrix(vec![vec![int_u(k), int(v as i128)]]),
+                    None => Expr::Matrix(vec![]),
+                })
+            }
+            ("cycloheight", [n]) => {
+                let c = Cyc::new(whole(self, n, "n")?);
+                self.note("The height of Phi_n, the largest |coefficient|, from the low half of the coefficients (Phi_n is palindromic for n > 1).");
+                Ok(int(c.height().map_err(|m| format!("cycloheight: {}", m))? as i128))
+            }
+            ("cyclovalues", [n]) => {
+                let c = Cyc::new(whole(self, n, "n")?);
+                let v = c.values().map_err(|m| format!("cyclovalues: {}", m))?;
+                self.note("Rows [value, count] over all coefficients of Phi_n, zeros included, by value: the counts add up to totient(n) + 1, and sum(v(:, 2) .* v(:, 1).^2) is the sum of the squares of the coefficients.");
+                Ok(Expr::Matrix(
+                    v.into_iter().map(|(a, k)| vec![int(a as i128), int_u(k)]).collect(),
+                ))
+            }
+            ("cycloinv", [n]) => {
+                let n = whole(self, n, "n")?;
+                let c = Cyc::new(n);
+                let deg = n as u128 - c.degree();
+                if deg > 1_000_000 {
+                    return Err(format!("cycloinv: (x^n - 1)/Phi_n has degree {}, and cycloinv goes up to degree 1000000", deg));
+                }
+                let p = c.inverse().ok_or("cycloinv: a coefficient does not fit in 64 bits")?;
+                let mut q = vec![BigInt::zero(); deg as usize + 1];
+                for (j, v) in p.iter().enumerate() {
+                    q[j * c.e as usize] = BigInt::from(*v);
+                }
+                self.note("The inverse cyclotomic polynomial (x^n - 1)/Phi_n(x), the product of Phi_d(x) over the divisors d < n of n.");
+                Ok(upoly_expr(&q, &Expr::sym("x")))
+            }
+            ("cycloclass", [m, rest @ ..]) if rest.len() <= 1 => {
+                let m = whole(self, m, "M")?;
+                if m < 2 {
+                    return Err("cycloclass: M must be 2 or more".into());
+                }
+                let per = cy::class_work(m).map_err(|e| format!("cycloclass: {}", e))?;
+                let classes = if rest.is_empty() { cy::units(m).len() as u128 } else { 1 };
+                if per.saturating_mul(classes) > cy::MAX_CLASS_WORK {
+                    return Err(format!(
+                        "cycloclass: M = {} takes about {} steps per class{}, and the limit is {}",
+                        m,
+                        per,
+                        if classes > 1 { format!(" for {} classes", classes) } else { String::new() },
+                        cy::MAX_CLASS_WORK
+                    ));
+                }
+                self.note("By the class formula a_{Mt}(t k + c) = sum_{j <= k} a_M(k - j) psi((u j + c) mod M), psi = (1 - x^M)/Phi_M, the coefficients of Phi_{M t} for a prime t > M depend only on u = t mod M, so one scan gives the height for every such t.");
+                if let [u] = rest {
+                    let u = whole(self, u, "u")?;
+                    if gcd_u64(u, m) != 1 {
+                        return Err(format!("cycloclass: u = {} shares a factor with M = {}, so no prime t > M has t = u mod M", u, m));
+                    }
+                    Ok(int(cy::class_height(m, u).map_err(|e| format!("cycloclass: {}", e))? as i128))
+                } else {
+                    let v = cy::all_classes(m).map_err(|e| format!("cycloclass: {}", e))?;
+                    Ok(Expr::Matrix(
+                        v.into_iter().map(|(u, h)| vec![int(u as i128), int(h as i128)]).collect(),
+                    ))
+                }
+            }
+            _ => Err(usage.into()),
+        }
     }
 
     /// cyclomean(k): the mean of the coefficient of x^k over all cyclotomic polynomials
@@ -1211,4 +1356,11 @@ impl Session {
         }
         Ok(mul(v))
     }
+}
+
+fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
 }

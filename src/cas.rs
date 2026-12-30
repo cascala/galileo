@@ -3753,3 +3753,116 @@ fn binomial_roots(c: &[Number]) -> Option<Vec<Expr>> {
             .collect(),
     )
 }
+
+/// Exact rational coefficients, or None if one is not an exact number
+pub fn exact_rats(c: &[Expr]) -> Option<Vec<num_rational::BigRational>> {
+    use num_bigint::BigInt;
+    use num_rational::BigRational;
+    c.iter()
+        .map(|e| match simplify(e) {
+            Num(Number::Rat(a, b)) => Some(BigRational::new(BigInt::from(a), BigInt::from(b))),
+            Num(Number::Big(r)) => Some((*r).clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Long division of exact polynomials (coefficients lowest power first): (quotient,
+/// remainder), None when b is zero
+pub fn rat_divmod(
+    a: &[num_rational::BigRational],
+    b: &[num_rational::BigRational],
+) -> Option<(Vec<num_rational::BigRational>, Vec<num_rational::BigRational>)> {
+    use num_traits::Zero;
+    let mut b = b.to_vec();
+    while b.last().is_some_and(|c| c.is_zero()) {
+        b.pop();
+    }
+    let lead = b.last()?.clone();
+    let m = b.len() - 1;
+    if let Some(qr) = int_divmod(a, &b) {
+        return Some(qr);
+    }
+    let mut r = a.to_vec();
+    let mut q = vec![num_rational::BigRational::zero(); r.len().saturating_sub(m).max(1)];
+    let unit = lead == num_rational::BigRational::from_integer(1.into());
+    while r.len() > m {
+        let top = r.pop().unwrap();
+        if top.is_zero() {
+            continue;
+        }
+        let k = r.len() - m;
+        let c = if unit { top } else { &top / &lead };
+        for j in 0..m {
+            if !b[j].is_zero() {
+                r[k + j] -= &c * &b[j];
+            }
+        }
+        q[k] = c;
+    }
+    while r.last().is_some_and(|c| c.is_zero()) {
+        r.pop();
+    }
+    Some((q, r))
+}
+
+/// Polynomial in x from exact coefficients, lowest power first
+pub fn rat_poly_expr(c: &[num_rational::BigRational], x: &str) -> Expr {
+    use num_traits::Zero;
+    let xs = Expr::sym(x);
+    add(c
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| !v.is_zero())
+        .map(|(k, v)| {
+            mul2(
+                Num(Number::from_big(v.clone())),
+                pow(xs.clone(), Expr::int(k as i128)),
+            )
+        })
+        .collect())
+}
+
+/// rat_divmod for whole-number coefficients and a divisor with leading coefficient +-1,
+/// in i128 while nothing overflows
+fn int_divmod(
+    a: &[num_rational::BigRational],
+    b: &[num_rational::BigRational],
+) -> Option<(Vec<num_rational::BigRational>, Vec<num_rational::BigRational>)> {
+    use num_traits::ToPrimitive;
+    let ints = |v: &[num_rational::BigRational]| -> Option<Vec<i128>> {
+        v.iter()
+            .map(|c| if c.is_integer() { c.to_integer().to_i128() } else { None })
+            .collect()
+    };
+    let (mut r, b) = (ints(a)?, ints(b)?);
+    let m = b.len() - 1;
+    let lead = b[m];
+    if lead != 1 && lead != -1 {
+        return None;
+    }
+    let mut q = vec![0i128; r.len().saturating_sub(m).max(1)];
+    while r.len() > m {
+        let top = r.pop().unwrap();
+        if top == 0 {
+            continue;
+        }
+        let k = r.len() - m;
+        let c = top * lead;
+        for j in 0..m {
+            if b[j] != 0 {
+                r[k + j] = r[k + j].checked_sub(c.checked_mul(b[j])?)?;
+            }
+        }
+        q[k] = c;
+    }
+    while r.last() == Some(&0) {
+        r.pop();
+    }
+    let back = |v: Vec<i128>| {
+        v.into_iter()
+            .map(|c| num_rational::BigRational::from_integer(c.into()))
+            .collect()
+    };
+    Some((back(q), back(r)))
+}

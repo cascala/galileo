@@ -17,6 +17,7 @@ pub mod calculus;
 pub mod calculus_cmd;
 pub mod cas;
 pub mod cas_cmd;
+pub mod cyclo;
 pub mod cyclomean;
 pub mod cnum;
 pub mod commands;

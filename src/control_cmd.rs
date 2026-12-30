@@ -387,7 +387,9 @@ impl Session {
                 const MAX_DEG: usize = 1_000_000;
                 // a quotient that divides exactly, such as (x^n - 1)/cyclotomic(n) after
                 // expand, is a polynomial once the division is done
-                let mut c = crate::cas::poly_coeffs_upto(&expand(&p), &x, MAX_DEG)
+                let mut c = exact_quotient(&p, &x, MAX_DEG)
+                    .or_else(|| crate::cas::poly_coeffs_upto(&expand(&p), &x, MAX_DEG))
+                    .or_else(|| exact_quotient(&crate::calc::together(&p), &x, MAX_DEG))
                     .or_else(|| crate::cas::poly_coeffs_upto(&simplify(&p), &x, MAX_DEG))
                     .ok_or_else(|| {
                         format!(
@@ -1059,4 +1061,21 @@ impl Session {
             x => Err(format!("{} must be a matrix, got {}", what, show(&x))),
         }
     }
+}
+
+/// The coefficients of p = num/den when both are polynomials in x with exact number
+/// coefficients and den divides num exactly, lowest power first
+fn exact_quotient(p: &Expr, x: &str, max_deg: usize) -> Option<Vec<Expr>> {
+    use crate::cas;
+    let (n, d) = crate::calc::num_den(p);
+    if d.is_one() {
+        return None;
+    }
+    let a = cas::exact_rats(&cas::poly_coeffs_upto(&expand(&n), x, max_deg)?)?;
+    let b = cas::exact_rats(&cas::poly_coeffs_upto(&expand(&d), x, max_deg)?)?;
+    let (q, r) = cas::rat_divmod(&a, &b)?;
+    if !r.is_empty() {
+        return None;
+    }
+    Some(q.into_iter().map(|c| Expr::Num(crate::num::Number::from_big(c))).collect())
 }

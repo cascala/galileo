@@ -2309,6 +2309,15 @@ of the short stretch between there and the k-th prime closes the gap."
         let x = name(x, "polydiv: x")?;
         let pv = self.eval_hidden(p, std::slice::from_ref(&x))?;
         let qv = self.eval_hidden(q, std::slice::from_ref(&x))?;
+        // exact number coefficients: fast division up to a high degree
+        const EXACT_MAX_DEG: usize = 100_000;
+        if let (Some(a), Some(b)) = (
+            cas::poly_coeffs_upto(&expand(&pv), &x, EXACT_MAX_DEG).and_then(|c| cas::exact_rats(&c)),
+            cas::poly_coeffs_upto(&expand(&qv), &x, EXACT_MAX_DEG).and_then(|c| cas::exact_rats(&c)),
+        ) {
+            let (qu, re) = cas::rat_divmod(&a, &b).ok_or("polydiv: division by zero")?;
+            return Ok(row(vec![cas::rat_poly_expr(&qu, &x), cas::rat_poly_expr(&re, &x)]));
+        }
         let mut a = cas::poly_coeffs(&expand(&pv), &x).ok_or_else(|| {
             cas::size_limit("polydiv", &pv, &x)
                 .unwrap_or_else(|| "polydiv: p must be a polynomial in x".into())
