@@ -869,7 +869,9 @@ title(p, \"text\"), labels(p, \"x\", \"y\") and legend(p, \"a\", \"b\") return a
 so write p = title(p, \"text\") or nest the calls. Results print as Galileo input, so they can be pasted back. \
 Explanations come separately as notes; set explain = \"off\", \"brief\" (default) or \"teach\". \
 Use inspect for help on a command (inspect with no name lists every command by topic), and \
-complete to find names. The resources galileo://docs/language and galileo://docs/commands \
+complete to find names; look for a command that does the job before writing a loop. For the \
+coefficients of cyclotomic polynomials use cyclocoeff, cyclowitness, cycloheight, cyclovalues, \
+cycloinv, cycloclass and cyclomean, which do not build the polynomial. The resources galileo://docs/language and galileo://docs/commands \
 hold the full language and command references."
 );
 

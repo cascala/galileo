@@ -984,7 +984,7 @@ pub const ENTRIES: &[Entry] = &[
         "cyclotomic",
         "Number theory",
         "cyclotomic(n), cyclotomic(n, v)",
-        "The cyclotomic polynomial Phi_n(x): the product of x - z over the primitive n-th roots of unity z. It has integer coefficients, is irreducible, and x^n - 1 is the product of Phi_d(x) over the divisors d of n. cyclotomic(n, v) puts v in place of x: a number (cyclotomic(8, 10) = 10001) or an expression (cyclotomic(4, 2*x^2)).",
+        "The cyclotomic polynomial Phi_n(x): the product of x - z over the primitive n-th roots of unity z. It has integer coefficients, is irreducible, and x^n - 1 is the product of Phi_d(x) over the divisors d of n. cyclotomic(n, v) puts v in place of x: a number (cyclotomic(8, 10) = 10001) or an expression (cyclotomic(4, 2*x^2)). For the coefficients alone, which is much faster for large n: cyclocoeff (one coefficient), cyclowitness (is it flat), cycloheight (the largest), cyclovalues (how often each value occurs), cycloclass (heights for a whole class of primes), cycloinv (the inverse polynomial) and cyclomean (the mean over all n).",
         "cyclotomic(12)"
     ),
     e!(

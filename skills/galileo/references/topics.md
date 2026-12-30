@@ -90,6 +90,32 @@ galileo> solve(x^2 - 2, x, 7)
 [3, 4]
 ```
 
+Cyclotomic polynomials: `cyclotomic(n)` is the polynomial itself. For its coefficients use the
+commands that never build it, which reach much larger n: `cyclocoeff(n, k)` (the coefficient of
+x^k; k may be a row such as `0:20`), `cyclowitness(n)` (the first coefficient other than -1, 0, 1
+as `[k, a]`, or `[]` when the polynomial is flat), `cycloheight(n)` (the largest absolute value),
+`cyclovalues(n)` (rows `[value, count]`), `cycloclass(M, u)` (the height of the polynomial of M*t
+for every prime t > M with t = u mod M), `cycloinv(n)` (the inverse polynomial
+(x^n - 1)/cyclotomic(n)) and `cyclomean(k)` (the mean coefficient of x^k over all n; wrap it in
+`eval` for large k).
+
+```galileo
+galileo> n = 3*5*7;
+galileo> cyclowitness(n)
+[7, -2]
+galileo> cyclocoeff(n, 7)
+-2
+galileo> cyclovalues(n)
+[-2,  2;
+ -1, 13;
+  0, 16;
+  1, 18]
+galileo> cycloheight(n*11*13)
+23
+galileo> cycloclass(n, 2)
+3
+```
+
 ## Groups, rings and fields
 
 `sym`, `perm`, `group`, `order`, `subgroup`, `cosets`, `isabelian`, `isomorphic`, `gf`,
