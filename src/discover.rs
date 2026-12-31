@@ -3,7 +3,8 @@
 //! * `discover(data, vars)` searches for the simplest formula that explains the
 //!   last variable from the others (symbolic regression): power laws with
 //!   simple rational exponents, and sparse sums of terms from a library
-//!   (the SINDy idea). Candidates are ranked by fit against simplicity.
+//!   (the SINDy idea). Candidates are ranked by fit against simplicity. A sequence
+//!   a(n) of exact numbers gets an exact recurrence instead (see holonomic.rs).
 //! * `check(law, data, vars)` tests a formula (or several) against
 //!   observations, fitting any free constants.
 //! * `scatter(data, vars)` draws observations as points, `odedata` turns an ODE
@@ -13,11 +14,15 @@ use crate::build::*;
 use crate::calc;
 use crate::eval::{R, Session};
 use crate::expr::{Expr, Obj};
+use crate::holonomic::{self, Recurrence};
 use crate::latex::{latex, name as lname};
+use crate::num::Number;
 use crate::numeric::{self, compile, run};
 use crate::parser::Node;
 use crate::plot::{Figure, Series};
 use crate::print::show;
+use num_bigint::BigInt;
+use num_rational::BigRational;
 use std::rc::Rc;
 
 /// Result of discover or check: text for terminals, Markdown for notebooks
@@ -278,6 +283,32 @@ struct Table {
     target_col: usize,
     /// typical error of the estimated derivatives (0 without derivatives)
     fd_err: f64,
+    /// the terms of a sequence a(n0), a(n0+1), ... when the data is one: whole
+    /// numbers n in steps of 1 and exact values
+    sequence: Option<(i128, Vec<BigRational>)>,
+}
+
+/// The rows [n, a(n)] as a sequence, sorted by n
+fn sequence_of(d: &Expr, last: usize) -> Option<(i128, Vec<BigRational>)> {
+    let Expr::Matrix(m) = d else { return None };
+    let mut v: Vec<(i128, BigRational)> = m
+        .iter()
+        .map(|r| {
+            let [a, b] = r.as_slice() else { return None };
+            let (n, y) = if last == 1 { (a, b) } else { (b, a) };
+            let n = n
+                .num()
+                .filter(|n| n.is_exact() && n.is_integer())?
+                .as_int()?;
+            Some((n, y.num().filter(|y| y.is_exact())?.big()?))
+        })
+        .collect::<Option<_>>()?;
+    v.sort_by_key(|r| r.0);
+    let n0 = v.first()?.0;
+    v.iter()
+        .enumerate()
+        .all(|(i, r)| r.0 == n0 + i as i128)
+        .then(|| (n0, v.into_iter().map(|r| r.1).collect()))
 }
 
 /// A column name, or a derivative d(u, t) / d(u, t, 2) of one
@@ -383,11 +414,17 @@ fn second_derivative(t: &[f64], y: &[f64]) -> Vec<f64> {
         .collect()
 }
 
+fn row_count(d: &Expr) -> usize {
+    match d {
+        Expr::Matrix(m) => m.len(),
+        _ => 0,
+    }
+}
+
 impl Session {
-    fn data_table(&mut self, data: &Node, vars: &Node, sigma: Option<&Node>, f: &str) -> R<Table> {
+    fn data_table(&mut self, d: &Expr, vars: &Node, sigma: Option<&Node>, f: &str) -> R<Table> {
         let (names, order, last) = var_specs(vars)?;
-        let d = self.eval(data)?;
-        let mut rows = numbers_of(&d, &format!("{}: the data", f))?;
+        let mut rows = numbers_of(d, &format!("{}: the data", f))?;
         if rows.len() == 1
             && names.len() > 1
             && rows[0].len() % names.len() == 0
@@ -531,6 +568,7 @@ impl Session {
             order,
             target_col: last,
             fd_err,
+            sequence: (order == 0).then(|| sequence_of(d, last)).flatten(),
         })
     }
 }
@@ -1049,19 +1087,13 @@ impl Session {
         }
     }
 
-    fn data_rows(&mut self, data: &Node) -> usize {
-        match self.eval(data) {
-            Ok(Expr::Matrix(m)) => m.len(),
-            _ => 0,
-        }
-    }
-
     fn discover(&mut self, args: &[Node]) -> R<Expr> {
         let usage = "usage: discover(data, [x y]) finds y as a formula in x; discover(data, [x y], [term1 term2 ...]) searches sums of the given terms; add a last argument with one uncertainty per row to weigh the data";
         if args.len() < 2 || args.len() > 4 {
             return Err(usage.into());
         }
-        let rows = self.data_rows(&args[0]);
+        let data = self.eval(&args[0])?;
+        let rows = row_count(&data);
         let (mut lib_node, mut sig_node) = (None, None);
         for a in &args[2..] {
             if sig_node.is_none() && self.is_sigma(a, rows) {
@@ -1072,7 +1104,7 @@ impl Session {
                 return Err(usage.into());
             }
         }
-        let t = self.data_table(&args[0], &args[1], sig_node, "discover")?;
+        let t = self.data_table(&data, &args[1], sig_node, "discover")?;
         let mut cands = vec![];
         let mut notes = vec![];
         let user_lib = lib_node.is_some();
@@ -1158,7 +1190,56 @@ impl Session {
                     c.cv <= (2.0 * cvmin).max(1e-7)
                 }
         };
-        let best = front.iter().position(ok).unwrap_or(0);
+        let mut best = front.iter().position(ok).unwrap_or(0);
+
+        // a sequence that no formula gives exactly: an exact recurrence, and its
+        // solution where rsolve knows one
+        let mut sequence_rule = None;
+        if let (Some((n0, a)), false) = (&t.sequence, user_lib || t.sigma.is_some())
+            && front.iter().all(|c| c.err > 1e-12)
+        {
+            let (name, n) = (&t.target, &t.inputs[0]);
+            if let Some(r) = holonomic::recurrence(a, *n0) {
+                let eq = r.equation(name, n);
+                let exact = |formula: Expr| Cand {
+                    complexity: complexity(&formula),
+                    formula,
+                    err: 0.0,
+                    cv: 0.0,
+                    params: 0,
+                };
+                front = vec![Cand {
+                    complexity: r
+                        .coeffs
+                        .iter()
+                        .flatten()
+                        .filter(|c| **c != BigInt::ZERO)
+                        .count(),
+                    ..exact(eq.clone())
+                }];
+                if let Some(y) = solved(&r, &eq, name, n, *n0, a) {
+                    front.push(exact(y));
+                }
+                best = front.len() - 1;
+                sequence_rule = Some(format!(
+                    "exact: the recurrence holds for all {} terms, {} more than its coefficients needed (tested on the terms given, not proved for every {})",
+                    a.len(),
+                    r.spare,
+                    n
+                ));
+            } else {
+                notes.push(format!(
+                    "no linear recurrence with polynomial coefficients fits these {} terms exactly; with more terms discover can try longer ones",
+                    a.len()
+                ));
+            }
+        }
+        if sequence_rule.is_none() && t.sigma.is_none() && front[best].err > 0.1 {
+            notes.push(format!(
+                "the best formula is still {} off: treat the data as unexplained",
+                pct(front[best].err)
+            ));
+        }
 
         // text
         let n = t.y.len();
@@ -1179,16 +1260,17 @@ impl Session {
         ));
         for (i, c) in front.iter().enumerate() {
             tx.push(format!(
-                "{}{:>2}  {:>10}  {:>10}   {} = {}",
+                "{}{:>2}  {:>10}  {:>10}   {}",
                 if i == best { "*" } else { " " },
                 i,
                 c.complexity,
                 t.fmt_misfit(c.err),
-                t.target,
-                show(&c.formula)
+                law_text(&t.target, &c.formula)
             ));
         }
-        let rule = if t.sigma.is_some() {
+        let rule = if let Some(r) = sequence_rule {
+            format!("  * {}", r)
+        } else if t.sigma.is_some() {
             "  * best: the simplest formula whose chi2/dof is close to the smallest one (at least two observations per fitted constant)".to_string()
         } else {
             "  * best: the simplest formula that predicts left-out rows at most twice as badly as the best one (leave-one-out test, at least two observations per fitted constant)".to_string()
@@ -1219,7 +1301,7 @@ impl Session {
             t.misfit_name()
         ));
         for (i, c) in front.iter().enumerate() {
-            let f = format!("${} = {}$", tn, latex(&c.formula));
+            let f = format!("${}$", law_latex(&tn, &c.formula));
             md.push(format!(
                 "| {} | {} | {} | {} |",
                 if i == best {
@@ -1257,7 +1339,10 @@ impl Session {
             return Err(usage.into());
         }
         // a discover result carries its own variable names
-        let law0 = self.eval_hidden(&args[0], &[]).ok();
+        let law0 = match &args[0] {
+            Node::Bin(..) => None,
+            a => self.eval_hidden(a, &[]).ok(),
+        };
         let from_report = match &law0 {
             Some(Expr::Obj(o)) => match &**o {
                 Obj::Report(r) if !r.formulas.is_empty() => Some(r.clone()),
@@ -1265,7 +1350,8 @@ impl Session {
             },
             _ => None,
         };
-        let rows = self.data_rows(&args[1]);
+        let data = self.eval(&args[1])?;
+        let rows = row_count(&data);
         let (vars_node, sig_node): (Node, Option<&Node>) = match (&from_report, args.len()) {
             (Some(r), 2) => (vars_node_of(r), None),
             (Some(r), 3) if self.is_sigma(&args[2], rows) => (vars_node_of(r), Some(&args[2])),
@@ -1273,10 +1359,10 @@ impl Session {
             (_, 4) => (args[2].clone(), Some(&args[3])),
             _ => return Err(usage.into()),
         };
-        let t = self.data_table(&args[1], &vars_node, sig_node, "check")?;
+        let t = self.data_table(&data, &vars_node, sig_node, "check")?;
         let laws: Vec<Expr> = match &from_report {
             Some(r) => vec![r.formulas[r.best].clone()],
-            None => match self.eval_hidden(&args[0], &t.inputs)? {
+            None => match self.eval_hidden(&args[0], &t.names)? {
                 Expr::Matrix(m) => m.into_iter().flatten().collect(),
                 e => vec![e],
             },
@@ -1292,15 +1378,13 @@ impl Session {
         if results.len() == 1 {
             let r = &results[0];
             tx.push(format!(
-                "check: {} = {} against {} observations",
-                t.target,
-                show(&r.formula),
+                "check: {} against {} observations",
+                law_text(&t.target, &r.formula),
                 n
             ));
             md.push(format!(
-                "**check**: ${} = {}$ against {} observations\n",
-                tn,
-                latex(&r.formula),
+                "**check**: ${}$ against {} observations\n",
+                law_latex(&tn, &r.formula),
                 n
             ));
             for (nm, v, sd) in &r.params {
@@ -1402,7 +1486,7 @@ impl Session {
                     .collect();
                 tx.push(format!(
                     "  {:<36} {:>10}  {}{}",
-                    format!("{} = {}", t.target, show(&r.formula)),
+                    law_text(&t.target, &r.formula),
                     t.fmt_misfit(r.err),
                     r.short,
                     if params.is_empty() {
@@ -1417,9 +1501,8 @@ impl Session {
                     .map(|(nm, v, sd)| format!("${} = {} \\pm {}$", lname(nm), fmt(*v), fmt(*sd)))
                     .collect();
                 md.push(format!(
-                    "| ${} = {}$ | {} | {} | {} |",
-                    tn,
-                    latex(&r.formula),
+                    "| ${}$ | {} | {} | {} |",
+                    law_latex(&tn, &r.formula),
                     if mparams.is_empty() {
                         "none".into()
                     } else {
@@ -1472,8 +1555,149 @@ struct Fit {
     short: String,
 }
 
+/// a recurrence such as a(n+1) == 2*a(n), rather than a formula for the target
+fn is_equation(law: &Expr) -> bool {
+    matches!(law, Expr::Apply(f, _) if f == "==")
+}
+
+fn law_text(target: &str, law: &Expr) -> String {
+    if is_equation(law) {
+        show(law)
+    } else {
+        format!("{} = {}", target, show(law))
+    }
+}
+
+fn law_latex(target: &str, law: &Expr) -> String {
+    if is_equation(law) {
+        latex(law)
+    } else {
+        format!("{} = {}", target, latex(law))
+    }
+}
+
+/// The solution of a recurrence with these start values, where rsolve has one in
+/// short form, checked against every term
+fn solved(
+    r: &Recurrence,
+    eq: &Expr,
+    a: &str,
+    n: &str,
+    n0: i128,
+    terms: &[BigRational],
+) -> Option<Expr> {
+    let k = r.order();
+    if k > 2 || k == 2 && !r.constant() {
+        return None;
+    }
+    let num = |v: &BigRational| Expr::Num(Number::from_big(v.clone()));
+    let starts = terms[..k].iter().map(num).collect();
+    let y = crate::recur::rsolve(&crate::eval::equation_lhs(eq), a, n, Some((n0, starts))).ok()?;
+    let c = compile(&y, &[n]);
+    terms
+        .iter()
+        .enumerate()
+        .all(|(i, v)| {
+            let (want, got) = (numeric::value(&num(v)), run(&c, &[(n0 + i as i128) as f64]));
+            // the numeric check overflows (factorials) long before the terms do
+            !got.is_finite() || (got - want).abs() <= 1e-9 * want.abs().max(1.0)
+        })
+        .then_some(y)
+}
+
+/// Each term from the ones before it, by the recurrence, in exact arithmetic
+fn check_recurrence(t: &Table, law: &Expr) -> R<Fit> {
+    let Some((n0, a)) = &t.sequence else {
+        return Err(format!(
+            "check: a recurrence needs rows [{} {}] with whole numbers {} in steps of 1 and exact values",
+            t.inputs.join(" "),
+            t.target,
+            t.inputs[0]
+        ));
+    };
+    let n = &t.inputs[0];
+    let l = crate::recur::linear(&crate::eval::equation_lhs(law), &t.target, n)
+        .map_err(|e| e.replace("rsolve", "check"))?;
+    let order = (l.hi - l.lo) as usize;
+    if a.len() <= order {
+        return Err(format!(
+            "check: the recurrence links {} terms in a row, and there are only {}",
+            order + 1,
+            a.len()
+        ));
+    }
+    let num = |v: &BigRational| Expr::Num(Number::from_big(v.clone()));
+    // the prediction for every row, in order of n; the first ones are start values
+    let mut pred: Vec<BigRational> = a[..order].to_vec();
+    for m in 0..a.len() - order {
+        let at = |e: &Expr| calc::subst(e, n, &Expr::int(n0 + m as i128 - l.lo));
+        let mut rest = vec![at(&l.rhs)];
+        for (c, v) in l.coef.iter().zip(&a[m..m + order]) {
+            rest.push(neg(mul2(at(c), num(v))));
+        }
+        let (rest, lead) = (
+            calc::simplify(&add(rest)),
+            calc::simplify(&at(&l.coef[order])),
+        );
+        let p = if lead.is_zero() {
+            // this place says nothing about a(n+r), only about the terms before it
+            rest.is_zero().then(|| a[m + order].clone())
+        } else {
+            calc::simplify(&div(rest, lead)).num().and_then(|v| v.big())
+        };
+        pred.push(p.ok_or_else(|| {
+            format!(
+                "check: {} gives no number for {}({})",
+                show(law),
+                t.target,
+                n0 + (m + order) as i128
+            )
+        })?);
+    }
+    let wrong: Vec<i128> = (order..a.len())
+        .filter(|&i| pred[i] != a[i])
+        .map(|i| n0 + i as i128)
+        .collect();
+    let tested = a.len() - order;
+    let (verdict, short) = match wrong.first() {
+        None => (
+            format!(
+                "the recurrence holds exactly in all {} places the terms can show it (each term predicted from the {} before it)",
+                tested, order
+            ),
+            "exact".to_string(),
+        ),
+        Some(k) => (
+            format!(
+                "NOT a recurrence of these terms: {} of {} predictions are wrong, the first at {} = {}",
+                wrong.len(),
+                tested,
+                n,
+                k
+            ),
+            format!("fails at {} = {}", n, k),
+        ),
+    };
+    let pred: Vec<f64> =
+        t.x.iter()
+            .map(|r| numeric::value(&num(&pred[(r[0] as i128 - n0) as usize])))
+            .collect();
+    Ok(Fit {
+        formula: law.clone(),
+        fitted: law.clone(),
+        params: vec![],
+        err: t.misfit(&pred, 0),
+        pred,
+        verdict,
+        short,
+    })
+}
+
 /// Fit the free constants of a law (Levenberg-Marquardt) and judge the result
 fn fit_law(t: &Table, law: &Expr) -> R<Fit> {
+    if is_equation(law) {
+        return check_recurrence(t, law);
+    }
     let nm: Vec<&str> = t.inputs.iter().map(|s| s.as_str()).collect();
     let pnames = numeric::free(law, &nm);
     let mut all: Vec<&str> = nm.clone();

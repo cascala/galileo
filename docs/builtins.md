@@ -488,6 +488,14 @@ Example: `conv([1, 2, 3], [1, 1])`
 
 Also found as `deconv`.
 
+### ogf
+
+`ogf(s, x), ogf(A, [x y]) or ogf({A0, A1, ...}, [x y z])`
+
+The ordinary generating function of a list of exact terms s = [a(0) a(1) a(2) ...]: the function whose power series is a(0) + a(1) x + a(2) x^2 + .... For a matrix, a(n, k) in row n+1 and column k+1 is the coefficient of x^n y^k; a list of matrices adds a third variable, x^n y^k z^m for row k+1, column m+1 of matrix n+1. ogf looks for a rational function, then for one with a square root (a quadratic equation for the function), then, in one variable, for exp, a power, elliptick or a hypergeometric function (hyp2f1, hyp1f1, hyp0f1). If there is none it gives an equation for the function, called y: a polynomial equation of degree 3 or 4, or a linear differential equation with polynomial coefficients. The answer agrees exactly with every term given and with at least 3 more than were needed to find it, which is evidence but not a proof: the more terms, the safer, and a longer list also finds larger answers.
+
+Example: `ogf([1 1 2 5 14 42 132 429 1430], x)`
+
 ### rsolve
 
 `rsolve(eq, a, n), rsolve(eq, a, n, [a(0), a(1), ...]) or rsolve(eq, a, n, n0, [a(n0), a(n0+1), ...])`
@@ -2408,7 +2416,7 @@ Example: `geodesic(metric.sphere2, [pi/2 0], [1 1], 6, [sin(theta)*cos(phi) sin(
 
 `discover(data, [x y]) or discover(data, [x y], [term1 term2 ...]) (, sigma)`
 
-Searches for the simplest formula that explains the last variable from the others (symbolic regression). (1) data: a matrix with one row per observation and one column per variable; (2) the names of the columns, in order; the quantity to explain comes last, or is the one written as a derivative: [t d(x, t, 2)] explains the second derivative of x, estimated from neighbouring rows (the first column is then the independent variable). (3) optionally a row of candidate terms; discover then looks for the fewest terms whose weighted sum fits (the SINDy idea). Without terms it tries power laws with simple exponents (y = C*x^(3/2)) and short sums of powers of the inputs. (4) optionally one uncertainty per row: the fit then weighs each row by 1/sigma^2 and reports chi2/dof. The result lists candidates from simple to complex with their misfit (relative error, or chi2/dof with uncertainties) and marks the best one: the simplest formula that predicts each row from the others (leave-one-out) at most twice as badly as any, with at least two rows per fitted constant (with uncertainties: the simplest whose chi2/dof is close to the lowest). Constants close to simple numbers such as 1, 3/2 or 4*pi^2 are recognised. d[k] picks candidate k, best(d) the best one.
+Searches for the simplest formula that explains the last variable from the others (symbolic regression). (1) data: a matrix with one row per observation and one column per variable; (2) the names of the columns, in order; the quantity to explain comes last, or is the one written as a derivative: [t d(x, t, 2)] explains the second derivative of x, estimated from neighbouring rows (the first column is then the independent variable). (3) optionally a row of candidate terms; discover then looks for the fewest terms whose weighted sum fits (the SINDy idea). Without terms it tries power laws with simple exponents (y = C*x^(3/2)) and short sums of powers of the inputs. (4) optionally one uncertainty per row: the fit then weighs each row by 1/sigma^2 and reports chi2/dof. The result lists candidates from simple to complex with their misfit (relative error, or chi2/dof with uncertainties) and marks the best one: the simplest formula that predicts each row from the others (leave-one-out) at most twice as badly as any, with at least two rows per fitted constant (with uncertainties: the simplest whose chi2/dof is close to the lowest). Constants close to simple numbers such as 1, 3/2 or 4*pi^2 are recognised. When the data is a sequence, rows [n a(n)] with whole numbers n in steps of 1 and exact values, and none of these formulas is exact, discover looks for an exact recurrence with polynomial coefficients in n, such as a(n+2) == a(n) + a(n+1), that holds for all the terms with several to spare, and gives its solution as well when it is short; long recurrences need many terms (50 or more). d[k] picks candidate k, best(d) the best one. ogf gives the generating function of a sequence.
 
 Example: `discover([1 1; 2 2.83; 3 5.2; 4 8], [a T])`
 
@@ -2416,7 +2424,7 @@ Example: `discover([1 1; 2 2.83; 3 5.2; 4 8], [a T])`
 
 `check(law, data, [x y]) or check(law, data, [x y], sigma)`
 
-Tests a formula for the last variable against observations. Names in the law that are not columns are constants to fit (k in k/p^2): they are fitted by least squares and reported with their uncertainty. The result shows each row's observed and predicted value and the difference; with uncertainties (one per row) the difference is in standard deviations and the law is called consistent when chi2/dof <= 3 and every point is within 3 sigma. Give a row of laws, [k/p, k/p^2], to compare several, or the result of discover to test its best formula on new data: check(d, newdata).
+Tests a formula for the last variable against observations. Names in the law that are not columns are constants to fit (k in k/p^2): they are fitted by least squares and reported with their uncertainty. The result shows each row's observed and predicted value and the difference; with uncertainties (one per row) the difference is in standard deviations and the law is called consistent when chi2/dof <= 3 and every point is within 3 sigma. Give a row of laws, [k/p, k/p^2], to compare several, or the result of discover to test its best formula on new data: check(d, newdata). A law that is a recurrence, check(a(n+2) == a(n) + a(n+1), data, [n a]), is tested exactly: each term is predicted from the ones before it.
 
 Example: `check(a^(3/2), [1 1; 4 8; 9 27], [a T])`
 
