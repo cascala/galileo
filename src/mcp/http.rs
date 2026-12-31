@@ -373,7 +373,9 @@ fn sign_in(auth: &Auth, base: &str, req: &Request) -> Option<Response> {
         ("POST", "/register") => auth.register(&body()),
         ("GET", "/authorize") => auth.authorize_page(&req.query),
         ("POST", "/authorize") => auth.authorize_submit(&body(), base),
-        ("POST", "/token") => auth.token(&body()),
+        ("POST", "/token") => auth.token(&body(), req.header("Authorization")),
+        ("GET", "/client") => auth.client_page(),
+        ("POST", "/client") => auth.client_submit(&body(), base),
         _ => return None,
     }))
 }

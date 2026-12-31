@@ -1,6 +1,6 @@
 //! Sign-in for `galileo mcp --http`: a small OAuth 2.1 authorization server with one
-//! password, so claude.ai (web, desktop, phone, tablet), Claude Code and ChatGPT can
-//! connect to a Galileo on your own server.
+//! password, so claude.ai (web, desktop, phone, tablet), Claude Code, ChatGPT and
+//! Gemini can connect to a Galileo on your own server.
 //!
 //! What a client sees, as the MCP authorization spec and Claude's connectors expect:
 //!
@@ -12,10 +12,17 @@
 //!    client's redirect address with a code and `iss` (RFC 9207). Only Claude's
 //!    callbacks (`https://claude.ai/api/mcp/auth_callback`, `https://claude.com/...`),
 //!    ChatGPT's (`https://chatgpt.com/connector_platform_oauth_redirect`,
-//!    `https://chatgpt.com/connector/oauth/{id}`) and loopback addresses (Claude Code,
-//!    MCP Inspector) are accepted, plus any `--redirect`.
+//!    `https://chatgpt.com/connector/oauth/{id}`), Gemini's
+//!    (`https://oauth-redirect.googleusercontent.com/r/{id}`,
+//!    `https://vertexaisearch.cloud.google.com/oauth-redirect`) and loopback addresses
+//!    (Claude Code, MCP Inspector) are accepted, plus any `--redirect`.
 //! 4. The client trades the code (with its PKCE S256 verifier) at `/token` for an
 //!    access token (1 hour) and a refresh token (30 days, a new one on each refresh).
+//!
+//! Apps that cannot register themselves and ask for a client ID and secret (Gemini)
+//! get them at `/client`, after the password: a confidential client that may use any
+//! of the allowed redirect addresses, sends its secret to `/token` (in the form or as
+//! HTTP Basic), and may leave out PKCE.
 //!
 //! Nothing is stored: client ids, codes and tokens are signed with HMAC-SHA256 under a
 //! key derived from the password, so they survive a restart, and changing the
@@ -31,13 +38,17 @@ const REFRESH_SECS: u64 = 30 * 24 * 3600;
 const CODE_SECS: u64 = 300;
 const MAX_FAILURES_PER_MINUTE: usize = 10;
 const SCOPE: &str = "mcp";
-const KNOWN_CALLBACKS: [&str; 3] = [
+const KNOWN_CALLBACKS: [&str; 4] = [
     "https://claude.ai/api/mcp/auth_callback",
     "https://claude.com/api/mcp/auth_callback",
     "https://chatgpt.com/connector_platform_oauth_redirect",
+    GEMINI_ENTERPRISE_CALLBACK,
 ];
 /// ChatGPT's per-connector callback, followed by an id
 const CHATGPT_CALLBACK_PREFIX: &str = "https://chatgpt.com/connector/oauth/";
+/// Gemini's callbacks: the app's per-user one, followed by an id, and Gemini Enterprise's
+const GEMINI_CALLBACK_PREFIX: &str = "https://oauth-redirect.googleusercontent.com/r/";
+const GEMINI_ENTERPRISE_CALLBACK: &str = "https://vertexaisearch.cloud.google.com/oauth-redirect";
 
 pub(super) struct Auth {
     password: Vec<u8>,
@@ -175,11 +186,17 @@ impl Auth {
         if KNOWN_CALLBACKS.contains(&uri) || self.redirects.iter().any(|r| r == uri) {
             return true;
         }
+        let id_ok = |id: &str, extra: &[char]| {
+            !id.is_empty()
+                && id.chars().all(|c| {
+                    c.is_ascii_alphanumeric() || c == '-' || c == '_' || extra.contains(&c)
+                })
+        };
         if let Some(id) = uri.strip_prefix(CHATGPT_CALLBACK_PREFIX) {
-            return !id.is_empty()
-                && id
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+            return id_ok(id, &[]);
+        }
+        if let Some(id) = uri.strip_prefix(GEMINI_CALLBACK_PREFIX) {
+            return id_ok(id, &['.']) && !id.contains("..");
         }
         // loopback, any port (RFC 8252): Claude Code, MCP Inspector
         let rest = uri.strip_prefix("http://").unwrap_or("");
@@ -226,7 +243,10 @@ impl Auth {
                     list(&["authorization_code", "refresh_token"]),
                 ),
                 ("code_challenge_methods_supported", list(&["S256"])),
-                ("token_endpoint_auth_methods_supported", list(&["none"])),
+                (
+                    "token_endpoint_auth_methods_supported",
+                    list(&["none", "client_secret_post", "client_secret_basic"]),
+                ),
                 ("scopes_supported", list(&[SCOPE])),
                 (
                     "authorization_response_iss_parameter_supported",
@@ -311,17 +331,20 @@ impl Auth {
             .verify("client", get("client_id"))
             .ok_or("unknown client: add the connector again")?;
         let uri = get("redirect_uri");
-        let registered = match client.get("r") {
-            Some(Json::Arr(v)) => v.iter().any(|u| u.as_str() == Some(uri)),
-            _ => false,
-        };
+        let confidential = client.get("s").and_then(Json::as_bool) == Some(true);
+        let registered = confidential
+            || match client.get("r") {
+                Some(Json::Arr(v)) => v.iter().any(|u| u.as_str() == Some(uri)),
+                _ => false,
+            };
         if !registered || !self.redirect_ok(uri) {
             return Err("this redirect address was not registered".into());
         }
         if get("response_type") != "code" {
             return Err("only response_type=code is supported".into());
         }
-        if get("code_challenge").is_empty() || get("code_challenge_method") != "S256" {
+        let pkce = !get("code_challenge").is_empty();
+        if (pkce || !confidential) && (!pkce || get("code_challenge_method") != "S256") {
             return Err("a PKCE code_challenge with method S256 is required".into());
         }
         Ok(client
@@ -347,26 +370,8 @@ impl Auth {
             Ok(n) => n,
             Err(e) => return Reply::html(400, message_page(&e)),
         };
-        {
-            let mut f = self.failures.lock().unwrap();
-            f.retain(|t| t.elapsed() < Duration::from_secs(60));
-            if f.len() >= MAX_FAILURES_PER_MINUTE {
-                return Reply::html(
-                    429,
-                    page(
-                        &q,
-                        &name,
-                        Some("Too many wrong passwords. Wait a minute and try again."),
-                    ),
-                );
-            }
-        }
-        let typed = param(&q, "password").unwrap_or("");
-        if !same(typed.as_bytes(), &self.password) {
-            self.failures.lock().unwrap().push(Instant::now());
-            std::thread::sleep(Duration::from_secs(1));
-            eprintln!("galileo mcp: wrong password at sign-in");
-            return Reply::html(401, page(&q, &name, Some("Wrong password.")));
+        if let Err((status, e)) = self.check_password(&q) {
+            return Reply::html(status, page(&q, &name, Some(e)));
         }
         let get = |k: &str| param(&q, k).unwrap_or("").to_string();
         let uri = get("redirect_uri");
@@ -397,6 +402,108 @@ impl Auth {
         Reply::redirect(to)
     }
 
+    /// The typed password, slowed down and limited when wrong
+    fn check_password(&self, q: &[(String, String)]) -> Result<(), (u16, &'static str)> {
+        {
+            let mut f = self.failures.lock().unwrap();
+            f.retain(|t| t.elapsed() < Duration::from_secs(60));
+            if f.len() >= MAX_FAILURES_PER_MINUTE {
+                return Err((
+                    429,
+                    "Too many wrong passwords. Wait a minute and try again.",
+                ));
+            }
+        }
+        let typed = param(q, "password").unwrap_or("");
+        if !same(typed.as_bytes(), &self.password) {
+            self.failures.lock().unwrap().push(Instant::now());
+            std::thread::sleep(Duration::from_secs(1));
+            eprintln!("galileo mcp: wrong password at sign-in");
+            return Err((401, "Wrong password."));
+        }
+        Ok(())
+    }
+
+    /// The secret of a confidential client
+    fn client_secret(&self, client_id: &str) -> String {
+        let mut data = b"client secret\0".to_vec();
+        data.extend_from_slice(client_id.as_bytes());
+        b64url(&hmac_sha256(&self.key, &data))
+    }
+
+    /// GET /client: the password page for a client ID and secret
+    pub(super) fn client_page(&self) -> Reply {
+        Reply::html(200, client_form(None))
+    }
+
+    /// POST /client: the password was typed; show a new client ID and secret
+    pub(super) fn client_submit(&self, body: &str, base: &str) -> Reply {
+        let q = parse_form(body);
+        if let Err((status, e)) = self.check_password(&q) {
+            return Reply::html(status, client_form(Some(e)));
+        }
+        let name: String = param(&q, "name")
+            .unwrap_or("")
+            .trim()
+            .chars()
+            .take(80)
+            .collect();
+        let id = self.sign(
+            "client",
+            100 * 365 * 24 * 3600,
+            vec![("n", s(&name)), ("s", Json::Bool(true))],
+        );
+        let secret = self.client_secret(&id);
+        eprintln!("galileo mcp: made a client id and secret");
+        Reply::html(200, client_made(base, &id, &secret))
+    }
+
+    /// The client that a /token request names, checked: a confidential one must send
+    /// its secret, in the form or as HTTP Basic
+    fn token_client(
+        &self,
+        q: &[(String, String)],
+        authorization: Option<&str>,
+        client: &str,
+    ) -> Result<(), Reply> {
+        let basic = authorization
+            .and_then(|h| {
+                let (scheme, cred) = h.trim().split_once(' ')?;
+                scheme.eq_ignore_ascii_case("basic").then(|| cred.trim())
+            })
+            .and_then(|c| {
+                let url = c.trim_end_matches('=').replace('+', "-").replace('/', "_");
+                String::from_utf8(unb64url(&url)?).ok()
+            })
+            .and_then(|c| c.split_once(':').map(|(i, s)| (unpct(i), unpct(s))));
+        let (id, secret) = match &basic {
+            Some((i, s)) => (i.as_str(), s.as_str()),
+            None => (
+                param(q, "client_id").unwrap_or(""),
+                param(q, "client_secret").unwrap_or(""),
+            ),
+        };
+        if !id.is_empty() && id != client {
+            return Err(Reply::error(
+                400,
+                "invalid_grant",
+                "the code belongs to another client",
+            ));
+        }
+        let confidential = self
+            .verify("client", client)
+            .and_then(|c| c.get("s").and_then(Json::as_bool))
+            == Some(true);
+        if confidential && !same(secret.as_bytes(), self.client_secret(client).as_bytes()) {
+            return Err(Reply::error(
+                401,
+                "invalid_client",
+                "the client secret is wrong",
+            ));
+        }
+        Ok(())
+    }
+
     fn tokens(&self, client_id: &str) -> Reply {
         let access = self.sign("access", ACCESS_SECS, vec![("c", s(client_id))]);
         let refresh = self.sign("refresh", REFRESH_SECS, vec![("c", s(client_id))]);
@@ -413,7 +520,7 @@ impl Auth {
     }
 
     /// POST /token (form-encoded): a code or a refresh token for new tokens
-    pub(super) fn token(&self, body: &str) -> Reply {
+    pub(super) fn token(&self, body: &str, authorization: Option<&str>) -> Reply {
         let q = parse_form(body);
         let get = |k: &str| param(&q, k).unwrap_or("");
         match get("grant_type") {
@@ -423,18 +530,18 @@ impl Auth {
                 };
                 let field = |k: &str| code.get(k).and_then(Json::as_str).unwrap_or("").to_string();
                 let client = field("c");
-                if !get("client_id").is_empty() && get("client_id") != client {
-                    return Reply::error(
-                        400,
-                        "invalid_grant",
-                        "the code belongs to another client",
-                    );
+                if let Err(e) = self.token_client(&q, authorization, &client) {
+                    return e;
                 }
                 if get("redirect_uri") != field("r") {
                     return Reply::error(400, "invalid_grant", "redirect_uri does not match");
                 }
+                // a confidential client may have left PKCE out
                 let verifier = get("code_verifier");
-                if verifier.is_empty() || b64url(&sha256(verifier.as_bytes())) != field("p") {
+                let pkce = !field("p").is_empty();
+                if (pkce || !verifier.is_empty())
+                    && (verifier.is_empty() || b64url(&sha256(verifier.as_bytes())) != field("p"))
+                {
                     return Reply::error(
                         400,
                         "invalid_grant",
@@ -446,6 +553,9 @@ impl Auth {
             "refresh_token" => match self.verify("refresh", get("refresh_token")) {
                 Some(r) => {
                     let client = r.get("c").and_then(Json::as_str).unwrap_or("").to_string();
+                    if let Err(e) = self.token_client(&q, authorization, &client) {
+                        return e;
+                    }
                     self.tokens(&client)
                 }
                 None => Reply::error(
@@ -525,6 +635,48 @@ fn page(q: &[(String, String)], client: &str, error: Option<&str>) -> String {
             esc(e)
         )),
         hidden
+    )
+}
+
+fn client_form(error: Option<&str>) -> String {
+    format!(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">\
+<title>A client ID for Galileo</title><style>{}</style></head><body><h1>A client ID for Galileo</h1>\
+<p>For an app that asks for an OAuth client ID and secret, such as Gemini. Apps that \
+register themselves (Claude, ChatGPT) do not need one.</p>{}\
+<form method=\"post\" action=\"/client\"><label>App name (optional)<br>\
+<input name=\"name\" maxlength=\"80\" style=\"width:100%;padding:.5rem;font-size:1rem;box-sizing:border-box\"></label>\
+<p><label>Password<br><input type=\"password\" name=\"password\" autofocus required></label></p>\
+<button>Make a client ID</button></form></body></html>",
+        STYLE,
+        error.map_or(String::new(), |e| format!(
+            "<p class=\"err\">{}</p>",
+            esc(e)
+        ))
+    )
+}
+
+fn client_made(base: &str, id: &str, secret: &str) -> String {
+    let row = |label: &str, value: &str| {
+        format!(
+            "<p>{}<br><input readonly value=\"{}\" onclick=\"this.select()\" \
+style=\"width:100%;padding:.4rem;font:13px ui-monospace,monospace;box-sizing:border-box\"></p>",
+            label,
+            esc(value)
+        )
+    };
+    format!(
+        "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">\
+<title>A client ID for Galileo</title><style>{}</style></head><body><h1>Your client ID</h1>\
+<p>Copy these into the app. Changing the password cancels every client ID.</p>{}{}{}{}{}\
+<p class=\"small\">Scopes: <code>{}</code>. Then type the password on the sign-in page the app opens.</p></body></html>",
+        STYLE,
+        row("MCP server URL", &format!("{}/mcp", base)),
+        row("Client ID", id),
+        row("Client secret", secret),
+        row("Authorization URL", &format!("{}/authorize", base)),
+        row("Token URL", &format!("{}/token", base)),
+        SCOPE
     )
 }
 
@@ -775,6 +927,13 @@ mod tests {
         assert!(!a.redirect_ok("https://chatgpt.com/connector/oauth/a/../../x"));
         assert!(!a.redirect_ok("https://chatgpt.com/connector/oauth/a?next=evil"));
         assert!(!a.redirect_ok("https://chatgpt.com.evil.com/connector_platform_oauth_redirect"));
+        assert!(a.redirect_ok(
+            "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1-galileo_x.y"
+        ));
+        assert!(a.redirect_ok("https://vertexaisearch.cloud.google.com/oauth-redirect"));
+        assert!(!a.redirect_ok("https://oauth-redirect.googleusercontent.com/r/"));
+        assert!(!a.redirect_ok("https://oauth-redirect.googleusercontent.com/r/a/../x"));
+        assert!(!a.redirect_ok("https://oauth-redirect.googleusercontent.com/r/a..b"));
     }
 
     #[test]

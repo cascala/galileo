@@ -570,3 +570,136 @@ fn a_sound_is_sent_when_the_client_can_take_it() {
     c.request("initialize", r#"{"protocolVersion":"2024-11-05"}"#);
     assert_eq!(blocks(&mut c, short, "audio"), 0);
 }
+
+#[test]
+fn http_client_id_and_secret_for_apps_that_ask() {
+    let srv = HttpServer::start_with(
+        &["--url", "https://galileo.example.com"],
+        Some("correct horse battery"),
+    );
+    let (st, _, page) = srv.send("GET", "/client", &[], "");
+    assert_eq!(st, 200);
+    assert!(page.contains("type=\"password\""));
+    let (st, _, _) = srv.send("POST", "/client", &[], "name=Gemini&password=nope");
+    assert_eq!(st, 401);
+    let (st, _, page) = srv.send(
+        "POST",
+        "/client",
+        &[],
+        "name=Gemini&password=correct+horse+battery",
+    );
+    assert_eq!(st, 200);
+    let shown = |label: &str| {
+        let at = page
+            .find(&format!("{}<br><input readonly value=\"", label))
+            .unwrap();
+        let rest = &page[at..];
+        let start = rest.find("value=\"").unwrap() + 7;
+        rest[start..start + rest[start..].find('"').unwrap()].to_string()
+    };
+    let (id, secret) = (shown("Client ID"), shown("Client secret"));
+    assert_eq!(shown("Token URL"), "https://galileo.example.com/token");
+    assert_eq!(
+        shown("Authorization URL"),
+        "https://galileo.example.com/authorize"
+    );
+
+    // Gemini's per-user callback, with no PKCE: fine for a client with a secret
+    let redirect = "https%3A%2F%2Foauth-redirect.googleusercontent.com%2Fr%2Fuser_bound_custom-mcp-123-galileo_example_com";
+    let query = format!(
+        "response_type=code&client_id={}&redirect_uri={}&state=s1&scope=mcp+offline_access",
+        id, redirect
+    );
+    let (st, _, page) = srv.send("GET", &format!("/authorize?{}", query), &[], "");
+    assert_eq!(st, 200, "{}", page);
+    assert!(page.contains("Gemini"));
+    let (st, head, _) = srv.send(
+        "POST",
+        "/authorize",
+        &[],
+        &format!("{}&password=correct+horse+battery", query),
+    );
+    assert_eq!(st, 302);
+    let to = header(&head, "Location");
+    assert!(to.starts_with("https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-123-galileo_example_com?code="));
+    let code = to.split("code=").nth(1).unwrap().split('&').next().unwrap();
+    let swap = |extra: &str| {
+        format!(
+            "grant_type=authorization_code&code={}&redirect_uri={}{}",
+            code, redirect, extra
+        )
+    };
+    // the secret is needed: missing or wrong is refused
+    let (st, _, body) = srv.send("POST", "/token", &[], &swap(&format!("&client_id={}", id)));
+    assert_eq!(
+        (st, field(&body, "error").as_str()),
+        (401, "invalid_client")
+    );
+    let (st, _, _) = srv.send(
+        "POST",
+        "/token",
+        &[],
+        &swap(&format!("&client_id={}&client_secret=x{}", id, secret)),
+    );
+    assert_eq!(st, 401);
+    // HTTP Basic with the right secret gives tokens
+    let basic = format!("Basic {}", base64(&format!("{}:{}", id, secret)));
+    let (st, _, body) = srv.send("POST", "/token", &[("Authorization", &basic)], &swap(""));
+    assert_eq!(st, 200, "{}", body);
+    let refresh = field(&body, "refresh_token");
+    // a refresh needs the secret too (here in the form)
+    let again = |extra: &str| {
+        format!(
+            "grant_type=refresh_token&refresh_token={}{}",
+            refresh, extra
+        )
+    };
+    let (st, _, _) = srv.send("POST", "/token", &[], &again(""));
+    assert_eq!(st, 401);
+    let (st, _, body) = srv.send(
+        "POST",
+        "/token",
+        &[],
+        &again(&format!("&client_id={}&client_secret={}", id, secret)),
+    );
+    assert_eq!(st, 200, "{}", body);
+
+    // a client that registered itself still needs PKCE
+    let (_, _, reg) = srv.send(
+        "POST",
+        "/register",
+        &[],
+        r#"{"redirect_uris":["https://claude.ai/api/mcp/auth_callback"]}"#,
+    );
+    let public = field(&reg, "client_id");
+    let (st, _, _) = srv.send(
+        "GET",
+        &format!(
+            "/authorize?response_type=code&client_id={}&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback",
+            public
+        ),
+        &[],
+        "",
+    );
+    assert_eq!(st, 400);
+}
+
+/// Standard base64 with padding, for HTTP Basic
+fn base64(t: &str) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let b = t.as_bytes();
+    let mut out = String::new();
+    for c in b.chunks(3) {
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
+        for i in 0..4 {
+            if i <= c.len() {
+                out.push(A[(n >> (18 - 6 * i) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
