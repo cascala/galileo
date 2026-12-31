@@ -1258,7 +1258,7 @@ Also found as `factors`.
 
 `cyclotomic(n), cyclotomic(n, v)`
 
-The cyclotomic polynomial Phi_n(x): the product of x - z over the primitive n-th roots of unity z. It has integer coefficients, is irreducible, and x^n - 1 is the product of Phi_d(x) over the divisors d of n. cyclotomic(n, v) puts v in place of x: a number (cyclotomic(8, 10) = 10001) or an expression (cyclotomic(4, 2*x^2)). For the coefficients alone, which is much faster for large n: cyclocoeff (one coefficient), cyclowitness (is it flat), cycloheight (the largest), cyclovalues (how often each value occurs), cycloclass (heights for a whole class of primes), cycloinv (the inverse polynomial) and cyclomean (the mean over all n).
+The cyclotomic polynomial Phi_n(x): the product of x - z over the primitive n-th roots of unity z. It has integer coefficients, is irreducible, and x^n - 1 is the product of Phi_d(x) over the divisors d of n. cyclotomic(n, v) puts v in place of x: a number (cyclotomic(8, 10) = 10001) or an expression (cyclotomic(4, 2*x^2)). For the coefficients alone, which is much faster for large n: cyclocoeff (one coefficient), cyclowitness (is it flat), cycloheight (the largest), cyclovalues (how often each value occurs), cycloclass (heights for a whole class of primes), cycloinv (the inverse polynomial), cyclomean (the mean over all n) and cyclomoment (the mean of a power over all n).
 
 Example: `cyclotomic(12)`
 
@@ -1269,6 +1269,14 @@ Example: `cyclotomic(12)`
 The mean of the coefficient of x^k over all cyclotomic polynomials Phi_1, Phi_2, Phi_3, ... (it exists for every k). Times zeta(2) = pi^2/6 it is a rational number b(k)/D_k, with b(k) the integers of OEIS A086811 and D_k = k times the product of p + 1 over the primes p up to k, so the exact result has the form r*6/pi^2. The mean is positive for 2 <= k < 3076 and first negative at k = 3076. The exact value takes about 80 seconds at k = 3076 on four cores (b(3076) has 1307 digits); eval(cyclomean(k)) or calc = "eval" runs the same computation once in floating point, about a second at k = 3076. k goes up to 20000.
 
 Example: `eval(cyclomean(3076))`
+
+### cyclomoment
+
+`cyclomoment(k, j)`
+
+The mean of the j-th power of the coefficient of x^k over all cyclotomic polynomials Phi_1, Phi_2, Phi_3, ...: cyclomoment(k, 2) is the mean square, and the variance is cyclomoment(k, 2) - cyclomean(k)^2. Times zeta(2) = pi^2/6 it is rational, so the exact result has the form r*6/pi^2; cyclomoment(1, 2) = 6/pi^2, the share of squarefree numbers. j = 1 is cyclomean(k). The work grows like k^(j+1), so k goes up to 800 for j = 2, 150 for j = 3, 48 for j = 4, and less for j up to 8. eval(cyclomoment(k, j)) or calc = "eval" runs once in floating point (k = 800, j = 2 in about 40 seconds); the exact value takes about 15 times longer.
+
+Example: `eval(cyclomoment(240, 2))`
 
 ### cyclocoeff
 

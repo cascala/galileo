@@ -1,4 +1,4 @@
-//! The mean of the k-th coefficient over all cyclotomic polynomials.
+//! The mean of the k-th coefficient over all cyclotomic polynomials, and of its powers.
 //!
 //! Write a_m(k) for the coefficient of x^k in Phi_m(x). Its mean over all
 //! m >= 1 is e_k / zeta(2), with e_k = b(k) / D_k rational, D_k = k * prod
@@ -30,6 +30,9 @@
 //! as soon as every prime up to L/p is decided, so it is shared by many sets.
 //! The walk runs in floating point (fast, about 13 digits) or modulo word-size
 //! primes that are glued by the Chinese remainder theorem into the exact b(k).
+//!
+//! The j-th moment, the mean of a_m(k)^j (cyclomoment), is the same divisor sum with
+//! ([x^L] F_S^sigma)^j in place of [x^L] F_S^sigma; see MWalk for how the walk carries it.
 
 use num_bigint::BigInt;
 use num_traits::{One, ToPrimitive, Zero};
@@ -39,9 +42,25 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// largest k accepted (the exact value of b(k) has about 1.44 k bits)
 pub const MAX_K: u64 = 20_000;
 
+/// largest power accepted by the moments
+pub const MAX_J: usize = 8;
+
+/// largest k for the j-th moment (j >= 2). The walk costs about L^(j+1) per walked set and
+/// holds tensors of (L + 1)^j entries: k = 800 takes about 40 s for j = 2 in floating point.
+pub fn max_k_moment(j: usize) -> u64 {
+    match j {
+        2 => 800,
+        3 => 150,
+        _ => (1..)
+            .take_while(|&k: &u64| ((k + 1) as f64).powi(j as i32) <= 6e6)
+            .last()
+            .unwrap_or(1),
+    }
+}
+
 /// arithmetic the walk runs in
 trait Ring: Sync {
-    type E: Copy + Send + Sync;
+    type E: Copy + Send + Sync + PartialEq;
     fn zero(&self) -> Self::E;
     fn one(&self) -> Self::E;
     fn add(&self, a: Self::E, b: Self::E) -> Self::E;
@@ -55,6 +74,15 @@ trait Ring: Sync {
     fn one_minus(&self, a: &mut [Self::E], d: usize, s: i32);
     /// a *= c(x^p), truncated to the length of a
     fn sparse_mul(&self, a: &mut [Self::E], p: usize, c: &[Self::E]);
+    /// the same two steps on a block of rows of length st, the series running down the rows
+    fn one_minus_rows(&self, a: &mut [Self::E], st: usize, d: usize, s: i32);
+    fn sparse_mul_rows(&self, a: &mut [Self::E], st: usize, p: usize, c: &[Self::E]);
+}
+
+/// row i of a block of rows of length st, together with an earlier row src < i
+fn rows<E>(a: &mut [E], st: usize, i: usize, src: usize) -> (&mut [E], &[E]) {
+    let (lo, hi) = a.split_at_mut(i * st);
+    (&mut hi[..st], &lo[src * st..(src + 1) * st])
 }
 
 struct Float;
@@ -112,6 +140,40 @@ impl Ring for Float {
                 }
             }
             a[j] = acc;
+        }
+    }
+    fn one_minus_rows(&self, a: &mut [f64], st: usize, d: usize, s: i32) {
+        if st == 1 {
+            return self.one_minus(a, d, s);
+        }
+        let n = a.len() / st;
+        if d >= n {
+            return;
+        }
+        if s == 1 {
+            for i in (d..n).rev() {
+                let (row, src) = rows(a, st, i, i - d);
+                row.iter_mut().zip(src).for_each(|(x, y)| *x -= y);
+            }
+        } else {
+            for i in d..n {
+                let (row, src) = rows(a, st, i, i - d);
+                row.iter_mut().zip(src).for_each(|(x, y)| *x += y);
+            }
+        }
+    }
+    fn sparse_mul_rows(&self, a: &mut [f64], st: usize, p: usize, c: &[f64]) {
+        if st == 1 {
+            return self.sparse_mul(a, p, c);
+        }
+        let n = a.len() / st;
+        for i in (0..n).rev() {
+            let top = (i / p).min(c.len() - 1);
+            a[i * st..(i + 1) * st].iter_mut().for_each(|x| *x *= c[0]);
+            for t in 1..=top {
+                let (row, src) = rows(a, st, i, i - t * p);
+                row.iter_mut().zip(src).for_each(|(x, y)| *x += c[t] * y);
+            }
         }
     }
 }
@@ -207,6 +269,52 @@ impl Ring for Modp {
                 }
             }
             a[j] = self.reduce(acc);
+        }
+    }
+    fn one_minus_rows(&self, a: &mut [u64], st: usize, d: usize, s: i32) {
+        if st == 1 {
+            return self.one_minus(a, d, s);
+        }
+        let n = a.len() / st;
+        if d >= n {
+            return;
+        }
+        if s == 1 {
+            for i in (d..n).rev() {
+                let (row, src) = rows(a, st, i, i - d);
+                row.iter_mut()
+                    .zip(src)
+                    .for_each(|(x, &y)| *x = self.sub(*x, y));
+            }
+        } else {
+            for i in d..n {
+                let (row, src) = rows(a, st, i, i - d);
+                row.iter_mut()
+                    .zip(src)
+                    .for_each(|(x, &y)| *x = self.add(*x, y));
+            }
+        }
+    }
+    fn sparse_mul_rows(&self, a: &mut [u64], st: usize, p: usize, c: &[u64]) {
+        if st == 1 {
+            return self.sparse_mul(a, p, c);
+        }
+        assert!(c.len() <= 255);
+        let n = a.len() / st;
+        let mut acc = vec![0u64; st];
+        for i in (0..n).rev() {
+            let top = (i / p).min(c.len() - 1);
+            acc.iter_mut()
+                .zip(&a[i * st..(i + 1) * st])
+                .for_each(|(s, &x)| *s = c[0] * x);
+            for t in 1..=top {
+                let src = &a[(i - t * p) * st..(i - t * p + 1) * st];
+                acc.iter_mut().zip(src).for_each(|(s, &x)| *s += c[t] * x);
+            }
+            a[i * st..(i + 1) * st]
+                .iter_mut()
+                .zip(&acc)
+                .for_each(|(x, &s)| *x = self.reduce(s));
         }
     }
 }
@@ -473,12 +581,209 @@ fn par_map<T: Send, F: Fn(usize) -> T + Sync>(n: usize, f: F) -> Vec<T> {
     }
 }
 
-/// the pieces of the divisor sum: (t, L, walk factory)
+/// the j-th moment: the same walk with a tensor of order j (one series per copy of c)
+/// in place of the series. Adjoining a small prime multiplies every axis by the same
+/// (1 - x^d)^s; a single large prime p, in T with weight w_in, averages to
+///   P -> w_out P + w_in g(x_1^p) ... g(x_j^p) P,   g = F_S^(-sigma) to degree L/p,
+/// which is not a product over the axes, so it costs a copy. The paired primes are walked
+/// at the leaf (2^#paired sets, sharing the singles); there each copy of c meets at most
+/// one pair p q of the set, and the pair terms (F_S(x^(p q))^sigma - 1) of all copies are
+/// read off together: the result is the tensor contracted with one vector l in every axis,
+/// l[a] = [x^(L - a)] (1 + sum over pairs in the set of (F_S(x^(p q))^sigma - 1)).
+/// A pair in one copy and another (or the same) pair in a second copy is the cross term
+/// that a closed form over pairs alone would miss.
+struct MWalk<'a, R: Ring> {
+    w: Walk<'a, R>,
+    j: usize,
+    n: usize,
+}
+
+impl<'a, R: Ring> MWalk<'a, R> {
+    /// f(block, st) on every block of rows of the given axis
+    fn on_axes(&self, a: &mut [R::E], mut f: impl FnMut(&mut [R::E], usize)) {
+        for axis in 0..self.j {
+            let st = self.n.pow((self.j - 1 - axis) as u32);
+            for block in a.chunks_mut(st * self.n) {
+                f(block, st);
+            }
+        }
+    }
+
+    fn include(&self, a: &mut [R::E], terms: &mut Vec<(usize, i32)>, q: u64) {
+        let n = terms.len();
+        for i in 0..n {
+            let (d, e) = terms[i];
+            let qd = d * q as usize;
+            if qd > self.w.l {
+                continue;
+            }
+            terms.push((qd, -e));
+            let s = -self.w.sigma * e;
+            self.on_axes(a, |b, st| self.w.r.one_minus_rows(b, st, qd, s));
+        }
+    }
+
+    /// a * g(x_1^p) ... g(x_j^p), g = F_S^(-sigma) to degree L/p
+    fn times_g(&self, a: &mut [R::E], p: u64, terms: &[(usize, i32)]) {
+        let r = self.w.r;
+        let g: Vec<R::E> = Walk::<R>::f_power(terms, -self.w.sigma, self.w.l / p as usize)
+            .into_iter()
+            .map(|x| r.int(x))
+            .collect();
+        self.on_axes(a, |b, st| r.sparse_mul_rows(b, st, p as usize, &g));
+    }
+
+    fn take_large(
+        &self,
+        a: &mut [R::E],
+        top: &mut usize,
+        next: Option<u64>,
+        terms: &[(usize, i32)],
+    ) {
+        let r = self.w.r;
+        while *top < self.w.single.len() {
+            let p = self.w.single[*top];
+            if matches!(next, Some(q) if p * q <= self.w.l as u64) {
+                break;
+            }
+            let (w_in, w_out) = self.w.weights(p);
+            let mut b = a.to_vec();
+            self.times_g(&mut b, p, terms);
+            for (x, y) in a.iter_mut().zip(b) {
+                *x = r.add(r.mul(w_out, *x), r.mul(w_in, y));
+            }
+            *top += 1;
+        }
+    }
+
+    /// sum of a[i_1, ..., i_j] l[i_1] ... l[i_j] over the nonzero entries of l
+    fn contract(&self, a: &[R::E], l: &[(usize, R::E)]) -> R::E {
+        let r = self.w.r;
+        let mut idx = vec![0usize; self.j];
+        let mut sum = r.zero();
+        loop {
+            let mut flat = 0;
+            let mut c = r.one();
+            for &i in &idx {
+                flat = flat * self.n + l[i].0;
+                c = r.mul(c, l[i].1);
+            }
+            sum = r.add(sum, r.mul(c, a[flat]));
+            let mut ax = self.j;
+            loop {
+                if ax == 0 {
+                    return sum;
+                }
+                ax -= 1;
+                idx[ax] += 1;
+                if idx[ax] < l.len() {
+                    break;
+                }
+                idx[ax] = 0;
+            }
+        }
+    }
+
+    /// walk the paired primes from i on; `set` holds those already in T
+    fn leaf(
+        &self,
+        a: Vec<R::E>,
+        i: usize,
+        set: &mut Vec<u64>,
+        terms: &[(usize, i32)],
+        weight: R::E,
+    ) -> R::E {
+        let r = self.w.r;
+        let l = self.w.l;
+        let Some(&p) = self.w.paired.get(i) else {
+            let mut ell = vec![r.zero(); l + 1];
+            ell[l] = r.one();
+            for (u, &p) in set.iter().enumerate() {
+                for &q in &set[u + 1..] {
+                    let d = (p * q) as usize;
+                    if d > l {
+                        continue;
+                    }
+                    let h = Walk::<R>::f_power(terms, self.w.sigma, l / d);
+                    for m in 1..h.len() {
+                        ell[l - m * d] = r.add(ell[l - m * d], r.int(h[m]));
+                    }
+                }
+            }
+            let nz: Vec<(usize, R::E)> = ell
+                .into_iter()
+                .enumerate()
+                .filter(|(_, x)| *x != r.zero())
+                .collect();
+            return r.mul(weight, self.contract(&a, &nz));
+        };
+        let (w_in, w_out) = self.w.weights(p);
+        let mut b = a.clone();
+        self.times_g(&mut b, p, terms);
+        set.push(p);
+        let mut sum = self.leaf(b, i + 1, set, terms, r.mul(weight, w_in));
+        set.pop();
+        if !self.w.forced(p) {
+            sum = r.add(sum, self.leaf(a, i + 1, set, terms, r.mul(weight, w_out)));
+        }
+        sum
+    }
+
+    fn dfs(
+        &self,
+        mut a: Vec<R::E>,
+        k: usize,
+        mut top: usize,
+        mut terms: Vec<(usize, i32)>,
+        weight: R::E,
+    ) -> R::E {
+        let r = self.w.r;
+        let next = self.w.small.get(k).copied();
+        self.take_large(&mut a, &mut top, next, &terms);
+        let Some(q) = next else {
+            return self.leaf(a, 0, &mut vec![], &terms, weight);
+        };
+        let (w_in, w_out) = self.w.weights(q);
+        let mut sum = r.zero();
+        if !self.w.forced(q) {
+            sum = self.dfs(a.clone(), k + 1, top, terms.clone(), r.mul(weight, w_out));
+        }
+        self.include(&mut a, &mut terms, q);
+        r.add(sum, self.dfs(a, k + 1, top, terms, r.mul(weight, w_in)))
+    }
+
+    fn run(&self, depth: usize, path: usize) -> R::E {
+        let r = self.w.r;
+        let mut a = vec![r.zero(); self.n.pow(self.j as u32)];
+        a[0] = r.one();
+        let sigma = self.w.sigma;
+        self.on_axes(&mut a, |b, st| r.one_minus_rows(b, st, 1, sigma));
+        let mut terms = vec![(1usize, 1i32)];
+        let mut top = 0;
+        let mut weight = r.one();
+        for k in 0..depth {
+            let q = self.w.small[k];
+            self.take_large(&mut a, &mut top, Some(q), &terms);
+            let (w_in, w_out) = self.w.weights(q);
+            if path >> k & 1 == 1 {
+                self.include(&mut a, &mut terms, q);
+                weight = r.mul(weight, w_in);
+            } else {
+                if self.w.forced(q) {
+                    return r.zero();
+                }
+                weight = r.mul(weight, w_out);
+            }
+        }
+        self.dfs(a, depth, top, terms, weight)
+    }
+}
+
+/// the pieces of the divisor sum: (t, L) for t | k
 fn degrees(k: u64) -> Vec<(u64, usize)> {
     (1..=k)
         .filter(|t| k % t == 0)
         .map(|t| (t, (k / t) as usize))
-        .filter(|&(_, l)| l >= 2)
         .collect()
 }
 
@@ -517,9 +822,9 @@ fn walk<R: Ring>(r: &R, t: u64, l: usize, sigma: i32) -> Walk<'_, R> {
     }
 }
 
-/// the factor of the prime 2: 2 + (-1)^L, or (-1)^L when 2 | t
-fn two_factor<R: Ring>(r: &R, t: u64, l: usize) -> R::E {
-    let sign = r.int(if l % 2 == 0 { 1 } else { -1 });
+/// the factor of the prime 2 for the j-th moment: 2 + (-1)^(L j), or (-1)^(L j) when 2 | t
+fn two_factor<R: Ring>(r: &R, t: u64, l: usize, j: usize) -> R::E {
+    let sign = r.int(if l * j % 2 == 0 { 1 } else { -1 });
     let (w_in, w_out) = r.weights(2);
     if t % 2 == 0 {
         sign
@@ -528,29 +833,32 @@ fn two_factor<R: Ring>(r: &R, t: u64, l: usize) -> R::E {
     }
 }
 
-/// sum over S and both orientations of weight * [x^L] F_S^sigma, for one t
-fn degree_sum<R: Ring>(r: &R, t: u64, l: usize, depth_for_split: Option<usize>) -> R::E {
+/// sum over S and both orientations of weight * ([x^L] F_S^sigma)^j, for one t
+fn degree_sum<R: Ring>(r: &R, t: u64, l: usize, j: usize, depth_for_split: Option<usize>) -> R::E {
     let mut tot = r.zero();
     for sigma in [1, -1] {
         let w = walk(r, t, l, sigma);
-        let v = match depth_for_split {
-            None => w.run(0, 0),
-            Some(d) => {
-                let d = d.min(w.small.len());
-                let parts = par_map(1 << d, |path| w.run(d, path));
-                parts.into_iter().fold(r.zero(), |a, b| r.add(a, b))
-            }
+        let d = depth_for_split.unwrap_or(0).min(w.small.len());
+        let parts = if j == 1 {
+            par_map(1 << d, |path| w.run(d, path))
+        } else {
+            let m = MWalk { w, j, n: l + 1 };
+            par_map(1 << d, |path| m.run(d, path))
         };
-        tot = r.add(tot, v);
+        tot = parts.into_iter().fold(tot, |a, b| r.add(a, b));
     }
-    r.mul(two_factor(r, t, l), tot)
+    if l < 2 {
+        // the prime 2 is above L and has no effect
+        return tot;
+    }
+    r.mul(two_factor(r, t, l, j), tot)
 }
 
-/// e_k = zeta(2) * (mean of the k-th cyclotomic coefficient), in floating point
-pub fn mean_float(k: u64) -> f64 {
+/// zeta(2) times the mean of the j-th power of the k-th cyclotomic coefficient, in floating point
+pub fn moment_float(k: u64, j: usize) -> f64 {
     let mut e = 0.0;
     for (t, l) in degrees(k) {
-        let v = degree_sum(&Float, t, l, Some(8));
+        let v = degree_sum(&Float, t, l, j, Some(8));
         let mut scale = t as f64;
         for p in primes_upto(t as usize) {
             if t % p == 0 {
@@ -562,13 +870,18 @@ pub fn mean_float(k: u64) -> f64 {
     e
 }
 
-/// 2 b(k) modulo m
-fn twice_b_mod(k: u64, m: u64) -> u64 {
+/// e_k = zeta(2) * (mean of the k-th cyclotomic coefficient), in floating point
+pub fn mean_float(k: u64) -> f64 {
+    moment_float(k, 1)
+}
+
+/// 2 D_k times the j-th moment, modulo m
+fn twice_b_mod(k: u64, j: usize, m: u64) -> u64 {
     let r = Modp::new(m);
     let ps = primes_upto(k as usize);
     let mut tot = r.zero();
     for (t, l) in degrees(k) {
-        let mut v = degree_sum(&r, t, l, None);
+        let mut v = degree_sum(&r, t, l, j, None);
         v = r.mul(v, r.int(l as i64));
         for &p in &ps {
             if p as usize > l && t % p != 0 {
@@ -580,16 +893,14 @@ fn twice_b_mod(k: u64, m: u64) -> u64 {
     tot
 }
 
-/// the exact integer b(k) of A086811 (b(1) = 0)
-pub fn b_exact(k: u64) -> BigInt {
-    if k < 2 {
-        return BigInt::zero();
-    }
-    // |2 b(k)| <= tau(k) * 2k * p(k) * prod (p + 1), p(k) < exp(pi sqrt(2k/3))
+/// the integer D_k times zeta(2) times the mean of a_m(k)^j; j = 1 gives b(k) of A086811
+pub fn moment_exact(k: u64, j: usize) -> BigInt {
+    // |c| <= p(L) < exp(pi sqrt(2L/3)) for c = [x^L] F_S^sigma, so
+    // |2 D_k mu_j| <= tau(k) * 2k * p(k)^j * prod (p + 1)
     let ps = primes_upto(k as usize);
     let tau = (1..=k).filter(|t| k % t == 0).count() as f64;
     let bits = (tau * 2.0 * k as f64).log2()
-        + std::f64::consts::PI * (2.0 * k as f64 / 3.0).sqrt() / std::f64::consts::LN_2
+        + j as f64 * std::f64::consts::PI * (2.0 * k as f64 / 3.0).sqrt() / std::f64::consts::LN_2
         + ps.iter().map(|&p| (p as f64 + 1.0).log2()).sum::<f64>()
         + 8.0;
     let mut mods = vec![];
@@ -602,7 +913,7 @@ pub fn b_exact(k: u64) -> BigInt {
         }
         c -= 2;
     }
-    let res = par_map(mods.len(), |i| twice_b_mod(k, mods[i]));
+    let res = par_map(mods.len(), |i| twice_b_mod(k, j, mods[i]));
     // Chinese remainder theorem, then the symmetric representative
     let mut x = BigInt::zero();
     let mut big_m = BigInt::one();
@@ -623,6 +934,11 @@ pub fn b_exact(k: u64) -> BigInt {
         x -= &big_m;
     }
     x / 2
+}
+
+/// the exact integer b(k) of A086811 (b(1) = 0)
+pub fn b_exact(k: u64) -> BigInt {
+    moment_exact(k, 1)
 }
 
 /// D_k = k * prod (p + 1) over the primes p <= k

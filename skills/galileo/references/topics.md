@@ -96,8 +96,8 @@ x^k; k may be a row such as `0:20`), `cyclowitness(n)` (the first coefficient ot
 as `[k, a]`, or `[]` when the polynomial is flat), `cycloheight(n)` (the largest absolute value),
 `cyclovalues(n)` (rows `[value, count]`), `cycloclass(M, u)` (the height of the polynomial of M*t
 for every prime t > M with t = u mod M), `cycloinv(n)` (the inverse polynomial
-(x^n - 1)/cyclotomic(n)) and `cyclomean(k)` (the mean coefficient of x^k over all n; wrap it in
-`eval` for large k).
+(x^n - 1)/cyclotomic(n)), `cyclomean(k)` (the mean coefficient of x^k over all n; wrap it in
+`eval` for large k) and `cyclomoment(k, j)` (the mean of its j-th power, such as the mean square).
 
 ```galileo
 galileo> n = 3*5*7;

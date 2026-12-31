@@ -871,7 +871,7 @@ Explanations come separately as notes; set explain = \"off\", \"brief\" (default
 Use inspect for help on a command (inspect with no name lists every command by topic), and \
 complete to find names; look for a command that does the job before writing a loop. For the \
 coefficients of cyclotomic polynomials use cyclocoeff, cyclowitness, cycloheight, cyclovalues, \
-cycloinv, cycloclass and cyclomean, which do not build the polynomial. The resources galileo://docs/language and galileo://docs/commands \
+cycloinv, cycloclass, cyclomean and cyclomoment, which do not build the polynomial. The resources galileo://docs/language and galileo://docs/commands \
 hold the full language and command references."
 );
 

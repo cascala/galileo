@@ -499,6 +499,7 @@ impl Session {
         Some(match f {
             "cyclotomic" => self.cyclotomic_cmd(args),
             "cyclomean" => self.cyclomean_cmd(args),
+            "cyclomoment" => self.cyclomoment_cmd(args),
             "cyclocoeff" | "cyclowitness" | "cycloheight" | "cyclovalues" | "cycloinv"
             | "cycloclass" => self.cyclo_cmd(f, args),
             "addfamily" => (|| {
@@ -764,6 +765,64 @@ residues by the Chinese remainder theorem; in eval mode the same walk runs once 
             return Ok(Expr::float(e));
         }
         let e = BigRational::new(cm::b_exact(k), cm::d_of(k));
+        Ok(mul(vec![Expr::Num(Number::from_big(e)), six_over_pi2]))
+    }
+
+    /// cyclomoment(k, j): the mean of the j-th power of the coefficient of x^k over all
+    /// cyclotomic polynomials
+    fn cyclomoment_cmd(&mut self, args: &[Node]) -> R<Expr> {
+        use crate::cyclomean as cm;
+        let usage = "usage: cyclomoment(k, j) is the mean of the j-th power of the coefficient of x^k over all cyclotomic polynomials";
+        let [k, j] = args else {
+            return Err(usage.into());
+        };
+        let whole = |s: &mut Self, n: &Node| {
+            s.eval(n)
+                .ok()
+                .and_then(|v| v.num().and_then(|n| n.as_int()))
+        };
+        let j = whole(self, j)
+            .filter(|&j| (1..=cm::MAX_J as i128).contains(&j))
+            .ok_or_else(|| {
+                format!(
+                    "cyclomoment: j must be a whole number from 1 to {}",
+                    cm::MAX_J
+                )
+            })? as usize;
+        if j == 1 {
+            return self.cyclomean_cmd(&args[..1]);
+        }
+        let top = cm::max_k_moment(j);
+        let k = whole(self, k)
+            .filter(|&k| (1..=top as i128).contains(&k))
+            .ok_or_else(|| {
+                format!(
+                    "cyclomoment: for j = {} k must be a whole number from 1 to {}",
+                    j, top
+                )
+            })? as u64;
+        let numeric = self.calc_mode() == "eval" || self.in_eval > 0;
+        self.note(if self.teaching() {
+            "The mean over all m of a_m(k)^j, a_m(k) the coefficient of x^k in Phi_m(x), is mu_j(k) / zeta(2) with mu_j(k) rational. \
+It is the divisor sum of cyclomean with c^j in place of c = [x^L] F_S^sigma. A power of c is not linear in the series, so the \
+walk carries a tensor of order j, one series axis per copy of c: a small prime acts on every axis alike, a large prime p is \
+averaged as w_out + w_in g(x_1^p)...g(x_j^p), the primes that pair (p q <= L) are walked at the end, and there each copy can meet \
+a different pair, the cross terms. For even j the prime 2 drops out. The cost grows like L^(j+1) per walked set, so k is \
+limited; the exact value is glued from word-size residues by the Chinese remainder theorem."
+        } else if numeric {
+            "Mean over all cyclotomic polynomials of the j-th power of the coefficient of x^k, in floating point."
+        } else {
+            "Mean over all cyclotomic polynomials of the j-th power of the coefficient of x^k; times zeta(2) = pi^2/6 it is rational. eval(cyclomoment(k, j)) is faster."
+        });
+        if numeric {
+            let e = cm::moment_float(k, j) * 6.0 / (std::f64::consts::PI * std::f64::consts::PI);
+            return Ok(Expr::float(e));
+        }
+        let six_over_pi2 = mul(vec![
+            Expr::Num(Number::int(6)),
+            pow(pi(), Expr::Num(Number::int(-2))),
+        ]);
+        let e = BigRational::new(cm::moment_exact(k, j), cm::d_of(k));
         Ok(mul(vec![Expr::Num(Number::from_big(e)), six_over_pi2]))
     }
 
