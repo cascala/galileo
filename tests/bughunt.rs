@@ -225,3 +225,30 @@ fn power_of_a_quantity_reached_through_a_later_variable() {
         "29 min"
     );
 }
+
+#[test]
+fn arguments_that_use_the_parameter_names_are_put_in_at_once() {
+    // y goes in for x and x for y together, not one after the other
+    assert_eq!(one("V(x, y) := x - 2*y\nV(y, x)"), "y-2*x");
+    assert_eq!(
+        one("W(x, y) := x^3 + 3*x*y^2\nexpand(W(x + y, x - y)/4)"),
+        "x^3+y^3"
+    );
+    // a function that calls another with the same letters
+    assert_eq!(
+        one("V(x, y) := x - 2*y\nT(x, y) := V(y, x)\nT(y, x)"),
+        "x-2*y"
+    );
+    // vectors, and a function ... end with a local variable
+    assert_eq!(one("S(x, y) := x(1) + 2*y\nS([y, 1], x)"), "2*x+y");
+    assert_eq!(
+        one("function q(x, y)\n  s = x - 2*y;\n  return s\nend\nq(y, x)"),
+        "y-2*x"
+    );
+    assert_eq!(
+        one("function z(x)\n  s = x^2;\n  return s\nend\nz(x + 1)"),
+        "(x+1)^2"
+    );
+    // a stored expression still picks up the parameter
+    assert_eq!(one("K = x^2\ng(x) := K + x\ng(3)"), "12");
+}

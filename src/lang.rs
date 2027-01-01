@@ -639,9 +639,22 @@ impl Session {
                 }
             }
         }
+        // swap(y, x) for swap(x, y): an x inside an argument is the caller's x,
+        // not the parameter of that name
+        let own = |k: &String, v: &Expr| matches!(v, Expr::Sym(s) if s == k);
+        let used: Vec<String> = vals.iter().flat_map(|v| v.symbols()).collect();
+        let sealed: Vec<String> = p
+            .params
+            .iter()
+            .zip(&vals)
+            .filter(|(k, v)| !own(k, v) && used.contains(k))
+            .map(|(k, _)| k.clone())
+            .collect();
         for (k, v) in p.params.iter().zip(vals) {
             scope.insert(k.clone(), v);
         }
+        let sealed = std::mem::replace(&mut self.sealed, sealed);
+        let settled = std::mem::take(&mut self.settled);
         let outer = std::mem::replace(&mut self.vars, scope);
         let hidden = std::mem::take(&mut self.hidden);
         let (lp, bl) = (self.in_loop, self.in_block);
@@ -656,6 +669,8 @@ impl Session {
         self.in_block = bl;
         let local = std::mem::replace(&mut self.vars, outer);
         self.hidden = hidden;
+        self.sealed = sealed;
+        self.settled = settled;
         match r.map_err(|e| format!("{}: {}", f, e))? {
             Flow::Return(Some(v)) => Ok(Some(v)),
             Flow::Break | Flow::Continue => Err(format!("{}: break or continue outside a loop", f)),
@@ -1006,6 +1021,7 @@ impl Session {
         };
         Some(match r {
             Ok(x) if crate::eval::has_held(&x) => self.lower(&x),
+            Ok(x) if self.settled.iter().any(|p| p == name) => Ok(x),
             // names given values after the vector was made count, as they do for L itself
             Ok(x)
                 if !matches!(

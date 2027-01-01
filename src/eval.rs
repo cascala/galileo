@@ -82,6 +82,12 @@ pub struct Session {
     pub(crate) vars: BTreeMap<String, Expr>,
     /// names that evaluate to themselves for now (plot variables, coordinates)
     pub(crate) hidden: Vec<String>,
+    /// parameters of the f(x) := ... calls being worked out: their values are
+    /// final, so the y in the value x = y is the caller's y, not the parameter
+    pub(crate) settled: Vec<String>,
+    /// parameters of the running `function` whose names also occur, with the
+    /// caller's meaning, in its arguments: never put into a stored expression
+    pub(crate) sealed: Vec<String>,
     /// user-defined functions: name -> (parameters, body)
     pub(crate) funcs: BTreeMap<String, (Vec<String>, Node)>,
     /// how deeply user functions are calling each other
@@ -299,6 +305,8 @@ impl Session {
         Session {
             vars: builtins(),
             hidden: vec![],
+            settled: vec![],
+            sealed: vec![],
             funcs: BTreeMap::new(),
             depth: 0,
             notes: vec![],
@@ -2553,10 +2561,13 @@ impl Session {
                 params.iter().map(|p| self.vars.get(p).cloned()).collect();
             let hidden = self.hidden.clone();
             self.hidden.retain(|h| !params.contains(h));
+            let settled = self.settled.len();
+            self.settled.extend(params.iter().cloned());
             for (p, v) in params.iter().zip(vals) {
                 self.vars.insert(p.clone(), v);
             }
             let r = self.tail(&body);
+            self.settled.truncate(settled);
             self.hidden = hidden;
             for (p, v) in params.iter().zip(saved) {
                 match v {
@@ -2700,6 +2711,7 @@ impl Session {
         match self.vars.get(name) {
             None => Expr::Sym(name.to_string()),
             Some(v @ (Expr::Obj(_) | Expr::Bool(_) | Expr::Str(_) | Expr::Num(_))) => v.clone(),
+            Some(v) if self.settled.iter().any(|p| p == name) => v.clone(),
             Some(v) => self.resolve(v, &mut vec![name.to_string()]),
         }
     }
@@ -2709,10 +2721,11 @@ impl Session {
     pub(crate) fn resolve(&self, e: &Expr, stack: &mut Vec<String>) -> Expr {
         match e {
             Expr::Sym(s) => {
-                if stack.contains(s) || self.hidden.contains(s) {
+                if stack.contains(s) || self.hidden.contains(s) || self.sealed.contains(s) {
                     return e.clone();
                 }
                 match self.vars.get(s) {
+                    Some(v) if v.is_scalar() && self.settled.contains(s) => v.clone(),
                     Some(v) if v.is_scalar() && v != e => {
                         stack.push(s.clone());
                         let r = self.resolve(v, stack);
