@@ -20,6 +20,7 @@ run them as you go.
 
 The extension runs the `galileo` program. Any of these works:
 
+* `brew install cascala/galileo/galileo` ([Homebrew](https://brew.sh), macOS or Linux).
 * `cargo install --git https://github.com/cascala/galileo` (needs [Rust](https://rustup.rs)).
 * Set **galileo.command** to the full path of a `galileo` you built.
 * Install [Docker](https://www.docker.com): when `galileo` is not found, the extension uses

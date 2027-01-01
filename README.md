@@ -33,12 +33,23 @@ and everything is symbolic and exact unless you ask for numbers. The engine is b
 * **Late binding.** A variable holds an expression, and names in it are looked up again when
   it is used: after `f = a*x; a = 2`, `f` is `2*x`.
 
+## Install
+
+With [Homebrew](https://brew.sh), on macOS or Linux:
+
+```
+brew install cascala/galileo/galileo
+```
+
+It builds Galileo from source, which takes a few minutes the first time.
+`brew upgrade galileo` gets the next release.
+
 ## Try it
 
 ```
-cargo run --bin galileo               # interactive prompt
-cargo run --bin galileo file.gg       # run a file
-cargo run --bin galileo -- -i file.gg # run a file, then keep the prompt open
+galileo               # interactive prompt
+galileo file.gg       # run a file
+galileo -i file.gg    # run a file, then keep the prompt open
 ```
 
 ```
@@ -52,6 +63,8 @@ d/(a*d-b*c)	-b/(a*d-b*c)
 galileo> simplify(cos(y)^2 + sin(y)^2)
 1
 ```
+
+From a checkout of this repository, `cargo run --release --bin galileo` starts the prompt.
 
 Or with Docker, on Intel or Apple Silicon:
 
@@ -206,7 +219,7 @@ With Claude Code, using Docker:
 claude mcp add galileo -- docker run -i --rm cascala/galileo mcp
 ```
 
-or with a `galileo` binary on your path: `claude mcp add galileo -- galileo mcp`.
+or with Galileo installed by Homebrew: `claude mcp add galileo -- galileo mcp`.
 
 With Claude Desktop, add this to `claude_desktop_config.json` (Settings > Developer > Edit
 Config) and restart it:

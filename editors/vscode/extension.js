@@ -76,12 +76,12 @@ function explainEnv(s) {
 
 async function noGalileo() {
   const pick = await vscode.window.showErrorMessage(
-    "Galileo was not found. Install it (cargo install --git https://github.com/cascala/galileo), set galileo.command to its path, or install Docker to use the cascala/galileo image.",
+    "Galileo was not found. Install it (brew install cascala/galileo/galileo), set galileo.command to its path, or install Docker to use the cascala/galileo image.",
     "Open Settings",
     "Get Galileo"
   );
   if (pick === "Open Settings") vscode.commands.executeCommand("workbench.action.openSettings", "galileo.");
-  if (pick === "Get Galileo") vscode.env.openExternal(vscode.Uri.parse("https://github.com/cascala/galileo#try-it"));
+  if (pick === "Get Galileo") vscode.env.openExternal(vscode.Uri.parse("https://github.com/cascala/galileo#install"));
 }
 
 // ---- folders and paths ------------------------------------------------------
