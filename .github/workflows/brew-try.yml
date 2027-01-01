@@ -19,16 +19,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Homebrew/actions/setup-homebrew@main
-      - name: Make a local tap
+      - name: Tap a git repository, as a user would
         run: |
           brew --version
-          brew tap-new --no-git cascala/tap
-          cp Formula/galileo.rb "$(brew --repository cascala/tap)/Formula/"
-      - run: brew style cascala/tap/galileo
-      - run: brew audit --strict --online cascala/tap/galileo
-      - run: time brew install --verbose cascala/tap/galileo
-      - run: brew test --verbose cascala/tap/galileo
+          mkdir -p /tmp/tap/Formula && cp Formula/galileo.rb /tmp/tap/Formula/
+          cd /tmp/tap && git init -q -b main && git add -A
+          git -c user.name=t -c user.email=t@example.com commit -qm formula
+          brew tap cascala/galileo file:///tmp/tap
+      - name: Install by full name, without trusting the tap first
+        run: time brew install --verbose cascala/galileo/galileo
+      - run: brew style cascala/galileo/galileo
+      - run: brew audit --strict --online cascala/galileo/galileo
+      - run: brew test --verbose cascala/galileo/galileo
       - run: |
           echo 'integrate(x^2, x)' > /tmp/t.gg && galileo /tmp/t.gg
-          brew linkage cascala/tap/galileo
+          brew linkage cascala/galileo/galileo
           du -shL "$(command -v galileo)"
