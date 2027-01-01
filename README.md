@@ -41,8 +41,7 @@ With [Homebrew](https://brew.sh), on macOS or Linux:
 brew install cascala/galileo/galileo
 ```
 
-It builds Galileo from source, which takes a few minutes the first time.
-`brew upgrade galileo` gets the next release.
+It downloads one small program and nothing else. `brew upgrade galileo` gets the next release.
 
 ## Try it
 
