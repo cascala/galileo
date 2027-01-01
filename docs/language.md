@@ -998,6 +998,28 @@ galileo> Q((x + 1)^3)
 quotientring(x^2+1, x, 15, 2*x+13)
 ```
 
+### Linear codes
+
+A matrix over `gf(q)` whose rows are independent is the generator of a linear code: its
+codewords are all combinations of the rows. `mindist(G)` is the minimum distance (the fewest
+nonzero entries of a nonzero codeword), `weightdist(G)` counts the codewords of each weight
+from 0 to the length, and `dual(G)` generates the dual code. `circulant(v)` builds the
+square matrix of cyclic shifts of `v`, the block of double circulant and quasi-cyclic codes.
+
+```galileo
+galileo> B = gf(2, [1 0 0 0 0 1 1; 0 1 0 0 1 0 1; 0 0 1 0 1 1 0; 0 0 0 1 1 1 1]);
+galileo> mindist(B)
+3
+galileo> weightdist(B)
+[1, 0, 0, 7, 7, 0, 0, 1]
+galileo> weightdist(dual(B))
+[1, 0, 0, 0, 7, 0, 0, 0]
+galileo> F = gf(3);
+galileo> G = [F(eye(6)) circulant(F([0 1 1 2 1 2]))];
+galileo> mindist(G)
+5
+```
+
 ## Strings
 
 Strings are written in double quotes. `+` joins a string with anything.

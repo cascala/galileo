@@ -20,6 +20,7 @@ pub mod cas_cmd;
 pub mod cyclo;
 pub mod cyclomean;
 pub mod cnum;
+pub mod codes;
 pub mod commands;
 pub mod control;
 pub mod control_cmd;

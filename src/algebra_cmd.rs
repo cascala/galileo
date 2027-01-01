@@ -189,6 +189,10 @@ impl Session {
             "rep",
             "weights",
             "decompose",
+            "mindist",
+            "weightdist",
+            "dual",
+            "circulant",
         ];
         if !NAMES.contains(&f) {
             return None;
@@ -297,6 +301,9 @@ impl Session {
         }
         if matches!(f, "groebner" | "polyrem" | "inideal") {
             return Some(self.groebner_cmd(f, &v));
+        }
+        if matches!(f, "mindist" | "weightdist" | "dual" | "circulant") {
+            return Some(self.code_cmd(f, &v));
         }
         let ringish = |e: &Expr| ff::as_ring(e).is_some() || ff::as_elem(e).is_some();
         if matches!(

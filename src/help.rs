@@ -1296,6 +1296,13 @@ pub const ENTRIES: &[Entry] = &[
         "issimple(sl(3, 2))"
     ),
     e!(
+        "mindist",
+        "Rings and fields",
+        "mindist(G), weightdist(G), dual(G), circulant(v)",
+        "Linear codes over gf(q) (q up to 256), given by a generator matrix G whose rows span the code. mindist(G) is the minimum distance: the fewest nonzero entries of a nonzero codeword, found by the Brouwer-Zimmermann method on disjoint information sets, so [36, 18] codes over gf(4) take a fraction of a second. weightdist(G) counts the codewords of each weight 0..n (every codeword is listed, so q^k is at most 2e8). dual(G) is a generator matrix of the dual code, the vectors orthogonal to every row. circulant(v) is the square matrix whose rows are the cyclic shifts of v to the right; [F(eye(m)) circulant(v)] is a double circulant code, and blocks of circulants give quasi-cyclic codes.",
+        "F = gf(4); G = [F(eye(6)) circulant(F([0 1 1 a a 1]))]; mindist(G)"
+    ),
+    e!(
         "generator",
         "Rings and fields",
         "generator(F), order(x), dlog(h, g)",
@@ -2638,6 +2645,9 @@ pub const ALIASES: &[(&str, &str)] = &[
     ("decompose", "rep"),
     ("modulus", "gf"),
     ("lift", "gf"),
+    ("weightdist", "mindist"),
+    ("dual", "mindist"),
+    ("circulant", "mindist"),
     ("isfield", "gf"),
     ("zerodivisors", "isunit"),
     ("minpoly", "numfield"),
