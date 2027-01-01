@@ -566,6 +566,31 @@ impl Session {
                     .ok_or_else(|| format!("digits needs a whole number, got {}", show(&v)))?;
                 Ok(int(digits(&n) as i128))
             })(),
+            "base" => (|| {
+                let [n, b] = args else {
+                    return Err("base takes 2 arguments: base(n, b)".into());
+                };
+                let v = self.eval(n)?;
+                let n = v
+                    .num()
+                    .and_then(|n| n.as_bigint())
+                    .ok_or_else(|| format!("base needs a whole number, got {}", show(&v)))?;
+                let b = self
+                    .eval(b)?
+                    .num()
+                    .and_then(|b| b.as_int())
+                    .filter(|b| (2..=36).contains(b))
+                    .ok_or("base(n, b): the base b must be a whole number from 2 to 36")?;
+                let prefix = match b {
+                    2 => "0b",
+                    8 => "0o",
+                    16 => "0x",
+                    _ => "",
+                };
+                let sign = if n < BigInt::from(0) { "-" } else { "" };
+                let digits = n.magnitude().to_str_radix(b as u32);
+                Ok(Expr::Str(format!("{}{}{}", sign, prefix, digits)))
+            })(),
             _ => return None,
         })
     }

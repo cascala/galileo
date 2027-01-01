@@ -1,4 +1,4 @@
-<!-- syntax stamp: 859e2423f91c5aa4 -->
+<!-- syntax stamp: 305f527437d4111d -->
 
 # The Galileo language
 
@@ -88,6 +88,21 @@ galileo> sqrt(8)
 2*sqrt(2)
 galileo> eval(5/4)
 1.25
+```
+
+Whole numbers can also be typed in hexadecimal (`0xff`), binary (`0b100`) or octal (`0o17`).
+They are the same exact whole numbers as in decimal, and results print in decimal. `_` may
+separate the digits after the prefix, as in `0b1111_0000`. `base(n, b)` writes a whole number in
+any base from 2 to 36, as a string. A name never starts with a digit, so `0xff` is
+always a number, and a product needs its `*`: `2*x`, not `2x`.
+
+```galileo
+galileo> 0xff + 0b100
+259
+galileo> base(259, 16)
+"0x103"
+galileo> base(259, 2)
+"0b100000011"
 ```
 
 A number with a decimal point, like `0.5` or `1e-3`, is a float: a 64-bit binary

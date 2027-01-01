@@ -1424,6 +1424,14 @@ The number of decimal digits of the whole number n.
 
 Example: `digits(2^521 - 1)`
 
+### base
+
+`base(n, b)`
+
+The whole number n written in base b, from 2 to 36, as a string. Bases 16, 2 and 8 carry the prefix 0x, 0b or 0o, so the text inside the quotes can be typed as a number: 0x103 is 259. In the other bases the string holds the digits alone, with the letters a to z for the digits 10 to 35.
+
+Example: `base(0xff + 0b100, 16)`
+
 ### primes
 
 `primes(n), primes(a, b), prime(k), primepi(n)`

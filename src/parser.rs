@@ -177,6 +177,16 @@ fn lex(src: &str) -> Result<Vec<Token>, (String, usize)> {
         let tok = if ch.is_ascii_digit()
             || (ch == '.' && c.get(i + 1).is_some_and(|d| d.is_ascii_digit()))
         {
+            if let Some((n, end)) = based_number(&c, i).map_err(|e| (e, start))? {
+                out.push(Token {
+                    tok: Tok::Num(n),
+                    space_before: space,
+                    at: start,
+                });
+                space = false;
+                i = end;
+                continue;
+            }
             while i < c.len()
                 && (c[i].is_ascii_digit()
                     || (c[i] == '.' && !matches!(c.get(i + 1), Some('*' | '/' | '^'))))
@@ -301,6 +311,37 @@ fn lex(src: &str) -> Result<Vec<Token>, (String, usize)> {
     }
     let _ = depth;
     Ok(out)
+}
+
+/// A whole number in base 16, 2 or 8 that starts at c[i] (0xff, 0b100, 0o17): its decimal
+/// digits and where it ends. None when what starts there is a decimal number.
+fn based_number(c: &[char], i: usize) -> Result<Option<(String, usize)>, String> {
+    let (base, kind) = match (c[i], c.get(i + 1)) {
+        ('0', Some('x' | 'X')) => (16, "a hexadecimal"),
+        ('0', Some('b' | 'B')) => (2, "a binary"),
+        ('0', Some('o' | 'O')) => (8, "an octal"),
+        _ => return Ok(None),
+    };
+    let len = c[i + 2..]
+        .iter()
+        .take_while(|x| x.is_alphanumeric() || **x == '_')
+        .count();
+    let end = i + 2 + len;
+    let typed: String = c[i..end].iter().collect();
+    let body = &c[i + 2..end];
+    if let Some(bad) = body.iter().find(|x| **x != '_' && !x.is_digit(base)) {
+        return Err(format!("{}: {} is not {} digit", typed, bad, kind));
+    }
+    // _ may separate digits: 0b1111_0000
+    if body.split(|x| *x == '_').any(|group| group.is_empty()) {
+        return Err(format!("{}: {} number needs digits after its prefix and around _", typed, kind));
+    }
+    if c.get(end) == Some(&'.') && c.get(end + 1).is_some_and(|d| d.is_ascii_digit()) {
+        return Err(format!("{} is a whole number: it takes no decimal point", typed));
+    }
+    let digits: String = body.iter().filter(|x| **x != '_').collect();
+    let n = num_bigint::BigInt::parse_bytes(digits.as_bytes(), base).ok_or("bad number")?;
+    Ok(Some((n.to_string(), end)))
 }
 
 struct P {
