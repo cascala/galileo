@@ -19,6 +19,7 @@ impl Session {
             "converges" => self.converges_cmd(args),
             "riemannsum" | "riemannplot" => self.riemann_cmd(f, args),
             "rsolve" => self.rsolve_cmd(args),
+            "ogf" => self.ogf_cmd(args),
             _ => return None,
         })
     }

@@ -7,7 +7,7 @@
 //!   > j, rho^n cos(n theta) and rho^n sin(n theta) for a complex pair), and
 //!   undetermined coefficients give a particular solution.
 //! * First-order recurrences a(n+1) = r(n) a(n) with a rational r whose
-//!   roots are integers: a product, written with factorials.
+//!   roots are rational: a product, written with factorials (gamma functions).
 //!
 //! Start values fix the constants C1, C2, ...; the answer is checked against
 //! the recurrence for several n before it is returned.
@@ -241,8 +241,18 @@ fn exp_poly_terms(g: &Expr, n: &str) -> Option<Vec<(Expr, Expr)>> {
     Some(out)
 }
 
-/// Solve the recurrence lhs == 0 for a(n); starts = (n0, [a(n0), a(n0+1), ...])
-pub fn rsolve(eq: &Expr, a: &str, n: &str, starts: Option<(i128, Vec<Expr>)>) -> R<Expr> {
+/// A recurrence taken apart: sum of coef[i] a(n + lo + i) = rhs
+pub struct Linear {
+    pub lo: i128,
+    pub hi: i128,
+    pub coef: Vec<Expr>,
+    pub rhs: Expr,
+    /// the equation with a(n + s) written as a tag symbol
+    tagged: Expr,
+}
+
+/// The shifts and coefficients of an equation that is linear in a(n), a(n+1), ...
+pub fn linear(eq: &Expr, a: &str, n: &str) -> R<Linear> {
     let mut sh = vec![];
     shifts(eq, a, n, &mut sh)?;
     if sh.is_empty() {
@@ -250,16 +260,13 @@ pub fn rsolve(eq: &Expr, a: &str, n: &str, starts: Option<(i128, Vec<Expr>)>) ->
     }
     sh.sort();
     let (lo, hi) = (sh[0], *sh.last().unwrap());
-    let order = (hi - lo) as usize;
-    if order == 0 {
+    if lo == hi {
         return Err(
             "rsolve: the recurrence needs at least two different terms, such as a(n+1) and a(n)"
                 .into(),
         );
     }
     let tagged = tag_terms(eq, a, n);
-    let _ = Expr::sym(n);
-    // linear in the terms?
     let mut coef: Vec<Expr> = vec![];
     for s in lo..=hi {
         let c = cas::poly_coeffs(&calc::expand(&tagged), &tag(s))
@@ -279,6 +286,25 @@ pub fn rsolve(eq: &Expr, a: &str, n: &str, starts: Option<(i128, Vec<Expr>)>) ->
         rest = subst(&rest, &tag(s), &Expr::zero());
     }
     let g = simplify(&neg(rest));
+    Ok(Linear {
+        lo,
+        hi,
+        coef,
+        rhs: g,
+        tagged,
+    })
+}
+
+/// Solve the recurrence lhs == 0 for a(n); starts = (n0, [a(n0), a(n0+1), ...])
+pub fn rsolve(eq: &Expr, a: &str, n: &str, starts: Option<(i128, Vec<Expr>)>) -> R<Expr> {
+    let Linear {
+        lo,
+        hi,
+        coef,
+        rhs: g,
+        tagged,
+    } = linear(eq, a, n)?;
+    let order = (hi - lo) as usize;
     let constant = coef.iter().all(|c| !c.contains_sym(n));
     let general = if constant {
         constant_coeffs(&coef, &g, n, lo)?
@@ -514,37 +540,12 @@ fn first_order(
         None => (0, None),
     };
     // a(n) = a(n0) z^(n-n0) prod_{k=n0}^{n-1} prod (k - alpha) / prod (k - beta)
-    // prod_{k=n0}^{n-1} (k - alpha) = (n - alpha - 1)! / (n0 - alpha - 1)!
-    let fact = |x: Expr| crate::special::apply("factorial", vec![x]);
     let mut f = vec![pow(z.clone(), sub(nv.clone(), Expr::int(n0)))];
-    for (al, m) in &rn {
-        let ai = int_value(al).ok_or("rsolve: r(n) must factor into (n - integer) pieces")?;
-        if n0 - ai - 1 < 0 {
-            return Err(format!(
-                "rsolve: start at n >= {} so that no factor is zero",
-                ai + 1
-            ));
-        }
-        for _ in 0..*m {
-            f.push(div(
-                fact(sub(nv.clone(), Expr::int(ai + 1))),
-                fact(Expr::int(n0 - ai - 1)),
-            ));
-        }
-    }
-    for (be, m) in &rd {
-        let bi = int_value(be).ok_or("rsolve: r(n) must factor into (n - integer) pieces")?;
-        if n0 - bi - 1 < 0 {
-            return Err(format!(
-                "rsolve: start at n >= {} so that no factor is zero",
-                bi + 1
-            ));
-        }
-        for _ in 0..*m {
-            f.push(div(
-                fact(Expr::int(n0 - bi - 1)),
-                fact(sub(nv.clone(), Expr::int(bi + 1))),
-            ));
+    for (roots, up) in [(&rn, true), (&rd, false)] {
+        for (al, m) in roots {
+            let p = rising(al, &nv, n0)?;
+            let p = if up { p } else { div(Expr::one(), p) };
+            f.extend(std::iter::repeat_n(p, *m));
         }
     }
     let prod = mul(f);
@@ -552,6 +553,50 @@ fn first_order(
         Some(v) => Ok((simplify(&mul2(v, prod)), vec![])),
         None => Ok((mul2(Expr::sym("C1"), simplify(&prod)), vec!["C1".into()])),
     }
+}
+
+/// prod_{k=n0}^{n-1} (k - alpha) for a rational alpha: factorials for a whole or
+/// half number, gamma functions otherwise
+fn rising(al: &Expr, n: &Expr, n0: i128) -> R<Expr> {
+    let special = |f: &str, x: Expr| crate::special::apply(f, vec![x]);
+    let q = simplify(al);
+    let (p, d) = q
+        .num()
+        .filter(|v| v.is_exact())
+        .and_then(|v| Some((v.numer()?, v.denom()?)))
+        .ok_or(
+            "rsolve: r(n) must factor into (n - number) pieces with whole or fraction numbers",
+        )?;
+    if d == 1 {
+        if n0 - p - 1 < 0 {
+            return Err(format!(
+                "rsolve: start at n >= {} so that no factor is zero",
+                p + 1
+            ));
+        }
+        return Ok(div(
+            special("factorial", sub(n.clone(), Expr::int(p + 1))),
+            special("factorial", Expr::int(n0 - p - 1)),
+        ));
+    }
+    // (1/2)(3/2)...(j - 1/2) = (2j)!/(4^j j!), with k - p/2 = (k - h) + 1/2
+    let h = (p + 1) / 2;
+    if d == 2 && n0 >= h {
+        let half = |j: Expr| {
+            div(
+                special("factorial", mul2(Expr::int(2), j.clone())),
+                mul2(pow(Expr::int(4), j.clone()), special("factorial", j)),
+            )
+        };
+        return Ok(div(
+            half(sub(n.clone(), Expr::int(h))),
+            half(Expr::int(n0 - h)),
+        ));
+    }
+    Ok(div(
+        special("gamma", sub(n.clone(), q.clone())),
+        special("gamma", sub(Expr::int(n0), q)),
+    ))
 }
 
 /// A sum with decimal coefficients loses the terms whose coefficient is

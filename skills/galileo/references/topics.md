@@ -195,13 +195,21 @@ galileo> petrov(metric.kerr)
 
 `mean`, `median`, `std`, `var`, `cov`, `tally`, `hist`, `ci`, `normpdf`, `seed`, `rand`,
 `randchain`, `sde`; data from files with `read("data.csv")`; fitting a law to data:
-`discover`, `check`.
+`discover`, `check`. For a sequence of exact numbers `discover` finds the recurrence, and
+`ogf` the generating function (also of an array, in two or three variables); both need
+more terms than the answer has coefficients, so give 10 or more, and 50 for a hard one.
 
 ```galileo
 galileo> mean([1 2 3 4])
 5/2
 galileo> std([1 2 3 4])
 sqrt(5/3)
+galileo> best(discover([0 1; 1 -3; 2 9; 3 -27; 4 81; 5 -243], [n a]))
+(-3)^n
+galileo> ogf([1 1 2 5 14 42 132 429 1430], x)
+(1-sqrt(1-4*x))/(2*x)
+galileo> ogf([1 0 0 0 0; 1 1 0 0 0; 1 2 1 0 0; 1 3 3 1 0; 1 4 6 4 1], [x y])
+1/(1-x*y-x)
 ```
 
 ## Numerical methods

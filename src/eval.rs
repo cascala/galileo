@@ -1686,6 +1686,13 @@ impl Session {
         {
             return self.hensel_cmd(args);
         }
+        // the unknown of rsolve(a(n+1) == ..., a, n), also when a is defined already
+        if self.hidden.iter().any(|h| h == f)
+            && (self.vars.contains_key(f) || self.funcs.contains_key(f))
+        {
+            let v = args.iter().map(|a| self.eval(a)).collect::<R<Vec<_>>>()?;
+            return Ok(Expr::Apply(f.into(), v));
+        }
         if self.procs.contains_key(f) || self.funcs.contains_key(f) {
             let r = self.call_either(f, args);
             return match r {
