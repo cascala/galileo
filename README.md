@@ -295,20 +295,19 @@ cp -r galileo/skills/galileo ~/.claude/skills/
 
 In the Claude apps, zip the `galileo` folder and upload it as a skill in Settings.
 
-## Galileo in a web page
+## Galileo in documents and web pages
 
-To put live Galileo examples in your own web page (lesson notes, worksheets, a blog),
-add one line to the page and write each example as a `<pre class="galileo">` block:
+A live document is a Markdown file with ` ```galileo ` blocks that readers can change, and `{= expression}` for a value
+inside a sentence. Open one at [cascala.github.io/igalileo/doc](https://cascala.github.io/igalileo/doc/), or put it on
+your own website:
 
 ```html
 <script src="https://cascala.github.io/igalileo/embed/galileo.js" defer></script>
-
-<pre class="galileo" data-autorun>deriv(sin(x)^2, x)</pre>
+<div data-galileo="notes.md"></div>
 ```
 
-Readers can edit and run every block, in their own browser. See
-[Galileo in your own page](https://cascala.github.io/igalileo/embed/) for the options,
-a template, and a download for use without internet.
+Everything runs in the reader's browser. The [guide](https://cascala.github.io/igalileo/doc/) also covers single blocks
+in an HTML page, a template, and a download for use without internet.
 
 ## WebAssembly
 
