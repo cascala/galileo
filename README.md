@@ -297,7 +297,7 @@ In the Claude apps, zip the `galileo` folder and upload it as a skill in Setting
 
 ## Galileo in documents and web pages
 
-A live document is a Markdown file with ` ```galileo ` blocks that readers can change, and `{= expression}` for a value
+A live document is a Markdown file with ` ```galileo ` blocks that readers can change, and `` `= expression` `` for a value
 inside a sentence. Open one at [cascala.github.io/igalileo/doc](https://cascala.github.io/igalileo/doc/), or put it on
 your own website:
 
