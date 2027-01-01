@@ -3386,7 +3386,11 @@ fn risch_answer(f: &Expr, x: &str) -> Option<Expr> {
     // the answer as it came, whichever is shorter
     let a = tidy(&calc::expand(&r));
     let b = tidy(&r);
-    let t = if crate::print::show(&a).len() <= crate::print::show(&b).len() { a } else { b };
+    let t = if crate::print::show(&a).len() <= crate::print::show(&b).len() {
+        a
+    } else {
+        b
+    };
     Some(if verify(f, &t, x) { t } else { r })
 }
 
@@ -3772,7 +3776,10 @@ pub fn exact_rats(c: &[Expr]) -> Option<Vec<num_rational::BigRational>> {
 pub fn rat_divmod(
     a: &[num_rational::BigRational],
     b: &[num_rational::BigRational],
-) -> Option<(Vec<num_rational::BigRational>, Vec<num_rational::BigRational>)> {
+) -> Option<(
+    Vec<num_rational::BigRational>,
+    Vec<num_rational::BigRational>,
+)> {
     use num_traits::Zero;
     let mut b = b.to_vec();
     while b.last().is_some_and(|c| c.is_zero()) {
@@ -3828,11 +3835,20 @@ pub fn rat_poly_expr(c: &[num_rational::BigRational], x: &str) -> Expr {
 fn int_divmod(
     a: &[num_rational::BigRational],
     b: &[num_rational::BigRational],
-) -> Option<(Vec<num_rational::BigRational>, Vec<num_rational::BigRational>)> {
+) -> Option<(
+    Vec<num_rational::BigRational>,
+    Vec<num_rational::BigRational>,
+)> {
     use num_traits::ToPrimitive;
     let ints = |v: &[num_rational::BigRational]| -> Option<Vec<i128>> {
         v.iter()
-            .map(|c| if c.is_integer() { c.to_integer().to_i128() } else { None })
+            .map(|c| {
+                if c.is_integer() {
+                    c.to_integer().to_i128()
+                } else {
+                    None
+                }
+            })
             .collect()
     };
     let (mut r, b) = (ints(a)?, ints(b)?);

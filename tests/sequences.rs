@@ -203,3 +203,32 @@ abs(eval(subs(F, x, t)) - eval(S)) < 1e-12",
         "true",
     );
 }
+
+// the path of 27 under n/2, 3n+1 halves except at its odd terms; a relation
+// p(n) a(n+1) == p(n) a(n)/2 with p zero at those places fits every term given
+// and predicts nothing there, so neither discover nor ogf may offer it
+#[test]
+fn no_recurrence_from_exceptions() {
+    let mut path = vec![27u64];
+    while *path.last().unwrap() != 1 {
+        let n = *path.last().unwrap();
+        path.push(if n % 2 == 0 { n / 2 } else { 3 * n + 1 });
+    }
+    let first: Vec<String> = path[..100]
+        .iter()
+        .enumerate()
+        .map(|(i, v)| format!("{} {}", i, v))
+        .collect();
+    let (_, notes) = run(&format!("discover([{}], [n a])", first.join("; ")));
+    assert!(notes.contains("no linear recurrence"), "{}", notes);
+    let all: Vec<String> = path.iter().map(|v| v.to_string()).collect();
+    let (out, _) = run(&format!("ogf([{}], x)", all.join(" ")));
+    assert!(out.contains("no generating function found"), "{}", out);
+    // check does not count a place whose leading coefficient is 0
+    let said = run("check(n*a(n+1) == n*a(n)/2, [0 5; 1 8; 2 4; 3 2], [n a])").1;
+    assert!(
+        said.contains("in the 2 places") && said.contains("n = 1"),
+        "{}",
+        said
+    );
+}

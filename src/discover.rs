@@ -1629,6 +1629,8 @@ fn check_recurrence(t: &Table, law: &Expr) -> R<Fit> {
     let num = |v: &BigRational| Expr::Num(Number::from_big(v.clone()));
     // the prediction for every row, in order of n; the first ones are start values
     let mut pred: Vec<BigRational> = a[..order].to_vec();
+    // places whose leading coefficient is 0: they do not predict their term
+    let mut blind: Vec<i128> = vec![];
     for m in 0..a.len() - order {
         let at = |e: &Expr| calc::subst(e, n, &Expr::int(n0 + m as i128 - l.lo));
         let mut rest = vec![at(&l.rhs)];
@@ -1641,6 +1643,7 @@ fn check_recurrence(t: &Table, law: &Expr) -> R<Fit> {
         );
         let p = if lead.is_zero() {
             // this place says nothing about a(n+r), only about the terms before it
+            blind.push(n0 + (m + order) as i128);
             rest.is_zero().then(|| a[m + order].clone())
         } else {
             calc::simplify(&div(rest, lead)).num().and_then(|v| v.big())
@@ -1658,20 +1661,35 @@ fn check_recurrence(t: &Table, law: &Expr) -> R<Fit> {
         .filter(|&i| pred[i] != a[i])
         .map(|i| n0 + i as i128)
         .collect();
-    let tested = a.len() - order;
+    let tested = a.len() - order - blind.len();
     let (verdict, short) = match wrong.first() {
-        None => (
+        None if blind.is_empty() => (
             format!(
                 "the recurrence holds exactly in all {} places the terms can show it (each term predicted from the {} before it)",
                 tested, order
             ),
             "exact".to_string(),
         ),
+        None => (
+            format!(
+                "the recurrence holds exactly in the {} places where it predicts a term from the {} before it; at {} more its leading coefficient is 0, so it predicts nothing there ({} = {})",
+                tested,
+                order,
+                blind.len(),
+                n,
+                blind
+                    .iter()
+                    .map(|k| k.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+            format!("exact in {} places, silent in {}", tested, blind.len()),
+        ),
         Some(k) => (
             format!(
                 "NOT a recurrence of these terms: {} of {} predictions are wrong, the first at {} = {}",
                 wrong.len(),
-                tested,
+                a.len() - order,
                 n,
                 k
             ),

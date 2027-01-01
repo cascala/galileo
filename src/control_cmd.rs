@@ -1077,5 +1077,9 @@ fn exact_quotient(p: &Expr, x: &str, max_deg: usize) -> Option<Vec<Expr>> {
     if !r.is_empty() {
         return None;
     }
-    Some(q.into_iter().map(|c| Expr::Num(crate::num::Number::from_big(c))).collect())
+    Some(
+        q.into_iter()
+            .map(|c| Expr::Num(crate::num::Number::from_big(c)))
+            .collect(),
+    )
 }

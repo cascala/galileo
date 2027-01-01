@@ -133,8 +133,14 @@ fn what_is_not_a_polynomial_still_says_so() {
         run("degree(x^256 + sin(x), x)"),
         "ERROR degree: x^256+sin(x) is not a polynomial in x"
     );
-    assert_eq!(run("degree(1/x, x)"), "ERROR degree: 1/x is not a polynomial in x");
-    assert_eq!(run("degree(x^n, x)"), "ERROR degree: x^n is not a polynomial in x");
+    assert_eq!(
+        run("degree(1/x, x)"),
+        "ERROR degree: 1/x is not a polynomial in x"
+    );
+    assert_eq!(
+        run("degree(x^n, x)"),
+        "ERROR degree: x^n is not a polynomial in x"
+    );
     assert_eq!(
         run("coeff(sqrt(x), x, 1)"),
         "ERROR coeff: sqrt(x) is not a polynomial in x"
@@ -193,7 +199,11 @@ fn an_error_cuts_a_long_expression_and_keeps_its_reason() {
     assert!(e.starts_with("ERROR degree: x^1008+x^1007+"), "{e}");
     assert!(e.ends_with(" is not a polynomial in x"), "{e}");
     assert!(e.contains("… (1010 terms, "), "{e}");
-    assert!(e.chars().count() < 320, "{} characters: {e}", e.chars().count());
+    assert!(
+        e.chars().count() < 320,
+        "{} characters: {e}",
+        e.chars().count()
+    );
 
     let e = run("galois(cyclotomic(1009), x)");
     assert!(e.starts_with("ERROR galois: size limit: x^1008+"), "{e}");
@@ -209,7 +219,11 @@ fn an_error_about_86000_terms_is_a_few_lines() {
     let mut s = Session::tidy();
     last(&mut s, "p = cyclotomic(17*23*449);");
     let e = last(&mut s, "degree(p + sin(x), x)");
-    assert!(e.starts_with("ERROR degree: x^157696+x^157695+"), "{}", &e[..80]);
+    assert!(
+        e.starts_with("ERROR degree: x^157696+x^157695+"),
+        "{}",
+        &e[..80]
+    );
     assert!(e.ends_with(" is not a polynomial in x"));
     assert!(e.contains("(86110 terms, "));
     assert!(e.chars().count() < 320, "{} characters", e.chars().count());
@@ -221,7 +235,10 @@ fn brief_prints_short_values_in_full() {
     assert_eq!(brief_text("x^256+1", Some(2)), "x^256+1");
     let exactly = "a".repeat(BRIEF_MAX);
     assert_eq!(brief_text(&exactly, None), exactly);
-    let long = (0..400).map(|k| format!("x^{k}")).collect::<Vec<_>>().join("+");
+    let long = (0..400)
+        .map(|k| format!("x^{k}"))
+        .collect::<Vec<_>>()
+        .join("+");
     let b = brief_text(&long, Some(400));
     assert!(b.starts_with("x^0+x^1+"), "{b}");
     assert!(
@@ -266,7 +283,10 @@ fn equal_expressions_compare_as_before() {
 #[test]
 fn two_copies_of_phi_17_23_449_compare_fast() {
     let mut s = Session::tidy();
-    last(&mut s, "w = cyclotomic(17*23*449); w2 = cyclotomic(17*23*449);");
+    last(
+        &mut s,
+        "w = cyclotomic(17*23*449); w2 = cyclotomic(17*23*449);",
+    );
     let t = Instant::now();
     assert_eq!(last(&mut s, "w == w2"), "true");
     assert_eq!(last(&mut s, "w != w2"), "false");
@@ -279,7 +299,10 @@ fn long_sums_add_subtract_and_simplify_near_linearly() {
     // were found by a scan and a sum was added up one term at a time.
     // the default session, as the prompt and the server run it: results are simplified
     let mut s = Session::new();
-    last(&mut s, "w = cyclotomic(17*23*59); w2 = cyclotomic(17*23*59);");
+    last(
+        &mut s,
+        "w = cyclotomic(17*23*59); w2 = cyclotomic(17*23*59);",
+    );
     let t = Instant::now();
     assert_eq!(last(&mut s, "w - w2"), "0");
     assert_eq!(last(&mut s, "degree(w + 1, x)"), "20416");
@@ -297,8 +320,14 @@ fn sums_are_still_collected_and_simplified() {
     // the paths that changed: like terms across the arguments of a sum, a sum of terms
     // without denominators followed by ones with, and terms that are plain monomials
     assert_eq!(run("(x + 2*y + 3) + (4*x - 2*y + z) - 3"), "5*x+z");
-    assert_eq!(run("simplify(x^2 + x + 1/x + 1/x^2 - x)"), run("simplify(x^2 + 1/x + 1/x^2)"));
-    assert_eq!(run("simplify(x + y + 1/(x + y) - x)"), run("simplify(y + 1/(x + y))"));
+    assert_eq!(
+        run("simplify(x^2 + x + 1/x + 1/x^2 - x)"),
+        run("simplify(x^2 + 1/x + 1/x^2)")
+    );
+    assert_eq!(
+        run("simplify(x + y + 1/(x + y) - x)"),
+        run("simplify(y + 1/(x + y))")
+    );
     assert_eq!(run("simplify(sin(t)^2 + cos(t)^2 + x^300)"), "x^300+1");
     assert_eq!(run("simplify(x^300/x^298 + 3*x^2)"), "4*x^2");
     assert_eq!(run("simplify((x^3 - 1)/(x - 1))"), "x^2+x+1");

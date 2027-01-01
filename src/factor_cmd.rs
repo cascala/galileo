@@ -621,9 +621,15 @@ impl Session {
     fn cyclo_cmd(&mut self, f: &str, args: &[Node]) -> R<Expr> {
         use crate::cyclo::{self as cy, Cyc};
         let usage = match f {
-            "cyclocoeff" => "usage: cyclocoeff(n, k) is the coefficient of x^k in Phi_n(x); k may be a row of positions such as 0:10",
-            "cycloclass" => "usage: cycloclass(M, u) is the height of Phi_{M t} for every prime t > M with t = u mod M; cycloclass(M) lists [u, height] for every unit u mod M",
-            _ => "usage: cyclowitness(n), cycloheight(n), cyclovalues(n) and cycloinv(n) take one whole number n >= 1",
+            "cyclocoeff" => {
+                "usage: cyclocoeff(n, k) is the coefficient of x^k in Phi_n(x); k may be a row of positions such as 0:10"
+            }
+            "cycloclass" => {
+                "usage: cycloclass(M, u) is the height of Phi_{M t} for every prime t > M with t = u mod M; cycloclass(M) lists [u, height] for every unit u mod M"
+            }
+            _ => {
+                "usage: cyclowitness(n), cycloheight(n), cyclovalues(n) and cycloinv(n) take one whole number n >= 1"
+            }
         };
         let whole = |s: &mut Self, a: &Node, what: &str| -> R<u64> {
             s.eval(a)?
@@ -642,7 +648,9 @@ impl Session {
                     e.num()
                         .and_then(|n| n.as_bigint())
                         .and_then(|n| n.to_u128())
-                        .ok_or_else(|| "cyclocoeff: a position k must be a whole number >= 0".to_string())
+                        .ok_or_else(|| {
+                            "cyclocoeff: a position k must be a whole number >= 0".to_string()
+                        })
                 };
                 self.note("The coefficient of x^k in Phi_n, from the product of (1 - x^d)^mu(n/d) over the divisors d, cut off after x^k, so the polynomial itself is never built.");
                 match &kv {
@@ -658,13 +666,23 @@ impl Session {
                             .iter()
                             .flatten()
                             .filter(|&&k| k <= deg)
-                            .map(|&k| if c.m == 1 { k } else { k.min(deg - k) / c.e as u128 })
+                            .map(|&k| {
+                                if c.m == 1 {
+                                    k
+                                } else {
+                                    k.min(deg - k) / c.e as u128
+                                }
+                            })
                             .max()
                             .unwrap_or(0);
                         let a = if reach + 1 > cy::MAX_LEN as u128 {
-                            return Err(format!("cyclocoeff: a position is too far from both ends of Phi_n (the limit is {} from the nearer end)", cy::MAX_LEN));
+                            return Err(format!(
+                                "cyclocoeff: a position is too far from both ends of Phi_n (the limit is {} from the nearer end)",
+                                cy::MAX_LEN
+                            ));
                         } else {
-                            c.series(reach as usize + 1).ok_or("cyclocoeff: a coefficient does not fit in 64 bits")?
+                            c.series(reach as usize + 1)
+                                .ok_or("cyclocoeff: a coefficient does not fit in 64 bits")?
                         };
                         for r in &ks {
                             out.push(
@@ -674,7 +692,11 @@ impl Session {
                                             return int(0);
                                         }
                                         let j = k / c.e as u128;
-                                        let j = if c.m == 1 { j } else { j.min(c.phi_m as u128 - j) };
+                                        let j = if c.m == 1 {
+                                            j
+                                        } else {
+                                            j.min(c.phi_m as u128 - j)
+                                        };
                                         int(a[j as usize] as i128)
                                     })
                                     .collect(),
@@ -682,7 +704,9 @@ impl Session {
                         }
                         Ok(Expr::Matrix(out))
                     }
-                    e => Ok(int(c.coeff(pos(e)?).map_err(|m| format!("cyclocoeff: {}", m))? as i128)),
+                    e => Ok(int(
+                        c.coeff(pos(e)?).map_err(|m| format!("cyclocoeff: {}", m))? as i128,
+                    )),
                 }
             }
             ("cyclowitness", [n]) => {
@@ -700,14 +724,18 @@ impl Session {
             ("cycloheight", [n]) => {
                 let c = Cyc::new(whole(self, n, "n")?);
                 self.note("The height of Phi_n, the largest |coefficient|, from the low half of the coefficients (Phi_n is palindromic for n > 1).");
-                Ok(int(c.height().map_err(|m| format!("cycloheight: {}", m))? as i128))
+                Ok(int(
+                    c.height().map_err(|m| format!("cycloheight: {}", m))? as i128
+                ))
             }
             ("cyclovalues", [n]) => {
                 let c = Cyc::new(whole(self, n, "n")?);
                 let v = c.values().map_err(|m| format!("cyclovalues: {}", m))?;
                 self.note("Rows [value, count] over all coefficients of Phi_n, zeros included, by value: the counts add up to totient(n) + 1, and sum(v(:, 2) .* v(:, 1).^2) is the sum of the squares of the coefficients.");
                 Ok(Expr::Matrix(
-                    v.into_iter().map(|(a, k)| vec![int(a as i128), int_u(k)]).collect(),
+                    v.into_iter()
+                        .map(|(a, k)| vec![int(a as i128), int_u(k)])
+                        .collect(),
                 ))
             }
             ("cycloinv", [n]) => {
@@ -715,9 +743,14 @@ impl Session {
                 let c = Cyc::new(n);
                 let deg = n as u128 - c.degree();
                 if deg > 1_000_000 {
-                    return Err(format!("cycloinv: (x^n - 1)/Phi_n has degree {}, and cycloinv goes up to degree 1000000", deg));
+                    return Err(format!(
+                        "cycloinv: (x^n - 1)/Phi_n has degree {}, and cycloinv goes up to degree 1000000",
+                        deg
+                    ));
                 }
-                let p = c.inverse().ok_or("cycloinv: a coefficient does not fit in 64 bits")?;
+                let p = c
+                    .inverse()
+                    .ok_or("cycloinv: a coefficient does not fit in 64 bits")?;
                 let mut q = vec![BigInt::zero(); deg as usize + 1];
                 for (j, v) in p.iter().enumerate() {
                     q[j * c.e as usize] = BigInt::from(*v);
@@ -731,13 +764,21 @@ impl Session {
                     return Err("cycloclass: M must be 2 or more".into());
                 }
                 let per = cy::class_work(m).map_err(|e| format!("cycloclass: {}", e))?;
-                let classes = if rest.is_empty() { cy::units(m).len() as u128 } else { 1 };
+                let classes = if rest.is_empty() {
+                    cy::units(m).len() as u128
+                } else {
+                    1
+                };
                 if per.saturating_mul(classes) > cy::MAX_CLASS_WORK {
                     return Err(format!(
                         "cycloclass: M = {} takes about {} steps per class{}, and the limit is {}",
                         m,
                         per,
-                        if classes > 1 { format!(" for {} classes", classes) } else { String::new() },
+                        if classes > 1 {
+                            format!(" for {} classes", classes)
+                        } else {
+                            String::new()
+                        },
                         cy::MAX_CLASS_WORK
                     ));
                 }
@@ -745,13 +786,20 @@ impl Session {
                 if let [u] = rest {
                     let u = whole(self, u, "u")?;
                     if gcd_u64(u, m) != 1 {
-                        return Err(format!("cycloclass: u = {} shares a factor with M = {}, so no prime t > M has t = u mod M", u, m));
+                        return Err(format!(
+                            "cycloclass: u = {} shares a factor with M = {}, so no prime t > M has t = u mod M",
+                            u, m
+                        ));
                     }
-                    Ok(int(cy::class_height(m, u).map_err(|e| format!("cycloclass: {}", e))? as i128))
+                    Ok(int(
+                        cy::class_height(m, u).map_err(|e| format!("cycloclass: {}", e))? as i128,
+                    ))
                 } else {
                     let v = cy::all_classes(m).map_err(|e| format!("cycloclass: {}", e))?;
                     Ok(Expr::Matrix(
-                        v.into_iter().map(|(u, h)| vec![int(u as i128), int(h as i128)]).collect(),
+                        v.into_iter()
+                            .map(|(u, h)| vec![int(u as i128), int(h as i128)])
+                            .collect(),
                     ))
                 }
             }
@@ -770,7 +818,12 @@ impl Session {
             .num()
             .and_then(|n| n.as_int())
             .filter(|&k| (1..=cm::MAX_K as i128).contains(&k))
-            .ok_or_else(|| format!("cyclomean: k must be a whole number from 1 to {}", cm::MAX_K))? as u64;
+            .ok_or_else(|| {
+                format!(
+                    "cyclomean: k must be a whole number from 1 to {}",
+                    cm::MAX_K
+                )
+            })? as u64;
         let numeric = self.calc_mode() == "eval" || self.in_eval > 0;
         self.note(if self.teaching() {
             "The mean over all m of the coefficient a_m(k) of x^k in Phi_m(x) is e_k / zeta(2), with e_k = b(k) / D_k \
@@ -784,7 +837,10 @@ residues by the Chinese remainder theorem; in eval mode the same walk runs once 
         } else {
             "Mean over all cyclotomic polynomials of the coefficient of x^k; times zeta(2) = pi^2/6 it is the rational b(k)/D_k of OEIS A086811. eval(cyclomean(k)) is much faster."
         });
-        let six_over_pi2 = mul(vec![Expr::Num(Number::int(6)), pow(pi(), Expr::Num(Number::int(-2)))]);
+        let six_over_pi2 = mul(vec![
+            Expr::Num(Number::int(6)),
+            pow(pi(), Expr::Num(Number::int(-2))),
+        ]);
         if numeric {
             let e = cm::mean_float(k) * 6.0 / (std::f64::consts::PI * std::f64::consts::PI);
             return Ok(Expr::float(e));

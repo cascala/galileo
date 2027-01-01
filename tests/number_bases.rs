@@ -42,7 +42,10 @@ fn a_slip_in_such_a_number_is_named() {
         ("0xfg", "0xfg: g is not a hexadecimal digit"),
         ("0b102", "0b102: 2 is not a binary digit"),
         ("0o8", "0o8: 8 is not an octal digit"),
-        ("0x", "0x: a hexadecimal number needs digits after its prefix"),
+        (
+            "0x",
+            "0x: a hexadecimal number needs digits after its prefix",
+        ),
         ("0x_1", "needs digits after its prefix"),
         ("0x1.8", "0x1 is a whole number: it takes no decimal point"),
         ("2x", "A product needs *: write 2*x."),

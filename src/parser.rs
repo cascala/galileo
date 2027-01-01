@@ -334,10 +334,16 @@ fn based_number(c: &[char], i: usize) -> Result<Option<(String, usize)>, String>
     }
     // _ may separate digits: 0b1111_0000
     if body.split(|x| *x == '_').any(|group| group.is_empty()) {
-        return Err(format!("{}: {} number needs digits after its prefix and around _", typed, kind));
+        return Err(format!(
+            "{}: {} number needs digits after its prefix and around _",
+            typed, kind
+        ));
     }
     if c.get(end) == Some(&'.') && c.get(end + 1).is_some_and(|d| d.is_ascii_digit()) {
-        return Err(format!("{} is a whole number: it takes no decimal point", typed));
+        return Err(format!(
+            "{} is a whole number: it takes no decimal point",
+            typed
+        ));
     }
     let digits: String = body.iter().filter(|x| **x != '_').collect();
     let n = num_bigint::BigInt::parse_bytes(digits.as_bytes(), base).ok_or("bad number")?;

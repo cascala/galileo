@@ -356,7 +356,7 @@ impl Session {
                         Some(l) => l.to_vec(),
                         None => {
                             return Err(
-                                "circulant(v) takes a vector, such as circulant([1 1 0 1])".into()
+                                "circulant(v) takes a vector, such as circulant([1 1 0 1])".into(),
                             );
                         }
                     },

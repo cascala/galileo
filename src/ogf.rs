@@ -421,7 +421,24 @@ fn differential(g: &Series) -> Option<(Vec<Poly>, usize)> {
             })
             .collect()
     };
-    let (r, v, spare) = holonomic::lowest(g.v.len(), 0, rows)?;
+    // at x^n the relation reads sum over j of P_j(n) a(n - j) == 0 with
+    // P_j(n) = sum over i of v_ij (n - j)^i: the place n fixes its newest term
+    // a(n - j0), j0 the first j with P_j not 0, only where P_j0(n) is not 0;
+    let blind = |r: usize, d: usize, v: &[BigInt]| {
+        let p = |j: usize, n: usize| -> BigInt {
+            (0..=r)
+                .map(|i| &v[i * (d + 1) + j] * BigInt::from(n - j).pow(i as u32))
+                .sum()
+        };
+        let Some(j0) = (0..=d).find(|&j| (0..=r).any(|i| !v[i * (d + 1) + j].is_zero())) else {
+            return 0;
+        };
+        // the first d places see only part of the window, as start values do
+        (d.max(j0)..g.v.len())
+            .filter(|&n| p(j0, n).is_zero())
+            .count()
+    };
+    let (r, v, spare) = holonomic::lowest(g.v.len(), 0, rows, blind)?;
     let d = v.len() / (r + 1) - 1;
     // (x d/dx)^i = sum over k of S(i, k) x^k d^k/dx^k, Stirling numbers of the second kind
     let mut stirling = vec![vec![BigInt::zero(); r + 1]; r + 1];

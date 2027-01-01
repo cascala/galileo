@@ -86,7 +86,12 @@ impl Cyc {
             return Some(vec![1]);
         }
         let len = (self.m - self.phi_m + 1) as usize;
-        let divs: Vec<(u64, i32)> = self.divs.iter().filter(|(d, _)| *d < self.m).copied().collect();
+        let divs: Vec<(u64, i32)> = self
+            .divs
+            .iter()
+            .filter(|(d, _)| *d < self.m)
+            .copied()
+            .collect();
         // psi_m = -prod_{d < m} (1 - x^d)^(-mu(m/d))
         let mut a = product_series(&divs, len, true)?;
         for v in a.iter_mut() {
@@ -119,7 +124,11 @@ impl Cyc {
     /// The position nearer the low end with the same coefficient in Phi_m (Phi_m is
     /// palindromic for m > 1)
     fn mirror(&self, j: u64) -> u64 {
-        if self.m == 1 { j } else { j.min(self.phi_m - j) }
+        if self.m == 1 {
+            j
+        } else {
+            j.min(self.phi_m - j)
+        }
     }
 
     /// The low half of Phi_m (positions 0 ..= phi(m)/2), which fixes all of it
@@ -184,7 +193,11 @@ impl Cyc {
             let mid = self.phi_m / 2;
             for (j, &v) in h.iter().enumerate() {
                 // positions j and phi(m) - j, once when they meet
-                let c = if j as u64 == mid && self.phi_m % 2 == 0 { 1 } else { 2 };
+                let c = if j as u64 == mid && self.phi_m % 2 == 0 {
+                    1
+                } else {
+                    2
+                };
                 *counts.entry(v).or_insert(0) += c;
             }
         }
@@ -287,7 +300,11 @@ pub fn class_parts(m: u64) -> Result<(Vec<i64>, Vec<i64>), String> {
     let c = Cyc::new(m);
     let deg = c.degree();
     if deg + 1 > 2 * MAX_LEN as u128 || m > 2 * MAX_LEN {
-        return Err(format!("M = {} is too large (phi(M) and M go up to {})", m, 2 * MAX_LEN));
+        return Err(format!(
+            "M = {} is too large (phi(M) and M go up to {})",
+            m,
+            2 * MAX_LEN
+        ));
     }
     let base = c.series(c.phi_m as usize + 1).ok_or_else(overflow)?;
     let mut a = vec![0i64; deg as usize + 1];
@@ -364,13 +381,15 @@ pub fn all_classes(m: u64) -> Result<Vec<(u64, i64)>, String> {
             us.iter().map(|_| std::sync::Mutex::new(None)).collect();
         std::thread::scope(|s| {
             for _ in 0..threads {
-                s.spawn(|| loop {
-                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    if i >= us.len() {
-                        break;
+                s.spawn(|| {
+                    loop {
+                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if i >= us.len() {
+                            break;
+                        }
+                        let h = class_scan(&a, &p, m, us[i]);
+                        *slots[i].lock().unwrap() = Some(h);
                     }
-                    let h = class_scan(&a, &p, m, us[i]);
-                    *slots[i].lock().unwrap() = Some(h);
                 });
             }
         });

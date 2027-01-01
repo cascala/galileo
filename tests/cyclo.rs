@@ -44,14 +44,20 @@ fn single_coefficients() {
     assert_eq!(run("cyclocoeff(9, 3)"), "1");
     assert_eq!(run("cyclocoeff(9, 4)"), "0");
     // a huge n: only the small divisors matter near the bottom
-    assert_eq!(run("cyclocoeff(3*5*7*11*13*17*19*23*29*31*37*41*43, 3000)"), "1634802");
+    assert_eq!(
+        run("cyclocoeff(3*5*7*11*13*17*19*23*29*31*37*41*43, 3000)"),
+        "1634802"
+    );
     assert!(run("cyclocoeff(3*5*7*11*13*17*19*23*29*31*37*41*43, 30000)").contains("64 bits"));
 }
 
 #[test]
 fn witness_and_flatness() {
     assert_eq!(run("cyclowitness(105)"), "[7, -2]");
-    assert_eq!(run("cyclowitness(3*5*7*11)"), run("[k, a] = cyclowitness(1155); [k, cyclocoeff(1155, k)]"));
+    assert_eq!(
+        run("cyclowitness(3*5*7*11)"),
+        run("[k, a] = cyclowitness(1155); [k, cyclocoeff(1155, k)]")
+    );
     // Kaplan's flat four-prime family 3*5*31*s, s = -1 mod 465
     assert_eq!(run("cyclowitness(3*5*31*929)"), "[]");
     assert_eq!(run("cyclowitness(7)"), "[]");
@@ -84,5 +90,8 @@ fn exact_division_of_large_polynomials() {
         run("[q, r] = polydiv(x^1155 - 1, cyclotomic(1155), x); [r == 0, q == cycloinv(1155)]"),
         "[true, true]"
     );
-    assert_eq!(run("polydiv(x^3 + 2*x + 1, 2*x - 1, x)"), "[x^2/2+x/4+9/8, 17/8]");
+    assert_eq!(
+        run("polydiv(x^3 + 2*x + 1, 2*x - 1, x)"),
+        "[x^2/2+x/4+9/8, 17/8]"
+    );
 }

@@ -392,7 +392,11 @@ fn satisfies(eqs: &[Expr], vars: &[String], point: &[Expr]) -> bool {
         .map(|v| v.as_str())
         .zip(point.iter().map(cvalue))
         .collect();
-    let at = |e: &Expr| crate::cnum::ceval(e, &vals).map(|z| z.abs()).unwrap_or(f64::NAN);
+    let at = |e: &Expr| {
+        crate::cnum::ceval(e, &vals)
+            .map(|z| z.abs())
+            .unwrap_or(f64::NAN)
+    };
     eqs.iter().all(|e| {
         let v = at(e);
         // scale by the size of the terms so big coefficients don't fail the test
@@ -681,8 +685,7 @@ fn sys(eqs: Vec<Expr>, vars: Vec<String>, depth: usize) -> Option<Vec<Vec<Expr>>
                 x = subst(&x, w, sv);
             }
             // c = 0 belongs to the other branch
-            if cas::is_zero(&c) || cabs(&c).is_some_and(|cv| cv < 1e-12) || complex(&c)
-            {
+            if cas::is_zero(&c) || cabs(&c).is_some_and(|cv| cv < 1e-12) || complex(&c) {
                 continue;
             }
             let x = clean(&x);

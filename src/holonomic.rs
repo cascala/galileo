@@ -247,11 +247,16 @@ fn equations(a: &[BigInt], n0: i128, r: usize, d: usize) -> Vec<Vec<BigInt>> {
 }
 
 /// The relation of lowest order r, and then lowest degree d, among the rows that
-/// `rows(r, d)` builds with (r+1)(d+1) unknowns each: (r, coefficients, spare)
+/// `rows(r, d)` builds with (r+1)(d+1) unknowns each: (r, coefficients, spare).
+/// `blind(r, d, v)` counts the rows where the relation v leaves its newest term
+/// free (its coefficient polynomial vanishes there): those rows confirm nothing,
+/// or a relation could learn the exceptions of a sequence as roots of its
+/// coefficients, p(n) a(n+1) == p(n) a(n)/2 with p zero where the rule breaks.
 pub fn lowest(
     terms: usize,
     gap: usize,
     rows: impl Fn(usize, usize) -> Vec<Vec<BigInt>>,
+    blind: impl Fn(usize, usize, &[BigInt]) -> usize,
 ) -> Option<(usize, Vec<BigInt>, usize)> {
     let p = primes().next()?;
     for r in 1..terms {
@@ -284,10 +289,21 @@ pub fn lowest(
             if part(r) || gap > 0 && part(0) {
                 continue;
             }
+            let Some(spare) = spare
+                .checked_sub(blind(r, d, &v))
+                .filter(|&s| s >= margin(v.len()))
+            else {
+                continue;
+            };
             return Some((r, v, spare));
         }
     }
     None
+}
+
+/// c_0 + c_1 n + c_2 n^2 + ...
+pub fn poly_at(c: &[BigInt], n: &BigInt) -> BigInt {
+    c.iter().rev().fold(BigInt::zero(), |acc, x| acc * n + x)
 }
 
 fn informative(rows: &[Vec<BigInt>]) -> usize {
@@ -305,7 +321,14 @@ pub fn recurrence(terms: &[BigRational], n0: i128) -> Option<Recurrence> {
         .iter()
         .map(|x| x.numer() * (&den / x.denom()))
         .collect();
-    let (r, v, spare) = lowest(a.len(), 1, |r, d| equations(&a, n0, r, d))?;
+    // the place n fixes a(n+r) only where p_r(n) is not 0
+    let blind = |r: usize, d: usize, v: &[BigInt]| {
+        let lead = &v[r * (d + 1)..];
+        (0..a.len() - r)
+            .filter(|&m| poly_at(lead, &BigInt::from(n0 + m as i128)).is_zero())
+            .count()
+    };
+    let (r, v, spare) = lowest(a.len(), 1, |r, d| equations(&a, n0, r, d), blind)?;
     let mut coeffs: Vec<Vec<BigInt>> = v
         .chunks(v.len() / (r + 1))
         .map(|c| {
